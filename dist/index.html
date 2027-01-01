@@ -112,7 +112,9 @@ try {
   const slice = x.__slime_bump_alloc(8, 16)   // how Slime takes an array it may write to: where it is and how long
   new Uint32Array(x.memory.buffer, slice, 2).set([pack.at, pack.n >> 2])
   things[1] = globalThis; things[2] = document; things[3] = $('stage'); things[4] = navigator
-  things[5] = speaker; things[6] = 'data:text/javascript,' + encodeURIComponent($('desk').textContent); things[7] = $('veil')
+  // the program of the audio thread needs an address: opened from disk a browser takes only the first kind, from a strict host only the second
+  const desk = $('desk').textContent
+  things[5] = speaker; things[6] = location.protocol === 'file:' ? 'data:text/javascript,' + encodeURIComponent(desk) : URL.createObjectURL(new Blob([desk], {type: 'text/javascript'})); things[7] = $('veil')
   const turn = now => {
     if (dead) return
     try { x.step(game, link, slice, now / 1000); carry() }

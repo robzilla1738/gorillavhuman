@@ -37,6 +37,7 @@ fn shaders(name: str, asked: str, mut g: Goods) -> i32 uses { Fs, Console } {
             let raw = read("build/shade/{name}/{file}")
             let r = relax.relax(raw)
             if r.strange.len() > 0usize { match String.from_utf8(r.strange) { Ok(s) => println("  {name}.{head} still does exact arithmetic: {s}"), Err(_) => {} } }
+            match String.from_utf8(raw.clone()) { Ok(s) => { if s.contains("(inout ") || s.contains(", inout ") || s.contains(",inout ") { println("  {name}.{head} calls something with an argument that is `mut`. The card will refuse it: give the value back instead.") } }, Err(_) => {} }
             let quick = if vertex { relax.seat(r.text) } else { r.text.clone() }
             let text = shrink.shrink(quick)
             g.add(name_hash("{name}.{head}"), 1u32, text, r.taps, r.blocks, if vertex { 1u32 } else { 2u32 }, 0u32)

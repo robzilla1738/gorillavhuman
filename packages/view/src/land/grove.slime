@@ -175,7 +175,7 @@ fn away(f: Frame, p: vec3) -> f32 { let d = p - f.eye
 fn casts(f: Frame, w: Lights, i: i32, p: vec3, r: f32) -> bool { let b = f.ball[i.to_usize()]
     dot3(p - b.xyz, w.sun) > 0.0 - r - b.w * 1.2 && in_shade(f, w, i, p, r) }
 /// Where the fallen leaves lie that are more than a picture on the ground.
-fn littered(p: vec2) -> bool { let r = len2(p)
+pub fn littered(p: vec2) -> bool { let r = len2(p)
     if way_near(p) < 0.5 { return false }
     if r + noise2(p.x * 0.2, p.y * 0.2, 31u32) * 9.0 > 45.0 { return r < 70.0 }
     let c = close_to(p)

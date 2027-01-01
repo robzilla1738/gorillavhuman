@@ -88,6 +88,13 @@ impl Hold {
 @copy pub struct Who { pub doing: i32, pub variant: i32, pub since: f32, pub t: f32, pub a: f32, pub b: f32, pub c: f32, pub fear: f32, pub tired: f32, pub speed: f32, pub near: f32 }
 
 // ---------------------------------------------------------------- standing about
+/// Both hands hold up something heavy over his head.
+fn carry(w: Who, mut p: Hold) { let strain = 0.5 + 0.5 * sine(w.t * 7.0 + w.a * 6.0)
+    p.hips(0.0, -0.06 - 0.015 * strain, 0.0)
+    p.trunk(vec3(0.03, 0.0, 0.0), vec3(-0.08, 0.0, 0.03 * (strain - 0.5)))
+    p.head(vec3(-0.12, 0.0, 0.0), 0.6, 0.35 + 0.3 * strain)
+    p.shrug(0.75, 0.75)
+    p.hands(vec3(0.20, 1.98, 0.10), vec3(0.7, 0.0, -0.5), 1.6, -0.9, 0.15) }
 /// Slow swaying that never quite repeats, -1..1.
 fn drift(t: f32, k: f32) -> f32 { sine(t * 0.61 + k * 17.0) * 0.55 + sine(t * 1.07 + k * 31.0) * 0.30 + sine(t * 1.83 + k * 53.0) * 0.15 }
 impl Hold {
@@ -102,6 +109,9 @@ impl Hold {
 /// Nobody stands like his neighbour, and nobody for long: every few seconds he takes up something else. Near the gorilla those with the nerve for it
 /// put up their fists; the others do what people do who cannot believe what they see.
 pub fn stand_pose(w: Who, mut p: Hold) {
+    if w.fear < -1.5 { p.habit = -2
+        carry(w, mut p)
+        return }
     if w.fear < 0.0 { p.habit = -1
         cheer(w, mut p)
         return }

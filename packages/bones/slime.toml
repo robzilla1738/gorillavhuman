@@ -8,3 +8,4 @@ path = "src/lib.slime"
 
 [dependencies]
 kit = { path = "../kit" }
+common = { path = "../../shaders/common" }

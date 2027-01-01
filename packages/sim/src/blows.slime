@@ -12,10 +12,13 @@ use crate.hits.*
 use crate.lumps.*
 use crate.cling.*
 
-const REACH: f32 = 2.75
-const FIST: f32 = 8.6              // metres a second a blow gives
-const SHOCK: f32 = 5.3             // how far a slam lifts people
+const REACH: f32 = 2.80 * A_SIZE
+const EDGE: f32 = 0.45             // the last bit of it only makes people stagger
+const FIST: f32 = 11.0             // metres a second a blow gives
+const SHOCK: f32 = 6.2             // how far a slam lifts people
 const SHOCK_SPEED: f32 = 24.0
+const SLAM_AT: f32 = 1.1 * A_SIZE  // so far before it the fists come down
+const BESIDE: f32 = 1.05 * A_SIZE  // nobody who stands is nearer to its middle
 const HOLD_TIE: usize = 95
 
 pub fn strike(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
@@ -23,7 +26,7 @@ pub fn strike(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let now = g.king.since
     match g.king.act {
         G_SWIPE => { if !g.king.told && now > t.hit_from - 0.07 { g.king.told = true
-                let at = floor_of(g) + ahead(g) * 1.2 + vec3(0.0, 1.3, 0.0)
+                let at = floor_of(g) + (ahead(g) * 1.2 + vec3(0.0, 1.3, 0.0)) * A_SIZE
                 let side = if g.king.variant == 1 { -1.0 } else { 1.0 }
                 s.tell(E_SWING, at, vec3(ahead(g).z * side, 0.0, 0.0 - ahead(g).x * side), if g.king.variant == 2 { 1.0 } else { 0.7 }, g.king.hold) }
             if now >= t.hit_from && g.king.swept < 1.0 { let u = sat((now - t.hit_from) / (t.hit_to - t.hit_from))
@@ -31,22 +34,22 @@ pub fn strike(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
                 sweep(mut g, mut s, from, u)
                 g.king.swept = max(u, 0.0001) } },
         G_SLAM => { if now >= t.hit_from && !g.king.told { g.king.told = true
-                let at = floor_of(g) + ahead(g) * 1.1
+                let at = before_king(g, SLAM_AT)
                 s.tell(E_SLAM, at, vec3(0.0, 1.0, 0.0), if g.king.rampage > 0.0 { 1.0 } else { 0.85 }, 0)
-                g.king.freeze = max(g.king.freeze, 0.08)
-                g.king.winded = min(g.king.winded + 0.14, 1.0)
+                g.king.freeze = max(g.king.freeze, 0.10)
+                g.king.winded = min(g.king.winded + 0.16, 1.0)
                 g.king.dirt = min(g.king.dirt + 0.05, 1.0)
                 smash_held(mut g, mut s)
                 break_near(mut g, mut s, at, 1.9) }
             if g.king.told { let r = (now - t.hit_from + dt) * SHOCK_SPEED
-                let at = before_king(g, 1.1)
+                let at = before_king(g, SLAM_AT)
                 let from = g.king.swept
                 let far_ = SHOCK * (if g.king.rampage > 0.0 { 1.25 } else { 1.0 })
                 let force = might(g)
                 shock(mut g, mut s, at, from, r, far_, force)
                 g.king.swept = r } },
-        G_CHARGE => { plough(mut g, mut s, dt, 1.25, 1.0) },
-        G_LEAP => { if g.king.up < 1.1 && g.king.up_vel < 0.0 { plough(mut g, mut s, dt, 1.1, 0.9) } },
+        G_CHARGE => { plough(mut g, mut s, dt, 1.45 * A_SIZE, 1.0) },
+        G_LEAP => { if g.king.up < 1.1 && g.king.up_vel < 0.0 { plough(mut g, mut s, dt, 1.1 * A_SIZE, 0.9) } },
         G_ROAR => { if now >= t.hit_from && !g.king.told { g.king.told = true
                 roar(mut g, mut s) } },
         G_GRAB => { if now >= t.hit_from && now <= t.hit_to + 0.06 && g.king.hold < 0 { seize(mut g, mut s) } },
@@ -60,16 +63,18 @@ pub fn strike(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
 
 // ---------------------------------------------------------------- arms
 /// The angle of the arm from straight ahead, `u` from 0 to 1 through a swipe; the right side is less than nothing.
-fn arm_at(variant: i32, u: f32) -> f32 { match variant { 0 => -1.55 + 2.4 * u, 1 => 1.55 - 2.4 * u, 2 => 1.5 * (1.0 - u), _ => 1.2 - 2.8 * u } }
+fn arm_at(variant: i32, u: f32) -> f32 { match variant { 0 => -1.70 + 2.8 * u, 1 => 1.70 - 2.8 * u, 2 => 1.75 * (1.0 - u), _ => 1.4 - 3.1 * u } }
 fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
     let v = g.king.variant
-    let a = arm_at(v, from)
-    let b = arm_at(v, to)
+    let round_ = g.king.spin > 0.0
+    // going round and round, its arm is always ahead of it, and what it holds catches whoever stands in the circle
+    let a = if round_ { -1.1 } else { arm_at(v, from) }
+    let b = if round_ { 0.5 } else { arm_at(v, to) }
     let club = g.king.hold
     let wild = g.king.rampage > 0.0
     // a thing reaches as far as it is long
     let more = if club >= FOLK { let b = g.body[PROP0 + (club - FOLK).to_usize()]
-        max((b.half + b.r) * 2.0 - 0.9, 0.3) } else if club >= 0 { 0.95 } else { 0.0 }
+        max((b.half + b.r) * 2.0 - 0.9, 0.3) } else if club >= 0 { 1.25 } else { 0.0 }
     let reach = REACH + more + (if wild { 0.35 } else { 0.0 })
     let base = floor_of(g)
     for k in 0usize..MEN { let doing = s.man[k].doing
@@ -81,36 +86,60 @@ fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
         if l > reach - flag(low) * 0.5 || m.y - base.y > 2.9 { continue }
         let off = wrap_angle(heading(d) - g.king.yaw)
         let slack = 0.10 + 0.30 / max(l, 0.7)
-        let hit = if v == 2 { abs(off) < a + slack && abs(off) > b - slack } else { off > min(a, b) - slack && off < max(a, b) + slack }
+        let hit = if v == 2 && !round_ { abs(off) < a + slack && abs(off) > b - slack } else { off > min(a, b) - slack && off < max(a, b) + slack }
         if !hit { continue }
         // the hand passes over who lies there, unless he lies right before it
-        if (low || g.man[k].form == F_ASLEEP) && (l > 1.7 || g.dice.luck(0.5)) { g.man[k].struck = g.king.serial
+        if (low || g.man[k].form == F_ASLEEP) && (l > 2.0 || g.dice.luck(0.5)) { g.man[k].struck = g.king.serial
             continue }
         // along the way of the hand, outward, and up
         let out = d * (1.0 / max(l, 0.3))
-        let side = if v == 0 { vec2(out.y, 0.0 - out.x) } else if v == 1 { vec2(0.0 - out.y, out.x) } else if v == 2 { vec2(0.0) } else { vec2(0.0 - out.y, out.x) }
+        let side = if v == 0 || round_ { vec2(out.y, 0.0 - out.x) } else if v == 1 { vec2(0.0 - out.y, out.x) } else if v == 2 { vec2(0.0) } else { vec2(0.0 - out.y, out.x) }
         let third = v == 2 || g.king.chain == 2
         let way = dir2(out * 0.85 + side * 0.62)
-        let power = (FIST + flag(third) * 3.0 + flag(club >= 0) * 2.0 + flag(wild) * 2.6) * g.dice.span(0.86, 1.14) * (1.0 - 0.16 * max(l - 1.9 - more, 0.0)) * (if low { 0.72 } else { 1.0 })
-        let up = (if low { 3.6 } else { 3.2 }) + power * g.dice.span(0.20, 0.36)
+        if l > reach - EDGE && !wild { brush(mut g, mut s, k, m, way)
+            continue }
+        let power = (FIST + flag(third) * 3.0 + flag(club >= 0) * 2.5 + flag(wild) * 3.0) * g.dice.span(0.80, 1.20) * (if low { 0.72 } else { 1.0 })
+        // some go high, some go far
+        let up = (if low { 3.4 } else { 3.0 }) + flag(third) * 0.8 + power * g.dice.span(0.10, 0.34)
         let height = g.dice.span(0.9, 1.5)
         let at = vec3(m.x - out.x * 0.2 - side.x * 0.2, if low { m.y } else { base.y + height }, m.z - out.y * 0.2 - side.y * 0.2)
         // the first in its way takes the most
-        let share = max(1.0 - 0.2 * g.king.struck.to_f32(), 0.45)
-        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 0.46 } else { 0.29 }) + flag(club >= 0) * 0.10 + flag(wild) * 0.15) * share, if club >= 0 { C_CLUB } else { C_FIST })
+        let share = max(1.0 - 0.07 * g.king.struck.to_f32(), 0.65)
+        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 1.15 } else { 0.80 }) + flag(club >= 0) * 0.35 + flag(wild) * 0.45) * share, if club >= 0 { C_CLUB } else { C_FIST })
         if club >= 0 { wear_club(mut g, mut s, club, 0.10) } }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
         let p = g.body[PROP0 + t].x
         let d = vec2(p.x, p.z) - g.king.pos
         let l = len2(d)
-        if l > reach + 0.2 { continue }
+        if l > reach + 0.2 + flag(g.prop[t].foe > 0) * 1.2 || p.y - base.y > 3.4 { continue }
         let off = wrap_angle(heading(d) - g.king.yaw)
         let slack = 0.5
         if if v == 2 { abs(off) > a + slack || abs(off) < b - slack } else { off < min(a, b) - slack || off > max(a, b) + slack } { continue }
         let out = d * (1.0 / max(l, 0.3))
         let side = if v == 0 { vec2(out.y, 0.0 - out.x) } else if v == 2 { vec2(0.0) } else { vec2(0.0 - out.y, out.x) }
         let way = dir2(out + side * 0.5)
-        strike_prop(mut g, mut s, t, vec3(way.x * 12.0, 4.5, way.y * 12.0), 1.0) } }
+        if g.prop[t].foe > 0 { send_back(mut g, mut s, t) } else { strike_prop(mut g, mut s, t, vec3(way.x * 12.0, 4.5, way.y * 12.0), 1.0) } } }
+
+/// The gorilla's arm meets it in the air: back to whoever threw it.
+fn send_back(mut g: Sim, mut s: Stage, t: usize) { let k = (g.prop[t].foe - 1).to_usize()
+    g.prop[t].foe = 0
+    let x = g.body[PROP0 + t].x
+    let goal = if !g.man[k].gone && g.man[k].form == F_LED { vec3(g.man[k].pos.x, lie(g, g.man[k].pos.x, g.man[k].pos.y).x + 1.0, g.man[k].pos.y) } else { before_king(g, 9.0) + vec3(0.0, 1.0, 0.0) }
+    let d = goal - x
+    let long = max(len2(vec2(d.x, d.z)) / 19.0, 0.1)
+    let v = vec3(d.x / long, d.y / long + 4.9 * long, d.z / long)
+    launch_prop(mut g, t, v, vec3(v.z, 0.0, 0.0 - v.x) * 0.5)
+    g.king.freeze = max(g.king.freeze, 0.09)
+    let kind = s.prop[t].kind
+    s.tell(E_KNOCK, x, dir3(v), 1.0, kind)
+    s.tell(E_FOILED, x, dir3(v), 1.0, W_THROW)
+    linger(mut g, 0.55, 0.45) }
+
+/// The tips of its fingers, the last of a shock: he staggers back, and now and then he sits down.
+fn brush(mut g: Sim, mut s: Stage, k: usize, m: vec3, way: vec2) { g.man[k].struck = g.king.serial
+    if g.man[k].form != F_LED { return }
+    if g.dice.luck(0.45) { blow(mut g, mut s, k, m, vec3(way.x * 4.5, 2.2, way.y * 4.5), 0.08, C_BARGE) } else { g.man[k].shove = g.man[k].shove + way * 7.0
+        s.man[k].flash = 0.12 } }
 
 // ---------------------------------------------------------------- fists and feet into the ground
 /// The ring of a shock between two radii lifts everybody it passes.
@@ -125,9 +154,10 @@ fn shock(mut g: Sim, mut s: Stage, at: vec3, from: f32, to: f32, far_: f32, forc
         let near_ = 1.0 - l / far_
         let out = d * (1.0 / max(l, 0.2))
         let wild = flag(g.king.rampage > 0.0)
-        let up = (2.6 + 5.6 * sqrt(near_) + wild * 1.2) * force * g.dice.span(0.85, 1.15)
-        let side = (2.4 + 4.4 * near_ + wild) * force * g.dice.span(0.8, 1.25)
-        let harm = if l < 1.4 { 0.65 } else { 0.02 + 0.20 * near_ * near_ }
+        let up = (3.0 + 6.0 * sqrt(near_) + wild * 1.5) * force * g.dice.span(0.80, 1.20)
+        let side = (4.0 + 4.5 * near_ + wild * 1.5) * force * g.dice.span(0.75, 1.30)
+        // it empties a circle; at the rim they are only swept off their feet
+        let harm = if l < 1.8 { 1.6 } else if near_ > 0.22 { 0.55 + 0.75 * near_ } else { 0.10 }
         if g.man[k].gone && g.man[k].form == F_ASLEEP && l > 3.0 { continue }
         blow(mut g, mut s, k, vec3(m.x - out.x * 0.3, at.y + 0.1, m.z - out.y * 0.3), vec3(out.x * side, up, out.y * side), harm * force, C_SLAM) }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
@@ -139,14 +169,14 @@ fn shock(mut g: Sim, mut s: Stage, at: vec3, from: f32, to: f32, far_: f32, forc
         let out = d * (1.0 / max(l, 0.2))
         strike_prop(mut g, mut s, t, vec3(out.x * 5.0 * n, 3.0 + 5.0 * n, out.y * 5.0 * n), 0.6 * n) } }
 /// How much is left of its strength when it is out of breath.
-fn might(g: Sim) -> f32 { if g.king.rampage > 0.0 { 1.0 } else { 1.0 - 0.45 * g.king.winded } }
+fn might(g: Sim) -> f32 { if g.king.rampage > 0.0 { 1.0 } else { 1.0 - 0.40 * g.king.winded } }
 pub fn land(mut g: Sim, mut s: Stage) {
     let at = floor_of(g)
     g.king.serial += 1
     s.tell(E_LAND, at, vec3(0.0, 1.0, 0.0), 0.9, 0)
-    g.king.freeze = max(g.king.freeze, 0.07)
-    let force = might(g)
-    let far_ = 4.1 * force + flag(g.king.rampage > 0.0)
+    g.king.freeze = max(g.king.freeze, 0.11)
+    let force = might(g) * 1.12
+    let far_ = 5.2 * force + flag(g.king.rampage > 0.0)
     shock(mut g, mut s, at, 0.0, 9.0, far_, force)
     smash_held(mut g, mut s)
     break_near(mut g, mut s, at, 1.5) }
@@ -156,7 +186,7 @@ fn plough(mut g: Sim, mut s: Stage, dt: f32, wide: f32, force: f32) {
     let v = vec3(g.king.vel.x, 0.0, g.king.vel.y)
     let speed = len3(v)
     if speed < 3.5 { return }
-    let at = before_king(g, 0.75)
+    let at = before_king(g, 0.75 * A_SIZE)
     let f = ahead(g)
     for k in 0usize..MEN { let doing = s.man[k].doing
         if g.man[k].struck == g.king.serial || doing == S_HELD || doing == S_CLING { continue }
@@ -166,26 +196,27 @@ fn plough(mut g: Sim, mut s: Stage, dt: f32, wide: f32, force: f32) {
         if g.man[k].gone && g.man[k].form == F_ASLEEP && g.dice.luck(0.9) { continue }
         let side = d.x * f.z - d.y * f.x
         let to = clamp(side * 1.5, -1.0, 1.0)
-        let dv = f * (speed * g.dice.span(0.75, 1.15)) + vec3(f.z, 0.0, 0.0 - f.x) * (to * speed * 0.55) + vec3(0.0, 2.6 + speed * g.dice.span(0.12, 0.5), 0.0)
+        // the lane it ploughs: to both sides, and over its shoulders
+        let dv = f * (speed * g.dice.span(0.70, 1.10)) + vec3(f.z, 0.0, 0.0 - f.x) * (to * speed * 0.75) + vec3(0.0, 2.8 + speed * g.dice.span(0.14, 0.52), 0.0)
         let on = vec3(m.x, m.y + g.dice.span(-0.4, 0.25), m.z) - f * 0.2
-        blow(mut g, mut s, k, on, dv, (0.03 + 0.013 * speed) * force, C_RUN)
-        g.king.vel = g.king.vel * 0.965 }
+        blow(mut g, mut s, k, on, dv, (0.20 + 0.070 * speed) * force, C_RUN)
+        g.king.vel = g.king.vel * 0.985 }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
         let p = g.body[PROP0 + t].x
         if dist_sq(vec2(p.x, p.z), vec2(at.x, at.z)) > sq(wide + 0.15) { continue }
         strike_prop(mut g, mut s, t, f * (speed * 1.1) + vec3(0.0, 3.0, 0.0), 1.0) } }
-/// Walking through them: they are pushed aside, and fall if it comes fast.
+/// Walking through them: they are pushed aside, and fall if it comes fast. That is no blow.
 fn shoulder(mut g: Sim, mut s: Stage) {
     for k in 0usize..MEN { if g.man[k].form != F_LED { continue }
         let d = g.man[k].pos - g.king.pos
         let l = len2(d)
-        if l > 1.05 || l < 0.001 { continue }
+        if l > BESIDE || l < 0.001 { continue }
         let n = d * (1.0 / l)
         let into = dot2(g.king.vel - g.man[k].vel, n)
-        if into > 3.3 && g.king.act != G_GRAB { let m = middle(g, k)
+        if into > 5.0 && g.king.act != G_GRAB { let m = middle(g, k)
             let f = vec3(n.x, 0.0, n.y)
-            blow(mut g, mut s, k, m - f * 0.2, f * (into * 1.15) + vec3(0.0, 1.6, 0.0), 0.05, C_BARGE) } else { g.man[k].pos = g.king.pos + n * 1.05
-            if into > 0.0 { g.man[k].shove = g.man[k].shove + n * (into * 0.5) } } } }
+            blow(mut g, mut s, k, m - f * 0.2, f * (into * 1.15) + vec3(0.0, 1.6, 0.0), 0.05, C_BARGE) } else { g.man[k].pos = g.king.pos + n * BESIDE
+            if into > 0.0 { g.man[k].shove = g.man[k].shove + n * (into * 0.9) } } } }
 
 // ---------------------------------------------------------------- its voice
 fn roar(mut g: Sim, mut s: Stage) { if g.rule.over != 0 { return }
@@ -202,20 +233,20 @@ fn roar(mut g: Sim, mut s: Stage) { if g.rule.over != 0 { return }
         let cone = if off < 1.0 { 1.0 } else if off < 1.7 { 0.6 } else { 0.32 }
         let v = sat(1.25 - l / (if wild { 19.0 } else { 14.0 })) * cone * fresh * (if wild { 1.5 } else { 1.0 })
         g.man[k].fear = min(g.man[k].fear + v * 0.95, 1.4)
-        if s.man[k].doing == S_CLING && g.dice.luck(if wild { 1.0 } else { 0.55 * fresh }) { throw_off(mut g, mut s, k, 4.5) } else if wild && l < 5.0 && s.man[k].doing != S_HELD && s.man[k].doing != S_CLING {
+        if s.man[k].doing == S_CLING && g.dice.luck(if wild { 1.0 } else { 0.55 * fresh }) { throw_off(mut g, mut s, k, 4.5) } else if wild && l < 7.5 && s.man[k].doing != S_HELD && s.man[k].doing != S_CLING {
             // the breath of a rampage alone knocks them over
             let out = d * (1.0 / max(l, 0.3))
             let m = middle(g, k)
-            blow(mut g, mut s, k, m, vec3(out.x * (7.5 - l), 3.0, out.y * (7.5 - l)), 0.08, C_SLAM) } } }
+            blow(mut g, mut s, k, m, vec3(out.x * (12.5 - l), 4.0, out.y * (12.5 - l)), 0.60, C_SLAM) } } }
 pub fn place2(g: Sim, k: usize) -> vec2 { let m = middle(g, k)
     vec2(m.x, m.z) }
 
 // ---------------------------------------------------------------- hands
-fn grip_spot() -> vec3 { vec3(-0.37, 0.10, 0.43) }
+fn grip_spot() -> vec3 { vec3(-0.37, 0.10, 0.43) * A_SIZE }
 fn seize(mut g: Sim, mut s: Stage) {
     let mut best = -1
-    let mut worth = 3.3
-    let hand = before_king(g, 1.2)
+    let mut worth = 3.6
+    let hand = before_king(g, 1.2 * A_SIZE)
     for k in 0usize..MEN { if g.man[k].gone || s.man[k].doing == S_HELD { continue }
         let p = place2(g, k)
         let off = abs(wrap_angle(heading(p - g.king.pos) - g.king.yaw))
@@ -255,7 +286,7 @@ fn hurl(mut g: Sim, mut s: Stage) {
     let from = s.ape_at[(A_HAND + 1).to_usize()]
     let mass = if h < FOLK { 75.0 } else { prop_mass(s.prop[(h - FOLK).to_usize()].kind) }
     let wild = flag(g.king.rampage > 0.0)
-    let speed = (if mass > 120.0 { 15.0 } else if mass > 60.0 { 18.5 } else { 21.0 }) + wild * 3.5
+    let speed = (if mass > 120.0 { 15.0 } else if mass > 60.0 { 20.0 } else { 22.0 }) + wild * 3.5
     // it means somebody: the thickest of them near the line of sight
     let mut yaw = g.king.throw_yaw
     let mut far_ = 13.0
@@ -290,17 +321,19 @@ fn hurl(mut g: Sim, mut s: Stage) {
         g.man[k].struck = g.king.serial
         g.man[k].walls = 0
         g.man[k].tone = 0.3
-        hurt(mut g, mut s, k, 0.18, from, way, 0.6, C_THROW) } else { let spin = g.dice.span(2.0, 6.0)
+        hurt(mut g, mut s, k, 0.55, from, way, 0.6, C_THROW) } else { let spin = g.dice.span(2.0, 6.0)
         launch_prop(mut g, (h - FOLK).to_usize(), v, vec3(way.z, 0.0, 0.0 - way.x) * spin) } }
 /// Who is in its fist when the fist comes down has a bad day.
 fn smash_held(mut g: Sim, mut s: Stage) { let h = g.king.hold
     if h < 0 { return }
     if h < FOLK { let k = h.to_usize()
         let at = middle(g, k)
-        hurt(mut g, mut s, k, 0.5, at, vec3(0.0, -1.0, 0.0), 0.9, C_SLAM) } else { wear_club(mut g, mut s, h, 0.3) } }
+        hurt(mut g, mut s, k, 1.0, at, vec3(0.0, -1.0, 0.0), 0.9, C_SLAM) } else { wear_club(mut g, mut s, h, 0.3) } }
 fn wear_club(mut g: Sim, mut s: Stage, h: i32, by: f32) { if h < FOLK { let k = h.to_usize()
         let at = middle(g, k)
-        hurt(mut g, mut s, k, by, at, vec3(0.0, 0.0, 1.0), 0.3, C_CLUB) } else { wear_prop(mut g, mut s, (h - FOLK).to_usize(), by) } }
+        hurt(mut g, mut s, k, by, at, vec3(0.0, 0.0, 1.0), 0.3, C_CLUB) } else { let t = (h - FOLK).to_usize()
+        let by_ = by * 3.5 * frail(s.prop[t].kind)
+        wear_prop(mut g, mut s, t, by_) } }
 /// What it holds goes where the hand goes; a thing that is swung points away from it like a club.
 fn carry_held(mut g: Sim, mut s: Stage, dt: f32) { if g.king.hold < FOLK { return }
     let t = (g.king.hold - FOLK).to_usize()
@@ -308,7 +341,7 @@ fn carry_held(mut g: Sim, mut s: Stage, dt: f32) { if g.king.hold < FOLK { retur
         return }
     let b = (A_HAND + 1).to_usize()
     let at = s.ape_at[b] + qrot(s.ape_turn[b], grip_spot() - a_rest(A_HAND + 1))
-    let heart = floor_of(g) + vec3(0.0, 1.25 + g.king.up, 0.0)
+    let heart = floor_of(g) + vec3(0.0, 1.25 * A_SIZE + g.king.up, 0.0)
     let out = at - heart
     let swung = g.king.act == G_SWIPE || g.king.act == G_THROW
     let way = if swung { dir3(vec3(out.x, out.y * 0.3, out.z)) } else { dir3(vec3(out.x * 0.5, 0.9, out.z * 0.5) + ahead(g) * 0.35) }

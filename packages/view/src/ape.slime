@@ -20,8 +20,8 @@ const STREAM_APE: i32 = 1
 const TEX_LAG: i32 = 18
 const SLOT_LAG: i32 = 16
 
-const HAIR_LONG: f32 = 0.16     // as in packages/ape: the longest hair, and the longest of the coat
-const COAT_LONG: f32 = 0.060
+const HAIR_LONG: f32 = 0.16 * A_SIZE     // as in packages/ape: the longest hair, and the longest of the coat
+const COAT_LONG: f32 = 0.060 * A_SIZE
 const SHELLS: i32 = 44
 
 pub struct ApeLook { shown: [i32; 8], shells: i32, first_coat: i32, lod: i32,
@@ -67,7 +67,7 @@ fn trail(mut g: ApeLook, s: Stage) {
 /// Before the first pass.
 pub fn gather_ape(mut g: ApeLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
     let hero = s.ape_at[A_CHEST.to_usize()]
-    for pass in 0..5 { g.shown[pass.to_usize()] = if if pass == PASS_MAIN { in_sight(f, hero, 2.4) } else { in_shade(f, w, pass, hero, 2.4) } { 1 } else { 0 } }
+    for pass in 0..5 { g.shown[pass.to_usize()] = if if pass == PASS_MAIN { in_sight(f, hero, 3.0) } else { in_shade(f, w, pass, hero, 3.0) } { 1 } else { 0 } }
     trail(mut g, s)
     d.pixels(mut l, TEX_LAG, 0, 0, 0, 32, 1)
     l.view(V_F32, 128)

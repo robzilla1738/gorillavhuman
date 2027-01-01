@@ -99,6 +99,20 @@ pub const E_BREAK: i32 = 19      // a prop breaks to bits; who: its kind (P_*)
 pub const E_KNOCK: i32 = 22      // a prop is struck or comes down hard; who: its kind
 pub const E_WIN: i32 = 20
 pub const E_LOSE: i32 = 21
+pub const E_DEED: i32 = 23       // some of them begin something together; who: W_*
+pub const E_FOILED: i32 = 24     // and it comes to nothing; who: W_*, power: how many went down with it
+pub const E_MADE: i32 = 25       // or it succeeds; who: W_*
+
+// ---------------------------------------------------------------- what they do together
+pub const W_NONE: i32 = 0
+pub const W_RAM: i32 = 1         // six with a tree trunk
+pub const W_TOWER: i32 = 2       // three, two on their shoulders and one on top
+pub const W_THROW: i32 = 3       // some who throw what lies about
+pub const W_CALLER: i32 = 4      // one on a rock who calls the others on
+pub const W_LINE: i32 = 5        // twenty side by side
+pub const W_ROUND: i32 = 6       // no deed of theirs: with somebody in its fist it goes round and round (E_FOILED only)
+/// `step`: 1 they gather, 2 they make ready, 3 they come, 4 it is over; `at`: where, `since`: how long it has gone on.
+@copy pub struct Deed { pub kind: i32, pub step: i32, pub at: vec3, pub since: f32 }
 @copy pub struct Event { pub kind: i32, pub at: vec3, pub way: vec3, pub power: f32, pub who: i32 }
 @copy pub struct Prop { pub kind: i32, pub at: vec3, pub turn: vec4, pub size: f32, pub hurt: f32 }   // P_* (P_NONE once it is broken to bits), middle of its box, 0..1 how battered
 
@@ -115,6 +129,7 @@ pub struct Stage {
     pub standing: i32,        // men not yet out
     pub score: i32, pub combo: i32, pub combo_left: f32,
     pub over: i32,            // 0 playing, 1 the gorilla won, 2 the men won
+    pub deed: [Deed; 2],
 }
 impl Stage {
     pub fn tell(mut self, kind: i32, at: vec3, way: vec3, power: f32, who: i32) {

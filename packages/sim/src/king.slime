@@ -79,7 +79,7 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let quick = if g.king.rampage > 0.0 { 0.78 } else { 1.0 }
     let easy = g.king.act == G_MOVE || g.king.act == G_HOLD || g.king.act == G_CHARGE
     // the third blow of a chain swings so wide that it takes a moment to come back from it
-    let wide = if g.king.act == G_SWIPE && g.king.chain == 2 { 0.24 } else { 0.05 }
+    let wide = if g.king.act == G_SWIPE && g.king.chain == 2 { 0.28 } else { 0.15 }
     let free = easy || (g.king.act != G_LEAP && g.king.act != G_FALL && g.king.since >= (act.free + wide) * quick)
     if g.rule.over == 0 && free && g.king.want_t > 0.0 && g.king.want != 0 { answer(mut g, mut s, w) }
     // the last of them lies, and it lets the whole valley know

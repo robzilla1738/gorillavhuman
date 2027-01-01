@@ -323,20 +323,15 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
         ink = ink * mix3(vec3(1.0), mix3(vec3(0.97, 0.84, 0.80), vec3(1.0, 0.76, 0.70), light), sat(red))
         let eye = sockets(q)
         let jaw = ramp(-112.0, -138.0, q.y + 0.20 * x) * ramp(-60.0, 10.0, v.rest.z * 1000.0)
-        s.open = s.open * (1.0 - 0.45 * jaw)
-        s.sun = s.sun * (1.0 - 0.50 * jaw)
+        // what a face is known by from afar: shade under the brows, the nose and the lower lip. The coarser heads have lost the hollows that made it
+        let far = 1.0 - seen(0.008, foot)
+        let hollow = eye.x * mix(0.22, 0.62, far) * ramp(-13.0, 6.0, q.y) + exp(0.0 - sq(x / 14.0) - sq((q.y + 56.0) / 5.0)) * mix(0.35, 0.60, far) + exp(0.0 - sq(x / 17.0) - sq((q.y + 91.0) / 5.0)) * 0.32
+        let shade_ = (1.0 - 0.45 * jaw) * (1.0 - hollow)
+        s.open = s.open * shade_
+        s.sun = s.sun * shade_
         ink = ink * mix3(vec3(1.0), vec3(0.84, 0.755, 0.745), eye.x * (0.70 + 0.35 * own.y)) * mix3(vec3(1.0), vec3(0.88, 0.82, 0.86), eye.y * (0.35 + 0.6 * v.face.x))
         // the forehead is paler and shines, so does the nose
         gloss = 0.28 + 0.30 * exp(0.0 - sq(x / 24.0) - sq((q.y - 42.0) / 18.0)) + 0.38 * exp(0.0 - sq(x / 10.0) - sq((q.y + 32.0) / 22.0)) + 0.18 * exp(0.0 - sq((x - 42.0) / 10.0) - sq((q.y + 20.0) / 9.0)) - 0.25 * eye.x
-        // ---- freckles on some of the fair ones, a few moles on most
-        if light > 0.55 && luck(seed, 35.0) < 0.34 { let c = cloud(grit, soft, v.rest * 430.0 + vec3(seed * 9.0))
-            let much = exp(0.0 - sq((q.y + 18.0) / 30.0) - sq(x / 58.0)) * (0.5 + luck(seed, 36.0))
-            ink = ink * mix3(vec3(1.0), vec3(0.74, 0.58, 0.46), ramp(0.60, 0.74, c.x) * much * mix(0.45, 1.0, seen(0.0022, foot))) }
-        for i in 0..3 { let k = i.to_f32() * 3.0 + 40.0
-            let m = vec2((luck(seed, k) - 0.5) * 110.0, luck(seed, k + 1.0) * 130.0 - 100.0)
-            let d = q - m
-            let wide = 0.7 + 1.1 * sq(luck(seed, k + 2.0))
-            ink = ink * mix3(vec3(1.0), vec3(0.30, 0.20, 0.16), ramp(wide + foot * 700.0, wide * 0.3, sqrt(dot(d, d))) * sat(wide / max(foot * 900.0, 0.1))) }
         // ---- lips
         let l = lips(q)
         if l.x > 0.0 { let rosy = mix3(vec3(0.66, 0.43, 0.42), vec3(0.86, 0.52, 0.50), light)
@@ -694,12 +689,12 @@ fn folded(v: Folk, side: vec3, top: bool, sewn: f32, foot: f32, soft: sampler, c
     let about = unit(cross(way, side) + vec3(0.00001))
     // each man and each piece has his own part of the picture
     let move = vec2(luck(v.own.x, if top { 21.0 } else { 22.0 }), luck(v.own.x, 23.0) + (if top && way.y > 0.9 { 0.0 } else { out * 0.13 }))
-    let fine = log2(max(foot * 1400.0, 1.0))
+    let fine = log2(max(foot * 640.0, 1.0))
     let a = creases.sample_level(soft, u + move, fine)
     let b = creases.sample_level(soft, vec2(u.y * 0.8, u.x * 1.0) + vec2(move.y, move.x), fine)
     let stiff = if sewn > 0.75 { 0.10 } else if sewn > 0.72 { 0.30 } else if sewn > 0.45 && sewn < 0.55 { 0.80 } else if sewn > 0.35 && sewn < 0.45 { 0.58 } else if top { 0.80 } else { 0.85 }
-    let da = (vec2(a.x, a.y) - vec2(0.5)) * (press * stiff * 1.70)
-    let db = (vec2(b.y, b.x) - vec2(0.5)) * (hang * stiff * 1.65)
+    let da = (vec2(a.x, a.y) - vec2(0.5)) * (press * stiff * 2.70)
+    let db = (vec2(b.y, b.x) - vec2(0.5)) * (hang * stiff * 2.70)
     let all = press + hang + 0.35
     Fold { n: unit(side - about * (da.x + db.x) - way * (da.y + db.y)), high: sat((a.z * press + b.z * hang + 0.35 * 0.6) / all) }
 }
@@ -743,7 +738,9 @@ fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: 
         s.n = turned(v.turn, bent(lie.n, slope, 1.0))
         // a valley sees its own two sides more than the sun
         ink = ink * (0.94 + 0.10 * blot) * mix(0.74, 1.04, ramp(0.05, 0.60, lie.high))
-        s.open = s.open * mix(0.66, 1.0, ramp(0.02, 0.45, lie.high))
+        let deep = ramp(0.02, 0.45, lie.high)
+        s.open = s.open * mix(0.52, 1.0, deep)
+        s.sun = s.sun * mix(0.60, 1.0, deep)
         if class == 4.0 { // denim: faded where it stands out and where it is sewn
             let thigh = ramp(0.20, 0.0, abs(v.rest.y - 0.74)) * ramp(-0.2, 0.8, side.z) + 0.7 * ramp(0.10, 0.0, abs(v.rest.y - 0.50)) * ramp(0.2, 0.9, side.z) + 0.5 * ramp(0.12, 0.0, abs(v.rest.y - 0.90)) * ramp(0.0, -0.8, side.z)
             let worn = sat(thigh * (0.20 + 0.45 * luck(v.own.x, 12.0)) + ramp(0.84, 1.0, v.ink.w) * 0.15 + (blot - 0.5) * 0.20 + (w2.x - 0.5) * 0.12 + (lie.high - 0.55) * 0.40 + wear * 0.3)

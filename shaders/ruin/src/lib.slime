@@ -245,7 +245,8 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
             lean = lean * (1.0 - 0.45 * on) }
         r.ink = mix3(r.ink, r.ink * vec3(0.50, 0.60, 0.33), sat(low * 0.9 + ramp(0.62, 0.3, m1) * 0.45))
         if v.kind.w > 0.05 { let crack = abs(value2(vec2(dot(v.rest, v.comb) * 2.6, dot(v.rest, unit(cross(v.comb, n) + vec3(0.0001))) * 30.0) + at * 40.0) - 0.5)
-            let k = ramp(0.10 * v.kind.w, 0.02, crack)
+            // the looser the boards, the wider their cracks
+            let k = ramp(0.02 + 0.10 * v.kind.w, 0.02, crack)
             r.ink = mix3(r.ink, r.ink * 0.12, k)
             // fresh wood shows where it is splintered
             r.ink = mix3(r.ink, vec3(0.42, 0.29, 0.16) * (0.6 + 0.6 * c.z), ramp(0.55, 0.75, value3(v.rest * 7.0 + vec3(3.0))) * v.kind.w * 0.8 * (1.0 - k)) } }

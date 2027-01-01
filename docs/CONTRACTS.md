@@ -91,7 +91,7 @@ light from all around in alpha), way (`TEX_WAY`: movement in uv, folded normal),
 Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)`. Things with holes `discard()`; grain that differs every frame is smoothed over time by the TAA.
 Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. Dust also leaves a mark in `TEX_WAY` (`Veil` in `shaders/fx`): where it hides the picture nothing is carried over from the last frame, or its own flow would comb it into streaks. The far shadow map stands still over the clearing and is drawn every
 fourth frame, when the middle one rests, or every sixth on weaker cards, which draw the middle one in every other frame: `Frame.due` says whose turn it is, and nothing is gathered for a map that rests. What casts a shadow asks
-`in_shade_once`: it is left out of a wide map if a finer one shows all of its shadow; shadows take the plainest model. What smears in the last pass is the lesser of two movements, that on the screen and that in the clearing (`TEX_PAST`, z and w): so neither the wood smears when the camera turns nor he when it follows him.
+`in_shade_once`: it is left out of a wide map if a finer one shows all of its shadow; shadows take the plainest model. What smears in the last pass is the lesser of two movements, that on the screen and that in the clearing (`TEX_PAST`, z and w): so neither the wood smears when the camera turns nor he when it follows him. `steadied` compares it with the last frame's as well: where somebody ran and now nobody does, the old picture is thrown away, or he would leave a ghost.
 `dapple` is what the high crowns let through of the sun: patches that wander, the same for the ground, for people, for fur and for the haze, so shafts end in the patches they make.
 Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
@@ -125,8 +125,8 @@ merry-go-round and the truck sound, `blows` everything that strikes. A new event
 The crowd, the wood and the music are the bed, and the bed makes way: `world_tick` and `tune` in `packages/speaker/src/lib.slime` turn it down while he roars, for an instant at each heavy blow, and the more the
 hotter the fight is. Two silences are kept free on purpose: the one before both fists come down, and the one after something too large to shout at. What is near is dry and full, what is far is thin, dull and
 wet (`place`). Measured over four whole fights, rendered without a
-browser from what the game told the speaker: -15 to -16.5 LUFS by the gated meter of EBU R 128, true peaks under -1 dB, the quiet tenth near -21; a strong hit stands 8 to 10 dB out of the quarter second
-before it, a slam or a landing 12 to 22, a full roar 4 to 9 dB out of the second and a half before it; the music lies 12 dB under all the rest. For small speakers every heavy blow has a part between 150 and
+browser from what the game told the speaker: -15 to -16.5 LUFS by the gated meter of EBU R 128, true peaks under -1 dB, the quiet tenth near -21; a strong hit stands 8 to 11 dB out of the quarter second
+before it, a slam or a landing 12 to 22, a full roar 3 to 10 dB out of the second and a half before it; the music lies 12 dB under all the rest. For small speakers every heavy blow has a part between 150 and
 400 Hz as well. Whoever adds a sound should keep those distances, rather than turn things up.
 
 ## Budgets (a middling laptop, 1080p, 60 frames)

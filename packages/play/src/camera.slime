@@ -21,7 +21,7 @@ const OPENING: f32 = 3.6   // seconds until it has come down to him at the begin
 const REST: f32 = -0.190   // how steeply it looks down when nobody asks for anything else
 // over his right shoulder: so far beside him, and so much turned toward him that his way and the middle of the picture meet some twenty metres ahead
 const BESIDE: f32 = 0.95
-const TOWARD: f32 = 0.060
+const TOWARD: f32 = 0.110
 pub struct Camera {
     view: i32, view_t: f32, from: Orbit, shown: Orbit, mix_t: f32, mix_long: f32,
     pub yaw: f32, pub pitch: f32, still: f32,                  // where the player looks; how long he has not moved the mouse

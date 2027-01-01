@@ -50,13 +50,13 @@ fn note_of(k: i32, i: i32, n: i32, r: f32, seed: u32) -> Note {
 fn song_loud(k: i32) -> f32 { match k { 0 => 0.20, 1 => 0.17, 2 => 0.20, 3 => 0.09, 4 => 0.16, 5 => 0.24, 6 => 0.18, 7 => 0.17, 8 => 0.13, _ => 0.15 } }
 
 @copy struct Bird { on: bool, kind: i32, i: i32, n: i32, t: f32, wait: f32, r: f32, seed: u32, p: f32, trill: f32, loud: f32, seat: Seat, now: f32, high: f32, note: Note, rough: f32 }
-@copy struct Cricket { seat: Seat, f: f32, p: f32, t: f32, every: f32, beats: i32, now: f32 }
+@copy struct Cricket { seat: Seat, f: f32, p: f32, t: f32, every: f32, now_every: f32, pace: f32, high: f32, beats: i32, now: f32 }
 
 pub struct Forest {
     bird: [Bird; 8], cricket: [Cricket; 4], pub d: Dice, z: u32, x: [f32; 64],
     /// 0: silent with fright, 1: at peace. Drifts back to what `peace` allows.
     pub calm: f32, pub peace: f32, next: f32, drip: f32, storm: f32, frog: f32,
-    leaf: [Sieve; 6], gust: [Sway; 2], cicada: [Sieve; 4], sing: [Sway; 2], rattle: [f32; 2], water: Seat, pour: [Sieve; 2], drops: [Sieve; 4], drop_b: [f32; 4], drop_c: [f32; 4], drop_i: i32,
+    leaf: [Sieve; 6], gust: [Sway; 2], warm: [Sway; 2], cicada: [Sieve; 4], sing: [Sway; 2], rattle: [f32; 2], water: Seat, pour: [Sieve; 2], drops: [Sieve; 4], drop_b: [f32; 4], drop_c: [f32; 4], drop_i: i32,
 }
 pub fn wake_forest(mut f: Forest, seed: u32) { f.d = dice(seed ^ 0x77u32)
     f.z = f.d.bits() | 1u32
@@ -68,7 +68,7 @@ pub fn wake_forest(mut f: Forest, seed: u32) { f.d = dice(seed ^ 0x77u32)
     f.frog = 2.0
     f.water = seat(vec3(-21.0, 1.0, -31.0), 5.0, 0.5)
     for i in 0..4 { let a = 1.1 + 1.7 * i.to_f32()
-        f.cricket[i.to_usize()] = Cricket { seat: seat(vec3(sine(a) * 31.0, 0.3, cosine(a) * 31.0), 9.0, 0.5), f: 3900.0 + 420.0 * i.to_f32() * f.d.span(0.7, 1.2), p: 0.0, t: 0.3 * i.to_f32(), every: f.d.span(0.42, 0.75), beats: 3 + (i & 1), now: 0.0 } } }
+        f.cricket[i.to_usize()] = Cricket { seat: seat(vec3(sine(a) * 31.0, 0.3, cosine(a) * 31.0), 9.0, 0.5), f: 3900.0 + 420.0 * i.to_f32() * f.d.span(0.7, 1.2), p: 0.0, t: 0.3 * i.to_f32(), every: f.d.span(0.42, 0.75), now_every: 0.5 + 0.2 * i.to_f32(), pace: 31.0, high: 1.0, beats: 3, now: 0.0 } } }
 
 impl Forest {
     /// Something terrible was heard: the birds stop, and the nearest take wing. `fright` 0..1.
@@ -85,11 +85,10 @@ impl Forest {
         let r = self.d.span(27.0, 62.0)
         vec3(sine(a) * r, self.d.span(5.0, 19.0), cosine(a) * r) }
     @no_alloc
-    fn sing(mut self, kind: i32, at: vec3, wait: f32, loud: f32) { for i in 0usize..8usize { if self.bird[i].on { continue }
+    fn sing(mut self, kind: i32, at: vec3, wait: f32, loud: f32, seed: u32) { for i in 0usize..8usize { if self.bird[i].on { continue }
             let extra = if kind == 1 || kind == 3 || kind == 8 { self.d.below(6) } else { self.d.below(2) }
             let high = self.d.span(0.93, 1.08)
-            let seed = self.d.bits()
-            let r = self.d.unit()
+            let r = hash1(5, seed)
             self.bird[i] = Bird { on: true, kind: kind, i: -1, n: NOTES[kind.to_usize()] + extra, t: 0.0, wait: wait, r: r, seed: seed, p: 0.0, trill: 0.0, loud: loud * song_loud(kind), seat: seat(at, 26.0, 1.0), now: 0.0, high: high, note: clear_note(1000.0, 1000.0, 1000.0, 0.0, 0.0, 0.0), rough: 0.0 }
             return } }
     /// The next tick of it.
@@ -111,12 +110,15 @@ impl Forest {
                 let kind = self.d.below(KINDS)
                 let at = self.perch()
                 let loud = self.d.span(0.5, 1.0) * (0.4 + 0.6 * self.calm)
-                self.sing(kind, at, 0.0, loud)
-                // one of its own answers
-                if self.d.luck(0.55) { let far = self.perch()
+                let song = self.d.bits()
+                self.sing(kind, at, 0.0, loud, song)
+                // one of its own answers with the same song from another tree, and now and then the first has more to say
+                if self.d.luck(0.6) { let far = self.perch()
                     let wait = self.d.span(1.6, 3.8)
                     let less = loud * self.d.span(0.35, 0.8)
-                    self.sing(kind, far, wait, less) } } }
+                    self.sing(kind, far, wait, less, song)
+                    if self.d.luck(0.4) { let then = wait + self.d.span(1.8, 3.6)
+                        self.sing(kind, at, then, loud * 0.9, song) } } } }
         self.drip -= TICK_T
         if self.drip <= 0.0 { self.drip = self.d.span(0.15, 2.2)
             let a = self.d.span(0.0, TAU)
@@ -152,18 +154,22 @@ impl Forest {
             let r = low(mut self.leaf[3], v, n0) * g0 * (0.5 + wr) + mid(mut self.leaf[4], v, n1) * 0.026 * wr * wr + mid(mut self.leaf[5], u, n2) * 0.013 * wr * wr
             bus.l[i] += l
             bus.r[i] += r } }
-    /// Cicadas that swell and sink on both sides, and four crickets, each at his own place.
+    /// Cicadas on both sides, who start up, run hot, slow down and stop for a while, and four crickets, each at his own place. None keeps exact time.
     @no_alloc
     fn insects(mut self, e: Ears, mut bus: Bus) {
         let hush = 0.25 + 0.75 * self.calm
-        let a = sat(0.35 + 0.5 * self.sing[0].next(0.09, white(mut self.z)))
-        let c = sat(0.35 + 0.5 * self.sing[1].next(0.07, white(mut self.z)))
-        let n0 = knob(4700.0, 13.0)
-        let n1 = knob(6900.0, 16.0)
+        let a = sat(0.25 + 0.8 * self.sing[0].next(0.09, white(mut self.z)))
+        let c = sat(0.25 + 0.8 * self.sing[1].next(0.07, white(mut self.z)))
+        let wa = self.warm[0].next(1.9, white(mut self.z))
+        let wc = self.warm[1].next(2.7, white(mut self.z))
+        let n0 = knob(4450.0 + 500.0 * a + 90.0 * wa, 11.0)
+        let n1 = knob(6500.0 + 700.0 * c + 120.0 * wc, 13.0)
+        let ra = (70.0 + 40.0 * a) * (1.0 + 0.10 * wa) * PERIOD
+        let rc = (98.0 + 48.0 * c) * (1.0 + 0.12 * wc) * PERIOD
         for i in 0usize..TICK { let u = white(mut self.z)
-            self.rattle[0] += 97.0 * PERIOD
+            self.rattle[0] += ra
             if self.rattle[0] >= 1.0 { self.rattle[0] -= 1.0 }
-            self.rattle[1] += 131.0 * PERIOD
+            self.rattle[1] += rc
             if self.rattle[1] >= 1.0 { self.rattle[1] -= 1.0 }
             let p = 1.0 - self.rattle[0]
             let q = 1.0 - self.rattle[1]
@@ -171,7 +177,7 @@ impl Forest {
             let r = mid(mut self.cicada[1], u * q * q, n1) * 0.046 * c * hush
             bus.l[i] += l + r * 0.3
             bus.r[i] += r + l * 0.25 }
-        for k in 0usize..4usize { chirp(mut self.cricket[k], mut self.x, hush)
+        for k in 0usize..4usize { chirp(mut self.cricket[k], mut self.x, mut self.z, hush)
             place(mut self.cricket[k].seat, self.x, e, mut bus) } }
     /// The trickle in the grotto: many small drops, each ringing in the hollow it makes.
     @no_alloc
@@ -227,16 +233,22 @@ fn warble(mut v: Bird, mut x: [f32; 64], mut z: u32) {
     v.now = want }
 /// The next tick of a cricket: a few beats of its wings, a rest.
 @no_alloc
-fn chirp(mut c: Cricket, mut x: [f32; 64], loud: f32) {
+fn chirp(mut c: Cricket, mut x: [f32; 64], mut z: u32, loud: f32) {
     c.t += TICK_T
-    if c.t > c.every { c.t -= c.every }
-    let b = c.t * 31.0
+    // now longer, now shorter, and sometimes he loses heart for a few seconds
+    if c.t > c.now_every { c.t = 0.0
+        let u = white(mut z)
+        c.beats = if u > 0.5 { 4 } else if u > -0.6 { 3 } else { 2 }
+        c.now_every = c.every * (1.0 + 0.22 * white(mut z)) + (if white(mut z) > 0.88 { 2.5 + 2.0 * white(mut z) } else { 0.0 })
+        c.pace = 31.0 + 3.0 * white(mut z)
+        c.high = 1.0 + 0.012 * white(mut z) }
+    let b = c.t * c.pace
     let n = b.trunc_i32()
     let u = b - n.to_f32()
     let want = if n < c.beats && u < 0.62 { sine(u / 0.62 * PI) * 0.042 * loud } else { 0.0 }
     let dg = (want - c.now) * PART
     for i in 0usize..TICK { c.now += dg
-        c.p += c.f * PERIOD
+        c.p += c.f * c.high * PERIOD
         if c.p >= 1.0 { c.p -= 1.0 }
         x[i] = wave(c.p) * c.now }
     c.now = want }

@@ -32,7 +32,7 @@ use arena.*
 use hear.*
 
 /// Filled with zeros before `open`.
-pub struct Voice { rate: f32, world: World, grove: Grove, bus: Bus, tape: Reel, band: Band, disc: Reel, guard: Guard, speed: f32, veil: f32, dark: [f32; 6], clear: [f32; 2], hush: f32, dream: f32, tune: f32, tap: f32, tap_f: f32, tap_p: f32, screen: i32, l: [f32; 128], r: [f32; 128], level: f32, up: f32 }
+pub struct Voice { rate: f32, world: World, grove: Grove, bus: Bus, tape: Reel, band: Band, disc: Reel, guard: Guard, speed: f32, veil: f32, dark: [f32; 6], clear: [f32; 2], hush: f32, dream: f32, tune: f32, tap: f32, tap_f: f32, tap_p: f32, drop: f32, drop_f: f32, drop_p: f32, was_slow: bool, screen: i32, l: [f32; 128], r: [f32; 128], level: f32, up: f32 }
 @export("open")
 pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     let s = seed.wrapping_to_u32()
@@ -43,7 +43,7 @@ pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     wake_forest(mut v.world.forest, s)
     open_arena(mut v.world.arena, s)
     open_gear(mut v.world.gear, s)
-    plant(mut v.grove, 1.5, 1.0)
+    plant(mut v.grove, 1.9, 1.0)
     seat_band(mut v.band, s)
     v.disc.at = 1.0
     stand_guard(mut v.guard)
@@ -71,7 +71,8 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
         v.band.tick()
         v.disc.feed(v.band.bus.l, v.band.bus.r) }
     v.disc.run(k, k)
-    v.veil += ((if n.screen == 2 { 0.05 } else { 1.0 - 0.86 * sat(n.slow * 1.2) }) - v.veil) * (1.0 - exp(0.0 - t / 0.08))
+    // and under a heap of men it is dark in the ears
+    v.veil += ((if n.screen == 2 { 0.05 } else { (1.0 - 0.86 * sat(n.slow * 1.2)) * (1.0 - 0.80 * v.world.mind.buried) }) - v.veil) * (1.0 - exp(0.0 - t / 0.08))
     v.up = min(v.up + t / 1.5, 1.0)
     let to = v.world.mind.loud * v.world.mind.loud * smooth(v.up) * (if n.screen == 2 { 0.35 } else { 1.0 })
     let from = v.level
@@ -113,6 +114,20 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
             v.l[i] += y
             v.r[i] += y } } else { v.tap = 0.0
         v.tap_p = 0.0 }
+    // as time runs out of breath the floor gives way: a deep note that falls, with enough above it for small speakers
+    let slow = n.slow > 0.45 && n.screen != 2
+    if slow && !v.was_slow { v.drop = 1.0
+        v.drop_f = 124.0
+        v.drop_p = 0.0 }
+    v.was_slow = slow
+    if v.drop > 0.001 { let g = v.world.mind.loud * 0.30
+        for i in 0usize..128usize { v.drop_f += (31.0 - v.drop_f) * 3.4 / v.rate
+            v.drop_p += v.drop_f / v.rate
+            if v.drop_p >= 1.0 { v.drop_p -= 1.0 }
+            v.drop -= v.drop * (if slow { 1.3 } else { 7.0 }) / v.rate
+            let y = (wave(v.drop_p) + 0.45 * bend(3.0 * wave(v.drop_p) + 0.6) + 0.16 * wave(3.0 * v.drop_p)) * v.drop * g
+            v.l[i] += y
+            v.r[i] += y } }
     for i in 0usize..6usize { v.dark[i] = tidy(v.dark[i]) }
     for i in 0usize..2usize { v.clear[i] = tidy(v.clear[i]) }
     v.guard.pass(mut v.l, mut v.r, v.rate)
@@ -125,6 +140,8 @@ fn conduct(mut v: Voice) { let n = v.world.mind.now
     v.band.heat = v.world.mind.heat
     v.band.wild = if v.world.mind.wild { 1.0 } else { 0.0 }
     v.band.row = n.combo
+    v.band.wave = v.world.mind.surge
+    v.band.still = v.world.arena.still
     v.band.last = if n.standing > 0.5 && n.standing < 10.5 { 1.0 } else { 0.0 } }
 /// The next 64 samples of the world.
 @no_alloc
@@ -142,8 +159,10 @@ fn world_tick(mut v: Voice) {
     fade_bus(mut v.bus, (1.0 - 0.10 * v.world.mind.heat) * (1.0 - 0.66 * v.world.mind.thump) * (1.0 - 0.66 * heat))
     v.world.gear.tick(e, mut v.world.bank, mut v.bus)
     v.world.bank.tick(e, mut v.bus)
-    fade_bus(mut v.bus, 1.0 - 0.74 * heat)
+    // but not his own hands on his chest
+    fade_bus(mut v.bus, 1.0 - 0.74 * heat * (1.0 - 0.8 * v.world.mind.drum))
     v.world.beast.give = 0.6 * v.world.mind.thump
+    v.world.beast.part = 0.5 * v.world.mind.drum
     v.world.beast.tick(e, mut v.bus)
     v.grove.answer(mut v.bus)
     v.tape.feed(v.bus.l, v.bus.r) }

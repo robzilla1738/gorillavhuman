@@ -1,6 +1,8 @@
-//! The music: drums as tall as a man, a plate of bronze, seeds in a gourd, low brass, strings, a choir, a flute, a few plucked tongues of steel. Nothing of it is recorded; every note is
-//! made here when its time comes. During the fight the parts come in and go out one by one with the heat of it, always on the beat, so it is never the
-//! same twice and never loud for nothing. Title, victory and defeat have pieces of their own.
+//! The music: drums as tall as a man, a plate of bronze, seeds in a gourd, a row of men who chant low, brass, strings, a choir, a flute, a few plucked
+//! tongues of steel. Nothing of it is recorded; every note is made here when its time comes. During the fight the parts come in and go out one by one
+//! with the heat of it, always on the beat. Which of its figures a drum plays next, when it leaves one out, when all but the men fall silent for two bars
+//! and through which chords the next eight bars go is left to chance, so nobody hears a loop. When everybody holds their breath the band does too.
+//! Title, victory and defeat have pieces of their own.
 use kit.*
 use crate.tone.*
 use crate.place.*
@@ -18,11 +20,16 @@ pub const PIECE_LOSE: i32 = 4
 const BIG_A: str = "9.....6...7....."
 const BIG_B: str = "9..5..6...7.5..."
 const BIG_C: str = "9.....6.7.7.7.89"
+const BIG_D: str = "9..6....7.5....."
+const BIG_E: str = "9.....5.....7..6"
 const DEEP_A: str = "..4.6..4..4.6.4."
 const DEEP_B: str = "6..4..6.4.6..46."
 const DEEP_C: str = "6.4.6.4.66446789"
+const DEEP_D: str = "...5.4....5.4..."
+const DEEP_E: str = "..44..6...44.66."
 const TIGHT_A: str = "5.34.534.5.34534"
 const TIGHT_B: str = "5334533453345567"
+const TIGHT_C: str = "..5...5...5..355"
 const RIM_A: str = "....6.......6..3"
 /// A gourd with seeds in it.
 const SEEDS: str = "3.5.4.6.3.5.4.64"
@@ -34,10 +41,19 @@ const STAB_D: str = "9..7..9....7.8.."
 const RUN_A: str = "a.aa.a.da.aa.b.a"
 const RUN_B: str = "a.aa.a.fa.aa.d.b"
 const RUN_C: str = "aamaahaakaahaifd"
-/// The roots of the eight bars the fight goes round in, above D, and whether the chord on it is major.
-const ROOTS: [i32; 16] = [0, 0, 0, 0, -4, 1, -2, 1, 0, 0, 0, 0, 3, 1, 1, 1]
+// A bar of the men: semitones above the root, only such as go with every chord; what is not followed by another is held.
+const MEN_A: str = "a.....a.h......."
+const MEN_B: str = "a..a..h...m....."
+const MEN_C: str = "a...a...a.a.a.h."
+const MEN_D: str = "h...m...h...a..."
+/// Three ways through eight bars: the roots above D, and whether the chord on it is major.
+const ROOTS: [i32; 48] = [0, 0, 0, 0, -4, 1, -2, 1, 0, 0, 0, 0, 3, 1, 1, 1,
+    0, 0, 5, 0, 0, 0, -4, 1, 5, 0, 0, 0, -5, 1, -5, 1,
+    0, 0, -2, 1, -4, 1, -2, 1, 0, 0, 3, 1, 5, 0, -5, 1]
 // Melodies: when (step of the piece), which key, how many steps.
 const CALL: [i32; 42] = [0, 50, 12, 12, 53, 4, 16, 57, 16, 32, 58, 8, 40, 57, 4, 44, 55, 4, 48, 55, 8, 56, 52, 8, 64, 62, 12, 76, 60, 4, 80, 57, 16, 96, 60, 8, 104, 57, 8, 112, 58, 16]
+/// What the brass has to say in his rage the other time.
+const CRY: [i32; 51] = [0, 62, 6, 6, 60, 2, 8, 57, 8, 16, 65, 12, 28, 64, 4, 32, 62, 8, 40, 65, 8, 48, 64, 12, 60, 60, 4, 64, 57, 12, 76, 62, 4, 80, 69, 12, 92, 67, 4, 96, 65, 8, 104, 60, 8, 112, 63, 8, 120, 58, 8]
 const SONG: [i32; 63] = [0, 62, 8, 8, 57, 4, 12, 62, 4, 16, 65, 8, 24, 64, 4, 28, 62, 4, 32, 60, 8, 40, 57, 4, 44, 60, 4, 48, 64, 10, 58, 60, 6, 64, 62, 6, 70, 69, 10,
     80, 67, 6, 86, 65, 4, 90, 64, 3, 93, 62, 3, 96, 65, 8, 104, 62, 8, 112, 64, 8, 120, 61, 8]
 const SONG_CHORDS: [i32; 40] = [38, 50, 57, 62, 65, 34, 53, 58, 62, 65, 41, 53, 57, 60, 65, 36, 52, 55, 60, 64, 38, 50, 57, 62, 65, 43, 50, 55, 58, 62, 34, 50, 53, 58, 62, 33, 49, 52, 57, 64]
@@ -62,6 +78,7 @@ const SHORT: i32 = 3
 const CHOIR: i32 = 4
 const FLUTE: i32 = 5
 const BASS: i32 = 6
+const MEN: i32 = 7
 /// One player, or a desk of them, on one note.
 @copy struct Tone { kind: i32, wait: f32, f: f32, age: f32, long: f32, loud: f32, now: f32, left: f32, right: f32, out: f32, p: [f32; 3], s: [Sieve; 4], sway: [Sway; 2], beat: f32 }
 const TONES: usize = 28usize
@@ -69,9 +86,14 @@ pub struct Band {
     tone: [Tone; 28], drums: Bank, hall: Grove, pub bus: Bus, d: Dice, z: u32, x: [f32; 64],
     /// What is to be played, and what the fight is like: 0..1, how the last ten feel, whether he rages.
     pub piece: i32, pub heat: f32, pub last: f32, pub wild: f32,
+    /// How hard they come running just now, and how still it is.
+    pub wave: f32, pub still: f32,
     /// How many blows in a row he has landed, and for how many of the marks on that way (`MARKS`) he has had his run of plucked notes.
     pub row: f32, marks: i32,
     plays: i32, step: i32, t: f32, rest: f32, was_wild: f32, part: [f32; 6],
+    /// Which way through the chords, which figure each drum has in this bar, who sits it out, for how many bars only the men are left, and whether the
+    /// band holds its breath.
+    way: i32, cry: bool, pick: [i32; 4], out: i32, bare: i32, held: bool,
 }
 pub fn seat_band(mut b: Band, seed: u32) { b.d = dice(seed ^ 0xbad5u32)
     b.z = b.d.bits() | 1u32
@@ -103,7 +125,8 @@ impl Band {
     // the drums, from the largest to the smallest
     @no_alloc
     fn big(mut self, p: f32) { if p <= 0.0 { return }
-        self.drums.brush(vec3(0.6, 0.0, 4.0), 30.0, 0.6, 0.10 + 0.50 * p * p)
+        let q = p * self.d.span(0.90, 1.08)
+        self.drums.brush(vec3(0.6, 0.0, 4.0), 30.0, 0.6, 0.10 + 0.50 * q * q)
         self.drums.pitch = self.d.span(0.98, 1.02)
         self.drums.boom(0.0, 122.0, 58.0, 0.020, if self.plays == PIECE_FIGHT { 0.40 } else { 0.62 }, 0.55, 1.0)
         self.drums.air(0.0, 0.001, 0.008, 0.09, 520.0, 230.0, 0.8, LOW, 0.9 * p)
@@ -111,15 +134,19 @@ impl Band {
         self.drums.strike(0.0, WOOD, 131.0, 1.9, 0.20, 0.55) }
     @no_alloc
     fn deep(mut self, p: f32, left: bool) { if p <= 0.0 { return }
-        self.drums.brush(vec3(if left { 2.4 } else { -2.4 }, 0.0, 3.2), 30.0, 0.5, 0.10 + 0.50 * p * p)
-        self.drums.pitch = (if left { 1.0 } else { 1.12 }) * self.d.span(0.98, 1.02)
+        let q = p * self.d.span(0.78, 1.12)
+        self.drums.brush(vec3(if left { 2.4 } else { -2.4 }, 0.0, 3.2), 30.0, 0.5, 0.10 + 0.50 * q * q)
+        self.drums.late = self.d.span(0.0, 0.011)
+        self.drums.pitch = (if left { 1.0 } else { 1.12 }) * self.d.span(0.97, 1.03)
         self.drums.boom(0.0, 168.0, 88.0, 0.016, 0.42, 0.35, 0.9)
         self.drums.air(0.0, 0.0008, 0.003, 0.045, 900.0, 420.0, 0.8, MID, 0.60 * p)
         self.drums.strike(0.0, WOOD, 218.0, 1.3, 0.3, 0.45) }
     @no_alloc
     fn tight(mut self, p: f32) { if p <= 0.0 { return }
-        self.drums.brush(vec3(-1.4, 0.0, 3.6), 30.0, 0.35, 0.05 + 0.30 * p * p)
-        self.drums.pitch = self.d.span(0.985, 1.015)
+        let q = p * self.d.span(0.70, 1.15)
+        self.drums.brush(vec3(-1.4, 0.0, 3.6), 30.0, 0.35, 0.05 + 0.30 * q * q)
+        self.drums.late = self.d.span(0.0, 0.009)
+        self.drums.pitch = self.d.span(0.97, 1.03)
         self.drums.boom(0.0, 520.0, 392.0, 0.008, 0.09, 0.2, 0.6)
         self.drums.air(0.0, 0.0005, 0.001, 0.035, 2600.0, 2000.0, 0.8, MID, 0.45) }
     @no_alloc
@@ -128,7 +155,9 @@ impl Band {
         self.drums.strike(0.0, WOOD, 880.0, 0.8, 0.85, 1.0) }
     @no_alloc
     fn seeds(mut self, p: f32) { if p <= 0.0 { return }
-        self.drums.brush(vec3(3.0, 0.0, 2.4), 30.0, 0.3, 0.30 * p)
+        let q = p * self.d.span(0.6, 1.15)
+        self.drums.brush(vec3(3.0, 0.0, 2.4), 30.0, 0.3, 0.30 * q)
+        self.drums.late = self.d.span(0.0, 0.012)
         self.drums.air(0.0, 0.010, 0.0, 0.030, 6200.0, 7600.0, 0.9, MID, 0.5)
         self.drums.air(0.028, 0.002, 0.0, 0.022, 8200.0, 8800.0, 1.2, MID, 0.5) }
     @no_alloc
@@ -188,49 +217,100 @@ impl Band {
         if round > 0 { self.seeds(hard(SEEDS, k) * 0.45) }
         if k == 10 && bar % 2 == 1 { self.big(0.30) }
         if bar == 7 && k >= 8 && round > 0 { self.deep(0.18 + 0.05 * (k - 8).to_f32(), k % 2 == 0) } }
+    /// What is left to chance: at the start of a bar who plays which figure, at the start of eight where they lead.
+    @no_alloc
+    fn choose(mut self, bar: i32, rage: bool) { if bar == 0 { // the cries of the brass go with the first way only
+            self.way = if rage { 0 } else { self.d.below(3) }
+            self.cry = self.d.luck(0.5) }
+        if rage && self.way != 0 { self.way = 0 }
+        for i in 0usize..4usize { self.pick[i] = self.d.below(4) }
+        self.out = if self.d.luck(0.34) { self.d.below(4) } else { -1 }
+        if self.bare > 0 { self.bare -= 1 } else if bar % 4 == 2 && !rage && self.wave < 0.3 && self.d.luck(0.3) { self.bare = 2 } }
     @no_alloc
     fn fight(mut self, n: i32, s: f32) { let bar = (n / 16) % 8
         let k = n % 16
-        let root = ROOTS[(bar * 2).to_usize()]
-        let major = ROOTS[(bar * 2 + 1).to_usize()] == 1
-        // what comes in with how much heat; a part that has come in stays to the end of the half bar
         let h = self.heat
+        let rage = self.wild > 0.5 || h > 0.84
+        if k == 0 { self.choose(bar, rage) }
+        let row = ((self.way * 8 + bar) * 2).to_usize()
+        let root = ROOTS[row]
+        let major = ROOTS[row + 1usize] == 1
+        // what comes in with how much heat; a part that has come in stays to the end of the half bar
         if k % 8 == 0 { let from = [0.0, 0.10, 0.24, 0.38, 0.52, 0.72]
             for i in 0usize..6usize { self.part[i] = smooth((h - from[i]) / 0.12 + (if i == 0usize { 1.0 } else { 0.0 })) } }
-        let p = self.part
+        let mut p = self.part
+        let bare = self.bare > 0
+        if bare { for i in 2usize..6usize { p[i] = 0.0 } }
         if k == 0 { self.note(BASS, 0.0, 38.0 + root.to_f32(), 15.5 * s, 0.08 + 0.09 * p[2], 0.0, 0.2)
             self.note(STRINGS, 0.0, 38.0 + root.to_f32(), 16.0 * s, 0.10 + 0.10 * p[1], -0.3, 0.5) }
-        // a heart that beats before anything happens
+        // a heart that beats before anything happens, a tongue of steel here and there, men who hum
         if p[1] < 0.5 { if k == 0 { self.big(0.42) }
-            if k == 3 { self.big(0.26) } }
-        let fill = bar == 7 || bar == 3 && p[4] > 0.5
+            if k == 3 { self.big(0.26) }
+            if k % 2 == 0 && self.d.luck(0.13) { let up = [0, 7, 12, if major { 16 } else { 15 }, 19][self.d.below(5).to_usize()]
+                let way = self.d.span(-0.7, 0.7)
+                let g = self.d.span(0.10, 0.20)
+                self.tongue(62.0 + (root + up).to_f32(), g, way) }
+            if k == 0 && bar % 2 == 0 && self.pick[3] < 2 { self.note(MEN, 0.05, 50.0 + root.to_f32(), 20.0 * s, 0.13, 0.2, 0.7)
+                self.note(MEN, 0.12, 45.0 + root.to_f32(), 20.0 * s, 0.11, -0.2, 0.7) } }
+        let wave = self.wave > 0.35
+        let fill = bar == 7 || bar == 3 && p[4] > 0.5 || wave
         let strong = 0.72 + 0.28 * h
-        self.big(hard(if fill { BIG_C } else if bar % 2 == 0 { BIG_A } else { BIG_B }, k) * p[1] * strong)
-        self.deep(hard(if fill { DEEP_C } else if bar % 2 == 0 { DEEP_A } else { DEEP_B }, k) * p[2] * strong, k % 4 < 2)
-        self.tight(hard(if p[5] > 0.5 || fill { TIGHT_B } else { TIGHT_A }, k) * p[3] * 0.9)
-        self.rim(hard(RIM_A, k) * p[2] * 0.8)
-        self.seeds(hard(SEEDS, k) * p[1])
+        let pick = self.pick
+        let heavy = max(p[1], if wave { 0.9 } else { 0.0 })
+        self.big(hard(if fill { BIG_C } else { match pick[0] { 0 => BIG_A, 1 => BIG_B, 2 => BIG_D, _ => BIG_E } }, k) * heavy * strong)
+        if self.out != 1 { let g = hard(if fill { DEEP_C } else { match self.pick[1] { 0 => DEEP_A, 1 => DEEP_B, 2 => DEEP_D, _ => DEEP_E } }, k) * max(p[2], if wave { 0.8 } else { 0.0 }) * strong
+            // now and then a finger falls where nothing is written
+            let ghost = g <= 0.0 && p[2] > 0.1 && self.d.luck(0.10)
+            self.deep(if ghost { 0.16 } else { g }, k % 4 < 2) }
+        if self.out != 2 { self.tight(hard(if p[5] > 0.5 || fill { TIGHT_B } else if pick[2] < 3 { TIGHT_A } else { TIGHT_C }, k) * p[3] * 0.9) }
+        if self.d.luck(0.8) { self.rim(hard(RIM_A, k) * p[2] * 0.8) }
+        if self.out != 3 { self.seeds(hard(SEEDS, k) * p[1]) }
         if k == 0 && bar % 4 == 0 { self.bronze(0.9 * p[3]) }
+        // the men: alone in the bars where the others are silent, all together when they come running, and through his rage
+        let men = if bare { 0.26 + 0.40 * self.part[3] } else if wave { 0.74 } else if rage { 0.60 } else if bar % 4 < 2 { 0.46 * p[3] } else { 0.0 }
+        if men > 0.03 { self.chant(if wave || rage && bar % 2 == 1 { MEN_C } else { match pick[3] { 0 => MEN_A, 1 => MEN_B, 2 => MEN_D, _ => MEN_A } }, k, root, s, men) }
         // the low strings drive
-        let c = (if p[5] > 0.5 && bar % 2 == 1 { RUN_C } else if bar % 2 == 0 { RUN_A } else { RUN_B }).as_bytes()[k.to_usize()].to_i32()
-        if c != 46 && p[2] > 0.02 { let key = 38.0 + (root + c - 97).to_f32()
-            let g = (if k % 4 == 0 { 0.40 } else { 0.26 }) * p[2]
+        let c = (if p[5] > 0.5 && bar % 2 == 1 { RUN_C } else if self.pick[2] % 2 == 0 { RUN_A } else { RUN_B }).as_bytes()[k.to_usize()].to_i32()
+        if c != 46 && p[2] > 0.02 { let mut up = c - 97
+            // what is written for D minor bends to the chord it stands on
+            if major { up = match up { 3 => 4, 8 => 9, _ => up } }
+            if up == 1 && root != -5 { up = 2 }
+            if up == 10 && (root == -4 || root == 1) { up = 11 }
+            let key = 38.0 + (root + up).to_f32()
+            let g = (if k % 4 == 0 { 0.40 } else { 0.26 }) * p[2] * self.d.span(0.8, 1.1)
             self.note(SHORT, 0.0, key, 0.12, g, -0.45, 0.35)
             if p[4] > 0.02 { self.note(SHORT, 0.0, key + 12.0, 0.1, g * 0.7 * p[4], 0.4, 0.4) } }
         // blows of brass
-        let b = hard(match bar % 4 { 0 => STAB_A, 1 => STAB_B, 2 => STAB_C, _ => STAB_D }, k) * p[4]
+        let b = hard(match (bar + self.pick[0] / 2) % 4 { 0 => STAB_A, 1 => STAB_B, 2 => STAB_C, _ => STAB_D }, k) * p[4]
         if b > 0.02 { let long = s * 1.8
             for i in 0..4 { let up = [0, 7, 12, if major { 16 } else { 15 }][i.to_usize()]
                 self.note(BRASS, 0.0, 38.0 + (root + up).to_f32(), long, b * (0.66 - 0.06 * i.to_f32()), 0.5 - 0.25 * i.to_f32(), 0.45) } }
         // and while he rages everybody
-        if self.wild > 0.5 || p[5] > 0.5 { self.tune(CALL, n % 128, s, BRASS, 0.0, 0.72, 0.25, 0.5)
-            self.tune(CALL, n % 128, s, BRASS, -12.0, 0.46, -0.1, 0.5)
+        if rage { let at = n % 128
+            if self.cry { self.tune(CALL, at, s, BRASS, 0.0, 0.72, 0.25, 0.5)
+                self.tune(CALL, at, s, BRASS, -12.0, 0.46, -0.1, 0.5) } else { self.tune(CRY, at, s, BRASS, 0.0, 0.72, 0.25, 0.5)
+                self.tune(CRY, at, s, BRASS, -12.0, 0.46, -0.1, 0.5) }
             if k == 0 { for i in 0..3 { let up = [0, if major { 4 } else { 3 }, 7][i.to_usize()]
                     self.note(CHOIR, 0.0, 62.0 + (root + up).to_f32(), 15.5 * s, 0.30, -0.5 + 0.5 * i.to_f32(), 0.8) } } }
-        // only few are left: one thin high note that will not go away
-        if self.last > 0.5 { let key = if bar % 4 == 3 { 87.0 } else { 86.0 }
-            self.note(SHORT, 0.0, key, 0.08, 0.07 + 0.04 * (k % 2).to_f32(), -0.5, 0.7)
-            if k == 0 { self.note(STRINGS, 0.0, key - 12.0, 15.5 * s, 0.06, 0.5, 0.8) } } }
+        // only few are left: one thin high string that will not go away, and dry wood that cannot keep still
+        if self.last > 0.5 { if k == 0 { let up = if major { 4 } else { 3 }
+                self.note(STRINGS, 0.0, 74.0 + root.to_f32(), 16.5 * s, 0.10, 0.5, 0.8)
+                if bar % 2 == 1 { self.note(STRINGS, 0.4, 74.0 + (root + up).to_f32(), 15.0 * s, 0.07, -0.5, 0.8) } }
+            if k % 2 == 1 && self.d.luck(0.32) { let g = self.d.span(0.10, 0.34)
+                self.rim(g) } } }
+    /// Step `k` of a bar of the men, each note held until the next, but no longer than they have breath.
+    @no_alloc
+    fn chant(mut self, bar: str, k: i32, root: i32, s: f32, loud: f32) { let b = bar.as_bytes()
+        let c = b[k.to_usize()].to_i32()
+        if c == 46 { return }
+        let mut long = 1
+        while k + long < 16 && long < 7 && b[(k + long).to_usize()].to_i32() == 46 { long += 1 }
+        let key = 38.0 + (root + c - 97).to_f32() + (if root < -2 { 12.0 } else { 0.0 })
+        let g = loud * self.d.span(0.85, 1.1) * (if k % 8 == 0 { 1.0 } else { 0.84 })
+        let t = long.to_f32() * s * 0.80
+        self.note(MEN, 0.0, key, t, g, -0.35, 0.5)
+        let after = self.d.span(0.004, 0.024)
+        self.note(MEN, after, key + 12.0, t, g * 0.42, 0.35, 0.5) }
     @no_alloc
     fn glory(mut self, n: i32, s: f32) { // three bars of triumph, then round and round in peace
         let at = if n < 64 { n } else { 64 + (n - 64) % 128 }
@@ -287,8 +367,12 @@ impl Band {
             self.t -= TICK_T
             if self.t <= 0.0 { self.t += s
                 self.step += 1
-                let n = self.step
-                self.due(n, s) } }
+                // nobody plays while everybody holds their breath, and they come back with the blow that ends it
+                let held = self.still > 0.5 && self.plays == PIECE_FIGHT
+                if self.held && !held { self.big(0.9) }
+                self.held = held
+                if !held { let n = self.step
+                    self.due(n, s) } } }
         for i in 0usize..TONES { if self.tone[i].kind != 0 { play(mut self.tone[i], mut self.x, mut self.z)
                 let t = self.tone[i]
                 for k in 0usize..TICK { let l = self.x[k] * t.left
@@ -308,9 +392,9 @@ fn play(mut t: Tone, mut x: [f32; 64], mut z: u32) {
         return }
     t.age += TICK_T
     let on = t.age < t.long
-    let up = match t.kind { BRASS => 0.045, STRINGS => 0.26, SHORT => 0.004, CHOIR => 0.32, FLUTE => 0.055, _ => 0.12 }
-    let down = match t.kind { BRASS => 0.10, STRINGS => 0.40, SHORT => 0.07, CHOIR => 0.5, FLUTE => 0.10, _ => 0.35 }
-    let want = if !on { 0.0 } else if t.kind == SHORT { exp(0.0 - t.age * 7.0) } else if t.kind == BRASS { 0.78 + 0.22 * exp(0.0 - t.age * 5.0) } else if t.kind == STRINGS || t.kind == CHOIR || t.kind == BASS { 0.5 + 0.5 * sine(sat(t.age / t.long) * PI) } else { 1.0 }
+    let up = match t.kind { BRASS => 0.045, STRINGS => 0.26, SHORT => 0.004, CHOIR => 0.32, FLUTE => 0.055, MEN => 0.030, _ => 0.12 }
+    let down = match t.kind { BRASS => 0.10, STRINGS => 0.40, SHORT => 0.07, CHOIR => 0.5, FLUTE => 0.10, MEN => 0.085, _ => 0.35 }
+    let want = if !on { 0.0 } else if t.kind == SHORT { exp(0.0 - t.age * 7.0) } else if t.kind == BRASS { 0.78 + 0.22 * exp(0.0 - t.age * 5.0) } else if t.kind == MEN { 0.55 + 0.45 * exp(0.0 - t.age * 3.5) } else if t.kind == STRINGS || t.kind == CHOIR || t.kind == BASS { 0.5 + 0.5 * sine(sat(t.age / t.long) * PI) } else { 1.0 }
     let from = t.now
     t.now += (want - t.now) * tick_follow(if on { up } else { down })
     if !on && t.now < 0.0006 { t.kind = 0 }
@@ -381,6 +465,28 @@ fn play(mut t: Tone, mut x: [f32; 64], mut z: u32) {
                 t.s[3].a += (s - t.s[3].a) * dull
                 let y = through(mut t.s[2], through(mut t.s[1], through(mut t.s[0], t.s[3].a, n0), n1), n2)
                 x[i] = y * env * g * 0.55 } },
+        MEN => { // a dozen throats low in the chest: they slide up into the note, open from o to a, and no two agree
+            let slide = 1.0 - 0.06 * exp(0.0 - t.age * 16.0) - (if on { 0.0 } else { 0.05 * (1.0 - e) })
+            let d0 = t.f * slide * (1.0 + 0.008 * a) * PERIOD
+            let d1 = t.f * slide * (1.011 + 0.009 * b) * PERIOD
+            let d2 = t.f * slide * (0.988 - 0.008 * a * b) * PERIOD
+            let open = e * smooth(g * 2.2 - 0.3)
+            let n0 = hollow(400.0 + 260.0 * open, 90.0)
+            let n1 = hollow(780.0 + 330.0 * open, 110.0)
+            let n2 = hollow(2450.0 + 100.0 * b, 190.0)
+            let dull = below(700.0 + 2600.0 * open)
+            let breath = 0.05 + 0.5 * exp(0.0 - t.age * 26.0)
+            for i in 0usize..TICK { env += de
+                t.p[0] += d0
+                if t.p[0] >= 1.0 { t.p[0] -= 1.0 }
+                t.p[1] += d1
+                if t.p[1] >= 1.0 { t.p[1] -= 1.0 }
+                t.p[2] += d2
+                if t.p[2] >= 1.0 { t.p[2] -= 1.0 }
+                let s = (saw(t.p[0], d0) + saw(t.p[1], d1) + saw(t.p[2], d2)) * 0.24 + white(mut z) * breath * 0.25
+                t.s[3].a += (s - t.s[3].a) * dull
+                let y = through(mut t.s[2], through(mut t.s[1], through(mut t.s[0], t.s[3].a, n0), n1), n2)
+                x[i] = bend(y * 0.9 + t.s[3].a * 0.35) * env * g * 1.15 } },
         FLUTE => { let d = t.f * (1.0 + 0.006 * shake - 0.02 * exp(0.0 - t.age * 30.0)) * PERIOD
             let n0 = knob(t.f * 1.02, 5.0)
             let n1 = knob(2600.0, 0.7)
@@ -405,5 +511,5 @@ fn play(mut t: Tone, mut x: [f32; 64], mut z: u32) {
         t.s[k].b = tidy(t.s[k].b) } }
 
 test "every bar has sixteen steps" {
-    for s in [BIG_A, BIG_B, BIG_C, DEEP_A, DEEP_B, DEEP_C, TIGHT_A, TIGHT_B, RIM_A, STAB_A, STAB_B, STAB_C, STAB_D, RUN_A, RUN_B, RUN_C] { assert s.as_bytes().len() == 16usize }
+    for s in [BIG_A, BIG_B, BIG_C, DEEP_A, DEEP_B, DEEP_C, TIGHT_A, TIGHT_B, BIG_D, BIG_E, DEEP_D, DEEP_E, TIGHT_C, MEN_A, MEN_B, MEN_C, MEN_D, RIM_A, STAB_A, STAB_B, STAB_C, STAB_D, RUN_A, RUN_B, RUN_C] { assert s.as_bytes().len() == 16usize }
 }

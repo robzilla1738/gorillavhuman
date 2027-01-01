@@ -5,7 +5,7 @@ use crate.names.*
 
 pub const INBOX: i32 = 4094
 pub const OUTBOX: i32 = 1572864
-/// The page's own objects. Numbers of objects: 1..7 and 14 the page, 8..13 and 100.. `Device`, 20.. packages/play.
+/// The page's own objects. Numbers of objects: 1..7 and 14 the page, 8..13, 15 and 100.. `Device`, 20.. packages/play.
 pub const WINDOW: i32 = 1
 pub const DOCUMENT: i32 = 2
 pub const CANVAS: i32 = 3

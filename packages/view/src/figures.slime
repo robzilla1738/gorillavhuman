@@ -20,7 +20,7 @@ const SLOT_GRIT: i32 = 17
 const SLOT_CREASES: i32 = 18
 const MESH_BODY: i32 = 10       // three numbers each: the finest, then its levels
 const MESH_HAIR: i32 = 60       // and so for hair and heads
-const MESH_HEAD: i32 = 105
+const MESH_HEAD: i32 = 108
 const ROW: i32 = 384            // numbers in a line of the bone texture
 // Lines of the bone texture: the gorilla and where it was a frame ago, then twice a hundred men. Which hundred is now and which was a frame ago
 // changes every frame, so only what is new goes to the card.
@@ -85,6 +85,7 @@ const C_LONG: i32 = 11
 const C_WAVES: i32 = 12
 const C_BUN: i32 = 13
 const C_PIXIE: i32 = 14
+const BEARD: i32 = 15        // the last of the hair meshes
 const C_BUZZ: i32 = 15
 const C_WREATH: i32 = 16
 const C_BALD: i32 = 17
@@ -95,7 +96,7 @@ const CUTS: [[i32; 8]; 14] = [
     [C_CAP, C_CAP, C_BUZZ, C_CROP, C_BALD, C_CAP, C_PART, C_WREATH], [C_CROP, C_SHAG, C_PART, C_SLICK, C_BUZZ, C_CAP, C_CROP, C_BEANIE], [C_TAIL, C_LONG, C_WAVES, C_BOB, C_BUN, C_PIXIE, C_TAIL, C_CAP],
     [C_BOB, C_LONG, C_TAIL, C_BUN, C_LONG, C_PIXIE, C_BOB, C_TAIL], [C_AFRO, C_CURLS, C_BUN, C_AFRO, C_CURLS, C_TAIL, C_BEANIE, C_BUZZ], [C_BUN, C_BOB, C_PIXIE, C_WAVES, C_BUN, C_PIXIE, C_BOB, C_TAIL],
     [C_WAVES, C_LONG, C_TAIL, C_CURLS, C_WAVES, C_BUN, C_BOB, C_LONG], [C_PIXIE, C_BOB, C_WAVES, C_TAIL, C_BUN, C_LONG, C_CURLS, C_BEANIE]]
-const SKINS: [u32; 8] = [0xeccbb5u32, 0xe2ba9cu32, 0xd2a380u32, 0xb98762u32, 0x996a49u32, 0x785036u32, 0x573826u32, 0x3d281eu32]
+const SKINS: [u32; 8] = [0xd2ad99u32, 0xc9a084u32, 0xba8c6cu32, 0xa27553u32, 0x865b3fu32, 0x68452fu32, 0x4d3222u32, 0x38241bu32]
 const DARK_HAIR: [u32; 3] = [0x14100eu32, 0x1d1511u32, 0x2b1e16u32]
 const LIGHT_HAIR: [u32; 9] = [0x2b1e16u32, 0x3b281bu32, 0x3b281bu32, 0x54391fu32, 0x6a4a2eu32, 0x8b6a42u32, 0xb0905cu32, 0x63381fu32, 0x1d1511u32]
 const GREY_HAIR: [u32; 3] = [0x75706au32, 0x9a948bu32, 0xc2bdb3u32]
@@ -128,7 +129,7 @@ fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11
     let keeper = who.keeper
     let woman = who.woman
     let body = if keeper { B_KEEPER } else if woman { WOMENS[d.below(15).to_usize()] } else { MENS[d.below(20).to_usize()] }
-    let head = if keeper { 6 } else if woman { 8 + d.below(6) } else { MEN_HEADS[d.below(16).to_usize()] }
+    let head = if keeper { [6, 1, 5, 0, 3][d.below(5).to_usize()] } else if woman { 8 + d.below(6) } else { MEN_HEADS[d.below(16).to_usize()] }
     let h = head.to_usize()
     let cut = if keeper { C_CAP } else { CUTS[h][d.below(8).to_usize()] }
     let tone = PALE[h] + d.below(DARK[h] - PALE[h] + 1)
@@ -151,7 +152,7 @@ fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11
 
 /// How much two people look alike, as somebody sees it who looks over the crowd.
 fn alike(a: Dress, b: Dress) -> f32 { let mut x = 0.0
-    if a.head == b.head { x += 3.0 }
+    if a.head == b.head { x += if a.cut == b.cut { 7.0 } else { 3.0 } }
     if a.cut == b.cut { x += 2.5 + (if a.cut > C_BEANIE { 0.5 } else { 0.0 }) }
     if a.body == b.body { x += 1.0 }
     x + 1.6 * close(a.hair, b.hair) + 1.6 * close(a.top, b.top) + 0.8 * close(a.skin, b.skin) + 0.5 * close(a.bottom, b.bottom) }
@@ -162,7 +163,7 @@ fn close(a: u32, b: u32) -> f32 { let mut x = 0.0
 /// Dresses the hundred one after the other, each so that he differs from those who stand near him when the fight begins: they come in a spiral, so
 /// his neighbours are those so many numbers before him.
 fn dress_all(mut who: [Dress; 100]) { for k in 0..FOLK { let mut best = 1000.0
-        for t in 0..14 { let o = dressed(k, t)
+        for t in 0..18 { let o = dressed(k, t)
             let mut x = t.to_f32() * 0.01
             for n in [1, 2, 3, 5, 8, 13, 21, 34, 55] { if n > k { break }
                 let a = alike(o, who[(k - n).to_usize()])
@@ -182,7 +183,7 @@ pub fn open_figures(mut g: Figures, mut l: Link, mut d: Device, pack: [u32]) {
     g.heads = 0
     while g.heads < 14 && three_of(mut l, mut d, pack, MESH_HEAD + g.heads * 3, "head{g.heads}") { g.heads += 1 }
     g.hairs = 0
-    while g.hairs < 15 && three_of(mut l, mut d, pack, MESH_HAIR + g.hairs * 3, "hair{g.hairs}") { g.hairs += 1 }
+    while g.hairs < 16 && three_of(mut l, mut d, pack, MESH_HAIR + g.hairs * 3, "hair{g.hairs}") { g.hairs += 1 }
     dress_all(mut g.who)
     for k in 0usize..100usize { g.who[k].body = g.who[k].body % max(g.bodies, 1)
         g.who[k].head = g.who[k].head % max(g.heads, 1) }
@@ -217,10 +218,11 @@ const SHADE_HEADS: [i32; 14] = [0, 0, 2, 0, 0, 0, 2, 0, 8, 8, 8, 8, 8, 2]
 const FAR_HAIRS: [i32; 15] = [0, 0, 2, 3, 4, 5, 2, 7, 8, 9, 10, 11, 12, 13, 0]
 const SHADE_HAIRS: [i32; 15] = [0, 0, 0, 3, 4, 5, 0, 0, 8, 9, 10, 11, 11, 13, 0]
 const SHADE_BODIES: [i32; 16] = [0, 1, 2, 0, 0, 0, 6, 7, 8, 9, 7, 0, 12, 13, 14, 7]
-/// The mesh for one part of a man, counted in threes: a body (0), a head (1) or his hair (2), at a level; -1 where there is none.
+/// The mesh for one part of a man, counted in threes: a body (0), a head (1), his hair (2) or his beard (3), at a level; -1 where there is none.
 fn mesh_of(o: Dress, part: i32, level: i32, main_: bool) -> i32 {
     let k = match part { 0 => if level < 2 || main_ { o.body } else { SHADE_BODIES[o.body.to_usize()] },
         1 => if level < 2 { o.head } else if main_ { FAR_HEADS[o.head.to_usize()] } else { SHADE_HEADS[o.head.to_usize()] },
+        3 => if o.beard < 0.6 || level > 1 || !main_ || o.head == 2 || o.head == 6 { return -1 } else { BEARD },
         _ => if o.cut > C_PIXIE { return -1 } else if level < 2 { o.cut } else if main_ { FAR_HAIRS[o.cut.to_usize()] } else { SHADE_HAIRS[o.cut.to_usize()] } }
     k * 3 + level }
 fn mesh_at(d: Device, part: i32, m: i32) -> i32 { match part { 0 => level(d, MESH_BODY + m / 3 * 3, m % 3), 1 => level(d, MESH_HEAD + m / 3 * 3, m % 3), _ => level(d, MESH_HAIR + m / 3 * 3, m % 3) } }
@@ -301,7 +303,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                 share[n] = e.next
                 lod[n] = e.level + 1
                 n += 1usize } }
-        for part in 0..3 { let kinds = if part == 0 { g.bodies } else if part == 1 { g.heads } else { g.hairs }
+        for part in 0..4 { let kinds = if part == 0 { g.bodies } else if part == 1 { g.heads } else { g.hairs }
             // sorted by mesh: counted first, then put in their places
             let mut many = [0; 64]
             for i in 0usize..n { let o = g.who[who[i].to_usize()]
@@ -341,11 +343,11 @@ fn send_lines(g: Figures, mut l: Link, mut d: Device, first: i32, many: i32) {
     d.pixels(mut l, TEX_BONES, 0, 0, first, 96, many)
     l.view(V_F32, many * ROW)
     for i in (first * ROW).to_usize()..((first + many) * ROW).to_usize() { l.put(g.rows[i].to_bits()) } }
-/// One man's body (part 0), head (1) or hair (2) into the stream, as `person_at` in shaders/solid reads it.
+/// One man's body (part 0), head (1), hair (2) or beard (3) into the stream, as `person_at` in shaders/solid reads it.
 fn person(mut g: Figures, at: i32, m: Man, k: i32, line: i32, part: i32, share: f32, hair: f32, time: f32) { let o = g.who[k.to_usize()]
     let f = g.show[k.to_usize()]
     let a = vec4(line.to_f32(), share, if part > 0 { 0.0 - m.size } else { m.size }, m.seed)
-    if part == 1 { thing(mut g, at, a, vec4(o.line, m.grit, f[F_OPEN], max(f[F_SHUT], blink(m, k, time))), vec4(pack3(f[F_INNER], f[F_OUTER], f[F_FROWN]), o.beard, m.dirt, m.flash),
+    if part == 1 || part == 3 { thing(mut g, at, a, vec4(if part == 1 { o.line } else { 0.0 }, m.grit, f[F_OPEN], max(f[F_SHUT], blink(m, k, time))), vec4(pack3(f[F_INNER], f[F_OUTER], f[F_FROWN]), o.beard, m.dirt, m.flash),
             vec4(o.skin.to_f32(), o.hair.to_f32(), pack3(f[F_SNARL], f[F_SMILE], f[F_WIDE]), pack3(f[F_LOOK_X] * 0.5 + 0.5, f[F_LOOK_Y] * 0.5 + 0.5, f[F_SQUINT])))
         return }
     let hung = g.swing[k.to_usize()].off * (1.0 / 0.30) + vec3(0.50196)

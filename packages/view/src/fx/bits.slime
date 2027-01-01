@@ -166,8 +166,8 @@ pub fn send_bits(g: Bits, mut l: Link, f: Frame) {
     for k in 0usize..4usize { for i in 0usize..HARDS.to_usize() { let b = g.hard[i]
             if b.size > 0.0 && b.leaf == k.to_f32() && in_sight(f, b.at, 0.6) { let o = if b.old.w < 0.0 { b.old * -1.0 } else { b.old }
                 sixteen(mut l, vec4(-1.0, b.at - b.step), vec4(b.at, shrink(b)), b.turn, vec4(o.xyz, 30.0 + floor(b.own * 60.0) + 0.3)) } } } }
-pub fn draw_solid(g: Bits, mut l: Link, mut d: Device, main: bool, shadow: i32) {
-    d.sprites(mut l, if main { PIPE_GREEN } else { PIPE_GREEN_SHADOW }, 36, STREAM_BITS, g.first[0], g.count[0])
+pub fn draw_solid(g: Bits, mut l: Link, mut d: Device, main: bool, thin: bool, shadow: i32) {
+    if thin { d.sprites(mut l, if main { PIPE_GREEN } else { PIPE_GREEN_SHADOW }, 36, STREAM_BITS, g.first[0], g.count[0]) }
     d.sprites(mut l, if main { PIPE_CLOD } else { PIPE_CLOD_SHADOW }, 96, STREAM_BITS, g.first[1], g.count[1])
     for k in 0..4 { let n = g.count[(k + 2).to_usize()]
         if n <= 0 { continue }

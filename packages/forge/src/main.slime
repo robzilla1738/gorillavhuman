@@ -37,8 +37,10 @@ fn on_one_bone(s: Shape) -> Shape { let mut o = Shape { corners: s.corners.clone
 fn finish(name: str, s: Shape, levels: [f32; 3], bones: i32, looks: f32) uses { Fs, Console } {
     let plain = if bones == 0 { on_one_bone(s) } else { shape() }
     let r = if bones == 0 { inspect(plain, 1) } else { inspect(s, bones) }
-    println("{name}: {r.corners} corners, {r.faces} triangles, from {r.lo.x} {r.lo.y} {r.lo.z} to {r.hi.x} {r.hi.y} {r.hi.z}, {if r.sound() { "sound" } else { "UNSOUND" }}")
-    if !r.sound() { println("  lost {r.lost} thin {r.thin} inward {r.inward} loose {r.loose} volume {r.volume}") }
+    // strips of hair enclose nothing
+    let sound = r.sound() || bones == 0 && r.lost == 0 && r.thin == 0
+    println("{name}: {r.corners} corners, {r.faces} triangles, from {r.lo.x} {r.lo.y} {r.lo.z} to {r.hi.x} {r.hi.y} {r.hi.z}, {if sound { "sound" } else { "UNSOUND" }}")
+    if !sound { println("  lost {r.lost} thin {r.thin} inward {r.inward} loose {r.loose} volume {r.volume}") }
     let all = s.corners.len() / WORDS
     let faces = in_order(s.indices, all)
     // corners in the order in which triangles want them

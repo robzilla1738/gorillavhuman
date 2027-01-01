@@ -13,6 +13,7 @@ pub mod beast
 pub mod people
 pub mod forest
 pub mod grove
+pub mod band
 pub mod reel
 pub mod hear
 use tone.*
@@ -22,11 +23,12 @@ use beast.*
 use people.*
 use forest.*
 use grove.*
+use band.*
 use reel.*
 use hear.*
 
 /// Filled with zeros before `open`.
-pub struct Voice { rate: f32, world: World, grove: Grove, bus: Bus, tape: Reel, guard: Guard, speed: f32, veil: f32, dark: [f32; 4], duck: f32, l: [f32; 128], r: [f32; 128], level: f32, up: f32 }
+pub struct Voice { rate: f32, world: World, grove: Grove, bus: Bus, tape: Reel, band: Band, disc: Reel, guard: Guard, speed: f32, veil: f32, dark: [f32; 6], hush: f32, dream: f32, tune: f32, l: [f32; 128], r: [f32; 128], level: f32, up: f32 }
 @export("open")
 pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     let s = seed.wrapping_to_u32()
@@ -35,11 +37,15 @@ pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     open_beast(mut v.world.beast, s ^ 0xab5u32)
     gather_people(mut v.world.people, s)
     wake_forest(mut v.world.forest, s)
-    plant(mut v.grove, 1.5)
+    plant(mut v.grove, 1.5, 1.0)
+    seat_band(mut v.band, s)
+    v.disc.at = 1.0
     stand_guard(mut v.guard)
     v.tape.at = 1.0
     v.speed = 1.0
     v.veil = 1.0
+    v.hush = 1.0
+    v.dream = 1.0
     v.level = 1.0 }
 /// A message from the game: see `hear`.
 @export("tell")
@@ -55,23 +61,44 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     let k = RATE / v.rate
     while v.tape.hungry(max(was, v.speed) * k) { world_tick(mut v) }
     v.tape.run(was * k, v.speed * k)
+    while v.disc.hungry(k) { conduct(mut v)
+        v.band.tick()
+        v.disc.feed(v.band.bus.l, v.band.bus.r) }
+    v.disc.run(k, k)
     v.veil += ((if n.screen == 2 { 0.05 } else { 1.0 - 0.86 * sat(n.slow * 1.2) }) - v.veil) * (1.0 - exp(0.0 - t / 0.08))
     v.up = min(v.up + t / 1.5, 1.0)
     let to = v.world.mind.loud * v.world.mind.loud * smooth(v.up) * (if n.screen == 2 { 0.35 } else { 1.0 })
     let from = v.level
     v.level += (to - from) * (1.0 - exp(0.0 - t / 0.05))
     let w = v.veil
-    for i in 0usize..128usize { let g = (from + (v.level - from) * i.to_f32() * 0.0078125) * 1.25
+    // while the title waits the fight is only a dream behind the music
+    v.dream += ((if n.screen == 0 { 0.5 } else { 1.0 }) - v.dream) * (1.0 - exp(0.0 - t / 0.5))
+    v.hush += ((if n.screen == 2 { 0.06 } else { 1.0 - 0.45 * n.slow }) - v.hush) * (1.0 - exp(0.0 - t / 0.10))
+    let tune = 0.80 * (1.0 - 0.42 * sat(v.world.beast.heat))
+    let tune0 = v.tune
+    v.tune += (tune - v.tune) * (1.0 - exp(0.0 - t / 0.12))
+    for i in 0usize..128usize { let u = i.to_f32() * 0.0078125
+        let g = (from + (v.level - from) * u) * 1.25
+        let h = tune0 + (v.tune - tune0) * u
         v.dark[0] += (v.tape.l_now[i] - v.dark[0]) * w
         v.dark[1] += (v.dark[0] - v.dark[1]) * w
         v.dark[2] += (v.tape.r_now[i] - v.dark[2]) * w
         v.dark[3] += (v.dark[2] - v.dark[3]) * w
-        v.l[i] = v.dark[1] * g
-        v.r[i] = v.dark[3] * g }
-    for i in 0usize..4usize { v.dark[i] = tidy(v.dark[i]) }
+        v.dark[4] += (v.disc.l_now[i] - v.dark[4]) * v.hush
+        v.dark[5] += (v.disc.r_now[i] - v.dark[5]) * v.hush
+        v.l[i] = (v.dark[1] * v.dream + v.dark[4] * h) * g
+        v.r[i] = (v.dark[3] * v.dream + v.dark[5] * h) * g }
+    for i in 0usize..6usize { v.dark[i] = tidy(v.dark[i]) }
     v.guard.pass(mut v.l, mut v.r, v.rate)
     for i in 0usize..128usize { pcm[i] = v.l[i]
         pcm[128usize + i] = v.r[i] } }
+/// Tells the band what to play now.
+@no_alloc
+fn conduct(mut v: Voice) { let n = v.world.mind.now
+    v.band.piece = if !v.world.mind.told { PIECE_NONE } else if n.over == 1 { PIECE_WIN } else if n.over == 2 { PIECE_LOSE } else if n.screen == 0 || n.screen == 4 && v.band.piece != PIECE_FIGHT { PIECE_TITLE } else { PIECE_FIGHT }
+    v.band.heat = v.world.mind.heat
+    v.band.wild = if v.world.mind.wild { 1.0 } else { 0.0 }
+    v.band.last = if n.standing > 0.5 && n.standing < 10.5 { 1.0 } else { 0.0 } }
 /// The next 64 samples of the world.
 @no_alloc
 fn world_tick(mut v: Voice) {

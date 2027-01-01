@@ -559,7 +559,9 @@ fn faces(mut w: ApeWalk, a: ApeWant, p: Pose, dt: f32, mut t: [vec4; 32], mut at
     join(A_LIP, hinge(-0.40 * sat(p.v[C_LIP])), mut t, mut at)
     // the whole lip is drawn up, off the gums
     at[A_LIP.to_usize()] = at[A_LIP.to_usize()] + qrot(t[A_HEAD.to_usize()], vec3(0.0, 0.013, -0.002)) * sat(p.v[C_LIP])
-    join(A_BROW, hinge(0.16 * sat(p.v[C_BROW])), mut t, mut at)
+    join(A_BROW, hinge(0.19 * sat(p.v[C_BROW])), mut t, mut at)
+    // and the brow is pressed down onto the eyes
+    at[A_BROW.to_usize()] = at[A_BROW.to_usize()] - qrot(t[A_HEAD.to_usize()], vec3(0.0, 0.0035, 0.0)) * sat(p.v[C_BROW])
     // eyes get there before the head, and dart about a little when there is nothing to do
     w.eyes_left -= dt
     if w.eyes_left <= 0.0 { let n = (w.time * 60.0).trunc_i32()

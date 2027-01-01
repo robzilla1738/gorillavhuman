@@ -12,9 +12,7 @@ pub struct Mood { pub open: f32, pub shut: f32, pub inner: f32, pub outer: f32, 
 pub fn three(x: f32) -> vec3 { let r = floor(x / 65536.0)
     let g = floor((x - r * 65536.0) / 256.0)
     vec3(r, g, x - r * 65536.0 - g * 256.0) * (1.0 / 255.0) }
-pub fn spot_of(j: vec4u) -> vec2 { let x = (j.x + j.y * 256u32).to_f32() * 0.0000152590219
-    let y = (j.z + j.w * 256u32).to_f32() * 0.0000152590219
-    (vec2(x, y) - vec2(0.5)) * 500.0 }
+pub fn spot_of(j: vec4) -> vec2 { (vec2(j.x + j.y * 256.0, j.z + j.w * 256.0) * 0.0000152590219 - vec2(0.5)) * 500.0 }
 /// A head hangs on head, neck and chest; how much on which follows from where a corner is. Hair goes with the head longer.
 pub fn head_shares(p: vec3, hairy: bool) -> vec4 { let y = (p.y - EYE.y) * 1000.0
     if hairy { let h = ramp(-150.0, -70.0, y)

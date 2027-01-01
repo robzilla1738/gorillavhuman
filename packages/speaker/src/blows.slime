@@ -89,7 +89,7 @@ pub fn leap(mut b: Bank, at: vec3, power: f32) {
 /// A cupped palm on a chest full of air.
 @no_alloc
 pub fn beat(mut b: Bank, at: vec3, power: f32, hand: i32) {
-    b.brush(at, 26.0, 0.9, 0.70 + 0.70 * power)
+    b.brush(at, 26.0, 0.8, 1.0 + 0.9 * power)
     b.pitch = (if hand == 0 { 1.0 } else { 1.09 }) * b.d.span(0.97, 1.03)
     b.strike(0.0, CHEST, 440.0, 1.0, 0.45, 1.0)
     b.boom(0.0, 165.0, 94.0, 0.014, 0.13, 0.3, 0.62)

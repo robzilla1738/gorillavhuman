@@ -9,6 +9,8 @@ use view.{Eye}
 // kinds of news this part asks for: 200..299; objects of the page it makes: 40..59
 const NEWS_LOADED: i32 = 200
 const NEWS_HIDDEN: i32 = 201
+const NEWS_STATE: i32 = 202
+const NEWS_THERE: i32 = 203
 /// The page itself lets this one go on when something is pressed: only then may a page make sounds (web/page.html).
 const CONTEXT: i32 = 40
 const WORKLET: i32 = 41
@@ -19,13 +21,20 @@ const LETTER: i32 = 45
 
 const MEN: usize = 100usize
 const PAGE: usize = 1000usize
-/// `state`: 0 nothing yet, 1 asked for, 2 it runs, -1 this browser cannot.
-pub struct Ear { state: i32, hidden: bool, loud: f32, said_loud: f32, doing: [i32; 100], was: [vec3; 100], page: [f32; 1000], n: usize, last: f32 }
+/// `state`: 0 nothing yet, 1 asked for, 2 the speaker is there, -1 this browser cannot. `runs`: the browser lets it sound; until then it is told nothing,
+/// or all of it would be heard at once later.
+pub struct Ear { state: i32, runs: bool, look: f32, hidden: bool, loud: f32, said_loud: f32, doing: [i32; 100], was: [vec3; 100], page: [f32; 1000], n: usize }
 /// The player has touched a key or a button.
 pub fn wake(mut e: Ear, mut l: Link) { if e.state > 0 && !e.hidden { l.call(CONTEXT, N_RESUME, 0) } }
 /// How loud everything is, 0..1.
 pub fn ear_level(mut e: Ear, loud: f32) { e.loud = loud }
 pub fn ear_news(mut e: Ear, mut l: Link, n: News) {
+    // a page that came over an unsafe line has no worklets: then the game stays silent
+    if n.kind == NEWS_THERE { if l.number(n, 0) < 0.5 { e.state = -1
+            return }
+        l.call_to(WORKLET, N_ADD_MODULE, PROMISE, 1)
+        l.h(DESK)
+        l.wait(PROMISE, NEWS_LOADED, 0) }
     if n.kind == NEWS_LOADED { if l.number(n, 0) < 0.5 { e.state = -1
             return }
         l.make(N_AUDIO_WORKLET_NODE, NODE, 3)
@@ -38,6 +47,7 @@ pub fn ear_news(mut e: Ear, mut l: Link, n: News) {
         l.h(LETTER)
         e.state = 2
         e.said_loud = -1.0 }
+    if n.kind == NEWS_STATE { e.runs = l.word(n, 0) == name_hash("running") }
     if n.kind == NEWS_HIDDEN { e.hidden = l.number(n, 0) > 0.5
         if e.state > 0 { l.call(CONTEXT, if e.hidden { N_SUSPEND } else { N_RESUME }, 0) } }
 }
@@ -47,9 +57,7 @@ fn open_ear(mut e: Ear, mut l: Link) { e.state = 1
     l.make(N_AUDIO_CONTEXT, CONTEXT, 1)
     l.json("{{\"sampleRate\":48000,\"latencyHint\":\"interactive\"}}")
     l.get(CONTEXT, N_AUDIO_WORKLET, WORKLET)
-    l.call_to(WORKLET, N_ADD_MODULE, PROMISE, 1)
-    l.h(DESK)
-    l.wait(PROMISE, NEWS_LOADED, 0)
+    l.ask(WORKLET, NEWS_THERE)
     l.listen(DOCUMENT, N_VISIBILITYCHANGE, NEWS_HIDDEN, false, "target.hidden") }
 
 impl Ear {
@@ -63,6 +71,8 @@ impl Ear {
         self.put(kind.to_f32()) }
     /// Sends what was written so far, as a copy of its own.
     fn post(mut self, mut l: Link) { if self.n == 0usize { return }
+        if !self.runs { self.n = 0usize
+            return }
         l.make(N_FLOAT32_ARRAY, LETTER, 1)
         l.view(V_F32, self.n.to_i32())
         for i in 0usize..self.n { l.put(self.page[i].to_bits()) }
@@ -74,7 +84,11 @@ impl Ear {
 pub fn hear_stage(mut e: Ear, mut l: Link, s: Stage, eye: Eye, screen: i32, dt: f32) {
     if e.state == 0 { open_ear(mut e, mut l) }
     if e.state != 2 || e.hidden { return }
-    if e.loud != e.said_loud { e.said_loud = e.loud
+    e.look -= dt
+    if e.look <= 0.0 { e.look = if e.runs { 1.0 } else { 0.15 }
+        l.get(CONTEXT, N_STATE, LETTER)
+        l.ask(LETTER, NEWS_STATE) }
+    if e.runs && e.loud != e.said_loud { e.said_loud = e.loud
         let loud = e.loud
         e.record(mut l, 103, 1usize)
         e.put(loud) }

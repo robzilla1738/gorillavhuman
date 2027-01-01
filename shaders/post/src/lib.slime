@@ -194,7 +194,9 @@ pub fn joined(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unifo
         // where people touch the ground and arms touch bodies it is darker than a half-sized picture can tell
         let half_ = sum * (1.0 / all)
         let open = vec2(half_.x * mix(1.0, half_.x, 0.65), half_.y)
-        ink = ink * (1.0 - c.w * (1.0 - open.x) - (1.0 - c.w) * (1.0 - open.y)) }
+        ink = ink * (1.0 - c.w * (1.0 - open.x) - (1.0 - c.w) * (1.0 - open.y)) } else {
+        // nobody has looked for corners: about as much as they take away on the whole
+        ink = ink * (1.0 - 0.16 * c.w) }
     let s = v.uv * k.b.xy - vec2(0.5)
     let b = floor(s)
     let g = s - b

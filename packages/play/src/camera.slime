@@ -228,7 +228,8 @@ fn roomy(site: [Site; 6], mid: vec3, yaw: f32) -> f32 {
     let mut best = yaw
     let mut most = -1.0
     for i in 0..12 { let side = ((i + 1) / 2).to_f32() * (if i % 2 == 0 { 0.52 } else { -0.52 })
-        let mut free = 0.0 - abs(side) * 0.25
+        // half as much room before his face is better than all of it behind his back
+        let mut free = 0.0 - abs(side) * 3.0
         for k in 0..4 { free += room(site, mid, ahead(yaw + side + k.to_f32() * 0.5, 0.0) * -1.0, 6.0) }
         free -= ramp(0.5, 1.0, cosine(yaw + side + 0.6 - SUN_AT)) * 5.0
         if free > most { most = free

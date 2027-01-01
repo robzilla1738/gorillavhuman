@@ -347,7 +347,8 @@ fn keep_out(mut g: Sim, mut s: Stage) {
             if i == W_TOWER_ && can_climb(g) { if g.king.act == G_MOVE && into < -0.05 { g.king.press += 0.02 }
                 if g.king.press > 0.2 || g.king.act == G_LEAP && g.king.told && !g.king.dive && g.king.up > 0.2 && into < -1.0 { take_tower(mut g, mut s, n)
                     return } }
-            if into < -5.5 && (g.king.act == G_CHARGE || g.king.act == G_LEAP) { if ram(mut g, mut s, i) { g.king.vel = g.king.vel * 0.72
+            // the booth is thin old wood: brushing past it is enough
+            if into < (if i == 21usize { -1.5 } else { -5.5 }) && (g.king.act == G_CHARGE || g.king.act == G_LEAP) { if ram(mut g, mut s, i) { g.king.vel = g.king.vel * 0.72
                     return } }
             if into < 0.0 { if into < -6.5 { bump(mut g, mut s, c, n, 0.0 - into) }
                 g.king.vel = g.king.vel - n * into } } }

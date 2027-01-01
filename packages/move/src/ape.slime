@@ -206,10 +206,10 @@ pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32]
     treads(mut w, a, p, front, left, rate, share, flying, fresh, dt, mut news)
 
     // ---- springs: what the body does because it is heavy
-    if flying { w.drop = a.up_vel } else if w.up > 0.02 { w.sink.y += clamp(w.drop, -9.0, -3.0) * 0.8
-        w.pitch.y += 1.1 }
+    if flying { w.drop = a.up_vel } else if w.up > 0.02 { w.sink.y += clamp(w.drop, -9.0, -3.0) * 1.05
+        w.pitch.y += 1.4 }
     w.sink = bounce(w.sink, 0.0, 11.0, 0.55, dt)
-    w.sink.x = max(w.sink.x, -0.42)
+    w.sink.x = max(w.sink.x, -0.46)
     w.pitch = bounce(w.pitch, clamp(0.0 - dot3(push, front) * 0.012, -0.22, 0.26), 9.0, 0.75, dt)
     w.roll = bounce(w.roll, clamp(w.spin * w.pace * -0.022, -0.34, 0.34) + clamp(dot3(push, left) * 0.006, -0.1, 0.1), 8.0, 0.8, dt)
     w.twist = bounce(w.twist, clamp(w.spin * 0.10, -0.35, 0.35), 9.0, 0.8, dt)

@@ -141,13 +141,15 @@ fn clear_side(s: Stage) -> f32 {
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
     Orbit { mid: s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.30, 0.0), yaw: s.ape.yaw + PI + c.hero_side - t * 0.07, pitch: 0.27, dist: 4.0 - min(t * 0.35, 0.8), fov: fit(0.84, 0.66, aspect), aside: 0.0 } }
-/// The heading nearest to `yaw` from which he can be seen from afar for the next quarter of a round.
+const SUN: f32 = 2.46      // the heading of the low sun, as packages/view sets it
+/// The heading nearest to `yaw` from which he can be seen from afar for the next quarter of a round, and not as a shadow before the sun.
 fn roomy(mid: vec3, yaw: f32) -> f32 {
     let mut best = yaw
     let mut most = -1.0
     for i in 0..12 { let side = ((i + 1) / 2).to_f32() * (if i % 2 == 0 { 0.52 } else { -0.52 })
         let mut free = 0.0 - abs(side) * 0.25
         for k in 0..4 { free += room(mid, ahead(yaw + side + k.to_f32() * 0.5, 0.0) * -1.0, 6.0) }
+        free -= ramp(0.5, 1.0, cosine(yaw + side + 0.6 - SUN)) * 5.0
         if free > most { most = free
             best = yaw + side } }
     best }

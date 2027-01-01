@@ -102,8 +102,8 @@ const CUTS: [[i32; 8]; 14] = [
     [C_WAVES, C_LONG, C_TAIL, C_CURLS, C_WAVES, C_BUN, C_BOB, C_LONG], [C_PIXIE, C_BOB, C_WAVES, C_TAIL, C_BUN, C_LONG, C_CURLS, C_BEANIE]]
 const SKINS: [u32; 8] = [0xab826au32, 0xa2775du32, 0x976b4fu32, 0x855a40u32, 0x6e4730u32, 0x553623u32, 0x3f2819u32, 0x2d1c13u32]
 const DARK_HAIR: [u32; 3] = [0x100d0bu32, 0x18110du32, 0x231811u32]
-const LIGHT_HAIR: [u32; 9] = [0x231811u32, 0x2f2015u32, 0x3a2717u32, 0x49321du32, 0x5c4226u32, 0x745534u32, 0x8a6a40u32, 0x5a2c18u32, 0x18110du32]
-const GREY_HAIR: [u32; 3] = [0x4c4946u32, 0x686460u32, 0x8a857du32]
+const LIGHT_HAIR: [u32; 9] = [0x231811u32, 0x2f2015u32, 0x3a2717u32, 0x49321du32, 0x5c4226u32, 0x6b4d2du32, 0x7e5f38u32, 0x542916u32, 0x18110du32]
+const GREY_HAIR: [u32; 3] = [0x3d3a38u32, 0x524f4bu32, 0x6e6a63u32]
 const TOPS: [u32; 24] = [0x1f2023u32, 0x1f2023u32, 0x2a2d31u32, 0x22304au32, 0x22304au32, 0x47505au32, 0x6a6e73u32, 0x35547au32, 0x2a4f8cu32, 0x6b8cabu32, 0x8a2f2au32, 0x5a222bu32, 0xa8502bu32, 0xa8802fu32, 0x2b4a38u32, 0x565a3au32, 0x20585au32, 0x776a4cu32, 0x58402eu32, 0x4b3350u32, 0xa06a70u32, 0x8b8f90u32, 0xbdbab2u32, 0xa39a84u32]
 const PLAIDS: [u32; 6] = [0x7a2c28u32, 0x2f4a3cu32, 0x324a6cu32, 0x8a6a34u32, 0x5b5d61u32, 0x5e3a28u32]
 const SHIRTS: [u32; 7] = [0xc2c4c4u32, 0xa4b2c4u32, 0x7f97b5u32, 0x56708fu32, 0xb09a98u32, 0x3b4656u32, 0x8a9a8cu32]
@@ -121,12 +121,12 @@ const BOOTS: [u32; 4] = [0x8a6039u32, 0x503723u32, 0x2a221du32, 0x6b4a2du32]
 const HATS: [u32; 6] = [0x9a8254u32, 0x6b5a41u32, 0x2a2826u32, 0x8b7346u32, 0x4d4a45u32, 0x33402fu32]
 const PACKS: [u32; 5] = [0xa83c2au32, 0x2d597fu32, 0x3e573bu32, 0xc08b2bu32, 0x3a3c42u32]
 fn one_of(mut d: Dice, a: [u32]) -> u32 { a[d.below(a.len().to_i32()).to_usize()] }
-/// Lighter or darker by a few hundredths, each colour a little by itself: no two things are dyed the same. White cloth throws back 0.6 of the light.
+/// Lighter or darker by a few hundredths, each colour a little by itself: no two things are dyed the same. White cloth throws back 0.55 of the light.
 fn dyed(mut d: Dice, c: u32, much: f32) -> u32 { let k = d.span(1.0 - much, 1.0 + much)
     let mut out = 0u32
     for i in 0..3 { let s = (i * 8).to_u32()
         let v = ((c >> s) & 255u32).to_f32() * k * d.span(1.0 - much * 0.4, 1.0 + much * 0.4)
-        out = out | (min(v, 203.0).trunc_i32().to_u32() << s) }
+        out = out | (min(v, 194.0).trunc_i32().to_u32() << s) }
     out }
 /// What man `k` might look like, at the `t`-th try.
 fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11u32 + t.to_u32() * 104729u32)

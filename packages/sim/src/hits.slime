@@ -17,6 +17,7 @@ pub fn let_go(mut g: Sim, mut s: Stage, k: usize) {
     g.man[k].tone = 0.3
     if s.man[k].doing == S_CLING || s.man[k].doing == S_ATTACK { set_doing(mut g, mut s, k, S_FLY) } }
 pub fn blow(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32, cause: i32) {
+    if !g.man[k].gone && spared(g) { return }
     let first = g.man[k].struck != g.king.serial
     // the last of them gets everything it has left
     let dv = if g.rule.last > 0 { dv * 1.45 + vec3(0.0, 2.0, 0.0) } else { dv }

@@ -698,8 +698,8 @@ fn folded(v: Folk, side: vec3, top: bool, sewn: f32, foot: f32, soft: sampler, c
     let a = creases.sample_level(soft, u + move, fine)
     let b = creases.sample_level(soft, vec2(u.y * 0.8, u.x * 1.0) + vec2(move.y, move.x), fine)
     let stiff = if sewn > 0.75 { 0.10 } else if sewn > 0.72 { 0.30 } else if sewn > 0.45 && sewn < 0.55 { 0.80 } else if sewn > 0.35 && sewn < 0.45 { 0.58 } else if top { 0.80 } else { 0.85 }
-    let da = (vec2(a.x, a.y) - vec2(0.5)) * (press * stiff * 1.35)
-    let db = (vec2(b.y, b.x) - vec2(0.5)) * (hang * stiff * 1.10)
+    let da = (vec2(a.x, a.y) - vec2(0.5)) * (press * stiff * 1.70)
+    let db = (vec2(b.y, b.x) - vec2(0.5)) * (hang * stiff * 1.65)
     let all = press + hang + 0.35
     Fold { n: unit(side - about * (da.x + db.x) - way * (da.y + db.y)), high: sat((a.z * press + b.z * hang + 0.35 * 0.6) / all) }
 }
@@ -741,7 +741,8 @@ fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: 
             let t = if class == 4.0 { fract((u.x + u.y * 0.6) * 620.0) } else { fract(u.x * 700.0) * 0.6 + fract(u.y * 700.0) * 0.4 }
             ink = ink * (1.0 + near * (t - 0.5) * 0.34) }
         s.n = turned(v.turn, bent(lie.n, slope, 1.0))
-        ink = ink * (0.94 + 0.10 * blot)
+        // a valley sees its own two sides more than the sun
+        ink = ink * (0.94 + 0.10 * blot) * mix(0.74, 1.04, ramp(0.05, 0.60, lie.high))
         s.open = s.open * mix(0.66, 1.0, ramp(0.02, 0.45, lie.high))
         if class == 4.0 { // denim: faded where it stands out and where it is sewn
             let thigh = ramp(0.20, 0.0, abs(v.rest.y - 0.74)) * ramp(-0.2, 0.8, side.z) + 0.7 * ramp(0.10, 0.0, abs(v.rest.y - 0.50)) * ramp(0.2, 0.9, side.z) + 0.5 * ramp(0.12, 0.0, abs(v.rest.y - 0.90)) * ramp(0.0, -0.8, side.z)

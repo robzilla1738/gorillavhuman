@@ -37,7 +37,7 @@ pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: A
 pub fn begin_plain(mut v: View) { v.steps.low() }
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
-    light_up(mut v.lights, 0.42, 2.46, 0.25)
+    light_up(mut v.lights, 0.42, 2.46, 0.33)
     open_figures(mut v.figures, mut l, mut d, pack)
     open_ape(mut v.ape, mut l, mut d, pack)
     open_land(mut v.land, mut l, mut d, pack)
@@ -54,6 +54,8 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     d.size(mut l, wide, tall)
     live_fx(mut v.fx, s, dt)
     v.frame.blast = blasts(v.fx)
+    // as long as a hundred and fiftieth of a second, however many frames there are
+    v.frame.shutter = if v.pace > 0.0 { clamp(0.0066 / v.pace, 0.12, 0.5) } else { 0.4 }
     let choice = v.steps.choose(v.pace, v.asked, wide, tall)
     v.quality = choice.x.trunc_i32()
     v.scale = choice.y

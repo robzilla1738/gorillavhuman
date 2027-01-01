@@ -152,13 +152,17 @@ pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     let lies = vec2(at[4].x - at[0].x, at[4].z - at[0].z)
     g.man[k].yaw = if len2(lies) > 0.25 { heading(along) - heading(lies) } else if g.man[k].belly == 1 { heading(along) } else { heading(along) + PI }
     g.man[k].rise = 1.0
+    g.man[k].lift = 0.0
     g.walk[k].begun = false
     weightless(mut g, k)
     g.man[k].form = F_LED }
 
 // ---------------------------------------------------------------- where the gorilla is
 pub fn ahead(g: Sim) -> vec3 { vec3(sine(g.king.yaw), 0.0, cosine(g.king.yaw)) }
-pub fn floor_of(g: Sim) -> vec3 { vec3(g.king.pos.x, lie(g, g.king.pos.x, g.king.pos.y).x, g.king.pos.y) }
+/// The ground it stands on, or the platform of the tower.
+pub fn floor_of(g: Sim) -> vec3 { vec3(g.king.pos.x, lie(g, g.king.pos.x, g.king.pos.y).x + g.king.deck, g.king.pos.y) }
+/// How high above the ground its feet are.
+pub fn aloft(g: Sim) -> f32 { g.king.up + g.king.deck }
 pub fn before_king(g: Sim, by: f32) -> vec3 { floor_of(g) + ahead(g) * by }
 
 // ---------------------------------------------------------------- blows

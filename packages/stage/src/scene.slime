@@ -35,6 +35,17 @@ fn line(kind: i32, x: f32, z: f32, x2: f32, z2: f32, r: f32, tall: f32) -> Obsta
 /// The big things people left here: x, z and how much room each takes. The forest keeps off.
 /// 0 the watch tower, 1 the merry-go-round, 2 the middle of the wall round a sunken enclosure, which follows the edge 48.4 m out.
 pub fn outpost(i: i32) -> vec3 { match i { 0 => vec3(-11.5, 23.5, 3.2), 1 => vec3(19.5, 28.8, 5.0), _ => vec3(7.0, -47.9, 11.0) } }
+/// The watch tower: how high its platform is, and how far its legs stand from its middle at the ground and up there. It looks to the middle of the clearing.
+pub const DECK: f32 = 7.8
+pub const LEG_LOW: f32 = 1.85
+pub const LEG_HIGH: f32 = 1.45
+pub const TOWER_YAW: f32 = 2.687
+/// The truck: its two axles along z, front first, how far out its wheels are and half how tall.
+pub const WHEEL_Z: [f32; 2] = [1.52, -1.38]
+pub const WHEEL_X: f32 = 0.80
+pub const WHEEL_TALL: f32 = 0.37
+/// The arch of the gate hangs so high above the ground, its middle.
+pub const ARCH_AT: f32 = 5.12
 /// Where no grass grows though nothing stands there, x, z and how wide: 0 the pool of the grotto, 1 the floor of its cave.
 pub fn bald(i: i32) -> vec3 { if i == 0 { vec3(-20.0, -32.4, 2.6) } else { vec3(-24.3, -31.9, 3.0) } }
 
@@ -57,18 +68,31 @@ pub const P_CRATE: i32 = 5
 pub const P_BOULDER: i32 = 6
 pub const P_BIN: i32 = 7         // a litter bin
 pub const P_LOG: i32 = 8         // a young tree trunk, sawn off: as much as six can carry
-pub const KINDS: i32 = 9
+// what is left of the big things when they break, and what is torn off them
+pub const P_ROOF: i32 = 9        // the roof of the watch tower
+pub const P_TIN: i32 = 10        // the roof of the ticket booth
+pub const P_TICKETS: i32 = 11    // its sign
+pub const P_BOARDS: i32 = 12     // a piece of a wall of boards
+pub const P_BEAM: i32 = 13
+pub const P_ARCH: i32 = 14       // the arch of the gate with its letters
+pub const P_DOOR: i32 = 15       // the door of the cage
+pub const P_TRUCK: i32 = 16      // the keepers' old pick-up, its front along +z
+pub const P_FLOOR: i32 = 17      // the platform of the watch tower
+pub const KINDS: i32 = 18
 /// The box around it at size 1, half of each side in metres. Its model has the middle of that box at the origin.
-pub fn prop_half(kind: i32) -> vec3 { match kind { 1 => vec3(0.85, 0.42, 0.33), 2 => vec3(0.55, 1.15, 0.06), 3 => vec3(0.22, 1.75, 0.22), 4 => vec3(0.30, 0.44, 0.30), 5 => vec3(0.42, 0.42, 0.42), 6 => vec3(0.48, 0.42, 0.45), 7 => vec3(0.26, 0.45, 0.26), 8 => vec3(0.17, 0.17, 2.10), _ => vec3(0.1) } }
-pub fn prop_mass(kind: i32) -> f32 { match kind { 1 => 45.0, 2 => 18.0, 3 => 90.0, 4 => 22.0, 5 => 28.0, 6 => 210.0, 7 => 14.0, 8 => 85.0, _ => 1.0 } }
-/// Where each of the 24 stands when the fight begins: kind, x, z, heading.
+pub fn prop_half(kind: i32) -> vec3 { match kind { 1 => vec3(0.85, 0.42, 0.33), 2 => vec3(0.55, 1.15, 0.06), 3 => vec3(0.22, 1.75, 0.22), 4 => vec3(0.30, 0.44, 0.30), 5 => vec3(0.42, 0.42, 0.42), 6 => vec3(0.48, 0.42, 0.45), 7 => vec3(0.26, 0.45, 0.26), 8 => vec3(0.17, 0.17, 2.10),
+    9 => vec3(2.05, 0.62, 2.05), 10 => vec3(2.00, 0.13, 1.84), 11 => vec3(1.35, 0.26, 0.05), 12 => vec3(0.80, 1.05, 0.06), 13 => vec3(0.09, 0.09, 1.55), 14 => vec3(2.97, 2.08, 0.17), 15 => vec3(0.66, 1.25, 0.06), 16 => vec3(0.98, 0.98, 2.45), 17 => vec3(2.10, 0.11, 2.10), _ => vec3(0.1) } }
+pub fn prop_mass(kind: i32) -> f32 { match kind { 1 => 45.0, 2 => 18.0, 3 => 90.0, 4 => 22.0, 5 => 28.0, 6 => 210.0, 7 => 14.0, 8 => 85.0,
+    9 => 110.0, 10 => 70.0, 11 => 20.0, 12 => 26.0, 13 => 34.0, 14 => 190.0, 15 => 62.0, 16 => 900.0, 17 => 120.0, _ => 1.0 } }
+/// Where each of the first 24 stands when the fight begins: kind, x, z, heading. The others belong to what can break.
+pub const ABOUT: i32 = 24
 pub fn prop_start(i: i32) -> vec4 { match i {
     0 => vec4(1.0, -7.0, 31.0, 2.6), 1 => vec4(1.0, 7.5, 27.0, 3.6), 2 => vec4(8.0, -17.5, 1.5, 0.5), 3 => vec4(8.0, 16.0, 7.5, 2.3),
     4 => vec4(2.0, 3.2, 33.0, 0.3), 5 => vec4(2.0, -24.5, -4.0, 1.9), 6 => vec4(2.0, 20.0, -12.5, 5.0), 7 => vec4(3.0, -6.0, 24.0, 0.0),
     8 => vec4(3.0, 11.5, 20.5, 0.0), 9 => vec4(3.0, -17.0, -19.0, 0.0), 10 => vec4(4.0, 9.9, 30.6, 0.0), 11 => vec4(4.0, -9.0, -18.0, 0.0),
     12 => vec4(4.0, 14.5, -13.0, 0.0), 13 => vec4(4.0, -18.0, 9.5, 0.0), 14 => vec4(5.0, 8.4, 20.0, 0.4), 15 => vec4(5.0, 9.5, 20.9, 1.1),
     16 => vec4(5.0, 27.5, -11.5, 0.2), 17 => vec4(6.0, 11.0, 4.0, 0.0), 18 => vec4(6.0, -13.5, -4.5, 1.0), 19 => vec4(6.0, -3.0, -14.5, 2.0),
-    20 => vec4(6.0, 5.0, 14.5, 4.0), 21 => vec4(7.0, -4.2, 32.4, 0.0), 22 => vec4(7.0, 24.6, 0.4, 0.0), _ => vec4(6.0, -15.0, 18.0, 5.0) } }
+    20 => vec4(6.0, 5.0, 14.5, 4.0), 21 => vec4(7.0, -4.2, 32.4, 0.0), 22 => vec4(7.0, 24.6, 0.4, 0.0), 23 => vec4(6.0, -15.0, 18.0, 5.0), _ => vec4(0.0) } }
 test "nothing stands in the middle" { for i in 0..OBSTACLES { let o = obstacle(i)
         assert len2(o.a) - o.r > 14.0 || o.kind == O_LOG
         assert len2(o.a) + o.r < 47.0 && len2(o.b) < 47.0 } }

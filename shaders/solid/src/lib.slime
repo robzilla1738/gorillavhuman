@@ -462,22 +462,24 @@ fn seams(v: Folk, side: vec3, sewn: f32, top: bool, foot: f32) -> vec2 {
             deep = max(deep, line_at(p.x, 0.0015, foot) * ramp(1.0, 0.99, p.y)) }
         deep = max(deep, line_at(p.y - 0.992, 0.0016, foot)) }
     vec2(deep, thread) }
-/// How much dust (x) and wet earth (y) lies on him: from the ground up, and on the side he fell on. Earth comes in splashes with crumbs round them.
+/// How much dust (x) and wet earth (y) lies on him: smeared over the side he fell on, over knees and seat, and up from the shoes. Earth thins out
+/// into dust at its edges and leaves the rest of him nearly clean.
 fn soiled(v: Folk, side: vec3, soft: sampler, grit: texture2d<f32>) -> vec2 { let d = v.own.w
     if d < 0.01 { return vec2(0.0) }
     let a = luck(v.own.x, 11.0) * 6.2831853
-    let fell = ramp(-0.2, 0.8, dot(side, vec3(sin(a), 0.15, cos(a))))
-    let low = ramp(0.75, 0.0, v.rest.y)
-    let much = d * (0.25 + 0.35 * low + 0.40 * fell)
-    let big = cloud(grit, soft, v.rest * 15.0 + vec3(v.own.x * 90.0)).x
-    let mid = cloud(grit, soft, v.rest * 58.0 + vec3(v.own.x * 30.0)).y
-    let small = cloud(grit, soft, v.rest * 260.0).x
-    let dust = ramp(0.30, 0.95, much * 1.3 + (big - 0.5) * 0.7 + (small - 0.5) * 0.4)
-    let n = big * 0.50 + mid * 0.30 + small * 0.20
-    vec2(dust * 0.55, ramp(0.60, 0.70, n + much * 0.34) * ramp(0.0, 0.25, much)) }
+    let p = v.rest
+    let fell = ramp(0.0, 0.9, dot(side, vec3(sin(a), 0.15, cos(a))))
+    let low = ramp(0.45, 0.0, p.y)
+    let knee = ramp(0.13, 0.03, abs(p.y - 0.49)) * ramp(0.1, 0.8, side.z)
+    let seat = ramp(0.17, 0.04, abs(p.y - 0.89)) * ramp(0.1, 0.8, 0.0 - side.z)
+    let much = d * (0.08 + 0.30 * low + 0.72 * fell + 0.45 * max(knee, seat))
+    let big = cloud(grit, soft, vec3(p.x * 14.0, p.y * 6.0, p.z * 14.0) + vec3(v.own.x * 90.0)).x
+    let mid = cloud(grit, soft, vec3(p.x * 62.0, p.y * 34.0, p.z * 62.0) + vec3(v.own.x * 30.0)).y
+    let small = cloud(grit, soft, p * 290.0).x
+    let n = big * 0.55 + mid * 0.27 + small * 0.18 - 0.5
+    vec2(ramp(0.08, 0.75, much * 1.35 + n * 0.9) * 0.62, ramp(0.32, 0.78, much * 0.85 + n * 1.25)) }
 /// Laid over a colour.
 fn dirty(ink: vec3, mud: vec2) -> vec3 { mix3(mix3(ink, vec3(0.215, 0.155, 0.098), mud.x), vec3(0.062, 0.042, 0.026), mud.y * 0.88) }
-/// Cloth, denim, leather, rubber, metal.
 /// How cloth lies at a place: its direction at rest with all folds, and how high it stands there, 0 in a valley .. 1.
 @copy
 struct Fold { pub n: vec3, pub high: f32 }

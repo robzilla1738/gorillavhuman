@@ -223,7 +223,7 @@ fn up_to(f: Frame, s: Culm, t: f32, blown: f32) -> vec3 {
     let l = s.lean * (0.45 + 0.55 * t) + push * (0.55 * t)
     let d = vec3(l.x, 1.0, l.y)
     s.root + d * (s.tall * t / sqrt(dot(d, d))) }
-/// One corner of a stalk. Instance as for blades, and `d`: how thick they stand at the four corners of the patch. `w.y` in quarters: foot, middle,
+/// One corner of a stalk. From afar its culm is thinner than a pixel and melts into the sward, and only the heads stand out. Instance as for blades, and `d`: how thick they stand at the four corners of the patch. `w.y` in quarters: foot, middle,
 /// top of the culm, then the head, as wide at its foot as at its tip.
 @gpu(vertex)
 pub fn stalk(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sampler,
@@ -246,7 +246,7 @@ pub fn stalk(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let angle = v.ink.z * 6.2831853
     let way = vec2(sin(angle), cos(angle))
     let tall = (0.30 + 0.70 * grows_to(place, close_, thick) + 0.42 * v.mat.z) * here * (1.0 - 0.72 * down)
-    let s = Culm { root: vec3(p.x, ground_height(p) - trod_.y - 0.01, p.y), tall: tall, lean: way * (0.06 + 0.85 * v.mat.w * v.mat.w + 1.6 * down), own: own * 4.0 }
+    let s = Culm { root: vec3(p.x, ground_height(p) - trod_.y - 0.01, p.y), tall: tall, lean: way * (0.10 + 0.95 * v.mat.w * v.mat.w + 1.6 * down), own: own * 4.0 }
     let t = min(row, 2.0) * 0.5
     let high = if row > 3.5 { 1.0 } else { 0.0 }
     let at_ = up_to(f, s, t, f.wind.w)
@@ -257,7 +257,7 @@ pub fn stalk(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let pixel = max(away, 1.0) * f.up.w * 2.0 * f.size.w
     let head = row > 2.5
     let side = across(way, to, away, 0.8)
-    let off = vec3(side.x, 0.0, side.y) * (u * (if head { max(long * 0.31, pixel * 2.0) } else { max(0.0011 * sat(tall * 60.0), pixel * 0.31 * sat(tall * 60.0)) }))
+    let off = vec3(side.x, 0.0, side.y) * (u * (if head { max(long * 0.31, pixel * 2.0) } else { max(0.0011, pixel * (0.31 - 0.19 * ramp(7.0, 18.0, away))) * sat(tall * 60.0) }))
     let up_ = top * (long * high / max(sqrt(dot(top, top)), 0.001))
     let at = at_ + off + up_
     let front = vec3(0.0 - side.y, 0.0, side.x)

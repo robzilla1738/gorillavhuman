@@ -152,7 +152,8 @@ impl Arena {
             W_THROW => { if b == 0 { p.whistle(0, w.at, 0.10) } else { self.together(mut p, U_TAUNT, 1, w.at, 6.0) }
                 self.d.span(1.6, 3.0) },
             _ => 9.0 }
-        self.work[i].next = rest }
+        // no two of them have the same watch
+        self.work[i].next = rest * self.d.span(0.93, 1.08) }
 
     /// Once a tick.
     @no_alloc

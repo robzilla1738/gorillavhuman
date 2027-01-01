@@ -419,7 +419,7 @@ pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     m.thin = 0.75
     if v.kind.x == 7.0 {
         // water on its way down: mostly what it mirrors, white where it breaks
-        m = matter(vec3(0.42, 0.46, 0.46) * min(c.y, 1.7), n, 0.28)
+        m = matter(vec3(0.52, 0.56, 0.56) * min(c.y, 1.7), n, 0.28)
         m.thin = 1.2 }
     let sun = sunlit(f, v.at, n, grain(v.clip.xy, f.jitter.z), shade, tap)
     let l = lit(f, m, v.at, eye, sun, sky, soft)

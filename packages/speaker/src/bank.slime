@@ -24,15 +24,18 @@ pub const GLASS: [f32; 24] = [1.0, 0.6, 0.28, 2.32, 0.85, 0.24, 2.36, 0.5, 0.22,
 pub const CHEST: [f32; 18] = [1.0, 1.0, 0.16, 1.53, 0.7, 0.11, 2.31, 0.34, 0.07, 0.24, 0.8, 0.22, 0.43, 0.5, 0.14, 4.1, 0.1, 0.03]
 
 @copy pub struct Layer {
-    kind: i32, wait: i32, seat: Seat, weight: f32,
+    kind: i32, wait: i32, spot: usize,
     gain: f32, u: f32, du: f32, hold: i32, a: f32, r: f32,       // how it comes, stays and goes
     f: f32, to: f32, glide: f32, q: f32, how: i32, heat: f32,    // its pitch and colour
     p: f32, s: Sieve, rate: f32, left: f32, next: i32,
     modes: i32, y1: [f32; 10], y2: [f32; 10], b: [f32; 10], c: [f32; 10], g: [f32; 10],
 }
+/// Where a blow is heard. All its layers meet here, so they have to be put in their place only once.
+@copy struct Spot { seat: Seat, layers: i32, x: [f32; 64] }
+const SPOTS: usize = 40usize
 pub struct Bank {
-    v: [Layer; 96], pub d: Dice, z: u32, x: [f32; 64],
-    at: vec3, reach: f32, airy: f32, loud: f32, weight: f32, pub pitch: f32, pub late: f32,
+    v: [Layer; 96], spot: [Spot; 40], pub d: Dice, z: u32, x: [f32; 64],
+    now: usize, loud: f32, pub pitch: f32, pub late: f32,
 }
 pub fn open_bank(mut b: Bank, seed: u32) { b.d = dice(seed)
     b.z = b.d.bits() | 1u32
@@ -41,9 +44,12 @@ pub fn open_bank(mut b: Bank, seed: u32) { b.d = dice(seed)
 impl Bank {
     /// Where the next layers sound, how far they carry, how much of them goes out among the trees, and how loud they are together.
     @no_alloc
-    pub fn brush(mut self, at: vec3, reach: f32, airy: f32, loud: f32) { self.at = at
-        self.reach = reach
-        self.airy = airy
+    pub fn brush(mut self, at: vec3, reach: f32, airy: f32, loud: f32) {
+        // a free spot, or the one that is needed least
+        let mut best = 0usize
+        for i in 0usize..SPOTS { if self.spot[i].layers < self.spot[best].layers { best = i } }
+        self.spot[best].seat = seat(at, reach, airy)
+        self.now = best
         self.loud = loud
         self.pitch = 1.0
         self.late = 0.0 }
@@ -54,13 +60,14 @@ impl Bank {
         let mut least = 1000.0
         for i in 0usize..SLOTS { if self.v[i].kind == IDLE { best = i
                 break }
-            let m = if self.v[i].u < 1.0 { 9.0 } else { self.v[i].a * self.v[i].gain * carried(4.0, self.v[i].seat.reach) }
+            let m = if self.v[i].u < 1.0 { 9.0 } else { self.v[i].a * self.v[i].gain * carried(4.0, self.spot[self.v[i].spot].seat.reach) }
             if m < least { least = m
                 best = i } }
-        let at = self.at
+        if self.v[best].kind != IDLE { self.spot[self.v[best].spot].layers -= 1 }
+        self.spot[self.now].layers += 1
+        self.v[best].spot = self.now
         self.v[best].kind = kind
         self.v[best].wait = ((t + self.late) * RATE).trunc_i32()
-        self.v[best].seat = seat(at, self.reach, self.airy)
         self.v[best].gain = gain * self.loud
         self.v[best].u = 0.0
         self.v[best].a = 1.0
@@ -139,14 +146,20 @@ impl Bank {
 
     /// The next tick of all of them.
     @no_alloc
-    pub fn tick(mut self, e: Ears, mut bus: Bus) { for i in 0usize..SLOTS { if self.v[i].kind == IDLE { continue }
+    pub fn tick(mut self, e: Ears, mut bus: Bus) {
+        for k in 0usize..SPOTS { if self.spot[k].layers > 0 { for i in 0usize..TICK { self.spot[k].x[i] = 0.0 } } }
+        for i in 0usize..SLOTS { if self.v[i].kind == IDLE { continue }
             if self.v[i].wait >= 64 { self.v[i].wait -= 64
                 continue }
             match self.v[i].kind { AIR => hiss(mut self.v[i], mut self.x, mut self.z), BOOM => drop(mut self.v[i], mut self.x),
                 STRUCK => ring(mut self.v[i], mut self.x), _ => shower(mut self.v[i], mut self.x, mut self.z) }
-            place(mut self.v[i].seat, self.x, e, mut bus)
+            let k = self.v[i].spot
+            for j in 0usize..TICK { self.spot[k].x[j] += self.x[j] }
             self.v[i].wait = 0
-            if self.v[i].u >= 1.0 && self.v[i].a < 0.0008 { self.v[i].kind = IDLE } } }
+            if self.v[i].u >= 1.0 && self.v[i].a < 0.0008 { self.v[i].kind = IDLE
+                self.spot[k].layers -= 1
+                if self.spot[k].layers == 0 { place(mut self.spot[k].seat, self.spot[k].x, e, mut bus) } } }
+        for k in 0usize..SPOTS { if self.spot[k].layers > 0 { place(mut self.spot[k].seat, self.spot[k].x, e, mut bus) } } }
 }
 /// Silence up to where the layer begins within this tick; gives that place.
 @no_alloc

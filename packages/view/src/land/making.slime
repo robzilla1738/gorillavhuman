@@ -56,7 +56,7 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
     d.pass(mut l, TARGET_MAP, WIPE_FORGET, none)
     d.sheet(mut l, PIPE_MAP)
     knobs(mut l, mut d, vec4(128.0, 0.0, 0.0, 0.0), none, none, none)
-    d.stream(mut l, STREAM_LAND, OBSTACLES * 32)
+    d.stream(mut l, STREAM_LAND, OBSTACLES * 32 + 32)
     for i in 0..OBSTACLES { let o = obstacle(i)
         let mid = (o.a + o.b) * 0.5
         let long = dist(o.a, o.b) * 0.5
@@ -66,8 +66,10 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
         for k in 0..2 { let wide = o.r + (if k == 0 { e.x } else { 0.55 })
             let c = if k == 0 { vec4(e.y, e.z, e.w, if o.kind == O_TREE { 0.45 } else { 0.18 }) } else { vec4(0.0, 0.0, 0.0, 0.62) }
             for v in [vec4(mid.x, mid.y, long + wide, turn_), vec4(10.0, 1.0, hash1(i, 5u32), wide), c, none] { for x in [v.x, v.y, v.z, v.w] { l.put(x.to_bits()) } } } }
+    for i in 0..2 { let o = bald(i)
+        for v in [vec4(o.x, o.y, o.z, 0.0), vec4(10.0, 1.0, hash1(i, 6u32), o.z), vec4(1.0, 0.0, 0.0, 0.4), none] { for x in [v.x, v.y, v.z, v.w] { l.put(x.to_bits()) } } }
     d.streamed(mut l)
-    d.sprites(mut l, PIPE_PRESS, 6, STREAM_LAND, 0, OBSTACLES * 2)
+    d.sprites(mut l, PIPE_PRESS, 6, STREAM_LAND, 0, OBSTACLES * 2 + 2)
     d.mips(mut l, TEX_MAP)
     // ---- nothing has happened yet
     d.texture(mut l, TEX_TROD, F_RGBA16F, 2048, 2048, 1, T_LINEAR)

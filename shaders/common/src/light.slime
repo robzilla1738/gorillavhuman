@@ -130,7 +130,7 @@ pub fn lit_leaf(f: Frame, ink: vec3, through: vec3, n: vec3, rough: f32, shine: 
     let nv = max(dot(m, v), 0.05)
     let h = unit(l + v)
     // light that comes through is strongest looking toward the sun
-    let past = 0.65 + 1.3 * sq(sq(sat(0.0 - dot(v, l))))
+    let past = 0.62 + 0.90 * sq(sq(sat(0.0 - dot(v, l))))
     let direct = (ink * (sat(nl) * 0.318309886) + through * (sat(0.0 - nl) * 0.318309886 * past) + vec3(gleam(rough, shine, nl, nv, sat(dot(m, h)), sat(dot(v, h))))) * f.sun_ink.xyz * sun
     let sheen = sheen_of(shine, rough, nv)
     let r = v * -1.0 + m * (2.0 * dot(m, v))

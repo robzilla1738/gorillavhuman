@@ -15,10 +15,11 @@ const TREES: [f32; 21] = [3391.0, 0.24, 0.10, 5227.0, 0.10, 0.26, 7411.0, 0.25, 
 
 pub struct Grove {
     ring: [f32; 65536], smear: [f32; 4096], yard_l: [f32; 32768], yard_r: [f32; 32768], dull: [f32; 8], keep: [f32; 8], bark_l: f32, bark_r: f32, low_l: f32, low_r: f32,
-    at: usize, turn: f32,
+    at: usize, turn: f32, trees: f32,
 }
-/// `t60` is how many seconds the tail takes to fall silent.
-pub fn plant(mut g: Grove, t60: f32) { for i in 0usize..8usize { g.keep[i] = exp(-6.907755 * LONG[i].to_f32() / (RATE * t60)) } }
+/// `t60` is how many seconds the tail takes to fall silent, `trees` how much the single trunks give back: 0 makes it a hall.
+pub fn plant(mut g: Grove, t60: f32, trees: f32) { g.trees = trees
+    for i in 0usize..8usize { g.keep[i] = exp(-6.907755 * LONG[i].to_f32() / (RATE * t60)) } }
 impl Grove {
     @no_alloc
     fn smudge(mut self, k: usize, x: f32) -> f32 {
@@ -42,11 +43,11 @@ impl Grove {
             self.yard_r[y] = b.out_r[k]
             let mut sl = 0.0
             let mut sr = 0.0
-            for t in 0usize..7usize { let j = (self.at + YARD - TREES[t * 3usize].trunc_i32().to_usize()) & 32767usize
+            if self.trees > 0.0 { for t in 0usize..7usize { let j = (self.at + YARD - TREES[t * 3usize].trunc_i32().to_usize()) & 32767usize
                 let p = self.yard_l[j]
                 let q = self.yard_r[j]
                 sl += p * TREES[t * 3usize + 1usize] + q * TREES[t * 3usize + 2usize] * 0.5
-                sr += q * TREES[t * 3usize + 2usize] + p * TREES[t * 3usize + 1usize] * 0.5 }
+                sr += q * TREES[t * 3usize + 2usize] + p * TREES[t * 3usize + 1usize] * 0.5 } }
             // bark and leaves give back a dull copy
             self.bark_l += (sl - self.bark_l) * 0.30
             self.bark_r += (sr - self.bark_r) * 0.30
@@ -74,8 +75,8 @@ impl Grove {
             // the open sky lets the deepest go
             self.low_l += (wl - self.low_l) * 0.011
             self.low_r += (wr - self.low_r) * 0.011
-            b.l[k] += (wl - self.low_l * 0.8) * 0.55
-            b.r[k] += (wr - self.low_r * 0.8) * 0.55
+            b.l[k] += (wl - self.low_l * 0.8) * 0.6
+            b.r[k] += (wr - self.low_r * 0.8) * 0.6
             // Every echo goes into every other: three rounds of sums and differences.
             for i in 0usize..4usize { let x = v[i]
                 let z = v[i + 4usize]

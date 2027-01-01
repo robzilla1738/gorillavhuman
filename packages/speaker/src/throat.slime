@@ -160,7 +160,7 @@ impl Mouth {
         let u = sat(self.t / max(self.whole, 0.05))
         let h = self.how
         let line = if u < h.turn { blend(h.from, h.top, smooth(u / max(h.turn, 0.001))) } else { blend(h.top, h.to, smooth((u - h.turn) / (1.0 - h.turn))) }
-        let drift = self.drift.next(3.0, white(mut z)) * 0.02
+        let drift = self.drift.next(5.0, white(mut z)) * (0.016 + 0.014 * e)
         self.beat += TICK_T * (5.6 + 1.2 * self.flutter.next(1.0, white(mut z)))
         if self.beat >= 1.0 { self.beat -= 1.0 }
         let f0 = min(self.own.pitch * line * (1.0 + 0.14 * self.high * (1.0 - 0.5 * e) + drift + h.shake * wave(self.beat)) * self.bent, 2400.0)
@@ -175,12 +175,13 @@ impl Mouth {
         let step = f0 * PERIOD
         let open = 0.66 - 0.24 * e
         let dull = below(700.0 + 9000.0 * e * e)
-        let edge = 0.3 + 1.1 * e
+        let edge = 0.3 + 2.1 * e
         let rough = h.rough
-        let air = 0.05 + 0.25 * h.breath + 0.03 * e
+        let air = 0.08 + 0.35 * h.breath + 0.06 * e
         let set = knob(self.hiss_at, self.hiss_q)
         let hiss_g = self.hiss * 0.5 * evened(self.hiss_at, self.hiss_q, MID) * (0.35 + 0.65 * e)
         let g = self.loud * self.fade
+        let hissing = self.hiss > 0.002
         let v0 = self.was
         let v1 = self.voice
         let dv = (v1 - v0) * PART
@@ -192,7 +193,7 @@ impl Mouth {
             self.p += d
             if self.p >= 1.0 { self.p -= 1.0
                 let n = white(mut z)
-                self.chaos = clamp((3.3 + 0.69 * rough) * self.chaos * (1.0 - self.chaos), 0.02, 0.98)
+                self.chaos = clamp((3.42 + 0.56 * sat(rough * 1.6)) * self.chaos * (1.0 - self.chaos), 0.02, 0.98)
                 self.size = 1.0 - rough * 0.75 * self.chaos + 0.05 * n
                 self.turn = 1.0 + rough * 0.12 * (self.chaos - 0.5) + 0.006 * n }
             self.hold += rattle
@@ -202,7 +203,7 @@ impl Mouth {
             let breeze = if q < 1.0 { 0.3 + 2.8 * q * (1.0 - q) } else { 0.3 }
             let w = white(mut z)
             let v = v0 + dv * i.to_f32()
-            let shaken = 1.0 - rough * 0.45 * (0.5 + 0.5 * wave(self.hold))
+            let shaken = 1.0 - sat(rough * 0.85) * (0.5 + 0.5 * wave(self.hold))
             self.tilt += ((puff * self.size * shaken + w * air * breeze) * v + w * self.breath * (0.10 + 0.12 * e) - self.tilt) * dull
             let mut y = through(mut self.s[0], self.tilt, n0)
             y = through(mut self.s[1], y, n1)
@@ -211,7 +212,8 @@ impl Mouth {
             y = through(mut self.s[4], y, n4)
             // the hollows above the fifth would lift the top
             self.top += (y - self.top) * 0.27
-            x[i] = bend(y * 0.42 + (y - self.top) * edge) * g + mid(mut self.h, w, set) * hiss_g * g }
+            x[i] = bend(y * 0.42 + (y - self.top) * edge) * g
+            if hissing { x[i] += mid(mut self.h, w, set) * hiss_g * g } }
         for k in 0usize..5usize { self.s[k].a = tidy(self.s[k].a)
             self.s[k].b = tidy(self.s[k].b) }
         self.h.a = tidy(self.h.a)

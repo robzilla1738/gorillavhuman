@@ -111,6 +111,8 @@ fn sunken(mut s: Shape) {
         let u = dir2(b - a)
         let h = if i == 6 || i == 8 { 0.30 } else { 0.48 }
         let own = hash1(i, 33u32)
+        // filling, so that no light comes through the joints
+        box_(mut s, vec3(m.x, ground(m.x, m.y) + h - 0.13, m.y), vec3(dist(a, b) * 0.5 + 0.05, h + 0.01, 0.11), turn(vec3(0.0, 1.0, 0.0), along(u)), stone(0x5a5448u32, 0.9, 0.4), 0.30)
         lay(mut s, block(vec3(m.x, ground(m.x, m.y) + h - 0.15, m.y), vec3(dist(a, b) * 0.5 - 0.004, h, 0.17), vec3(0.0, along(u), (own - 0.5) * 0.05), own, 0.70, 34u32 + i.to_u32(), 7))
         lay(mut s, block(vec3(m.x, ground(m.x, m.y) + h * 2.0 - 0.11, m.y), vec3(dist(a, b) * 0.5 - 0.004, 0.055, 0.22), vec3(0.0, along(u), (own - 0.5) * 0.05), 1.0 - own, 0.95, 64u32 + i.to_u32(), 7)) }
     let g = |i: i32| iron(0x6f8f8au32, 0.40, 0.25, hash1(i, 35u32))

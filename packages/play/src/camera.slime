@@ -74,7 +74,7 @@ pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     c.shown = m
     taken(mut c, s, b, m, dt)
 }
-pub fn mood(c: Camera, s: Stage) -> Mood { Mood { rage: s.ape.rage, slow: s.slow, hurt: c.hurt, flash: c.flash } }
+pub fn mood(c: Camera, s: Stage) -> Mood { Mood { rage: s.ape.rage, slow: s.slow, hurt: if c.view == V_TITLE { 0.0 } else { c.hurt }, flash: c.flash } }
 
 /// Left alone it comes round behind him, unless he runs toward it.
 fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
@@ -159,7 +159,7 @@ fn end_shot(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) -> Orbit {
     let won = s.over == 1
     let tall = aspect < 0.95
     Orbit { mid: vec3(c.x.x, c.y.x + (if tall { -0.75 } else if won { 1.15 } else { 0.9 }), c.z.x), yaw: c.round, pitch: if won { 0.02 } else { -0.16 }, dist: if tall { 7.4 } else { 5.9 }, fov: fit(0.66, 0.60, aspect), aside: if tall { 0.0 } else { min(aspect, 2.4) * -1.16 } } }
-/// Four slow flights, one after the other. The first has the low sun beside him, so that his face is seen. He is always low in the picture, so that his head reaches into the foot of the title.
+/// Four slow flights, one after the other. The first has the low sun beside him, so that his face is seen; the next looks over the heads of those who gather. He is always low in the picture, so that his head reaches into the foot of the title.
 fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     c.shot_t += dt
     if c.shot < 0 || c.shot_t > 11.0 { c.shot = (c.shot + 1) % 4
@@ -168,7 +168,7 @@ fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     if c.shot_t <= dt { c.facing = s.ape.yaw }
     let t = c.shot_t / 11.0
     // from where: angle off his face, distance, height of the eye; then the height of the view
-    let (a, b2, d0, d1, h0, h1, fov) = match c.shot { 0 => (0.74, 0.40, 6.9, 5.6, 0.75, 0.95, 0.60), 1 => (1.25, 1.55, 12.5, 11.4, 1.5, 1.7, 0.32), 2 => (-2.45, -2.75, 7.6, 6.6, 1.25, 1.6, 0.58), _ => (0.95, 0.45, 15.0, 10.5, 4.6, 2.6, 0.46) }
+    let (a, b2, d0, d1, h0, h1, fov) = match c.shot { 0 => (0.74, 0.40, 6.9, 5.6, 0.75, 0.95, 0.60), 1 => (0.95, 0.45, 15.0, 10.5, 4.9, 3.6, 0.46), 2 => (-2.45, -2.75, 7.6, 6.6, 1.25, 1.6, 0.58), _ => (1.25, 1.55, 12.5, 11.4, 3.4, 2.9, 0.34) }
     let dist = blend(d0, d1, t)
     let f = fit(fov, fov * 0.66, aspect)
     let half_ = dist * sine(f * 0.5) / cosine(f * 0.5)
@@ -215,7 +215,7 @@ fn room(mid: vec3, back: vec3, dist: f32) -> f32 {
 fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let right = vec3(0.0 - cosine(o.yaw), 0.0, sine(o.yaw))
     // a little to the side it moves over, the rest it turns its eye
-    let stepped = clamp(o.aside, -0.5, 0.5)
+    let stepped = clamp(o.aside, -0.5, 0.5) * ramp(0.7, 2.6, c.clear)
     let mid = o.mid + right * stepped
     let back = ahead(o.yaw, o.pitch) * -1.0
     // quickly in, slowly out again
@@ -241,7 +241,7 @@ fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let far = sqrt(see.x * see.x + see.z * see.z)
     let k = c.shock * c.shock
     let t = c.tremor * 13.0
-    let yaw = atan2(see.x, see.z) - atan2(o.aside - stepped, max(o.dist, 1.0)) + wave(t, 1) * k * 0.034
+    let yaw = atan2(see.x, see.z) - atan2(o.aside - clamp(o.aside, -0.5, 0.5), max(o.dist, 1.0)) + wave(t, 1) * k * 0.034
     let pitch = atan2(see.y, far) + wave(t, 2) * k * 0.030
     Eye { at: at + vec3(wave(t, 3), wave(t, 4), wave(t, 5)) * (k * 0.11), yaw: yaw, pitch: pitch, roll: c.roll.x + wave(t * 0.8, 6) * k * 0.045, fov: o.fov + tight * 0.16,
         focus: d, blur: if c.view == V_TITLE || c.view == V_END { 0.8 } else if c.view == V_HERO { 0.6 } else { s.slow * 0.5 } } }

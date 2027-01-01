@@ -34,15 +34,15 @@ fn line(what: i32, i: i32) -> str { match what * 16 + i {
 /// How it is said, for somebody whose own pitch counts as 1, and how much it matters that it is heard.
 @no_alloc
 fn manner(what: i32, power: f32) -> Manner { match what {
-    0 => Manner { from: 1.9, top: 2.7, to: 2.0, turn: 0.45, effort: 0.95, rough: 0.30, breath: 0.1, pace: 1.12, shake: 0.01 },
-    1 => Manner { from: 1.5, top: 2.1, to: 1.4, turn: 0.35, effort: 0.75, rough: 0.12, breath: 0.1, pace: 1.0, shake: 0.01 },
-    2 => Manner { from: 2.0, top: 2.9, to: 2.1, turn: 0.3, effort: 0.95, rough: 0.16, breath: 0.2, pace: 1.3, shake: 0.02 },
-    3 => Manner { from: 2.9, top: 4.3, to: 3.0, turn: 0.3, effort: 1.0, rough: 0.34, breath: 0.25, pace: 1.1, shake: 0.03 },
+    0 => Manner { from: 1.9, top: 2.7, to: 2.0, turn: 0.45, effort: 0.95, rough: 0.46, breath: 0.15, pace: 1.12, shake: 0.01 },
+    1 => Manner { from: 1.5, top: 2.1, to: 1.4, turn: 0.35, effort: 0.75, rough: 0.24, breath: 0.1, pace: 1.0, shake: 0.01 },
+    2 => Manner { from: 2.0, top: 2.9, to: 2.1, turn: 0.3, effort: 0.95, rough: 0.30, breath: 0.2, pace: 1.3, shake: 0.02 },
+    3 => Manner { from: 2.9, top: 4.3, to: 3.0, turn: 0.3, effort: 1.0, rough: 0.50, breath: 0.3, pace: 1.1, shake: 0.03 },
     4 => Manner { from: 1.5 + power, top: 1.9 + 1.2 * power, to: 1.0, turn: 0.15, effort: 0.7 + 0.3 * power, rough: 0.35, breath: 0.4, pace: 1.5, shake: 0.0 },
-    5 => Manner { from: 2.6, top: 4.6, to: 2.5, turn: 0.22, effort: 1.0, rough: 0.30, breath: 0.15, pace: 1.0, shake: 0.045 },
+    5 => Manner { from: 2.6, top: 4.6, to: 2.5, turn: 0.22, effort: 1.0, rough: 0.46, breath: 0.25, pace: 1.0, shake: 0.045 },
     6 => Manner { from: 1.1, top: 1.25, to: 0.8, turn: 0.25, effort: 0.3, rough: 0.35, breath: 0.6, pace: 0.85, shake: 0.03 },
     7 => Manner { from: 1.6, top: 2.0, to: 1.3, turn: 0.3, effort: 0.85, rough: 0.35, breath: 0.35, pace: 1.5, shake: 0.0 },
-    8 => Manner { from: 2.4, top: 3.6, to: 2.6, turn: 0.4, effort: 1.0, rough: 0.30, breath: 0.2, pace: 1.35, shake: 0.06 },
+    8 => Manner { from: 2.4, top: 3.6, to: 2.6, turn: 0.4, effort: 1.0, rough: 0.46, breath: 0.3, pace: 1.35, shake: 0.06 },
     _ => Manner { from: 2.0, top: 3.0, to: 2.4, turn: 0.4, effort: 0.95, rough: 0.15, breath: 0.1, pace: 0.95, shake: 0.02 } } }
 @no_alloc
 fn worth(what: i32) -> f32 { match what { 0 => 0.55, 1 => 0.35, 2 => 0.45, 3 => 0.6, 4 => 0.8, 5 => 1.0, 6 => 0.3, 7 => 0.4, 8 => 0.9, _ => 0.5 } }
@@ -57,6 +57,8 @@ const PLACES: [f32; 18] = [5303.0, 0.55, 0.20, 11909.0, 0.18, 0.52, 19997.0, 0.4
 @copy pub struct Crowd { pub standing: f32, pub fear: f32, pub stir: f32, pub running: f32, pub middle: vec3, pub wide: f32, pub level: f32 }
 pub struct People {
     m: [Mouth; 24], t: [Mouth; 8], rest: [f32; 8], pub d: Dice, z: u32, x: [f32; 64], own: [f32; 64], back_l: [f32; 65536], back_r: [f32; 65536], at: usize, bend_: f32,
+    /// How much each has to give way to the others: twenty who scream are not twenty times as loud.
+    pub press: f32,
     pub crowd: Crowd, mass: [Sieve; 4], mass_sway: [Sway; 2], feet: [Sieve; 4], left: f32, dark_l: f32, dark_r: f32, bed: Bus,
 }
 pub fn gather_people(mut p: People, seed: u32) { p.d = dice(seed ^ 0x9e1u32)
@@ -95,7 +97,7 @@ impl People {
         h.pace = h.pace * self.d.span(0.88, 1.15)
         h.rough = h.rough * self.d.span(0.5, 1.5)
         let reach = match what { U_OOF | U_EFFORT | U_GROAN => 6.0, _ => 9.0 }
-        let loud = match what { U_GROAN => 0.30, U_OOF => 0.5 + 0.3 * power, U_EFFORT => 0.42, U_FLY => 0.85, U_PANIC => 0.75, _ => 0.66 } * self.d.span(0.75, 1.15)
+        let loud = match what { U_GROAN => 0.30, U_OOF => 0.5 + 0.3 * power, U_EFFORT => 0.42, U_FLY => 0.80, U_PANIC => 0.75, _ => 0.66 } * self.d.span(0.28, 0.52)
         self.m[free].begin(who, o, h, loud, w, seat(at, reach, 0.6))
         self.m[free].vel = vel
         self.m[free].loose = what == U_FLY
@@ -151,6 +153,8 @@ impl People {
     /// The next tick of everybody.
     @no_alloc
     pub fn tick(mut self, e: Ears, mut bus: Bus) {
+        let want = 1.0 / sqrt(max(self.busy().to_f32() * 0.5, 1.0))
+        self.press += (want - self.press) * tick_follow(0.06)
         for i in 0usize..SPEAKERS { if !self.m[i].on { continue }
             let v = self.m[i].vel
             let mut p = self.m[i].seat.at + v * TICK_T
@@ -163,6 +167,7 @@ impl People {
             let want = 1.0 / (1.0 - clamp(toward * 1.7, -60.0, 60.0) / 343.0)
             self.m[i].bent += (want - self.m[i].bent) * 0.06
             if !self.m[i].tick(mut self.x, mut self.z) { self.m[i].on = false }
+            for k in 0usize..TICK { self.x[k] *= self.press }
             place(mut self.m[i].seat, self.x, e, mut bus) }
         self.murmur(e, mut bus)
         self.trample(e, mut bus) }
@@ -210,8 +215,8 @@ impl People {
             let v = white(mut self.z)
             let ml = (mid(mut self.mass[0], u, n0) * 4.0 + mid(mut self.mass[1], u, n1) * 2.2) * gl
             let mr = (mid(mut self.mass[2], v, n0) * 4.0 + mid(mut self.mass[3], v, n1) * 2.2) * gr
-            let yl = self.dark_l * g + ml
-            let yr = self.dark_r * g + mr
+            let yl = (self.dark_l * g + ml) * 0.16
+            let yr = (self.dark_r * g + mr) * 0.16
             bus.l[i] += yl
             bus.r[i] += yr
             bus.out_l[i] += yl * 0.5
@@ -227,8 +232,8 @@ impl People {
         let rate = c.running * 2.9 * PERIOD
         let n0 = knob(118.0, 1.4)
         let n1 = knob(3100.0, 0.6)
-        let hush = 0.011 * sqrt(c.running) * near_
-        let blow = 1.9 * near_
+        let hush = 0.005 * sqrt(c.running) * near_
+        let blow = 0.55 * near_
         for i in 0usize..TICK { let u = white(mut self.z)
             let v = white(mut self.z)
             let mut il = 0.0

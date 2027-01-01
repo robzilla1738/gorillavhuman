@@ -402,6 +402,11 @@ impl Device {
             l.i(FRAMEBUFFER)
             l.ask(SCRATCH, NEWS_FACT + 5) }
     }
+    /// A target that is not needed any more. As long as it is there it keeps its textures on the card, even those that were deleted or made anew.
+    pub fn drop_target(mut self, mut l: Link, id: i32) { if !self.targets[id.to_usize()].made { return }
+        l.call(GL, N_DELETE_FRAMEBUFFER, 1)
+        l.h(FRAMES + id)
+        self.targets[id.to_usize()].made = false }
     fn attach(self, mut l: Link, point: i32, texture: i32, level: i32) { l.call(GL, N_FRAMEBUFFER_TEXTURE2_D, 5)
         l.i(FRAMEBUFFER)
         l.i(point)

@@ -27,6 +27,8 @@ pub const C_FALL: i32 = 10
 pub const V_HOOK: i32 = 0          // 0..3: fists and feet
 pub const V_JUMP: i32 = 4
 pub const V_TACKLE: i32 = 5
+pub const V_SHOULDER: i32 = 6
+pub const V_SHOVE: i32 = 7
 
 pub fn set_doing(mut g: Sim, mut s: Stage, k: usize, doing: i32) { if s.man[k].doing == doing { return }
     s.man[k].doing = doing

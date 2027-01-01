@@ -44,7 +44,7 @@ pub const Q_SHIN: usize = 9
 /// A hand that holds on: point `la` of a led body and point `lb` of a loose one. It gives up when it has to pull harder than `most` newtons for a while.
 @copy pub struct Tie { pub live: bool, pub man: i32, pub a: usize, pub b: usize, pub la: vec3, pub lb: vec3, pub most: f32, pub j: vec3, pub ra: vec3, pub rb: vec3, pub kd: vec3, pub ko: vec3, pub strain: f32, pub age: f32 }
 /// An obstacle, ready for quick questions.
-@copy pub struct Wall { pub kind: i32, pub a: vec2, pub way: vec2, pub long: f32, pub r: f32, pub top: f32, pub low: f32 }
+@copy pub struct Wall { pub kind: i32, pub a: vec2, pub way: vec2, pub long: f32, pub r: f32, pub top: f32 }
 
 // ---------------------------------------------------------------- people
 pub const F_LED: i32 = 0           // walks: the pose leads his body
@@ -71,7 +71,7 @@ pub const A_FEINT: i32 = 8
 @copy pub struct Soul {
     pub form: i32, pub pos: vec2, pub vel: vec2, pub shove: vec2, pub yaw: f32,
     pub role: i32, pub nerve: f32, pub force: f32, pub pace: f32, pub bulk: f32, pub size: f32,
-    pub plan: i32, pub plan_t: f32, pub wait: f32, pub slot: f32, pub ring: f32, pub goal: vec2, pub variant: i32, pub done: bool, pub shout_t: f32, pub wave: i32,
+    pub plan: i32, pub plan_t: f32, pub wait: f32, pub ring: f32, pub goal: vec2, pub variant: i32, pub done: bool, pub shout_t: f32, pub wave: i32,
     pub seat: i32, pub grip: f32,
     pub tone: f32, pub quiet: f32, pub air: f32, pub stun: f32, pub belly: i32, pub rise: f32, pub thud_t: f32, pub struck: i32, pub flung: i32, pub walls: i32, pub way: f32,
     pub lo: vec3, pub hi: vec3, pub away: f32, pub fear: f32, pub gone: bool, pub last_hit: f32, pub state_t: f32, pub side: f32, pub push: vec2,
@@ -100,12 +100,12 @@ pub struct Sim {
 }
 /// The state of the whole fight: waves, combos, score.
 @copy pub struct Rule {
-    pub phase: i32, pub phase_t: f32, pub wave: i32, pub wave_t: f32, pub heat: f32, pub last_rush: bool, pub shouted: f32,
+    pub phase: i32, pub phase_t: f32, pub wave: i32, pub wave_t: f32, pub heat: f32, pub last_rush: bool, pub cheered: bool,
     pub combo: i32, pub combo_t: f32, pub score: i32, pub kinds: u32, pub over: i32, pub over_t: f32, pub standing: i32,
 }
 /// What tests want to know afterwards.
 @copy pub struct Log {
-    pub beats: i32, pub near_sum: f32, pub rushing_sum: f32, pub clung_sum: f32, pub most_clung: i32, pub blows: i32, pub throws: i32, pub punches: i32, pub rushes: i32, pub slams: i32, pub bowled: i32, pub walls: i32, pub broken: i32,
+    pub beats: i32, pub near_sum: f32, pub rushing_sum: f32, pub clung_sum: f32, pub most_clung: i32, pub blows: i32, pub throws: i32, pub punches: i32, pub rushes: i32, pub bowled: i32, pub walls: i32, pub broken: i32,
     pub worst_speed: f32, pub worst_sink: f32, pub mended: i32, pub most_touches: i32, pub most_loose: i32, pub best_combo: i32, pub harm_blows: f32, pub harm_cling: f32, pub healed: f32, pub longest_quiet: f32, pub quiet: f32, pub springs: i32, pub holds: i32, pub acts: [i32; 12], pub by: [i32; 12], pub cost: [f32; 12], pub ends: [i32; 4],
 }
 
@@ -116,7 +116,7 @@ pub fn new_king() -> King { let z = vec2(0.0)
         aim: vec3(0.0, 1.0, 2.0), look: vec3(0.0, 1.5, 8.0), target: -1, chain: 0, chain_t: 0.0, want: 0, want_t: 0.0, swept: 0.0, hold: -1, hold_t: 0.0, throw_yaw: 0.0, throw_pitch: 0.0, winded: 0.0, rampage: 0.0, hoarse: 0.0, health: 1.0, rage: 0.0, weight: 0.0, clinging: 0,
         freeze: 0.0, slow: 0.0, slow_t: 0.0, sore: 0.0, flash: 0.0, dirt: 0.0, mouth: 0.0, alone: 0.0 } }
 pub fn new_rule() -> Rule {
-    Rule { phase: 2, phase_t: 3.0, wave: 1, wave_t: 1.5, heat: 0.0, last_rush: false, shouted: 0.0, combo: 0, combo_t: 0.0, score: 0, kinds: 0u32, over: 0, over_t: 0.0, standing: FOLK } }
+    Rule { phase: 2, phase_t: 3.0, wave: 1, wave_t: 1.5, heat: 0.0, last_rush: false, cheered: false, combo: 0, combo_t: 0.0, score: 0, kinds: 0u32, over: 0, over_t: 0.0, standing: FOLK } }
 pub fn new_log() -> Log {
-    Log { beats: 0, near_sum: 0.0, rushing_sum: 0.0, clung_sum: 0.0, most_clung: 0, blows: 0, throws: 0, punches: 0, rushes: 0, slams: 0, bowled: 0, walls: 0, broken: 0, worst_speed: 0.0, worst_sink: 0.0, mended: 0, most_touches: 0, most_loose: 0, best_combo: 0,
+    Log { beats: 0, near_sum: 0.0, rushing_sum: 0.0, clung_sum: 0.0, most_clung: 0, blows: 0, throws: 0, punches: 0, rushes: 0, bowled: 0, walls: 0, broken: 0, worst_speed: 0.0, worst_sink: 0.0, mended: 0, most_touches: 0, most_loose: 0, best_combo: 0,
         harm_blows: 0.0, harm_cling: 0.0, healed: 0.0, longest_quiet: 0.0, quiet: 0.0, springs: 0, holds: 0, acts: [0; 12], by: [0; 12], cost: [0.0; 12], ends: [0; 4] } }

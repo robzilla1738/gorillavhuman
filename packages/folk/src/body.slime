@@ -339,6 +339,9 @@ fn finish_body(mut s: Shape, from: Mark, inside: Clay, k: Cloth, seed: u32, loos
             continue }
         let p = w.at[i]
         let x = abs(p.x)
+        // nobody sees the bottom of the hole for the neck
+        if p.y > 1.30 && sq(p.x) + sq(p.z + 0.015) < sq(0.055) { slack.push(held())
+            continue }
         let knit = looks[i].x > 0.77
         let low = sat((p.y - k.low) / 0.16)
         let bottom = looks[i].y > 0.5 && looks[i].y < 0.7

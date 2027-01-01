@@ -25,10 +25,15 @@ pub fn embody(mut g: Sim, s: Stage, k: usize) { weigh(mut g, s, k)
     for i in k * PARTS..(k + 1usize) * PARTS { g.body[i].v = vec3(0.0)
         g.body[i].w = vec3(0.0) } }
 
+/// A flight begins here.
+pub fn starts_here(mut g: Sim, k: usize) { let m = middle(g, k)
+    g.man[k].from = vec2(m.x, m.z)
+    g.man[k].low = m.y - lie(g, m.x, m.z).x }
 /// From here on he falls: every part keeps the speed it had.
 pub fn loosen(mut g: Sim, s: Stage, k: usize) {
     if g.man[k].form == F_LOOSE { return }
     let was = g.man[k].form
+    starts_here(mut g, k)
     weigh(mut g, s, k)
     g.man[k].form = F_LOOSE
     g.man[k].quiet = 0.0
@@ -234,6 +239,7 @@ pub fn before_king(g: Sim, by: f32) -> vec3 { floor_of(g) + ahead(g) * by }
 // ---------------------------------------------------------------- blows
 /// Flings man `k`: his middle gains `dv`, the parts near `at` more and the far ones less, so that he spins as one does who is struck there.
 pub fn fling(mut g: Sim, s: Stage, k: usize, at: vec3, dv: vec3, focus: f32) {
+    if s.man[k].doing != S_FLY { starts_here(mut g, k) }
     loosen(mut g, s, k)
     g.man[k].plan = A_BACK
     let first = k * PARTS

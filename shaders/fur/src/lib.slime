@@ -220,7 +220,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let glow = pow(sqrt(max(1.0 - sq(th - 0.16 + slip), 0.0)), 26.0)
     let front = ramp(-0.35, 0.65, nl)
     let edge = 1.0 - sat(dot(skin, eye))
-    let through = pow(sat(0.0 - dot(eye, l)), 4.0) * edge
+    let through = pow(sat((0.25 - dot(eye, l)) * 0.8), 2.5) * edge * edge
     // the deeper between hairs, the less light comes down; lower where the sun stands low over the skin
     let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.30, 1.0, tuft)
     // what shades it is what stands off it, not the swellings of the back itself: those shade by how they face
@@ -234,7 +234,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // black hair keeps no colour of its own in the shade: neither navy from the sky nor brown from the grass
     let soft = vec3(0.97, 1.0, 0.97) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 1.25 * white))) + paled(around(f, toward), 0.90) * ((0.016 + 0.055 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
-    paint(direct + lamp_on(f, ink * 0.55, n, eye, 0.010) * deep, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
+    paint(direct + lamp_on(f, ink * 0.26, n, eye, 0.0036) * deep, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }
 
 /// For the shadow maps: the skin, swollen to about where the hair ends.
@@ -339,6 +339,6 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     if wet > 0.0 { glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, unit(over + vec3(0.0, 0.25, 0.0)))), 36.0) * wet * v.ink.w) }
     // light that has gone through lips and gums fills the mouth, and dies away toward the throat
     if class > 8.5 && class < 9.5 { glow = glow + m.ink * (around(f, vec3(0.0, 1.0, 0.0)) * 0.22 + f.sun_ink.xyz * 0.010) * (sq(ramp(0.64, 0.84, v.rest.z)) * v.ink.w) }
-    direct = direct + lamp_on(f, m.ink, n, eye, m.shine * 1.6) * m.open
+    direct = direct + lamp_on(f, m.ink, n, eye, if class < 7.5 { 0.008 } else { m.shine * 1.6 }) * m.open
     paint(direct, (if class > 9.5 { paled(r.soft, 0.55) * lift } else { r.soft }) + glow, n, v.now, v.was)
 }

@@ -38,7 +38,7 @@ pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: A
 pub fn begin_with(mut v: View, force: i32, small: bool) { v.steps.begin(force, small) }
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
-    light_up(mut v.lights, SUN_HIGH, SUN_AT, 0.28)
+    light_up(mut v.lights, SUN_HIGH, SUN_AT, 0.30)
     open_figures(mut v.figures, mut l, mut d, pack)
     open_ape(mut v.ape, mut l, mut d, pack)
     open_land(mut v.land, mut l, mut d, pack)

@@ -466,4 +466,5 @@ fn write_board(mut g: Game, dt: f32) {
     g.board.stick_on = g.hands.stick_on
     g.board.pressed = g.hands.pressed
     g.board.stands = g.camera.stands
+    g.board.alone = alone(g.camera)
     g.board.curtain = g.curtain }

@@ -35,7 +35,7 @@ pub const C_MORE: i32 = 200
 
 /// What the player has set, kept between visits.
 @copy pub struct Tuning { pub look: i32, pub invert: bool, pub shake: i32, pub loud: i32, pub picture: i32, pub words: bool }   // look 1..10, shake 0 none 1 gentle 2 full, loud 0..10, picture -1 by itself, 0..3
-pub fn first_tuning() -> Tuning { Tuning { look: 5, invert: false, shake: 2, loud: 8, picture: -1, words: true } }
+pub fn first_tuning() -> Tuning { Tuning { look: 5, invert: false, shake: 2, loud: 8, picture: -1, words: false } }
 
 /// 0 D, 1 C, 2 B, 3 A, 4 S
 pub fn grade(t: Tally) -> i32 { if !t.won { return if t.out >= 80 { 1 } else { 0 } }
@@ -57,6 +57,7 @@ pub struct Board {
     pub tuning: Tuning, pub mute: bool,
     pub stick: vec4, pub stick_on: bool, pub pressed: i32,           // the thumb stick: middle and thumb; buttons of the screen held down, a bit each
     pub stands: f32,                                                 // metres from the camera to where the title stands
+    pub alone: f32,                                                  // 1 while the picture is of him alone: nothing of the board stands in it
     pub curtain: f32,                                                // 0 open .. 1 dark: between two fights
 }
 /// Where things go: `u` is how many pixels a point has.

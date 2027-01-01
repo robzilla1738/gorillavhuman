@@ -81,6 +81,7 @@ pub const A_HIDE: i32 = 13         // has locked himself up in the ticket booth
     pub seat: i32, pub grip: f32,
     pub tone: f32, pub quiet: f32, pub air: f32, pub stun: f32, pub belly: i32, pub rise: f32, pub thud_t: f32, pub struck: i32, pub flung: i32, pub walls: i32, pub way: f32,
     pub lo: vec3, pub hi: vec3, pub away: f32, pub fear: f32, pub gone: bool, pub state_t: f32, pub side: f32, pub push: vec2,
+    pub from: vec2, pub low: f32, pub hurled: bool,          // where he was struck or let go, and how high his middle was then; the gorilla threw him
     pub crew: i32, pub post: i32, pub lift: f32, pub load: i32,      // which deed he has a part in, -1 none, and which part; how high above the ground he stands; what he holds up, -1 nothing
 }
 /// Something several do together. `at`, `yaw`: where its middle is and which way it goes.
@@ -98,7 +99,10 @@ pub struct Sim {
     pub place: [Place; 6],
     pub plot: [Plot; 2],
     pub seat: [i32; 26],               // who hangs on each place of the gorilla, -1 nobody
+    pub deeds: i32, pub deed: [Deed2; 72], pub by: i32,      // what did it (hits.slime): how many deeds there were, the last ones, and whose blow this is, 0 the gorilla's
 }
+/// Something that flings people: an act of the gorilla's (`act`: G_*) or a place (100 + SITE_*). All who are out through it are counted to its number.
+@copy pub struct Deed2 { pub no: i32, pub act: i32 }
 /// A prop as a body. `rooted`: stands in the ground until something hits it hard. `foe`: who threw it at the gorilla, one more than his number.
 @copy pub struct Lump { pub kind: i32, pub form: i32, pub quiet: f32, pub flung: i32, pub wear: f32, pub rooted: bool, pub thud_t: f32, pub lo: vec3, pub hi: vec3, pub foe: i32 }
 
@@ -131,7 +135,7 @@ pub fn no_place() -> Place { Place { step: 0, since: 0.0, angle: 0.0, speed: 0.0
 @copy pub struct Log {
     pub beats: i32, pub near_sum: f32, pub clung_sum: f32, pub most_clung: i32, pub most_loose: i32,
     pub blows: i32, pub throws: i32, pub punches: i32, pub rushes: i32, pub bowled: i32, pub walls: i32, pub broken: i32, pub best_combo: i32,
-    pub worst_speed: f32, pub worst_sink: f32, pub mended: i32,
+    pub worst_speed: f32, pub worst_sink: f32, pub mended: i32, pub flown: i32,      // `flown`: out because he flew too high or too far
 }
 
 // ---------------------------------------------------------------- how they are when a fight begins
@@ -144,4 +148,4 @@ pub fn new_rule() -> Rule {
     Rule { phase: 2, phase_t: 3.0, wave: 1, wave_t: 1.5, last_rush: false, cheered: false, since: 0.0, front: 0.0, swings: false, muster: 0.0, rally: vec2(0.0), last: 0, last_t: 0.0, combo: 0, combo_t: 0.0, score: 0, kinds: 0u32, over: 0, over_t: 0.0, standing: FOLK, lesson: 0, plot_t: 6.0, plot_n: 0, plot_last: 0, called: 0.0 } }
 pub fn new_log() -> Log {
     Log { beats: 0, near_sum: 0.0, clung_sum: 0.0, most_clung: 0, most_loose: 0, blows: 0, throws: 0, punches: 0, rushes: 0, bowled: 0, walls: 0, broken: 0, best_combo: 0,
-        worst_speed: 0.0, worst_sink: 0.0, mended: 0 } }
+        worst_speed: 0.0, worst_sink: 0.0, mended: 0, flown: 0 } }

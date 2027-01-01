@@ -104,7 +104,7 @@ pub fn throw_off(mut g: Sim, mut s: Stage, k: usize, speed: f32) {
     let_go(mut g, mut s, k)
     let round_ = vec3(out.z, 0.0, 0.0 - out.x) * (if g.dice.luck(0.5) { 1.0 } else { -1.0 })
     let v = (out * 0.9 + round_ * g.dice.span(0.1, 0.7)) * (speed * g.dice.span(0.8, 1.25)) + vec3(0.0, g.dice.span(3.0, 6.5), 0.0)
-    blow(mut g, mut s, k, m - out * 0.2, v, 0.10 + speed * 0.025, C_SHAKE)
+    blow(mut g, mut s, k, m - out * 0.2, v, 0.13 * speed + 0.2, C_SHAKE)
     g.man[k].struck = g.king.serial
     s.tell(E_SHAKE, m, out, sat(speed / 9.0), k.to_i32()) }
 /// The shaking itself: one after the other loses his grip, wherever he hangs. When it is covered with them it gathers itself, and all fly at once.
@@ -151,7 +151,7 @@ pub fn hang(mut g: Sim, mut s: Stage, dt: f32) {
                 if len3(v) > 3.0 { s.tell(E_SHAKE, m, dir3(v), sat(len3(v) / 9.0), k.to_i32())
                     hurt(mut g, mut s, k, 0.06, m, dir3(v), 0.3, C_SHAKE) } } else {
                 // he beats and pulls at it
-                let bite = HARM_CLING / (1.0 + 0.12 * g.king.clinging.to_f32()) * g.man[k].force * dt * (if g.king.rampage > 0.0 { 0.35 } else { 1.0 })
+                let bite = HARM_CLING * (0.55 + 0.09 * min(g.king.clinging, 14).to_f32()) * g.man[k].force * dt * (if g.king.rampage > 0.0 { 0.35 } else { 1.0 })
                 wound(mut g, mut s, bite)
                 if g.man[k].wait <= 0.0 { g.man[k].wait = g.dice.span(0.5, 1.4)
                     let at = seat_at(g, seat)

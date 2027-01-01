@@ -375,12 +375,25 @@ pub fn stand_worn(v: Corner, @binding(0, 0) @uniform f: Frame) -> Worn {
     Worn { clip: f.view * vec4(at, 1.0), at: at, side: side - lean, ink: vec4(lin(v.ink.xyz), v.ink.w), wear: vec4(v.mat.y, v.mat.z, at.y - ground, hurt), rest: v.p, spot: v.w.xy, comb: v.comb.xyz,
         kind: vec4(class, v.mat.w, own, hurt), turn: v.c, now: screen_of(f.still, at), was: screen_of(f.before, was) }
 }
+/// Once he is in the iron cage, or the camera is, the bars near the camera and what grows on them are gone, up to 1: else nothing of the fight is to be seen.
+/// They go bar by bar, and what is left of them in the grass shows where they stand.
+fn opened(f: Frame, p: vec3, high: f32) -> f32 { let c = vec2(28.5, -12.5)
+    let a = abs2(p.xz - c)
+    if max(a.x, a.y) > 4.8 { return 0.0 }
+    let h = abs2(f.hero.xz - c)
+    let e = abs2(f.eye.xz - c)
+    let d = p.xz - f.eye.xz
+    max(ramp(4.2, 3.4, max(h.x, h.y)), ramp(5.0, 4.4, max(e.x, e.y))) * ramp(8.4, 7.9, sqrt(dot(d, d))) * ramp(0.26, 0.30, high) }
+fn abs2(v: vec2) -> vec2 { vec2(abs(v.x), abs(v.y)) }
 @gpu(fragment)
 pub fn worn(v: Worn, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,
     @binding(0, 16) stone_ink: texture2d<f32>, @binding(0, 17) stone_form: texture2d<f32>, @binding(0, 18) moss: texture2d<f32>, @binding(0, 19) wood_ink: texture2d<f32>, @binding(0, 20) wood_form: texture2d<f32>,
     @binding(0, 21) iron_ink: texture2d<f32>, @binding(0, 22) iron_form: texture2d<f32>, @binding(0, 23) signs: texture2d<f32>) -> Paint {
     let eye = unit(f.eye.xyz - v.at)
     let s = surface(v, f, soft, stone_ink, stone_form, moss, wood_ink, wood_form, iron_ink, iron_form, signs)
+    let gone1 = opened(f, v.at, v.wear.z) > grain(v.clip.xy, f.jitter.z)
+    if gone1 { discard() }
+    if gone1 { return no_paint() }
     let n = unit(turned(v.turn, s.n))
     let plain = unit(turned(v.turn, unit(v.side)))
     let mut m = matter(s.ink, n, s.rough)
@@ -422,6 +435,9 @@ pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let c = cut(v.kind, v.spot, v.at, f.eye.w)
     // spray has no edge: chance decides, and the frames smooth it
     if c.x < (if v.kind.x == 7.0 && v.kind.y < 0.3 { grain(v.clip.xy, f.jitter.z) * 0.55 } else { 0.0 }) { discard() }
+    let gone2 = opened(f, v.at, 1.0) > grain(v.clip.xy, f.jitter.z)
+    if gone2 { discard() }
+    if gone2 { return no_paint() }
     let eye = unit(f.eye.xyz - v.at)
     let raw = unit(v.n)
     let n = if dot(raw, eye) < 0.0 { raw * -1.0 } else { raw }

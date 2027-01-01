@@ -133,7 +133,7 @@ pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
             let p = f.eye.xyz + d * (reach * x * sqrt(x))
             thick = haze_at(f, p) * drifting(f, p, grit, soft)
             air = f.air.xyz * sheltered(p)
-            beam = 0.12 + 2.1 * ramp(0.44, 0.66, dapple(f, p)) }
+            beam = 0.06 + 2.7 * ramp(0.44, 0.66, dapple(f, p)) }
         let x = (i.to_f32() + 1.0) / k.a.z
         let next = reach * x * sqrt(x)
         let t = mix(last, next, spin)
@@ -149,7 +149,7 @@ pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
         left = left * (1.0 - part) }
     vec4(sum, left)
 }
-/// Smooths it along a row or a column, over nothing that lies farther or nearer. Knobs a: size, which way.
+/// Smooths it along a row or a column, over nothing that lies much farther or nearer. Knobs a: size, which way.
 @gpu(fragment)
 pub fn stilled(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: texture2d<f32>, @binding(0, 14) far: texture2d<f32>) -> @location(0) vec4 {
     let at = cell(v)
@@ -160,7 +160,10 @@ pub fn stilled(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img:
     let mut all = 1.0
     for i in -3..4 { if i == 0 { continue }
         let q = vec2i(clamp(at.x + way.x * i, 0, edge.x), clamp(at.y + way.y * i, 0, edge.y))
-        let w = exp2(0.0 - abs(far.load(q, 0).x - z) / (z * 0.06 + 0.05) - (i * i).to_f32() * 0.16)
+        // the air in front of two leaves of one crown is nearly the same. Who asks them to be equally far away keeps the grain of every single one, and
+        // that grain lies in slanting lines
+        let zi = far.load(q, 0).x
+        let w = exp2(0.0 - abs(zi - z) / (min(z, zi) * 0.30 + 0.05) - (i * i).to_f32() * 0.12)
         sum = sum + img.load(q, 0) * w
         all = all + w }
     sum * (1.0 / all)
@@ -254,6 +257,10 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mut z = 100000.0
     let mut own = 0.0
     let mut at = b
+    // the brightest of them, how much it counts, and the next brightest
+    let mut top = vec3(0.0)
+    let mut top_w = vec2(0.0)
+    let mut next = 0.0
     // how near each column and each row of the nine pixels round about is, for the picture itself, and, wider, for what is likely there. Both reach nought
     // where a pixel enters or leaves the nine: otherwise every drawn pixel would show as a square of its own in a picture larger than what was drawn
     let o = b + vec2(0.5) - s
@@ -271,12 +278,12 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
             all = all + w
             wide = wide + c * w2
             wide2 = wide2 + c * (c * w2)
+            if c.x > top.x { next = top.x
+                top = c
+                top_w = vec2(w, w2) } else { next = max(next, c.x) }
             if x == 0 && y == 0 { own = read.w }
             if read.w < z { z = read.w
                 at = q } } }
-    mid = mid * (1.0 / all)
-    let mean = wide
-    let dev = sqrt(max(wide2 - mean * mean, vec3(0.0)))
     at = clamp(at, vec2(0.0), edge)
     let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
     let mine = way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0)
@@ -285,6 +292,12 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let goes = smears(f, v.uv, own, mine.xy) * (1.0 - dust)
     let here = v.uv - m
     let fast = sqrt(dot(m * f.full.xy, m * f.full.xy))
+    // one bright pixel all alone is a gap between leaves that this frame happened to hit. While the picture moves on nothing averages it out, so it
+    // may not be much brighter than what lies round it
+    let dim = top * (1.0 - mix(1.0, min((next * 1.2 + 0.004) / max(top.x, 0.0001), 1.0), sat(fast * 0.6 - 0.2)))
+    mid = (mid - dim * top_w.x) * (1.0 / all)
+    let mean = wide - dim * top_w.y
+    let dev = sqrt(max(wide2 - dim * (top * 2.0 - dim) * top_w.y - mean * mean, vec3(0.0)))
     // a picture without a past is a little soft rather than full of grain and steps, the more the coarser it was drawn
     let calm = mix(0.80, 0.40, sat(zoom * 2.0 - 1.0))
     let plain = mix3(mid, mean, calm)
@@ -530,7 +543,7 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     c = c * (expo * (1.0 - off * (0.55 + 0.20 * rage + 0.12 * slow)))
     c = c * mix3(vec3(1.0), vec3(1.06, 0.90, 0.82), rage * ramp(0.08, 0.50, off))
     // what hurts him closes in from the rim, dark and red, and lays nothing over the picture
-    c = c * mix3(vec3(1.0), vec3(0.55, 0.055, 0.035), 0.92 * hurt * ramp(0.17, 0.42, off)) + vec3(0.030, 0.006, 0.003) * (rage * ramp(0.20, 0.5, off))
+    c = c * mix3(vec3(1.0), vec3(0.55, 0.055, 0.035), 0.90 * hurt * ramp(0.20, 0.46, off)) + vec3(0.030, 0.006, 0.003) * (rage * ramp(0.20, 0.5, off))
     // a great blow opens the lens for a frame or two, and light and shade stand harder against each other; only a strong flash lays a veil over it
     let flash = ramp(0.055, 0.095, f.mood.w)
     c = c * (1.0 + 1.2 * f.mood.w + 0.45 * flash) + vec3(1.6, 1.45, 1.2) * (f.mood.w * f.mood.w * f.mood.w)
@@ -541,7 +554,7 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     let top = max(c.x, max(c.y, c.z))
     let most = max(top - 0.75, 0.0)
     c = c * (1.0 - (most - most / (1.0 + 0.24 * most)) / max(top, 0.75))
-    let mut s = film(c * vec3(0.99, 1.0, 1.06), 1.0, 1.08 - 0.20 * slow + 0.10 * rage, 1.47 + 0.08 * rage + 0.06 * slow + 0.30 * flash)
+    let mut s = film(c * vec3(0.99, 1.0, 1.06), 1.0, 1.20 - 0.20 * slow + 0.06 * rage, 1.64 + 0.08 * rage + 0.06 * slow + 0.30 * flash)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
     let l = luma(s)

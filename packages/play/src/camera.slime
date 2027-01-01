@@ -88,12 +88,14 @@ pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     let m = if t >= 1.0 { o } else { mixed(c.from, o, t) }
     c.shown = m
     // a lamp for his great moments: it is there at once where the picture jumps, else it comes and goes softly
-    let lit = match want { V_TITLE => 0.75, V_HERO => 1.0, V_END => if s.over == 1 { 0.8 } else { 0.35 }, _ => if s.ape.doing == G_ROAR { 0.7 } else { 0.0 } }
+    let lit = match want { V_TITLE => 0.75, V_HERO => 1.0, V_END => if s.over == 1 { 0.8 } else { 0.35 }, _ => 0.0 }
     c.lamp += (lit - c.lamp) * (if c.view_t <= dt && c.mix_long <= 0.0 { 1.0 } else { chase(3.5, dt) })
     taken(mut c, s, b, m, dt)
 }
 pub fn mood(c: Camera, s: Stage) -> Mood { Mood { rage: s.ape.rage, slow: s.slow, hurt: if c.view == V_TITLE || c.view == V_HERO { 0.0 } else { c.hurt }, flash: c.flash, hero: c.lamp } }
 
+/// Whether the picture is of him alone, so that no word and no bar belongs in it.
+pub fn alone(c: Camera) -> f32 { if c.view == V_HERO { 1.0 } else { 0.0 } }
 /// Left alone it comes round behind him, unless he runs toward it.
 fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
     c.still += dt
@@ -212,9 +214,13 @@ fn clear_side(s: Stage) -> f32 {
         if bad < worth { worth = bad
             best = side } }
     best }
+/// First nothing but his open mouth, from below and so near that it fills the picture; then, as he drums, back until one sees them tumble away behind him.
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
-    Orbit { mid: s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.30 * A_SIZE, 0.0), yaw: s.ape.yaw + PI + c.hero_side - t * 0.07, pitch: 0.27, dist: (4.0 - min(t * 0.35, 0.8)) * A_SIZE, fov: fit(0.84, 0.66, aspect), aside: 0.0 } }
+    let back = ease(ramp(0.62, 1.45, t))
+    let face = s.ape_at[A_HEAD.to_usize()] + ahead(s.ape.yaw, 0.0) * (0.16 * A_SIZE)
+    let all = s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.22 * A_SIZE, 0.0)
+    Orbit { mid: blend3(face, all, back), yaw: s.ape.yaw + PI + c.hero_side - t * 0.09, pitch: blend(0.44, 0.24, back), dist: (1.62 - 0.12 * min(t, 0.7) + 1.9 * back) * A_SIZE, fov: fit(blend(0.56, 0.86, back), blend(0.44, 0.66, back), aspect), aside: 0.0 } }
 /// The heading nearest to `yaw` from which he can be seen from afar for the next quarter of a round, and not as a shadow before the sun.
 fn roomy(site: [Site; 6], mid: vec3, yaw: f32) -> f32 {
     let mut best = yaw
@@ -289,6 +295,8 @@ fn room(site: [Site; 6], mid: vec3, back: vec3, dist: f32) -> f32 {
         let g = vec2(p.x, p.z)
         if len2(g) > MEADOW + 1.0 { return max(t - dist / n.to_f32(), 0.7) }
         for i in 0..OBSTACLES { let o = obstacle_as(site, i)
+            // the bars of the cage go out of the way by themselves (`opened` in shaders/ruin)
+            if o.kind == O_CAGE { continue }
             // he is on it himself
             if o.kind == O_TOWER && len2(vec2(mid.x, mid.z) - o.a) < 3.6 { continue }
             if p.y > ground(o.a.x, o.a.y) + o.tall + 0.25 { continue }
@@ -326,7 +334,7 @@ fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let yaw = atan2(see.x, see.z) - atan2(o.aside - clamp(o.aside, -0.5, BESIDE), max(o.dist, 1.0)) + wave(t, 1) * k * 0.034
     let pitch = atan2(see.y, far) + wave(t, 2) * k * 0.030
     Eye { at: at + vec3(wave(t, 3), wave(t, 4), wave(t, 5)) * (k * 0.11), yaw: yaw, pitch: pitch, roll: c.roll.x + wave(t * 0.8, 6) * k * 0.045, fov: o.fov + tight * 0.16,
-        focus: d, blur: if c.view == V_TITLE || c.view == V_END { 0.8 } else if c.view == V_HERO { 0.6 } else { s.slow * 0.5 } } }
+        focus: d, blur: if c.view == V_TITLE || c.view == V_END { 0.8 } else if c.view == V_HERO { 0.45 } else { s.slow * 0.5 } } }
 test "the camera never stands in a tree or behind a wall" {
     let site = [Site { step: 0, since: 0.0, at: vec3(0.0), turn: no_turn(), speed: 0.0, hurt: 0.0 }; 6]
     for i in 0..1500 { let t = i.to_f32()
@@ -341,5 +349,6 @@ test "the camera never stands in a tree or behind a wall" {
             assert d >= 0.7 && d <= 8.0
             let p = mid + back * d
             for j in 0..OBSTACLES { let o = obstacle(j)
+                if o.kind == O_CAGE { continue }
                 assert d < 0.8 || p.y > ground(o.a.x, o.a.y) + o.tall || seg_dist(vec2(p.x, p.z), o.a, o.b) > o.r } } }
 }

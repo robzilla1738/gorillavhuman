@@ -16,8 +16,11 @@ const V_END: i32 = 4
 
 const SUN: f32 = 2.46      // the heading of the low sun, as packages/view sets it
 const OVER: f32 = 1.72 * A_SIZE      // the height it looks at: the back of his head
-const FAR: f32 = 6.7       // metres behind him
-const REST: f32 = -0.115   // how steeply it looks down when nobody asks for anything else
+const FAR: f32 = 6.8       // metres behind him
+const REST: f32 = -0.165   // how steeply it looks down when nobody asks for anything else
+// over his right shoulder: so far beside him, and so much turned toward him that his way and the middle of the picture meet some twenty metres ahead
+const BESIDE: f32 = 0.95
+const TOWARD: f32 = 0.060
 pub struct Camera {
     view: i32, view_t: f32, from: Orbit, shown: Orbit, mix_t: f32, mix_long: f32,
     pub yaw: f32, pub pitch: f32, still: f32,                  // where the player looks; how long he has not moved the mouse
@@ -130,7 +133,7 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
 /// The ordinary way: over and behind him, low enough that he is large.
 fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let up = if s.ape.doing == G_ROAR { 0.16 } else { 0.0 }
-    Orbit { mid: vec3(c.x.x, c.y.x + OVER, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: if aspect < 0.95 { 0.0 } else { 0.42 } } }
+    Orbit { mid: vec3(c.x.x, c.y.x + OVER, c.z.x), yaw: c.yaw + c.swing + TOWARD, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: if aspect < 0.95 { 0.15 } else { BESIDE } } }
 /// From how far to the side of his face he is seen best: nobody stands between, nothing behind the camera pushes it in, and the sun is not behind him.
 fn clear_side(s: Stage) -> f32 {
     let mut best = 0.5
@@ -226,7 +229,7 @@ fn room(mid: vec3, back: vec3, dist: f32) -> f32 {
 fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let right = vec3(0.0 - cosine(o.yaw), 0.0, sine(o.yaw))
     // a little to the side it moves over, the rest it turns its eye
-    let stepped = clamp(o.aside, -0.5, 0.5) * ramp(0.7, 2.6, c.clear)
+    let stepped = clamp(o.aside, -0.5, BESIDE) * ramp(0.7, 2.6, c.clear)
     let mid = o.mid + right * stepped
     let back = ahead(o.yaw, o.pitch) * -1.0
     // quickly in, slowly out again
@@ -252,7 +255,7 @@ fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let far = sqrt(see.x * see.x + see.z * see.z)
     let k = c.shock * c.shock
     let t = c.tremor * 13.0
-    let yaw = atan2(see.x, see.z) - atan2(o.aside - clamp(o.aside, -0.5, 0.5), max(o.dist, 1.0)) + wave(t, 1) * k * 0.034
+    let yaw = atan2(see.x, see.z) - atan2(o.aside - clamp(o.aside, -0.5, BESIDE), max(o.dist, 1.0)) + wave(t, 1) * k * 0.034
     let pitch = atan2(see.y, far) + wave(t, 2) * k * 0.030
     Eye { at: at + vec3(wave(t, 3), wave(t, 4), wave(t, 5)) * (k * 0.11), yaw: yaw, pitch: pitch, roll: c.roll.x + wave(t * 0.8, 6) * k * 0.045, fov: o.fov + tight * 0.16,
         focus: d, blur: if c.view == V_TITLE || c.view == V_END { 0.8 } else if c.view == V_HERO { 0.6 } else { s.slow * 0.5 } } }

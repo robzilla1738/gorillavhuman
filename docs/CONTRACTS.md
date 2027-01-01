@@ -60,9 +60,19 @@ For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for clo
 `gather_*` of each part (fills streams, may draw into targets of its own) → four shadow maps in one sheet (near, middle, far, the gorilla's own) → main pass into light (`TEX_LIT`: rgb, share of
 light from all around in alpha), way (`TEX_WAY`: movement in uv, folded normal), depth → `post_light` → effects → `post_finish`. Numbers of pipes, textures, targets, streams and meshes: `packages/view/src/ids.slime`.
 Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)`. Things with holes `discard()`; grain that differs every frame is smoothed over time by the TAA.
-Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`. The far shadow map stands still over the clearing and is drawn every
+Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. The far shadow map stands still over the clearing and is drawn every
 frame only at quality 3. Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
+
+## Effects
+
+`live_fx` hears the events of the fight and moves everything by `dt`; it needs no card, so a fight can be wound forward with it (`let_by`). `gather_fx` then fills two streams: solid bits
+(grass and leaves, clods, splinters of four models, wings) and soft things (clouds sorted from far to near, bursts of specks, bent air, mist, gnats). What each event throws up is in `packages/view/src/fx/blows.slime`.
+- **Pressed air** runs over the ground as a ring: `Frame.blast`, two of them, each where it began (x, z), how far it has come, how strong. `blasted` turns it into a push that grass and leaves add to the wind.
+- **Clouds** are cards that look into one of eight small clouds, worked out on the card in the first three frames with the light that reaches them from six sides (`shaders/fx/src/cloud.slime`); so they can be turned
+  and lit from wherever the sun stands. Three looks into the shadow map along their depth let shafts of sun fall through them. They thin out where they come near to a surface, and close to the eye.
+- **Specks** are never sent one by one: an instance is a burst of 96, and the card works out where each is from the time that has gone by. Pollen needs no stream at all.
+- Together clouds cover the picture at most 1.5, 2.5, 4 or 6 times over, by quality; the farthest are left out first.
 
 ## Budgets (a middling laptop, 1080p, 60 frames)
 

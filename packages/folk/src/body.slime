@@ -449,7 +449,8 @@ pub fn make_body(k: i32, mut s: Shape) {
             hem(mut c, 0.950, 0.0)
             neck_hole(mut c, r + 0.004, 0.010)
             // the band at the hem, the pouch, and the hood lying on the shoulders
-            c.add(tube([vec4(0.0, 0.958, -0.003, 0.1160 * b.hip), vec4(0.0, 0.930, -0.003, 0.1150 * b.hip), vec4(0.0, 0.900, -0.003, 0.1130 * b.hip)]).oval(1.43, 1.0, vec3(0.0, 0.0, 1.0)).melt(0.006), knit)
+            trunk(mut c, b, knit, 0.017)
+            skirt(mut c, b, knit, 0.900, 0.006)
             hem(mut c, 0.900, 0.0)
             c.add(plate(vec3(0.0, 1.045, 0.126), vec3(0.0, 0.05, 1.0), vec3(0.0, 1.0, 0.0), 0.016, [vec2(-0.120, -0.075), vec2(-0.120, 0.000), vec2(-0.070, 0.075), vec2(0.070, 0.075), vec2(0.120, 0.000), vec2(0.120, -0.075)]).bowed(4.5, 0.0).melt(0.005), warm)
             c.twin = true

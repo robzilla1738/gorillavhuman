@@ -17,6 +17,7 @@ mod thumbs
 pub use board.*
 pub use count.*
 pub use menu.{menu_line}
+pub use face.{traced, SG_MAN}
 use face.*
 use ink.*
 use menu.*

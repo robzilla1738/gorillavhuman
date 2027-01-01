@@ -1,270 +1,247 @@
-//! Heads. Everything about a face is measured in millimetres from the line between the pupils: x to the left, y up, z to the front.
-//! The mouth is made a little open, with teeth behind the lips, and then closed: how far each spot moves when it opens again is kept in `comb`
-//! (OPEN metres for 1), and how far it turns about the eye when the lids close in the sway.
+//! Heads put together: the net of a face with its skin, ears, eyes and teeth. What a corner of a head carries besides place, direction, paint and
+//! matter: in `j` where it lies in the first face, in `w` how much it follows the jaw, which way and how far it goes when the eyes shut, how
+//! much it is lip and how deep it lies in the mouth; packages/folk and shaders/solid agree on that.
 use kit.*
 use sculpt.*
 use bones.*
 use stage.*
 use crate.mend.*
-use crate.hair.*
+use crate.mask.*
+use crate.bone.*
 
-pub const EYE: vec3 = vec3(0.0315, 1.683, 0.0765)
-/// How far `comb` of a skin corner moves it at most, metres.
-pub const OPEN: f32 = 0.04
-/// A face: shares of an even one, 1 each, and a few things from 0.
-@copy pub struct Face { pub jaw: f32, pub chin: f32, pub bone: f32, pub cheek: f32, pub ridge: f32, pub nose: f32, pub wing: f32, pub tip: f32, pub bridge: f32, pub lip: f32, pub mouth: f32,
-    pub lid: f32, pub tilt: f32, pub brow: f32, pub neck: f32, pub age: f32, pub apple: f32, pub stubble: f32, pub ear: f32 }
-pub fn his() -> Face { Face { jaw: 1.0, chin: 1.0, bone: 1.0, cheek: 1.0, ridge: 1.0, nose: 1.0, wing: 1.0, tip: 1.0, bridge: 1.0, lip: 1.0, mouth: 1.0, lid: 1.0, tilt: 0.0, brow: 1.0, neck: 1.0, age: 0.2, apple: 1.0, stubble: 0.3, ear: 1.0 } }
-pub fn hers() -> Face { Face { jaw: 0.86, chin: 0.84, bone: 0.98, cheek: 1.0, ridge: 0.35, nose: 0.88, wing: 0.84, tip: 0.84, bridge: 0.80, lip: 1.28, mouth: 0.96, lid: 1.12, tilt: 0.8, brow: 0.62, neck: 0.84, age: 0.1, apple: 0.0, stubble: 0.0, ear: 0.90 } }
-fn nd(x: f32, y: f32, z: f32, r: f32) -> vec4 { vec4(x * 0.001, EYES + y * 0.001, z * 0.001, r * 0.001) }
-fn r3(x: f32, y: f32, z: f32) -> vec3 { vec3(x * 0.001, y * 0.001, z * 0.001) }
-const GAP: f32 = 0.0052       // how far the mouth is open in the clay
-const LINE: f32 = -73.5       // where the lips meet
+/// A place in the first face as two numbers of 16 bits: a quarter of a metre each way.
+pub fn pack_spot(x: f32, y: f32) -> u32 { let a = (sat(x * 2.0 + 0.5) * 65535.0 + 0.5).trunc_i32().to_u32()
+    let b = (sat(y * 2.0 + 0.5) * 65535.0 + 0.5).trunc_i32().to_u32()
+    a | (b << 16u32) }
+/// Where a spot of the first head lies on its skin as if unrolled: to the side and round the back in x, height in y.
+pub fn unrolled(p: vec3, wide: f32) -> vec2 { let x = abs(p.x)
+    let u = if p.z > -0.012 { x } else { 2.0 * max(wide, x) - x }
+    vec2(if p.x < 0.0 { 0.0 - u } else { u }, p.y - EYES) }
+pub fn pack_carry(jaw: f32, lid: f32, lip: f32, deep: f32) -> u32 { byte(jaw) | (byte(lid * 0.5 + 0.5) << 8u32) | (byte(lip) << 16u32) | (byte(deep) << 24u32) }
 
-/// Height of the line between the closed lips at `x` millimetres from the middle: a soft bow with its corners a little up.
-fn seam(x: f32) -> f32 { let t = abs(x) / 25.0
-    LINE + 2.9 * t * t - 0.9 * sq(sat(1.0 - abs(x) / 7.0)) }
-/// How much of GAP is open there.
-fn lens(x: f32, f: Face) -> f32 { sqrt(sat(1.0 - sq(x / (24.5 * f.mouth)))) }
+/// A soft line on the face, in millimetres of the first one: 1 on it, 0 `wide` away.
+fn along(q: vec2, line: [vec2], wide: f32) -> f32 { let mut d = 1000.0
+    for i in 0usize..line.len() - 1usize { d = min(d, seg_dist(q, line[i], line[i + 1usize])) }
+    let t = max(1.0 - sq(d / wide), 0.0)
+    t * t }
+/// What age and flesh do to the surface, in millimetres outward, at `q` of the first face.
+fn worn_by(q: vec2, f: Face, seed: u32) -> f32 { let a = f.age
+    let x = q.x
+    let y = q.y
+    let k = 0.25 + 0.9 * a + 0.35 * f.fat
+    // the fold from the nose past the mouth, the cheek over it
+    let fold = along(q, [vec2(18.5, -41.0), vec2(25.0, -51.0), vec2(31.5, -62.0), vec2(35.0, -76.0)], 5.0)
+    let over = along(q, [vec2(26.0, -36.0), vec2(34.0, -50.0), vec2(40.0, -64.0)], 12.0)
+    let mut h = 0.0 - 1.7 * k * fold + 1.5 * k * over
+    // bags, and the groove under them from the inner corner
+    h -= (0.5 + 1.2 * a) * along(q, [vec2(18.0, -7.0), vec2(24.0, -15.0), vec2(33.0, -20.5), vec2(43.0, -17.0)], 4.2)
+    h += 1.2 * max(a - 0.25, 0.0) * along(q, [vec2(22.0, -9.5), vec2(31.0, -13.0), vec2(40.0, -10.5)], 5.0)
+    // the corner of the mouth, and the line down from it
+    h -= 0.7 * along(q, [vec2(25.5, -71.0), vec2(28.5, -73.5)], 4.0)
+    h -= 1.1 * max(a - 0.3, 0.0) * along(q, [vec2(27.5, -74.0), vec2(31.0, -86.0), vec2(30.0, -95.0)], 4.5)
+    // the jaw loses its line
+    h += 2.6 * max(a - 0.35, 0.0) * along(q, [vec2(36.0, -90.0), vec2(42.0, -84.0)], 14.0)
+    // lines of the forehead and between the brows
+    let wave = 1.5 * sine(x * 0.11 + seed.to_f32())
+    for i in 0..3 { let t = (y - 31.0 - i.to_f32() * 10.5 - wave + x * x * 0.0022) / 3.4
+        h -= 0.85 * max(a - 0.22, 0.0) * max(1.0 - t * t, 0.0) * ramp(44.0, 24.0, x) }
+    h -= 0.9 * max(a - 0.15, 0.0) * along(q, [vec2(6.0, 11.0), vec2(5.0, 24.0)], 3.2)
+    // soft hollow between brow and lid, the pad over the chin
+    h += 0.5 * along(q, [vec2(0.0, -104.0), vec2(8.0, -105.0)], 9.0)
+    h }
 
-fn face_clay(mut c: Clay, f: Face, skin: Glaze) {
-    let front = vec3(0.0, 0.0, 1.0)
-    // ---- skull
-    c.add(egg(mm(0.0, 42.0, -7.0), r3(75.0, 70.0, 94.0)), skin)
-    c.add(egg(mm(0.0, 42.0, 40.0), r3(61.0, 50.0, 52.0)).melt(0.030), skin)
-    c.twin = true
-    c.add(egg(mm(52.0, 30.0, -28.0), r3(26.0, 44.0, 48.0)).melt(0.030), skin)
-    // ---- jaw: from below the ear to the chin
-    c.add(tube([nd(52.0, -26.0, 4.0, 14.0), nd(43.5 * f.jaw, -64.0, 11.0, 14.0), nd(34.5 * f.jaw, -89.0, 46.0, 13.5), nd(17.0 * f.jaw, -102.0, 79.0, 14.0), nd(0.0, -104.0, 87.0, 14.5)]).melt(0.016), skin)
-    c.twin = false
-    c.add(egg(mm(0.0, -32.0, 38.0), r3(55.0, 62.0, 56.0)).melt(0.028), skin)
-    c.add(egg(mm(0.0, -103.0, 88.0), r3(19.0, 13.5, 14.5) * f.chin).fine(1.5).melt(0.016), skin)
-    c.add(egg(mm(0.0, -76.0, 82.5), r3(28.0, 23.0, 19.0)).melt(0.018), skin)
-    c.add(egg(mm(0.0, -59.0, 86.0), r3(25.0, 15.0, 18.5)).melt(0.014), skin)
-    c.twin = true
-    // ---- cheeks
-    c.add(egg(mm(40.5, -23.0, 62.0), r3(20.0, 14.0, 21.0) * f.bone).melt(0.024), skin)
-    c.add(limb(mm(53.0, -17.0, 46.0), mm(63.5, -12.0, 8.0), 0.0110 * f.bone, 0.0095).melt(0.028), skin)
-    c.add(egg(mm(29.5, -50.0, 66.0), r3(21.5, 26.0, 21.0) * f.cheek).melt(0.026), skin)
-    c.add(egg(mm(41.5, -48.0, 32.0), r3(16.5 * (0.5 + 0.5 * f.cheek), 32.0, 32.0)).melt(0.030), skin)
-    c.add(egg(mm(50.0, 14.0, 42.0), r3(15.5, 24.0, 24.0)).melt(0.030), skin)
-    // ---- brow
-    c.add(tube([nd(6.0, 15.0, 90.5, 9.0), nd(18.0, 18.0, 90.0, 9.5), nd(34.0, 20.0, 84.0, 9.0), nd(49.0, 14.0, 66.0, 7.5)]).oval(1.0, 1.0, front).melt(0.020), skin)
-    if f.ridge > 0.4 { c.add(egg(mm(16.0, 17.0, 90.0), r3(17.0, 8.0, 11.0) * (0.6 + 0.4 * f.ridge)).turned(0.0, 0.25, 0.1).melt(0.012), skin) }
-    // the brows themselves are hair painted on the skin
-    let hairy = skin.furred(0.94)
-    let thick = f.brow
-    c.paint(tube([nd(10.5, 17.0, 92.0, 3.0 * thick), nd(20.0, 19.0 + f.tilt * 0.6, 92.0, 3.6 * thick), nd(33.0, 20.0 + f.tilt * 1.6, 86.0, 2.9 * thick), nd(48.5, 13.0 + f.tilt, 70.0, 1.2 * thick)]).oval(1.0, 7.0, front).melt(0.0036), hairy, 1.0)
-    // ---- sockets
-    c.cut(egg(mm(30.5, -1.0, 99.0), r3(19.0, 12.5, 17.0)).turned(0.0, 0.30, 0.0).melt(0.011))
-    c.twin = false
-    // ---- nose
-    let long = 43.0 * f.nose
-    let b = f.bridge
-    c.add(tube([nd(0.0, 14.0, 88.5, 9.5), nd(0.0, 3.0, 89.5 + 2.0 * b, 7.8), nd(0.0, -0.40 * long, 96.0 + 4.0 * b, 8.8), nd(0.0, -0.76 * long, 104.0 + 3.5 * b, 9.8), nd(0.0, 0.0 - long + 1.0, 106.0 + 3.0 * b, 10.2)]).oval(0.90 * f.wing, 1.06, front).melt(0.010).fine(1.6), skin)
-    c.add(egg(mm(0.0, 0.0 - long, 109.0 + 3.0 * b), r3(10.6 * f.tip, 9.0 * f.tip, 10.0)).melt(0.007).fine(1.8), skin)
-    c.add(limb(mm(0.0, -3.5 - long, 113.0), mm(0.0, -10.0 - long, 101.0), 0.0042, 0.0050).melt(0.005), skin)
-    c.twin = true
-    c.add(egg(mm(13.2 * f.wing, -2.5 - long, 101.5), r3(6.8, 7.6, 9.8)).turned(0.0, 0.34, 0.16).melt(0.0060).fine(1.8), skin)
-    c.twin = false
-    // ---- lips: a bow above, one roll below, drawn apart by GAP
-    let red = skin.inked(if f.stubble > 0.0 { 0xe0b2a8u32 } else { 0xd69e98u32 }).glossy(0.62)
-    let u = f.lip
-    let w = f.mouth
-    let low = LINE - GAP * 1000.0
-    c.add(tube([nd(0.0 - 25.5 * w, LINE + 3.3, 91.5, 1.8), nd(-17.0 * w, LINE + 3.2, 100.6, 3.0 * u), nd(-7.0 * w, LINE + 4.0, 106.4, 4.0 * u), nd(0.0, LINE + 3.1, 107.6, 4.0 * u), nd(7.0 * w, LINE + 4.0, 106.4, 4.0 * u), nd(17.0 * w, LINE + 3.2, 100.6, 3.0 * u), nd(25.5 * w, LINE + 3.3, 91.5, 1.8)]).oval(1.0, 0.92, front).melt(0.0045).bleed(0.5).fine(2.0), red)
-    c.add(tube([nd(0.0 - 25.5 * w, LINE + 1.0, 91.0, 1.8), nd(-17.0 * w, low - 1.6, 98.4, 3.7 * u), nd(-7.5 * w, low - 4.0, 102.6, 5.1 * u), nd(0.0, low - 4.4, 103.4, 5.2 * u), nd(7.5 * w, low - 4.0, 102.6, 5.1 * u), nd(17.0 * w, low - 1.6, 98.4, 3.7 * u), nd(25.5 * w, LINE + 1.0, 91.0, 1.8)]).oval(1.0, 0.95, front).melt(0.0045).bleed(0.5).fine(2.0), red)
-    // the dent over the lip and the one under it
-    c.cut(limb(mm(0.0, -13.0 - long, 110.0), mm(0.0, LINE + 9.5, 113.0), 0.0030, 0.0036).melt(0.0035))
-    c.cut(tube([nd(-11.0, low - 15.5, 110.0, 2.6), nd(0.0, low - 15.0, 112.0, 3.4), nd(11.0, low - 15.5, 110.0, 2.6)]).melt(0.009))
-    // ---- nostrils, mouth
-    let dark = skin.inked(0x7a4038u32).glossy(0.2)
-    c.twin = true
-    c.carve(egg(mm(6.2 * f.wing, -6.2 - long, 108.5), r3(3.3, 4.4, 5.8)).turned(0.5, 0.0, 0.22).melt(0.0016), dark)
-    c.twin = false
-    let mouth = glaze(0x8a3a38u32, M_MOUTH, H_HEAD).glossy(0.7)
-    let mut slit: Vec<vec2> = Vec.new()
-    for i in 0..18 { let x = (if i < 9 { -24.5 + 6.125 * i.to_f32() } else { 24.5 - 6.125 * (i - 9).to_f32() }) * w
-        slit.push(vec2(x, seam(x) - (if i < 9 { 0.0 } else { GAP * 1000.0 * lens(x, f) })) * 0.001) }
-    c.carve(plate(vec3(0.0, EYES, 0.101), front, vec3(0.0, 1.0, 0.0), 0.036, slit).soft_edge().melt(0.0010), mouth)
-    c.carve(egg(mm(0.0, LINE - 5.0, 74.0), r3(23.0, 13.0, 23.0)).melt(0.002), mouth)
-    // ---- folds of the cheek
-    c.twin = true
-    let k = 0.35 + 1.3 * f.age
-    c.cut(tube([nd(19.5 * f.wing, -43.0, 103.5, 0.8 + 0.8 * k), nd(27.0, -56.0, 100.5, 0.9 + 1.1 * k), nd(32.0, -69.0, 95.5, 0.6 + 0.7 * k)]).melt(0.009))
-    // ---- lids: a ball of skin over the eye with a slit in it
-    eye_clay(mut c, f, skin)
-    c.twin = false
-    ears(mut c, f, skin)
-    neck(mut c, f, skin)
+/// Everything of a head but its hair.
+pub fn head_of(mut s: Shape, c: Clay, first: Net, f: Face) { let mut n = copy_net(first)
+    pull_net(mut n, f)
+    // ---- lids are cut anew, so that they lie on the ball
+    let e = Slit { lid: f.lid, low: f.low, tilt: f.tilt, fold: f.fold, hood: f.hood, epi: f.epi }
+    let from_eye = GRID      // the corners after the grid begin with the rings of the eye
+    for k in 0usize..n.half.to_usize() { let r = n.ring[k]
+        if k < from_eye || n.part[k] != N_LID && !(n.part[k] == N_SKIN && r >= 5 && r <= 7 && len2(vec2(first.at[k].x - EYE.x, first.at[k].y - EYE.y)) < 0.026) { continue }
+        let step = n.step[k]
+        let p = if r <= 5 { EYE + lid_place(r, step, e) * 0.001 } else { n.at[k] + (lid_place(5, step, e) - lid_place(5, step, plain_slit())) * (0.001 * (8 - r).to_f32() / 3.0) }
+        let o = n.other[k].to_usize()
+        n.at[k] = p
+        n.at[o] = vec3(0.0 - p.x, p.y, p.z)
+        let w = lid_way(r, step, e)
+        n.lid[k] = w
+        n.lid[o] = w }
+    // ---- lips fuller or thinner
+    for k in 0usize..n.at.len() { if n.part[k] != N_LIP { continue }
+        let y = (first.at[k].y - EYES) * 1000.0
+        let x = first.at[k].x * 1000.0
+        let t = y - seam(x)
+        let q = n.at[k]
+        n.at[k] = vec3(q.x, q.y + t * (f.lips - 1.0) * 0.00085, q.z + (f.lips - 1.0) * 0.0030 * ramp(0.0, 4.0, abs(t)) * (1.0 - sq(sat(abs(x) / MOUTH)))) }
+    // ---- age and flesh, along the way each place faces
+    let mut way = facing_of(n)
+    for k in 0usize..n.at.len() { if n.part[k] > N_LID { continue }
+        let q = vec2(abs(first.at[k].x), first.at[k].y - EYES) * 1000.0
+        if first.at[k].z < 0.0 { continue }
+        let much = if n.part[k] == N_LID { 0.0 } else { 1.0 }
+        let h = worn_by(q, f, f.seed + (if first.at[k].x < 0.0 { 7u32 } else { 0u32 })) * much
+        n.at[k] = n.at[k] + way[k] * (h * 0.001) }
+    // ---- no face is the same on both sides
+    for k in 0usize..n.at.len() { let p = first.at[k]
+        let side = hash1(3, f.seed) - 0.5
+        let eye = min(len2(vec2(p.x - EYE.x, p.y - EYE.y)), len2(vec2(p.x + EYE.x, p.y - EYE.y)))
+        let free = ramp(0.018, 0.045, eye) * ramp(0.0, 0.03, p.z)
+        let a = (noise3(p * 17.0, f.seed + 5u32) - 0.5) * 3.2
+        let b = (noise3(p * 19.0, f.seed + 6u32) - 0.5) * 3.2
+        let u = side * 2.4 * ramp(-0.020, -0.100, p.y - EYES)
+        n.at[k] = n.at[k] + vec3(a + u, b, a * 0.4) * (0.001 * free) }
+    way = facing_of(n)
+    // ---- into the shape
+    let skin = glaze(0xffffffu32, M_SKIN, H_HEAD)
+    let base = s.count()
+    for k in 0usize..n.at.len() { let p = first.at[k]
+        let part = n.part[k]
+        let r = n.ring[k]
+        let mut open = c.open_air(p, dir3(c.slope(p, 0.0006, c.all, 0usize, c.all.len())))
+        let mut deep = 0.0
+        let mut lip = 0.0
+        if part == N_LID { open = [0.62, 0.80, 0.90, 0.80, 0.58][r.to_usize()] }
+        if part == N_LIP { open = [0.0, 0.0, 0.0, 0.22, 0.82, 0.95, 0.90][r.to_usize()]
+            lip = 1.0 }
+        if part == N_MOUTH { open = [0.02, 0.05, 0.14][r.to_usize()]
+            deep = [1.0, 0.7, 0.35][r.to_usize()] }
+        if part == N_NOSTRIL { open = [0.0, 0.35, 0.10, 0.03][r.to_usize()]
+            deep = [0.0, 0.2, 0.7, 1.0][r.to_usize()] }
+        let i = s.corner(n.at[k], way[k], skin, open, 0.0)
+        let w = (i * 9).to_usize()
+        s.corners[w + 6usize] = { let u = unrolled(p, 0.075)
+            pack_spot(u.x, u.y) }
+        s.corners[w + 7usize] = pack_carry(n.jaw[k], n.lid[k], lip, deep)
+        s.corners[w + 8usize] = 0u32 }
+    for i in 0usize..n.tri.len() { s.indices.push((base + n.tri[i]).to_u32()) }
+    let ear = n.at[first.ear.to_usize()]
+    ears(mut s, ear, f)
+    eyes_and_teeth(mut s, n)
 }
-fn eye_clay(mut c: Clay, f: Face, skin: Glaze) {
-    let e = vec3(0.0315, EYES, 0.0765)
-    c.add(orb(e, 0.0143).melt(0.0050).fine(2.2), skin)
-    // the bag under it, and the fat over it
-    c.add(tube([nd(18.0, -9.5, 84.5, 3.6), nd(31.0, -13.0, 86.5, 4.4), nd(45.0, -9.5, 78.0, 3.6)]).melt(0.008).fine(1.5), skin)
-    c.add(tube([nd(17.0, 9.0, 88.0, 4.0), nd(31.0, 13.5, 88.0, 5.0), nd(46.0, 9.5, 78.5, 4.4)]).melt(0.008).fine(1.5), skin)
-    // the crease of the upper lid
-    c.cut(tube([nd(18.5, 3.0, 90.5, 0.8), nd(24.0, 7.6, 92.0, 1.2), nd(32.0, 9.2, 92.0, 1.3), nd(40.0, 7.4, 88.5, 1.2), nd(47.5, 2.0, 80.5, 0.8)]).melt(0.0030))
-    let t = f.tilt * 0.0012
-    let a = f.lid * 0.001
-    let rim = skin.inked(0xdcb0a6u32).glossy(0.6).sheer(0.0)
-    c.carve(plate(e + vec3(0.0, 0.0, 0.0160), vec3(0.20, 0.0, 1.0), vec3(0.0, 1.0, 0.0), 0.030, [vec2(-0.0140, -0.0024 - t), vec2(-0.0108, 1.9 * a - t * 0.5), vec2(-0.0055, 3.5 * a), vec2(0.0010, 4.0 * a), vec2(0.0070, 3.5 * a + t * 0.5), vec2(0.0118, 1.7 * a + t), vec2(0.0144, -0.0008 + t), vec2(0.0105, -3.5 * a + t * 0.6), vec2(0.0040, -5.0 * a), vec2(-0.0030, -5.0 * a), vec2(-0.0095, -3.9 * a - t * 0.5)]).soft_edge().melt(0.0008), rim)
-}
-fn ears(mut c: Clay, f: Face, skin: Glaze) {
-    let g = skin.sheer(0.9)
-    let q = f.ear
-    // the shell stands off the head by almost half a right angle
-    let at = mm(77.5, -14.0, -5.0)
-    let out = dir3(vec3(0.79, 0.02, 0.61))
-    let up = dir3(vec3(0.06, 1.0, -0.22))
-    let side = cross3(up, out)            // toward the front of the ear
-    let p = |x: f32, y: f32, z: f32, r: f32| { let v = at + (side * x + up * y + out * z) * (0.001 * q)
-        vec4(v.x, v.y, v.z, r * 0.001 * q) }
-    c.twin = true
-    c.add(plate(at + up * 0.0, out, up, 0.0042 * q, [vec2(0.008, 0.016), vec2(0.004, 0.027), vec2(-0.006, 0.0325), vec2(-0.0155, 0.0265), vec2(-0.0195, 0.013), vec2(-0.0165, -0.004), vec2(-0.009, -0.0165), vec2(-0.003, -0.028), vec2(0.004, -0.0315), vec2(0.009, -0.025), vec2(0.009, -0.008)]).soft_edge().melt(0.004).fine(1.4), g)
-    // the rim, the fold inside it, the lobe and the little flap in front
-    let rim = [p(9.0, 3.0, 0.0, 1.8), p(8.0, 15.0, 2.2, 2.2), p(2.5, 27.0, 3.2, 2.5), p(-7.0, 31.5, 3.6, 2.6), p(-16.0, 25.0, 3.8, 2.5), p(-19.5, 12.0, 3.4, 2.3), p(-16.5, -4.0, 2.4, 2.0), p(-9.5, -16.0, 1.4, 1.8)]
-    c.add(tube(rim).melt(0.0025).fine(1.4), g)
-    c.add(tube([p(1.5, 19.0, 1.4, 1.5), p(-7.5, 15.0, 2.6, 2.1), p(-10.5, 3.0, 2.8, 2.1), p(-5.5, -9.0, 2.2, 1.9), p(2.0, -13.5, 1.6, 1.8)]).melt(0.0025), g)
-    c.add(egg(p(2.5, -24.0, 0.8, 0.0).xyz, r3(6.6, 7.8, 3.6) * q).facing(out, up).melt(0.004), g)
-    c.add(egg(p(9.5, -3.5, 2.2, 0.0).xyz, r3(3.0, 5.0, 2.8) * q).facing(out, up).melt(0.0035), g)
-    c.add(egg(mm(69.0, -14.0, -4.0), r3(8.0, 14.0, 12.0)).melt(0.006), skin)
-    c.carve(egg(p(2.5, 0.0, 3.0, 0.0).xyz, r3(6.6, 9.0, 5.0) * q).facing(out, up).melt(0.0028), g.inked(0xe2b8aeu32))
-    c.twin = false
-}
-fn neck(mut c: Clay, f: Face, skin: Glaze) {
-    let g = skin.on(H_NECK)
-    let k = f.neck
-    c.add(tube([nd(0.0, -50.0, -24.0, 50.0 * k), nd(0.0, -100.0, -23.0, 52.0 * k), nd(0.0, -150.0, -25.0, 55.0 * k), nd(0.0, -190.0, -30.0, 61.0 * k), nd(0.0, -232.0, -34.0, 70.0 * k)]).oval(1.02, 1.0, vec3(0.0, 0.0, 1.0)).melt(0.022), g)
-    c.twin = true
-    c.add(tube([nd(52.0 * (0.5 + 0.5 * k), -34.0, -22.0, 7.0), nd(44.0 * k, -105.0, 0.0, 9.5 * k), nd(26.0 * k, -162.0, 19.0, 8.5 * k), nd(11.0, -204.0, 24.0, 6.0)]).melt(0.020), g)
-    c.add(limb(mm(26.0, -150.0, -48.0), mm(92.0, -218.0, -36.0), 0.026 * k, 0.020).melt(0.030), g)
-    c.add(limb(mm(14.0, -210.0, 20.0), mm(95.0, -211.0, 0.0), 0.0070, 0.0085).melt(0.022), g)
-    c.twin = false
-    if f.apple > 0.0 { c.add(egg(mm(0.0, -140.0, 32.0 * k), r3(8.0, 12.0, 6.5) * (0.7 + 0.3 * f.apple)).melt(0.014), g) }
-    c.cut(half(mm(0.0, -236.0, 0.0), vec3(0.0, 1.0, 0.0)))
-}
+fn copy_net(a: Net) -> Net { let mut n = Net { at: Vec.new(), part: Vec.new(), lid: Vec.new(), jaw: Vec.new(), ring: Vec.new(), step: Vec.new(), tri: Vec.new(), pin: Vec.new(), other: Vec.new(), half: a.half, ear: a.ear }
+    for k in 0usize..a.at.len() { n.at.push(a.at[k])
+        n.part.push(a.part[k])
+        n.lid.push(a.lid[k])
+        n.jaw.push(a.jaw[k])
+        n.ring.push(a.ring[k])
+        n.step.push(a.step[k]) }
+    for k in 0usize..a.other.len() { n.other.push(a.other[k]) }
+    for k in 0usize..a.tri.len() { n.tri.push(a.tri[k]) }
+    n }
+/// Which way every corner of a net faces.
+pub fn facing_of(n: Net) -> Vec<vec3> { let mut w: Vec<vec3> = Vec.with_capacity(n.at.len())
+    for k in 0usize..n.at.len() { w.push(vec3(0.0)) }
+    let mut i = 0usize
+    while i < n.tri.len() { let a = n.tri[i].to_usize()
+        let b = n.tri[i + 1usize].to_usize()
+        let c = n.tri[i + 2usize].to_usize()
+        let m = cross3(n.at[b] - n.at[a], n.at[c] - n.at[a]) * 1000000.0
+        // by how wide the corner is open, so that many thin triangles count no more than one
+        for t in [vec3(a.to_f32(), b.to_f32(), c.to_f32()), vec3(b.to_f32(), c.to_f32(), a.to_f32()), vec3(c.to_f32(), a.to_f32(), b.to_f32())] { let p = n.at[t.x.trunc_i32().to_usize()]
+            let u = n.at[t.y.trunc_i32().to_usize()] - p
+            let v = n.at[t.z.trunc_i32().to_usize()] - p
+            let g = dot3(u, u) * dot3(v, v)
+            if g > 0.0 { let k = t.x.trunc_i32().to_usize()
+                w[k] = w[k] + m * (0.000001 / g) } }
+        i += 3usize }
+    for k in 0usize..w.len() { w[k] = dir3(w[k] * 0.001) }
+    w }
 
-// ---------------------------------------------------------------- opening and closing
-/// How a spot of the head moves when the mouth opens all the way, in metres.
-fn opens(p: vec3, f: Face) -> vec3 {
-    let x = abs(p.x) * 1000.0
-    let y = (p.y - EYES) * 1000.0
-    let z = p.z * 1000.0
-    let open = lens(x, f)
-    let under = seam(x) - GAP * 500.0 * open - y
-    if under <= -0.2 || y < -150.0 || z < 0.0 { return vec3(0.0) }
-    // at the corners the lips hold together; lower down all of the jaw goes along
-    let m = max(open * ramp(-0.2, 0.2, under), ramp(0.0, 30.0, under)) * ramp(-150.0, -118.0, y)
-    // a turn about the hinge in front of the ear
-    let hinge = vec3(0.0, EYES - 0.014, 0.010)
-    let q = turn(vec3(1.0, 0.0, 0.0), 0.36)
-    let r = vec3(p.x, p.y, p.z) - hinge
-    let to = qrot(q, r) - r
-    (to + vec3(0.0, 0.0, -0.002)) * m }
-/// How far up the lids a spot is: 1 at the edge of the upper lid, which turns most, below 0 at the lower one.
-fn lids(p: vec3) -> f32 {
-    let q = vec3(abs(p.x), p.y, p.z) - EYE
-    let l = sqrt(dot3(q, q))
-    if l > 0.0200 || q.z < 0.0 { return 0.0 }
-    let on = ramp(0.0200, 0.0150, l)
-    let a = atan2(q.y, q.z)
-    if a > 0.02 { ramp(1.05, 0.42, a) * on } else { -0.35 * ramp(-0.95, -0.40, a) * on } }
-
-/// A head without hair, in clay, for `hair` to go on with.
-pub fn head_clay(f: Face) -> Clay { let mut c = clay(0.0019, H_PAIRS)
-    c.hush = 0.05
-    face_clay(mut c, f, glaze(0xffffffu32, M_SKIN, H_HEAD).glossy(0.5))
-    c }
-/// What a fired head still needs: colour, lips closed again, bones.
-pub fn finish_head(mut s: Shape, from: Mark, f: Face, h: Mop, seed: u32, loose: f32) {
+/// An ear in clay of its own, then set beside each head.
+fn ears(mut s: Shape, at: vec3, f: Face) { let from = s.mark()
+    let first = s.count()
+    let g = glaze(0xffffffu32, M_SKIN, H_HEAD).sheer(0.9)
+    let mut c = clay(0.0013, -1)
+    c.hush = 0.02
+    // in its own plane: x toward the face, y up, z away from the head, in millimetres
+    let v = |x: f32, y: f32, z: f32| vec3(0.0 - x, y, z) * 0.001
+    let n4 = |x: f32, y: f32, z: f32, r: f32| vec4(x * -0.001, y * 0.001, z * 0.001, r * 0.001)
+    c.add(plate(v(0.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), 0.0030, [vec2(-0.009, -0.008), vec2(-0.008, -0.025), vec2(-0.0035, -0.0305), vec2(0.003, -0.027), vec2(0.0095, -0.017), vec2(0.0165, -0.004), vec2(0.0190, 0.013), vec2(0.0150, 0.0265), vec2(0.005, 0.0315), vec2(-0.005, 0.026), vec2(-0.009, 0.014)]).soft_edge().melt(0.002), g)
+    // the rim rolls over, the fold inside it forks above, the lobe hangs, the flap stands before the hole
+    c.add(tube([n4(4.0, 1.5, 0.2, 1.3), n4(9.0, 8.0, 1.6, 1.7), n4(8.5, 17.0, 2.6, 2.0), n4(3.0, 27.0, 3.2, 2.2), n4(-6.0, 31.5, 3.4, 2.3), n4(-15.0, 26.0, 3.4, 2.3), n4(-19.0, 13.0, 3.2, 2.1), n4(-17.0, -3.0, 2.6, 1.9), n4(-10.5, -16.0, 1.6, 1.7)]).melt(0.0016), g)
+    c.add(tube([n4(3.5, 21.0, 0.8, 1.2), n4(-4.0, 19.0, 2.0, 1.9), n4(-10.0, 10.0, 2.8, 2.2), n4(-10.5, 0.0, 3.0, 2.1), n4(-6.5, -9.5, 2.8, 2.0), n4(0.5, -14.0, 2.4, 2.0)]).melt(0.0022), g)
+    c.add(limb(v(-10.0, 11.0, 2.0), v(-7.0, 23.0, 0.8), 0.0019, 0.0013).melt(0.0024), g)
+    c.add(egg(v(1.5, -22.5, 0.6), r3(6.3, 8.2, 3.0)).melt(0.0040), g)
+    c.add(egg(v(9.0, -3.5, 1.8), r3(2.8, 5.0, 2.6)).turned(0.0, -0.3, 0.0).melt(0.0025), g)
+    c.add(egg(v(3.0, -4.0, -6.0), r3(9.0, 15.0, 8.0)).melt(0.0060), g)
+    c.cut(egg(v(1.5, -1.0, 3.4), r3(6.8, 9.0, 4.6)).melt(0.0022))
+    c.cut(egg(v(6.5, -5.5, 1.0), r3(2.6, 3.4, 4.6)).melt(0.0016))
+    c.fire(mut s, 20000)
     let w = web(s, from)
-    w.shade(mut s, 10, 0.0042)
-    s.brush(from, |d| { if d.look.mat != M_SKIN { return d }
-        let x = abs(d.at.x) * 1000.0
-        let y = (d.at.y - EYES) * 1000.0
-        let z = d.at.z * 1000.0
-        // blood under the skin: nose, cheeks, ears, chin; dark round the eyes
-        let n = noise3(d.at * 60.0, seed)
-        let nose = ramp(20.0, 4.0, x) * ramp(-20.0, -40.0, y) * ramp(-62.0, -50.0, y) * ramp(98.0, 112.0, z)
-        let cheek = ramp(24.0, 0.0, len2(vec2(x - 42.0, (y + 32.0) * 1.1))) * ramp(40.0, 70.0, z)
-        let ear = ramp(0.5, 0.9, d.look.thin)
-        let chin = ramp(20.0, 0.0, len2(vec2(x, y + 104.0))) * ramp(80.0, 98.0, z)
-        let red = sat(nose * 0.55 + cheek * (0.30 + 0.4 * n) + ear * 0.45 + chin * 0.25)
-        let eye = ramp(20.0, 9.0, len2(vec2(x - 30.0, (y + 3.0) * 1.3))) * ramp(60.0, 76.0, z)
-        let tone = blend3(vec3(1.0), vec3(1.0, 0.87, 0.84), red) * blend3(vec3(1.0), vec3(0.90, 0.83, 0.84), eye * 0.8) * (0.97 + 0.06 * n)
-        // stubble lies where a beard would grow
-        let top = -50.0 - 14.0 * ramp(16.0, 36.0, x) + 40.0 * ramp(42.0, 66.0, x)
-        let beard = ramp(top + 7.0, top - 9.0, y) * ramp(-136.0, -116.0, y) * ramp(-4.0, 14.0, z) * (1.0 - ramp(5.0, 0.0, abs(y - LINE) - 5.0) * ramp(30.0, 24.0, x))
-        Dab { look: Look { ink: d.look.ink * tone, fur: max(max(d.look.fur, beard * f.stubble), h.roots(d.at)), thin: max(d.look.thin, 0.10 + 0.35 * nose), ..d.look }, ..d } })
-    for i in from.corner..s.count() { let k = (i * 9).to_usize()
-        let mat = (s.corners[k + 5usize] & 255u32).to_i32()
-        let p = s.at(i)
-        let y = (p.y - EYES) * 1000.0
-        if mat != M_HAIR && mat != M_CLOTH && mat != M_EYE { // the lower lip comes up by what the clay left open
-            let to = opens(p, f)
-            let g = opens(mm(0.0, LINE - 6.0, 103.0), f)
-            let q = p - to * (GAP * 1.35 / max(0.0 - g.y, 0.001))
-            s.corners[k] = q.x.to_bits()
-            s.corners[k + 1usize] = q.y.to_bits()
-            s.corners[k + 2usize] = q.z.to_bits()
-            s.corners[k + 8usize] = pack_comb(to * (1.0 / OPEN), lids(p)) }
-        // the neck turns half way
-        let n = if mat == M_HAIR || mat == M_CLOTH || mat == M_EYE { 1.0 } else { ramp(-140.0, -62.0, y + 0.35 * (p.z * 1000.0 - 20.0)) }
-        let t = ramp(-175.0, -232.0, y) * 0.9
-        let mut all = [0.0f32; 24]
-        if mat == M_HAIR { let h = ramp(-120.0, -80.0, y)
-            all[4usize] = h
-            all[3usize] = (1.0 - h) * 0.7
-            all[2usize] = (1.0 - h) * 0.3 } else {
-            all[4usize] = n
-            all[3usize] = (1.0 - n) * (1.0 - t)
-            all[2usize] = (1.0 - n) * t }
-        write_bones(mut s, i, p, all, false) }
-    // mouth, nose and eyes are blown up while triangles are taken out, so that more of them stay there
-    let first = (from.corner * 9).to_usize()
-    let mut was: Vec<u32> = Vec.with_capacity((s.count() * 3).to_usize())
-    for i in from.corner..s.count() { let k = (i * 9).to_usize()
-        let p = s.at(i)
-        let mut q = p
-        for c in [vec4(0.0, EYES + LINE * 0.001, 0.097, 0.042), vec4(0.0, EYES - 0.045, 0.108, 0.026), vec4(EYE.x, EYE.y, EYE.z + 0.012, 0.024), vec4(0.0 - EYE.x, EYE.y, EYE.z + 0.012, 0.024)] { let d = p - c.xyz
-            q += d * (1.6 * ramp(c.w, c.w * 0.4, sqrt(dot3(d, d)))) }
-        for w in 0usize..3usize { was.push(s.corners[k + w]) }
-        s.corners[k] = q.x.to_bits()
-        s.corners[k + 1usize] = q.y.to_bits()
-        s.corners[k + 2usize] = q.z.to_bits() }
-    thin_out(mut s, from, loose, 0.35)
-    for i in 0usize..was.len() { s.corners[first + i / 3usize * 9usize + i % 3usize] = was[i] }
+    w.shade(mut s, 6, 0.0022)
+    thin_out(mut s, from, 0.00042 * f.ear, 0.18)
+    // turned to where it sits: leaning back, standing off the head
+    let out = 0.42 + 0.5 * f.out
+    let q = qmul(turn(vec3(0.0, 1.0, 0.0), PI * 0.5 - out), turn(vec3(0.0, 0.0, 1.0), 0.16))
+    for i in first..s.count() { let k = (i * 9).to_usize()
+        let p = qrot(q, s.at(i) * f.ear) + at + vec3(0.0055, 0.0, 0.0) * f.ear
+        let n = qrot(q, s.way(i))
+        s.corners[k] = p.x.to_bits()
+        s.corners[k + 1usize] = p.y.to_bits()
+        s.corners[k + 2usize] = p.z.to_bits()
+        s.corners[k + 3usize] = pack_normal(n)
+        s.corners[k + 6usize] = pack_spot(0.086, p.y - EYES)
+        s.corners[k + 7usize] = pack_carry(0.0, 0.0, 0.0, 0.0)
+        s.corners[k + 8usize] = 0u32 }
+    s.mirror(from, -1)
+    for i in first..s.count() { if s.at(i).x < 0.0 { s.corners[(i * 9 + 6).to_usize()] = pack_spot(-0.086, s.at(i).y - EYES) } }
 }
-/// Eyes and teeth, behind the lids and the lips.
-pub fn eyes_and_teeth(mut s: Shape) {
+/// Balls, teeth and tongue, behind the lids and the lips.
+fn eyes_and_teeth(mut s: Shape, n: Net) {
     let m = s.mark()
     let white = glaze(0xffffffu32, M_EYE, H_HEAD).glossy(0.95)
     let first = s.count()
     // only the part that can be seen: a cap of the ball, finest in the middle
-    let rings = 7
-    let round = 14
-    let r = 0.0121
-    for j in 0..rings + 1 { let a = 1.25 * pow(j.to_f32() / rings.to_f32(), 1.15)
+    let rings = 6
+    let round = 16
+    for j in 0..rings + 1 { let a = 1.25 * pow(j.to_f32() / rings.to_f32(), 1.1)
         for i in 0..round { let b = i.to_f32() / round.to_f32() * TAU
-            let n = vec3(sine(a) * sine(b), sine(a) * cosine(b), cosine(a))
-            // the cornea stands out a little, and toward the corners of the eye the white goes on flat
-            let on = n * (r + 0.0009 * ramp(0.50, 0.10, a))
-            s.corner(EYE + vec3(on.x * (1.0 + 0.34 * ramp(0.85, 1.25, a)), on.y, on.z), n, white, 1.0, 0.0) } }
+            let d = vec3(sine(a) * sine(b), sine(a) * cosine(b), cosine(a))
+            // the cornea stands out a little, and toward the corners the white goes on flat
+            let on = d * (BALL + 0.0007 * ramp(0.50, 0.10, a))
+            s.corner(EYE + vec3(on.x * (1.0 + 0.34 * ramp(0.85, 1.25, a)), on.y, on.z), d, white, 1.0, 0.0) } }
     for j in 0..rings { for i in 0..round { let a = first + j * round + i
             let b = first + j * round + (i + 1) % round
             if j > 0 { s.face(a, b, b + round) }
             s.face(a, b + round, a + round) } }
     s.mirror(m, H_PAIRS)
-    let enamel = glaze(0xeae2d2u32, M_TEETH, H_HEAD).glossy(0.85)
-    for row in 0..2 { let y = if row == 0 { LINE - 0.2 } else { LINE - 9.5 }
-        let line = [nd(-19.0, y, 71.0, 3.2), nd(-14.5, y, 84.5, 3.6), nd(-5.5, y, 91.5, 4.0), nd(5.5, y, 91.5, 4.0), nd(14.5, y, 84.5, 3.6), nd(19.0, y, 71.0, 3.2)]
-        let t = s.mark()
-        s.sweep(line, vec3(0.0, 1.0, 0.0), [vec2(-0.55, -1.0), vec2(0.55, -1.0), vec2(0.7, 1.0), vec2(-0.7, 1.0)], false, 0.0, enamel, 10)
-        for i in t.corner..s.count() { let k = (i * 9).to_usize()
-            let p = s.at(i)
-            let hinge = vec3(0.0, EYES - 0.014, 0.010)
-            let v = if row == 0 { vec3(0.0) } else { qrot(turn(vec3(1.0, 0.0, 0.0), 0.36), p - hinge) - (p - hinge) }
-            s.corners[k + 8usize] = pack_comb(v * (1.0 / OPEN), 0.0) } }
+    // teeth stand where the lips of this face are
+    let mut lip = vec3(0.0)
+    let mut many = 0.0
+    for k in 0usize..n.half.to_usize() { if n.part[k] == N_LIP && n.ring[k] == 3 && (n.step[k] == 0 || n.step[k] == LIPS - 1) { lip = lip + n.at[k]
+            many += 1.0 } }
+    lip = lip * (1.0 / many)
+    let enamel = glaze(0xf2ecdeu32, M_TEETH, H_HEAD).glossy(0.85)
+    let arc_ = [vec2(-22.0, -24.0), vec2(-18.5, -13.0), vec2(-11.0, -5.2), vec2(0.0, -2.6), vec2(11.0, -5.2), vec2(18.5, -13.0), vec2(22.0, -24.0)]
+    for row in 0..2 { let y = if row == 0 { 2.2 } else { -5.6 }
+        let tall = if row == 0 { 5.0 } else { 4.4 }
+        let t = s.count()
+        for i in 0..25 { let u = i.to_f32() / 4.0
+            let k = min(floor(u).trunc_i32(), 5)
+            let a = arc_[max(k - 1, 0).to_usize()]
+            let b = arc_[k.to_usize()]
+            let c = arc_[(k + 1).to_usize()]
+            let d = arc_[min(k + 2, 6).to_usize()]
+            let f = u - k.to_f32()
+            let q = vec2(spline(a.x, b.x, c.x, d.x, f), spline(a.y, b.y, c.y, d.y, f))
+            let out = dir3(vec3(q.x * 0.9, 0.0, 16.0 + q.y * 0.6))
+            // single teeth: their edges rise and fall, the gaps between them lie a little back
+            let gap = 1.0 - ramp(0.0, 0.5, abs(fract_(u * 2.0 * 0.5 + 0.5) - 0.5))
+            for e in 0..3 { let h = [1.0, 0.0, -1.0][e.to_usize()] * tall
+                let p = lip + vec3(q.x, y + h, q.y - (if (e == 0) == (row == 0) { 1.4 } else { 0.0 })) * 0.001
+                let tip = if row == 0 { e == 2 } else { e == 0 }
+                s.corner(p, dir3(out + vec3(0.0, [0.3, 0.0, -0.3][e.to_usize()], 0.0)), if tip { enamel } else if e == 1 { enamel } else { enamel.inked(0xd08078u32) }, 1.0 - 0.25 * gap, 0.0) } }
+        for i in 0..24 { for e in 0..2 { let a = t + i * 3 + e
+                s.face(a, a + 1, a + 4)
+                s.face(a, a + 4, a + 3) } }
+        for i in t..s.count() { let k = (i * 9).to_usize()
+            s.corners[k + 7usize] = pack_carry(if row == 0 { 0.0 } else { 1.0 }, 0.0, 0.0, 0.0) } }
+    let t = s.count()
+    let red = glaze(0xc8685cu32, M_MOUTH, H_HEAD).glossy(0.8)
+    ball(mut s, lip + vec3(0.0, -0.0105, -0.0210), vec3(0.0145, 0.0050, 0.0200), red, 10, 6)
+    for i in t..s.count() { s.corners[(i * 9 + 7).to_usize()] = pack_carry(0.85, 0.0, 0.0, 0.0) }
+    for i in first..s.count() { s.corners[(i * 9 + 6).to_usize()] = pack_spot(s.at(i).x, s.at(i).y - EYES)
+        s.corners[(i * 9 + 8).to_usize()] = 0u32
+        if i < t - 150 { s.corners[(i * 9 + 7).to_usize()] = pack_carry(0.0, 0.0, 0.0, 0.0) } }
 }
+fn fract_(x: f32) -> f32 { x - floor(x) }

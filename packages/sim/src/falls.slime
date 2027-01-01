@@ -34,14 +34,14 @@ pub fn bowl(mut g: Sim, mut s: Stage) {
             if l < 6.2 { g.man[o].shove = g.man[o].shove + vec2(way.x, way.z) * (l * 0.45)
                 for p in 0usize..PARTS { g.body[k * PARTS + p].v = g.body[k * PARTS + p].v * 0.93 }
                 continue }
-            let give_ = way * (l * 0.58) + vec3(0.0, g.dice.span(1.0, 2.4), 0.0)
+            let give_ = way * (l * 0.68) + vec3(0.0, g.dice.span(1.2, 3.4), 0.0)
             let cause = if g.man[k].flung > 0 { C_BOWL } else { C_FALL }
-            knock(mut g, mut s, o, at, give_, 0.003 * l, cause, l)
+            knock(mut g, mut s, o, at, give_, if cause == C_BOWL { 0.12 + 0.050 * l } else { 0.06 }, cause, l)
             g.man[o].flung = g.man[k].flung
             g.log.bowled += 1
-            for p in 0usize..PARTS { g.body[k * PARTS + p].v = g.body[k * PARTS + p].v * 0.80 } } }
+            for p in 0usize..PARTS { g.body[k * PARTS + p].v = g.body[k * PARTS + p].v * 0.84 } } }
     for t in 0usize..THINGS { let held = g.king.hold == (MEN + t).to_i32()
-        if s.prop[t].kind == P_NONE || g.prop[t].form == F_ASLEEP || held { continue }
+        if s.prop[t].kind == P_NONE || g.prop[t].form != F_LOOSE || held { continue }
         let b = g.body[PROP0 + t]
         let l = len3(b.v)
         if l < 2.4 { continue }
@@ -55,7 +55,9 @@ pub fn bowl(mut g: Sim, mut s: Stage) {
             if dot2(d, d) > sq(b.r + 0.27) || c.y - low > 2.0 { continue }
             let m = prop_mass(s.prop[t].kind)
             let way = b.v * (1.0 / l)
-            knock(mut g, mut s, o, c, way * (l * min(0.45 + m / 130.0, 1.15)) + vec3(0.0, 1.8, 0.0), 0.05 + 0.018 * l, C_PROP, l)
+            // what they threw themselves is no blow of the gorilla's
+            let (harm, cause) = if g.prop[t].flung > 0 { (0.35 + 0.060 * l, C_PROP) } else { (0.05, C_FALL) }
+            knock(mut g, mut s, o, c, way * (l * min(0.45 + m / 130.0, 1.15)) + vec3(0.0, 1.8, 0.0), harm, cause, l)
             g.man[o].flung = g.prop[t].flung
             g.log.bowled += 1
             g.body[PROP0 + t].v = b.v * (m / (m + 26.0)) } } }
@@ -95,11 +97,11 @@ fn strike_ground(mut g: Sim, mut s: Stage, k: usize, p: usize, t: Touch, speed: 
         g.man[k].walls += 1
         g.log.walls += 1
         let cause = if g.man[k].flung > 0 { C_WALL } else { C_FALL }
-        hurt(mut g, mut s, k, 0.05 + over * 0.018, at, t.n, speed / 12.0, cause) } else if !g.man[k].gone && g.man[k].walls < 2 { g.man[k].walls += 2
-        let harm = over * 0.016
-        s.man[k].health -= harm
-        if s.man[k].health <= 0.0 { hurt(mut g, mut s, k, 0.05, at, t.n, speed / 14.0, C_FALL) } } }
+        hurt(mut g, mut s, k, 0.35 + over * 0.09, at, t.n, speed / 12.0, cause) } else if !g.man[k].gone && g.man[k].walls < 2 { g.man[k].walls += 2
+        s.man[k].health -= over * 0.05 / g.man[k].tough
+        if s.man[k].health <= 0.001 { hurt(mut g, mut s, k, 0.05, at, t.n, speed / 14.0, C_FALL) } } }
 
+const RIM: f32 = 41.0              // beyond it the grass is high
 /// Each beat for everybody who is not on his feet.
 pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
         g.man[k].thud_t -= dt
@@ -130,6 +132,47 @@ pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
             try_rise(mut g, mut s, k, dt) }
         if g.man[k].gone { g.man[k].tone = 0.0 }
         if g.man[k].form == F_LOOSE && g.man[k].quiet > (if g.man[k].gone { 0.45 } else { 0.7 }) { sleep(mut g, k) } } }
+const MESS: i32 = 12               // so many may lie about where the fight is
+/// Those who are out do not pile up: two or three at a time get up and limp off to the trees, and who lies where nobody looks is carried to the rim.
+pub fn clear_ground(mut g: Sim, mut s: Stage) {
+    let mut n = 0
+    let mut limping = 0
+    let mut seen = -1
+    let mut seen_t = 2.5
+    let mut unseen = -1
+    let mut unseen_t = 2.0
+    for k in 0usize..MEN { let m = g.man[k]
+        if !m.gone { continue }
+        if m.form == F_LED { limping += 1
+            continue }
+        if m.form != F_ASLEEP || s.man[k].doing != S_OUT || len2(m.pos) > RIM - 2.0 { continue }
+        let d = m.pos - g.king.pos
+        let l = len2(d)
+        if l < 17.0 { n += 1 }
+        let off = abs(wrap_angle(heading(d) - g.king.eye))
+        // the camera stands seven metres behind the gorilla
+        if off > 2.0 && l > 8.5 { if m.state_t > unseen_t { unseen_t = m.state_t
+                unseen = k.to_i32() } } else if l > 3.0 && m.state_t > seen_t { seen_t = m.state_t
+            seen = k.to_i32() } }
+    if unseen >= 0 { let k = unseen.to_usize()
+        // there are those who carry them off
+        let a = g.king.eye + PI + g.dice.span(-0.9, 0.9)
+        let spot = from_heading(a) * g.dice.span(RIM, MEADOW - 1.5)
+        let m = middle(g, k)
+        let by = vec3(spot.x - m.x, lie(g, spot.x, spot.y).x - lie(g, m.x, m.z).x, spot.y - m.z)
+        if dist(spot, g.king.pos) > 14.0 { for i in k * PARTS..(k + 1usize) * PARTS { g.body[i].x = g.body[i].x + by }
+            g.man[k].pos = spot
+            g.man[k].away = dist(spot, g.king.pos)
+            bound_one(mut g, k, by)
+            show_doll(g, mut s, k) } }
+    if n > MESS && limping < 5 && seen >= 0 { let k = seen.to_usize()
+        begin_rise(mut g, mut s, k)
+        g.man[k].plan = A_LIMP
+        g.man[k].fear = 0.0
+        set_doing(mut g, mut s, k, S_RISE)
+        wake_near(mut g, s, k) } }
+fn bound_one(mut g: Sim, k: usize, by: vec3) { g.man[k].lo = g.man[k].lo + by
+    g.man[k].hi = g.man[k].hi + by }
 /// Who came to lie on a roof or on a wall slides down from it. False if it is only other people he lies on.
 fn slide_off(mut g: Sim, k: usize, p: vec2) -> bool {
     for i in 0usize..31usize { let w = g.wall[i]

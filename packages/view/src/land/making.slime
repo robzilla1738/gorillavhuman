@@ -23,18 +23,29 @@ pub fn open_making(mut l: Link, mut d: Device, pack: [u32]) {
 }
 /// Half the width and the height of the four trees that are painted for the distance: broad, pole, gnarled, young.
 pub const FAR_SIZE: [vec2; 4] = [vec2(7.9, 24.2), vec2(6.3, 28.4), vec2(9.3, 14.2), vec2(4.2, 9.6)]
-/// Paints everything, with `h` as a place to put things together.
-pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
+/// In so many turns.
+pub const LAND_TURNS: i32 = 6
+/// Paints one piece of it, with `h` as a place to put things together. An old card is busy for a tenth of a second with each.
+pub fn make_land(mut l: Link, mut d: Device, mut h: Heap, turn: i32) { match turn {
+    0 | 1 | 2 => materials(mut l, mut d, turn),
+    3 => { slopes(mut l, mut d)
+        places(mut l, mut d) },
+    4 => leaves(mut l, mut d, mut h),
+    _ => far_trees(mut l, mut d, mut h),
+} }
+/// Six materials, two a turn: colours and heights.
+fn materials(mut l: Link, mut d: Device, turn: i32) {
+    if turn == 0 { d.texture(mut l, TEX_STUFF_A, F_SRGB8, CELL * 2, CELL * 3, 6, T_LINEAR | T_CRISP)
+        d.texture(mut l, TEX_STUFF_B, F_RGBA8, CELL * 2, CELL * 3, 6, T_LINEAR)
+        d.texture(mut l, TEX_ROUGH, F_RGBA16F, CELL * 2, CELL * 3, 1, 0)
+        d.target(mut l, TARGET_ONCE, [TEX_STUFF_A, TEX_ROUGH, -1, -1], -1) }
+    d.pass(mut l, TARGET_ONCE, if turn == 0 { WIPE_FORGET } else { WIPE_NOTHING }, vec4(0.0))
+    for i in turn * 2..turn * 2 + 2 { cell(mut l, d, i)
+        knobs(mut l, mut d, vec4(i.to_f32(), 0.03125, 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
+        d.sheet(mut l, PIPE_RAW) } }
+/// How those heights slope.
+fn slopes(mut l: Link, mut d: Device) {
     let none = vec4(0.0)
-    // ---- materials: colours and heights first, then how the heights slope
-    d.texture(mut l, TEX_STUFF_A, F_SRGB8, CELL * 2, CELL * 3, 6, T_LINEAR | T_CRISP)
-    d.texture(mut l, TEX_STUFF_B, F_RGBA8, CELL * 2, CELL * 3, 6, T_LINEAR | T_CRISP)
-    d.texture(mut l, TEX_ROUGH, F_RGBA16F, CELL * 2, CELL * 3, 1, 0)
-    d.target(mut l, TARGET_ONCE, [TEX_STUFF_A, TEX_ROUGH, -1, -1], -1)
-    d.pass(mut l, TARGET_ONCE, WIPE_FORGET, none)
-    for i in 0..6 { cell(mut l, d, i)
-        knobs(mut l, mut d, vec4(i.to_f32(), 0.03125, 0.0, 0.0), none, none, none)
-        d.sheet(mut l, PIPE_RAW) }
     d.target(mut l, TARGET_ONCE + 1, [TEX_STUFF_B, -1, -1, -1], -1)
     d.tap(mut l, 11, TEX_ROUGH)
     d.pass(mut l, TARGET_ONCE + 1, WIPE_FORGET, none)
@@ -48,9 +59,12 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
     d.drop_target(mut l, TARGET_ONCE)
     d.drop_target(mut l, TARGET_ONCE + 1)
     d.texture(mut l, TEX_ROUGH, F_R8, 1, 1, 1, 0)
-    d.halve(mut l, TEX_STUFF_A)
-    d.halve(mut l, TEX_STUFF_B)
-    // ---- noise
+    d.halve(mut l, TEX_STUFF_A, 1)
+    d.halve(mut l, TEX_STUFF_B, 2)
+}
+/// Noise, the map of the ground, and that nobody has trodden on it.
+fn places(mut l: Link, mut d: Device) {
+    let none = vec4(0.0)
     d.texture(mut l, TEX_GRIT, F_RGBA8, 256, 256, 0, T_LINEAR | T_REPEAT)
     d.target(mut l, TARGET_ONCE + 2, [TEX_GRIT, -1, -1, -1], -1)
     d.pass(mut l, TARGET_ONCE + 2, WIPE_FORGET, none)
@@ -68,7 +82,7 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
         let long = dist(o.a, o.b) * 0.5
         let turn_ = heading(o.b - o.a + vec2(0.0, 0.0001))
         // a wide ring of what gathers around it, and a narrow dark one at its foot
-        let e = match o.kind { 0 => vec4(8.5, 0.0, 0.95, 0.25), 7 => vec4(1.8, 0.0, 0.55, 0.6), 6 => vec4(1.1, 0.0, 0.35, 0.75), 5 => vec4(2.2, 0.35, 0.4, 0.8), 4 => vec4(1.5, 0.55, 0.2, 0.2), 3 => vec4(0.9, 0.0, 0.3, 0.7), _ => vec4(1.5, 0.0, 0.45, 0.8) }
+        let e = match o.kind { 0 => vec4(8.5, 0.0, 0.95, 0.25), 7 => vec4(1.8, 0.0, 0.55, 0.6), 6 => vec4(1.1, 0.0, 0.35, 0.75), 5 => vec4(2.2, 0.35, 0.4, 0.8), 4 => vec4(1.5, 0.55, 0.2, 0.2), 3 => vec4(0.9, 0.0, 0.3, 0.7), 8 => vec4(0.8, 0.45, 0.2, 0.2), 9 => vec4(0.9, 0.95, 0.1, 0.2), _ => vec4(1.5, 0.0, 0.45, 0.8) }
         for k in 0..2 { let wide = o.r + (if k == 0 { e.x } else { 0.55 })
             let c = if k == 0 { vec4(e.y, e.z, e.w, if o.kind == O_TREE { 0.45 } else { 0.18 }) } else { vec4(0.0, 0.0, 0.0, 0.62) }
             for v in [vec4(mid.x, mid.y, long + wide, turn_), vec4(10.0, 1.0, hash1(i, 5u32), wide), c, none] { for x in [v.x, v.y, v.z, v.w] { l.put(x.to_bits()) } } } }
@@ -78,13 +92,18 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
     d.sprites(mut l, PIPE_PRESS, 6, STREAM_LAND, 0, OBSTACLES * 2 + 2)
     d.mips(mut l, TEX_MAP)
     // ---- nothing has happened yet
-    let wide = if d.lean { 1024 } else { 2048 }
+    let wide = if d.room < 2 { 1024 } else { 2048 }
     d.texture(mut l, TEX_TROD, F_RGBA16F, wide, wide, 1, T_LINEAR)
     d.target(mut l, TARGET_TROD, [TEX_TROD, -1, -1, -1], -1)
     d.pass(mut l, TARGET_TROD, WIPE_COLOR, none)
-    // ---- leaves, and how deep each lies under the others
+    knobs(mut l, mut d, vec4(1.0), none, none, none)
+    d.sheet(mut l, PIPE_HEAL)
+}
+/// Leaves, and how deep each lies under the others.
+fn leaves(mut l: Link, mut d: Device, mut h: Heap) {
+    let none = vec4(0.0)
     d.texture(mut l, TEX_SPRAY_A, F_SRGB8, 2048, 4096, 6, T_LINEAR | T_CRISP)
-    d.texture(mut l, TEX_SPRAY_B, F_RGBA8, 2048, 4096, 6, T_LINEAR | T_CRISP)
+    d.texture(mut l, TEX_SPRAY_B, F_RGBA8, 2048, 4096, 6, T_LINEAR)
     d.texture(mut l, TEX_DEEP, F_DEPTH, 2048, 4096, 1, 0)
     d.target(mut l, TARGET_ONCE + 1, [TEX_SPRAY_A, TEX_SPRAY_B, -1, -1], TEX_DEEP)
     d.pass(mut l, TARGET_ONCE + 1, WIPE_COLOR | WIPE_DEPTH, none)
@@ -100,9 +119,12 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
     d.mips(mut l, TEX_SPRAY_B)
     d.drop_target(mut l, TARGET_ONCE + 1)
     d.drop_target(mut l, TARGET_ONCE + 2)
-    d.halve(mut l, TEX_SPRAY_A)
-    d.halve(mut l, TEX_SPRAY_B)
-    // ---- whole trees from four sides
+    d.halve(mut l, TEX_SPRAY_A, 1)
+    d.halve(mut l, TEX_SPRAY_B, 2)
+}
+/// Whole trees from four sides.
+fn far_trees(mut l: Link, mut d: Device, mut h: Heap) {
+    let none = vec4(0.0)
     d.texture(mut l, TEX_FAR_A, F_SRGB8, 2048, 2048, 6, T_LINEAR)
     d.texture(mut l, TEX_FAR_B, F_RGBA8, 2048, 2048, 6, T_LINEAR)
     d.texture(mut l, TEX_DEEP, F_DEPTH, 2048, 2048, 1, 0)
@@ -122,7 +144,7 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
     d.mips(mut l, TEX_FAR_B)
     d.drop_target(mut l, TARGET_ONCE + 3)
     d.texture(mut l, TEX_DEEP, F_DEPTH, 1, 1, 1, 0)
-    d.halve(mut l, TEX_FAR_A)
-    d.halve(mut l, TEX_FAR_B)
+    d.halve(mut l, TEX_FAR_A, 2)
+    d.halve(mut l, TEX_FAR_B, 2)
 }
 fn cell(mut l: Link, d: Device, i: i32) { d.window(mut l, (i % 2) * CELL, (i / 2) * CELL, CELL, CELL) }

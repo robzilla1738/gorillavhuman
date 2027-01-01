@@ -16,14 +16,19 @@ const V_END: i32 = 4
 
 const SUN: f32 = 2.46      // the heading of the low sun, as packages/view sets it
 const OVER: f32 = 1.72 * A_SIZE      // the height it looks at: the back of his head
-const FAR: f32 = 6.7       // metres behind him
-const REST: f32 = -0.115   // how steeply it looks down when nobody asks for anything else
+const FAR: f32 = 6.8       // metres behind him
+const OPENING: f32 = 3.6   // seconds until it has come down to him at the beginning
+const REST: f32 = -0.165   // how steeply it looks down when nobody asks for anything else
+// over his right shoulder: so far beside him, and so much turned toward him that his way and the middle of the picture meet some twenty metres ahead
+const BESIDE: f32 = 0.95
+const TOWARD: f32 = 0.060
 pub struct Camera {
     view: i32, view_t: f32, from: Orbit, shown: Orbit, mix_t: f32, mix_long: f32,
     pub yaw: f32, pub pitch: f32, still: f32,                  // where the player looks; how long he has not moved the mouse
     x: vec2, y: vec2, z: vec2, dist: vec2, fov: vec2, roll: vec2, aside: vec2, dip: vec2, lift: vec2,     // springs: where, how fast
     high: vec2, fall: f32, clear: f32, swing: f32, last_yaw: f32,      // `high`: 1 while he is up on the tower; `fall`: 1 while something great goes over near him
     shock: f32, tremor: f32, hurt: f32, flash: f32,
+    open: f32, low: f32, flier: i32, flies: f32,               // since the fight began; how low it is for a landing; who flies, and how much of the picture is his
     shot: i32, shot_t: f32, hero: f32, hero_side: f32, round: f32, facing: f32,
     pub stands: f32,
 }
@@ -32,9 +37,13 @@ pub fn cut(mut c: Camera) { c.view = V_NONE
     c.dist = vec2(0.0)
     c.lift = vec2(0.0)
     c.dip = vec2(0.0) }
-/// Before a new fight: behind him, looking where he looks.
-pub fn behind_him(mut c: Camera, s: Stage) { c.yaw = s.ape.yaw
+/// Before a new fight: behind him, looking at all of them, who stand where `front` points. It begins higher and farther off.
+pub fn behind_him(mut c: Camera, front: f32) { c.yaw = front
     c.pitch = REST
+    c.open = 0.0
+    c.low = 0.0
+    c.flier = -1
+    c.flies = 0.0
     c.still = 0.0
     c.shock = 0.0
     c.hero = 0.0
@@ -63,7 +72,9 @@ pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     feel(mut c, s, b, dt)
     if b.screen == SCREEN_FIGHT { steer(mut c, s, go, dt) }
     ride(mut c, s, b, aspect, dt)
-    let want = if b.screen == SCREEN_TITLE || (b.screen == SCREEN_TUNING && c.view == V_TITLE) { V_TITLE } else if s.over != 0 { V_END } else if c.hero > 0.0 { V_HERO } else { V_PLAY }
+    if b.screen != SCREEN_TITLE { c.open += dt }
+    with_him(mut c, s, dt)
+    let want = if b.screen == SCREEN_TITLE || (b.screen == SCREEN_TUNING && c.view == V_TITLE) { V_TITLE } else if s.over == 2 || (s.over == 1 && c.view != V_PLAY && c.view != V_HERO) { V_END } else if c.hero > 0.0 && s.over == 0 { V_HERO } else { V_PLAY }
     if want != c.view { c.mix_long = match want { V_TITLE => 0.0, V_PLAY => if c.view == V_TITLE { 1.9 } else { 0.0 }, V_HERO => 0.0, _ => 1.6 }
         if c.view == V_NONE { c.mix_long = 0.0 }
         c.from = c.shown
@@ -145,9 +156,35 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
 /// The ordinary way: over and behind him, low enough that he is large.
 fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let up = if s.ape.doing == G_ROAR { 0.16 } else { 0.0 }
+    // at first from higher up, over the heads of a hundred
+    let o = 1.0 - ease(sat(c.open / OPENING))
     // on the tower he stands against the sky, and the eye is low among those who look up at him
     let k = sat(c.high.x)
-    Orbit { mid: vec3(c.x.x, c.y.x + OVER - 4.1 * k * k, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch * (1.0 - 0.4 * k) + up * (1.0 - k) + 0.20 * k, dist: c.dist.x + 8.2 * k, fov: fit(c.fov.x + 0.13 * k + 0.07 * c.fall, 0.66, aspect), aside: if aspect < 0.95 { 0.0 } else { 0.42 * (1.0 - k) } } }
+    let low = c.low * (1.0 - k)
+    let calm = (1.0 - o) * (1.0 - k)
+    let mut mid = vec3(c.x.x, c.y.x + OVER - 0.5 * low - 4.1 * k * k, c.z.x)
+    if c.flies > 0.01 && c.flier >= 0 { let d = s.man_at[(c.flier * H_BONES + H_CHEST).to_usize()] - mid
+        let l = max(sqrt(dot3(d, d)), 0.1)
+        mid = mid + d * (min(0.40, 3.2 / l) * c.flies) }
+    Orbit { mid: mid, yaw: c.yaw + c.swing + TOWARD * calm, pitch: c.pitch * (1.0 - 0.4 * k) + up * (1.0 - k) + 0.20 * k + 0.26 * low - 0.09 * o, dist: c.dist.x + 8.2 * k + 3.4 * o - 1.2 * low - 0.9 * c.flies, fov: fit(c.fov.x + 0.13 * k + 0.07 * c.fall, 0.66, aspect), aside: (if aspect < 0.95 { 0.15 } else { BESIDE }) * calm } }
+/// Low over the ground when he comes down from a leap, and along with somebody who flies while time goes slowly, or whom he has thrown.
+fn with_him(mut c: Camera, s: Stage, dt: f32) {
+    let falls = s.ape.doing == G_LEAP && s.ape.since > 0.55
+    c.low += ((if falls { 1.0 } else { 0.0 }) - c.low) * chase(if falls { 9.0 } else { 2.2 }, dt)
+    for i in 0..s.event_count { let e = s.events[i.to_usize()]
+        if e.kind == E_THROW && e.who >= 0 { c.flier = e.who } }
+    let long = s.slow > 0.35
+    if long && (c.flier < 0 || c.flies < 0.02) { let mut best = 1.5
+        for k in 0..FOLK { if s.man[k.to_usize()].doing != S_FLY { continue }
+            let d = s.man_at[(k * H_BONES + H_CHEST).to_usize()] - s.ape.at
+            let off = abs(wrap_angle(atan2(d.x, d.z) - c.yaw))
+            let v = d.y * 1.2 + sqrt(d.x * d.x + d.z * d.z) * 0.5 - off * 2.0
+            if off < 0.8 && v > best { best = v
+                c.flier = k } } }
+    let up = c.flier >= 0 && s.man[c.flier.to_usize()].doing == S_FLY
+    let want = if !up { 0.0 } else if s.over == 1 { 1.0 } else if long { 0.8 } else { 0.35 }
+    c.flies += (want - c.flies) * chase(if want > c.flies { 6.0 } else { 2.5 }, dt)
+    if !up && c.flies < 0.02 { c.flier = -1 } }
 /// From how far to the side of his face he is seen best: nobody stands between, nothing behind the camera pushes it in, and the sun is not behind him.
 fn clear_side(s: Stage) -> f32 {
     let mut best = 0.5
@@ -177,7 +214,7 @@ fn roomy(site: [Site; 6], mid: vec3, yaw: f32) -> f32 {
         if free > most { most = free
             best = yaw + side } }
     best }
-/// Slowly round him when all is over; he stands beside the card with the figures, or above it on a phone.
+/// Slowly round him when all is over, low over those who lie there; he stands beside the card with the figures, or above it on a phone.
 fn end_shot(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) -> Orbit {
     let mid = vec3(c.x.x, c.y.x + 1.2 * A_SIZE, c.z.x)
     if c.view_t <= dt { c.round = roomy(s.site, mid, s.ape.yaw + PI - 0.55) }
@@ -185,7 +222,7 @@ fn end_shot(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) -> Orbit {
     let won = s.over == 1
     let tall = aspect < 0.95
     Orbit { mid: vec3(c.x.x, c.y.x + (if tall { -0.75 } else if won { 1.15 } else { 0.9 }) * A_SIZE, c.z.x), yaw: c.round, pitch: if won { 0.02 } else { -0.16 }, dist: (if tall { 7.4 } else { 5.9 }) * A_SIZE, fov: fit(0.66, 0.60, aspect), aside: if tall { 0.0 } else { min(aspect, 2.4) * -1.16 } } }
-/// Four slow flights, one after the other. The first has the low sun beside him, so that his face is seen; the next looks over the heads of those who gather. He is always low in the picture, so that his head reaches into the foot of the title.
+/// Four slow flights, one after the other, all into his face, with the low sun on it and the hundred coming up behind his back. He is always low in the picture, so that his head reaches into the foot of the title.
 fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     c.shot_t += dt
     if c.shot < 0 || c.shot_t > 11.0 { c.shot = (c.shot + 1) % 4
@@ -194,7 +231,7 @@ fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     if c.shot_t <= dt { c.facing = s.ape.yaw }
     let t = c.shot_t / 11.0
     // from where: angle off his face, distance, height of the eye, both in his own measure; then the height of the view
-    let (a, b2, d0, d1, h0, h1, fov) = match c.shot { 0 => (0.74, 0.40, 6.9, 5.6, 0.75, 0.95, 0.60), 1 => (0.95, 0.45, 15.0, 10.5, 4.9, 3.6, 0.46), 2 => (-2.45, -2.75, 7.6, 6.6, 1.25, 1.6, 0.58), _ => (1.25, 1.55, 12.5, 11.4, 3.4, 2.9, 0.34) }
+    let (a, b2, d0, d1, h0, h1, fov) = match c.shot { 0 => (0.42, 0.16, 6.9, 5.6, 0.75, 0.95, 0.60), 1 => (0.55, 0.20, 15.0, 10.5, 4.9, 3.6, 0.46), 2 => (-0.62, -0.34, 5.2, 4.6, 0.95, 1.1, 0.60), _ => (-0.20, 0.10, 13.5, 11.8, 1.7, 1.5, 0.32) }
     let dist = blend(d0, d1, t) * A_SIZE
     let f = fit(fov, fov * 0.66, aspect)
     let half_ = dist * sine(f * 0.5) / cosine(f * 0.5)
@@ -248,7 +285,7 @@ fn room(site: [Site; 6], mid: vec3, back: vec3, dist: f32) -> f32 {
 fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let right = vec3(0.0 - cosine(o.yaw), 0.0, sine(o.yaw))
     // a little to the side it moves over, the rest it turns its eye
-    let stepped = clamp(o.aside, -0.5, 0.5) * ramp(0.7, 2.6, c.clear)
+    let stepped = clamp(o.aside, -0.5, BESIDE) * ramp(0.7, 2.6, c.clear)
     let mid = o.mid + right * stepped
     let back = ahead(o.yaw, o.pitch) * -1.0
     // quickly in, slowly out again
@@ -274,7 +311,7 @@ fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let far = sqrt(see.x * see.x + see.z * see.z)
     let k = c.shock * c.shock
     let t = c.tremor * 13.0
-    let yaw = atan2(see.x, see.z) - atan2(o.aside - clamp(o.aside, -0.5, 0.5), max(o.dist, 1.0)) + wave(t, 1) * k * 0.034
+    let yaw = atan2(see.x, see.z) - atan2(o.aside - clamp(o.aside, -0.5, BESIDE), max(o.dist, 1.0)) + wave(t, 1) * k * 0.034
     let pitch = atan2(see.y, far) + wave(t, 2) * k * 0.030
     Eye { at: at + vec3(wave(t, 3), wave(t, 4), wave(t, 5)) * (k * 0.11), yaw: yaw, pitch: pitch, roll: c.roll.x + wave(t * 0.8, 6) * k * 0.045, fov: o.fov + tight * 0.16,
         focus: d, blur: if c.view == V_TITLE || c.view == V_END { 0.8 } else if c.view == V_HERO { 0.6 } else { s.slow * 0.5 } } }

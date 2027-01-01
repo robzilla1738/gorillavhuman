@@ -106,7 +106,7 @@ pub fn key_pose(doing: i32, variant: i32, i: i32, a: Aim, mut p: Pose) { match d
     2 => slam(i, a, mut p), 5 => roar(i, a, mut p), 6 => grab(i, a, mut p), 7 => hold(mut p), 8 => throw_(i, a, mut p), 9 => shake(i, mut p), 10 => if (variant & 1) == 1 { bumped(i, mut p) } else { hurt(i, a, mut p) }, 11 => fall(i, mut p), _ => {} } }
 
 /// Right hook: weight back onto the legs and the left fist, the right arm drawn back wide, then hips, shoulders and arm one after the other.
-fn hook(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.42, 0.52)
+fn hook(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.54, 0.52)
     match i {
         0 => {},
         1 => { p.hips(-0.03, -0.07, -0.10)
@@ -144,7 +144,7 @@ fn hook(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.42, 0.52)
         _ => {} } }
 
 /// Backhand: the right arm folds across to the left, then opens like a door.
-fn backhand(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.44, 0.50)
+fn backhand(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.56, 0.50)
     match i {
         0 => {},
         1 => { p.hips(0.05, -0.08, -0.04)
@@ -280,7 +280,7 @@ fn roar(i: i32, a: Aim, mut p: Pose) { for k in 2..4 { p.home(k, if k == 2 { 0.3
         _ => {} } }
 
 /// With a man in its fist: round and flat across all that is before it, or (`down`) from high over its shoulder onto the ground.
-fn club(i: i32, down: bool, a: Aim, mut p: Pose) { p.home(0, 0.42, 0.50)
+fn club(i: i32, down: bool, a: Aim, mut p: Pose) { p.home(0, 0.54, 0.50)
     for k in 2..4 { p.home(k, if k == 2 { 0.34 } else { -0.36 }, if k == 2 { 0.0 } else { -0.24 }) }
     match i {
         1 => { p.hips(-0.05, 0.0, -0.08)
@@ -316,7 +316,7 @@ fn club(i: i32, down: bool, a: Aim, mut p: Pose) { p.home(0, 0.42, 0.50)
         _ => hold(mut p) } }
 
 /// Grab: the right hand shoots out open, closes and pulls toward itself.
-fn grab(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.40, 0.50)
+fn grab(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.52, 0.50)
     match i {
         0 => {},
         1 => { p.hips(-0.02, -0.08, -0.06)
@@ -339,7 +339,7 @@ fn grab(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.40, 0.50)
             p.face(0.3, 0.7, 0.9) },
         _ => hold(mut p) } }
 /// With somebody in its right hand, on three limbs.
-fn hold(mut p: Pose) { p.home(0, 0.24, 0.48)
+fn hold(mut p: Pose) { p.home(0, 0.36, 0.48)
     p.hips(0.03, -0.02, 0.0)
     p.trunk(vec3(-0.14, -0.04, 0.05), vec3(-0.06, -0.05, 0.04), vec3(-0.06, -0.06, 0.05))
     p.shoulder(1, 0.25, 0.15)
@@ -347,7 +347,7 @@ fn hold(mut p: Pose) { p.home(0, 0.24, 0.48)
     p.out(1, vec3(-0.7, -0.6, -0.5))
     p.face(0.15, 0.5, 0.8) }
 /// Throw: winds up far behind its right shoulder, then the whole body is a whip.
-fn throw_(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.40, 0.50)
+fn throw_(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.52, 0.50)
     for k in 2..4 { p.home(k, if k == 2 { 0.34 } else { -0.36 }, if k == 2 { 0.02 } else { -0.24 }) }
     match i {
         0 => hold(mut p),
@@ -387,7 +387,7 @@ fn throw_(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.40, 0.50)
 fn shake(i: i32, mut p: Pose) { if i == 1 || i == 2 { p.hips(0.0, -0.10, 0.0)
         p.trunk(vec3(0.0), vec3(0.0), vec3(0.06, 0.0, 0.0))
         for k in 0..4 { let side = if (k & 1) == 0 { 1.0 } else { -1.0 }
-            p.home(k, side * (if k < 2 { 0.50 } else { 0.40 }), if k < 2 { 0.46 } else { -0.16 }) }
+            p.home(k, side * (if k < 2 { 0.68 } else { 0.40 }), if k < 2 { 0.46 } else { -0.16 }) }
         p.head(vec3(0.15, 0.0, 0.0), vec3(0.2, 0.0, 0.0), 0.3)
         p.face(0.35, 0.9, 0.9) } }
 /// Hurt: the whole front shrinks back; `a.side` says from which side it came.
@@ -442,16 +442,16 @@ fn fall(i: i32, mut p: Pose) { match i {
             p.head(vec3(0.25, 0.0, 0.0), vec3(0.45, 0.0, 0.1), 0.0)
             p.home(2, 0.52, 0.22)
             p.home(3, -0.52, 0.22)
-            p.home(0, 0.34, 0.30)
-            p.home(1, -0.44, 0.22)
+            p.home(0, 0.46, 0.30)
+            p.home(1, -0.56, 0.22)
             p.face(0.35, 0.1, 0.0) },
         4 => { p.hips(-0.04, -0.52, -0.12)
             p.trunk(vec3(-0.62, 0.02, 0.0), vec3(0.14, 0.0, 0.0), vec3(0.26, 0.0, 0.0))
             p.head(vec3(0.35, 0.0, 0.0), vec3(0.50, 0.0, 0.0), 0.0)
             p.home(2, 0.52, 0.26)
             p.home(3, -0.52, 0.26)
-            p.home(0, 0.30, 0.28)
-            p.home(1, -0.52, 0.10)
+            p.home(0, 0.42, 0.28)
+            p.home(1, -0.64, 0.10)
             p.face(0.25, 0.1, 0.0) },
         5 => { p.hips(-0.10, -0.54, -0.10)
             p.trunk(vec3(-0.46, 0.0, 0.62), vec3(0.10, 0.0, 0.16), vec3(0.16, 0.0, 0.16))
@@ -459,7 +459,7 @@ fn fall(i: i32, mut p: Pose) { match i {
             p.home(2, 0.34, 0.30)
             p.home(3, -0.46, 0.20)
             p.free(0, 0.8, vec3(0.20, 0.72, 0.52), vec3(0.3, 0.3, 0.0), 0.5)
-            p.home(1, -0.90, 0.24)
+            p.home(1, -1.02, 0.24)
             p.face(0.25, 0.1, 0.0) },
         _ => { p.hips(-0.16, -0.52, -0.06)
             p.trunk(vec3(0.06, 0.0, 1.40), vec3(0.08, 0.0, 0.06), vec3(0.10, 0.0, 0.02))

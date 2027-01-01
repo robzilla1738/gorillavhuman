@@ -1,5 +1,5 @@
-//! Where a sound is, and how it comes to both ears: softer and duller with the way, later and darker at the ear that is turned away,
-//! and part of it by way of the trees.
+//! Where a sound is, and how it comes to both ears: softer, duller and thinner with the way, later and darker at the ear that is turned away, and part
+//! of it by way of the trees. What is near is dry and full; of what is far the trees say more than the thing itself.
 use kit.*
 use crate.tone.*
 
@@ -31,9 +31,9 @@ pub fn bearing(e: Ears, at: vec3) -> vec3 { let d = at - e.at
     vec3((d.x * e.right.x + d.z * e.right.y) * l, (d.x * e.ahead.x + d.z * e.ahead.y) * l, far) }
 
 /// How one sound sits in space. `reach` is the distance at which it is half as loud as close by, `airy` how much of it goes out among the trees.
-@copy pub struct Seat { pub at: vec3, pub reach: f32, pub airy: f32, l: f32, r: f32, out: f32, dull: f32, shade_l: f32, shade_r: f32, late_l: i32, late_r: i32, sat_: bool, tail: [f32; 32] }
+@copy pub struct Seat { pub at: vec3, pub reach: f32, pub airy: f32, l: f32, r: f32, out: f32, dull: f32, full: f32, shade_l: f32, shade_r: f32, late_l: i32, late_r: i32, sat_: bool, tail: [f32; 32] }
 @no_alloc
-pub fn seat(at: vec3, reach: f32, airy: f32) -> Seat { Seat { at: at, reach: reach, airy: airy, l: 0.0, r: 0.0, out: 0.0, dull: 0.0, shade_l: 0.0, shade_r: 0.0, late_l: 0, late_r: 0, sat_: false, tail: [0.0; 32] } }
+pub fn seat(at: vec3, reach: f32, airy: f32) -> Seat { Seat { at: at, reach: reach, airy: airy, l: 0.0, r: 0.0, out: 0.0, dull: 0.0, full: 0.0, shade_l: 0.0, shade_r: 0.0, late_l: 0, late_r: 0, sat_: false, tail: [0.0; 32] } }
 /// How loud something at `far` metres still is.
 @no_alloc
 pub fn carried(far: f32, reach: f32) -> f32 { reach / (reach + far) }
@@ -46,7 +46,7 @@ pub fn place(mut s: Seat, x: [f32; 64], e: Ears, mut b: Bus) {
     let g = carried(w.z, s.reach)
     let l1 = g * sqrt(0.5 - 0.40 * w.x)
     let r1 = g * sqrt(0.5 + 0.40 * w.x)
-    let out1 = s.airy * sqrt(g) * (0.35 + 0.65 * g)
+    let out1 = s.airy * 0.66 * exp(0.42 * log(max(g, 0.0001)))
     let late_l = (max(w.x, 0.0) * HEAD + 0.5).trunc_i32()
     let late_r = (max(0.0 - w.x, 0.0) * HEAD + 0.5).trunc_i32()
     if !s.sat_ { s.sat_ = true
@@ -55,15 +55,20 @@ pub fn place(mut s: Seat, x: [f32; 64], e: Ears, mut b: Bus) {
         s.out = out1
         s.late_l = late_l
         s.late_r = late_r }
-    let air = 1.0 / (1.0 + w.z * 0.022) * (1.0 - 0.28 * max(0.0 - w.y, 0.0))
+    let air = 1.0 / (1.0 + w.z * 0.040) * (1.0 - 0.28 * max(0.0 - w.y, 0.0))
+    // the weight of a sound below 200 Hz does not carry
+    let thin = 0.75 * sat((w.z - 7.0) * 0.022)
     let kl = 1.0 - 0.72 * max(w.x, 0.0)
     let kr = 1.0 - 0.72 * max(0.0 - w.x, 0.0)
     let mut line = [0.0f32; 96]
     for i in 0usize..32usize { line[i] = s.tail[i] }
     let mut dull = s.dull
+    let mut full = s.full
     for i in 0usize..TICK { dull += (x[i] - dull) * air
-        line[32usize + i] = dull }
-    s.dull = dull
+        full += (dull - full) * 0.026
+        line[32usize + i] = dull - full * thin }
+    s.dull = tidy(dull)
+    s.full = tidy(full)
     for i in 0usize..32usize { s.tail[i] = line[64usize + i] }
     let mut l = s.l
     let mut r = s.r

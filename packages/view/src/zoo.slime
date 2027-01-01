@@ -63,12 +63,15 @@ pub fn open_zoo(mut g: ZooLook, mut l: Link, mut d: Device, pack: [u32]) {
         if d.mesh(mut l, pack, id, name_hash(place_name(k))) { d.level(mut l, pack, id + 1, name_hash("{place_name(k)}_1"), id) } }
 }
 /// Draws the materials and the letters.
-fn paint_once(mut g: ZooLook, mut l: Link, mut d: Device) {
+/// In so many turns: four materials, then the letters.
+pub const ZOO_TURNS: i32 = 5
+/// Before the first picture, one piece a turn.
+pub fn ready_zoo(mut g: ZooLook, mut l: Link, mut d: Device, k: i32) {
     let wide = 1024
     let some = T_LINEAR | T_REPEAT | T_CRISP
-    d.texture(mut l, TEX_LETTERS, F_RGBA16F, wide, wide, 0, T_LINEAR | T_REPEAT)
-    d.target(mut l, TARGET_RAW, [TEX_LETTERS, -1, -1, -1], -1)
-    for k in 0..4 { let colours = match k { 0 => TEX_STONE, 2 => TEX_WOOD, 3 => TEX_IRON, _ => -1 }
+    if k == 0 { d.texture(mut l, TEX_LETTERS, F_RGBA16F, wide, wide, 0, T_LINEAR | T_REPEAT)
+        d.target(mut l, TARGET_RAW, [TEX_LETTERS, -1, -1, -1], -1) }
+    if k < 4 { let colours = match k { 0 => TEX_STONE, 2 => TEX_WOOD, 3 => TEX_IRON, _ => -1 }
         let slopes = if k == 1 { TEX_MOSS } else { colours + 1 }
         knobs(mut l, mut d, vec4(k.to_f32(), 1.0 / wide.to_f32(), 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
         d.pass(mut l, TARGET_RAW, 0, vec4(0.0))
@@ -83,8 +86,9 @@ fn paint_once(mut g: ZooLook, mut l: Link, mut d: Device) {
         if colours >= 0 { d.mips(mut l, colours) }
         d.mips(mut l, slopes)
         d.drop_target(mut l, TARGET_PAIR)
-        if colours >= 0 { d.halve(mut l, colours) }
-        d.halve(mut l, slopes) }
+        if colours >= 0 { d.halve(mut l, colours, 1) }
+        d.halve(mut l, slopes, 2)
+        return }
     write_all(mut g.pen)
     d.stream(mut l, STREAM, g.pen.count * 16)
     for i in 0usize..(g.pen.count * 16).to_usize() { l.put(g.pen.ink[i].to_bits()) }
@@ -97,8 +101,6 @@ fn paint_once(mut g: ZooLook, mut l: Link, mut d: Device) {
 
 /// Before the first pass: what is to be seen and where.
 pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights) {
-    if g.painted == 0 { g.painted = 1
-        paint_once(mut g, mut l, mut d) }
     if !g.warm { keep(mut g, s) }
     g.count = 0
     g.run_count = 0

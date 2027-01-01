@@ -17,21 +17,22 @@ mod grove
 use numbers.*
 use heap.*
 use making.*
+pub use making.{LAND_TURNS}
 use floor.*
 use grass.*
 use grove.*
 
-pub struct LandLook { made: bool, heap: Heap, floor: Floor, grass: Grass, grove: Grove }
+pub struct LandLook { heap: Heap, floor: Floor, grass: Grass, grove: Grove }
 pub fn open_land(mut g: LandLook, mut l: Link, mut d: Device, pack: [u32]) {
     open_making(mut l, mut d, pack)
     open_floor(mut l, mut d, pack)
     open_grass(mut l, mut d, pack)
     open_grove(mut g.grove, mut l, mut d, pack)
 }
+/// Before the first picture, one piece a turn.
+pub fn ready_land(mut g: LandLook, mut l: Link, mut d: Device, turn: i32) { make_land(mut l, mut d, mut g.heap, turn) }
 /// Before the first pass: may draw into its own targets (ground map, trample map) and fill its streams. Leaves slots 7 and 8 set.
 pub fn gather_land(mut g: LandLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
-    if !g.made { g.made = true
-        make_land(mut l, mut d, mut g.heap) }
     tread(mut g.floor, mut l, mut d, s)
     g.heap.count = 0
     gather_floor(mut g.floor, mut g.heap, f)

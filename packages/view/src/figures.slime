@@ -21,6 +21,8 @@ const SLOT_CREASES: i32 = 18
 const MESH_BODY: i32 = 10       // three numbers each: the finest, then its levels
 const MESH_HAIR: i32 = 60       // and so for hair and heads
 const MESH_HEAD: i32 = 108
+// The last two of the hair meshes: between bodies and hair there are two numbers left, and the coarsest level of these heads is never drawn (FAR_HEADS).
+const MESH_MORE: [i32; 6] = [58, 59, MESH_HEAD + 14, MESH_HEAD + 17, MESH_HEAD + 23, MESH_HEAD + 29]
 const ROW: i32 = 384            // numbers in a line of the bone texture
 // Lines of the bone texture: the gorilla and where it was a frame ago, then twice a hundred men. Which hundred is now and which was a frame ago
 // changes every frame, so only what is new goes to the card.
@@ -89,39 +91,42 @@ const BEARD: i32 = 15        // the last of the hair meshes
 const C_BUZZ: i32 = 15
 const C_WREATH: i32 = 16
 const C_BALD: i32 = 17
+const C_BRIM: i32 = 18       // and two more meshes
+const C_HOOD: i32 = 19
 /// What each head may wear on top, the likeliest more than once.
 const CUTS: [[i32; 8]; 14] = [
-    [C_CROP, C_PART, C_SHAG, C_SLICK, C_CROP, C_CURLS, C_BEANIE, C_CAP], [C_PART, C_SLICK, C_SHAG, C_WREATH, C_KNOT, C_CROP, C_BEANIE, C_CROP], [C_WREATH, C_BALD, C_PART, C_CAP, C_PART, C_SLICK, C_WREATH, C_CROP],
-    [C_BUZZ, C_BALD, C_AFRO, C_CROP, C_CAP, C_BEANIE, C_CURLS, C_BUZZ], [C_AFRO, C_CURLS, C_BUZZ, C_AFRO, C_KNOT, C_BEANIE, C_CURLS, C_AFRO], [C_CROP, C_CURLS, C_SLICK, C_KNOT, C_CAP, C_PART, C_SHAG, C_CROP],
-    [C_CAP, C_SLICK, C_BUZZ, C_CROP, C_BALD, C_CAP, C_PART, C_CROP], [C_CROP, C_SHAG, C_PART, C_SLICK, C_BUZZ, C_CAP, C_CROP, C_BEANIE], [C_TAIL, C_LONG, C_WAVES, C_BOB, C_BUN, C_PIXIE, C_TAIL, C_CAP],
-    [C_BOB, C_LONG, C_TAIL, C_BUN, C_LONG, C_PIXIE, C_BOB, C_TAIL], [C_AFRO, C_CURLS, C_BUN, C_AFRO, C_CURLS, C_TAIL, C_BEANIE, C_BUZZ], [C_BUN, C_BOB, C_PIXIE, C_WAVES, C_BUN, C_PIXIE, C_BOB, C_TAIL],
+    [C_CROP, C_PART, C_SHAG, C_SLICK, C_CROP, C_CURLS, C_BEANIE, C_CAP], [C_PART, C_SLICK, C_SHAG, C_WREATH, C_KNOT, C_CROP, C_BEANIE, C_SHAG], [C_WREATH, C_BALD, C_PART, C_CAP, C_PART, C_SLICK, C_CROP, C_CROP],
+    [C_BUZZ, C_CURLS, C_AFRO, C_CROP, C_CAP, C_BEANIE, C_CURLS, C_AFRO], [C_AFRO, C_CURLS, C_BUZZ, C_AFRO, C_KNOT, C_BEANIE, C_CURLS, C_CROP], [C_CROP, C_CURLS, C_SLICK, C_KNOT, C_CAP, C_PART, C_SHAG, C_CROP],
+    [C_CAP, C_SLICK, C_BUZZ, C_CROP, C_PART, C_CAP, C_PART, C_CROP], [C_CROP, C_SHAG, C_PART, C_SLICK, C_CURLS, C_CAP, C_CROP, C_BEANIE], [C_TAIL, C_LONG, C_WAVES, C_BOB, C_BUN, C_PIXIE, C_TAIL, C_CAP],
+    [C_BOB, C_LONG, C_TAIL, C_BUN, C_LONG, C_PIXIE, C_BOB, C_TAIL], [C_AFRO, C_CURLS, C_BUN, C_AFRO, C_CURLS, C_TAIL, C_BEANIE, C_LONG], [C_BUN, C_BOB, C_PIXIE, C_WAVES, C_BUN, C_PIXIE, C_BOB, C_TAIL],
     [C_WAVES, C_LONG, C_TAIL, C_CURLS, C_WAVES, C_BUN, C_BOB, C_LONG], [C_PIXIE, C_BOB, C_WAVES, C_TAIL, C_BUN, C_LONG, C_CURLS, C_BEANIE]]
-const SKINS: [u32; 8] = [0xb9957fu32, 0xb18b6fu32, 0xa67c5du32, 0x946b4au32, 0x7d5439u32, 0x63422du32, 0x4b3121u32, 0x37241bu32]
-const DARK_HAIR: [u32; 3] = [0x14100eu32, 0x1d1511u32, 0x2b1e16u32]
-const LIGHT_HAIR: [u32; 9] = [0x2b1e16u32, 0x3b281bu32, 0x3b281bu32, 0x54391fu32, 0x6a4a2eu32, 0x8b6a42u32, 0xb0905cu32, 0x63381fu32, 0x1d1511u32]
-const GREY_HAIR: [u32; 3] = [0x5c5853u32, 0x7a756eu32, 0x9f998fu32]
-const TOPS: [u32; 22] = [0xdedbd3u32, 0xdedbd3u32, 0xc9c6beu32, 0x23252au32, 0x23252au32, 0x35383du32, 0x6f7378u32, 0x8d9094u32, 0x2b3648u32, 0x33435au32, 0x4d637cu32, 0x8397abu32, 0x5f3038u32, 0x7f4340u32, 0x3f4d40u32, 0x5e6148u32, 0x7a6f52u32, 0x8a5a41u32, 0x8f8672u32, 0x4a4d52u32, 0x3f5a5cu32, 0x5a5468u32]
-const PLAIDS: [u32; 6] = [0x7d3a35u32, 0x3f5348u32, 0x42526bu32, 0x8f7445u32, 0x76777au32, 0x6b4432u32]
-const SHIRTS: [u32; 6] = [0xe4e4e2u32, 0xe4e4e2u32, 0xd5dae1u32, 0xb4c2d3u32, 0xc9cfd6u32, 0xd9c9c4u32]
+const SKINS: [u32; 8] = [0xab826au32, 0xa2775du32, 0x976b4fu32, 0x855a40u32, 0x6e4730u32, 0x553623u32, 0x3f2819u32, 0x2d1c13u32]
+const DARK_HAIR: [u32; 3] = [0x100d0bu32, 0x18110du32, 0x231811u32]
+const LIGHT_HAIR: [u32; 9] = [0x231811u32, 0x2f2015u32, 0x3a2717u32, 0x49321du32, 0x5c4226u32, 0x745534u32, 0x8a6a40u32, 0x5a2c18u32, 0x18110du32]
+const GREY_HAIR: [u32; 3] = [0x4c4946u32, 0x686460u32, 0x8a857du32]
+const TOPS: [u32; 24] = [0x1f2023u32, 0x1f2023u32, 0x2a2d31u32, 0x22304au32, 0x22304au32, 0x47505au32, 0x6a6e73u32, 0x35547au32, 0x2a4f8cu32, 0x6b8cabu32, 0x8a2f2au32, 0x5a222bu32, 0xa8502bu32, 0xa8802fu32, 0x2b4a38u32, 0x565a3au32, 0x20585au32, 0x776a4cu32, 0x58402eu32, 0x4b3350u32, 0xa06a70u32, 0x8b8f90u32, 0xbdbab2u32, 0xa39a84u32]
+const PLAIDS: [u32; 6] = [0x7a2c28u32, 0x2f4a3cu32, 0x324a6cu32, 0x8a6a34u32, 0x5b5d61u32, 0x5e3a28u32]
+const SHIRTS: [u32; 7] = [0xc2c4c4u32, 0xa4b2c4u32, 0x7f97b5u32, 0x56708fu32, 0xb09a98u32, 0x3b4656u32, 0x8a9a8cu32]
 const TIES: [u32; 6] = [0x5a2430u32, 0x27354fu32, 0x3c4a3fu32, 0x23242au32, 0x6b5a34u32, 0x4a3550u32]
-const SUITS: [u32; 5] = [0x2b2d33u32, 0x33394au32, 0x4a4b50u32, 0x565049u32, 0x23252bu32]
-const FROCKS: [u32; 7] = [0x39465au32, 0x7d4a4au32, 0xb9a98cu32, 0x55664fu32, 0x8ea0adu32, 0x2d2f35u32, 0xb58f86u32]
-const TEAMS: [u32; 7] = [0x8a3535u32, 0x2f4a75u32, 0xd8d6d0u32, 0x3f6b4cu32, 0xa9863au32, 0x26282du32, 0x6d7f95u32]
-const DENIMS: [u32; 7] = [0x3f5778u32, 0x3f5778u32, 0x28354eu32, 0x28354eu32, 0x748aa6u32, 0x24262bu32, 0x55595eu32]
-const CHINOS: [u32; 6] = [0xab9773u32, 0x8b7757u32, 0x675a44u32, 0x374053u32, 0x4b5140u32, 0x2b2d32u32]
+const SUITS: [u32; 5] = [0x24262bu32, 0x2b3040u32, 0x3b3c41u32, 0x474139u32, 0x1d1f24u32]
+const FROCKS: [u32; 9] = [0x2c3c56u32, 0x86403cu32, 0x8f7c5cu32, 0x3f5440u32, 0x5f7d90u32, 0x24262cu32, 0x9a6a5eu32, 0xa88634u32, 0x5c2a44u32]
+const TEAMS: [u32; 8] = [0x8e2a2au32, 0x24447cu32, 0xbfbdb6u32, 0x2c6440u32, 0xb08428u32, 0x1e2024u32, 0x4f6a8au32, 0xa4532au32]
+const DENIMS: [u32; 8] = [0x344a68u32, 0x344a68u32, 0x22304au32, 0x22304au32, 0x5b728fu32, 0x1e2025u32, 0x464a50u32, 0x2c3d58u32]
+const CHINOS: [u32; 6] = [0x8e7c5cu32, 0x746346u32, 0x574b38u32, 0x2c3546u32, 0x404634u32, 0x25272bu32]
 const WORKS: [u32; 5] = [0x66573fu32, 0x3c4034u32, 0x4a4b49u32, 0x2f3949u32, 0x83704fu32]
 const SPORTS: [u32; 6] = [0x25272cu32, 0x25272cu32, 0x55585du32, 0x27344cu32, 0x2c4a4cu32, 0x4b2c3cu32]
-const SNEAKERS: [u32; 7] = [0xe4e1d9u32, 0xe4e1d9u32, 0x26272au32, 0x26272au32, 0x2b3a58u32, 0x8e2c2cu32, 0x8a8c8eu32]
-const TRAINERS: [u32; 6] = [0xdfe1e2u32, 0x2a2c31u32, 0x2c64a0u32, 0xc4482fu32, 0x6d7074u32, 0x8fbf4au32]
+const SNEAKERS: [u32; 7] = [0xb9b7b0u32, 0xb9b7b0u32, 0x222326u32, 0x222326u32, 0x26334eu32, 0x7c2626u32, 0x6c6e70u32]
+const TRAINERS: [u32; 6] = [0xb4b6b7u32, 0x24262bu32, 0x28568au32, 0xa83e28u32, 0x5b5e62u32, 0x7a9c40u32]
 const BOOTS: [u32; 4] = [0x8a6039u32, 0x503723u32, 0x2a221du32, 0x6b4a2du32]
+const HATS: [u32; 6] = [0x9a8254u32, 0x6b5a41u32, 0x2a2826u32, 0x8b7346u32, 0x4d4a45u32, 0x33402fu32]
 const PACKS: [u32; 5] = [0xa83c2au32, 0x2d597fu32, 0x3e573bu32, 0xc08b2bu32, 0x3a3c42u32]
 fn one_of(mut d: Dice, a: [u32]) -> u32 { a[d.below(a.len().to_i32()).to_usize()] }
-/// Lighter or darker by a few hundredths, each colour a little by itself: no two things are dyed the same.
+/// Lighter or darker by a few hundredths, each colour a little by itself: no two things are dyed the same. White cloth throws back 0.6 of the light.
 fn dyed(mut d: Dice, c: u32, much: f32) -> u32 { let k = d.span(1.0 - much, 1.0 + much)
     let mut out = 0u32
     for i in 0..3 { let s = (i * 8).to_u32()
         let v = ((c >> s) & 255u32).to_f32() * k * d.span(1.0 - much * 0.4, 1.0 + much * 0.4)
-        out = out | (min(v, 255.0).trunc_i32().to_u32() << s) }
+        out = out | (min(v, 203.0).trunc_i32().to_u32() << s) }
     out }
 /// What man `k` might look like, at the `t`-th try.
 fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11u32 + t.to_u32() * 104729u32)
@@ -131,12 +136,13 @@ fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11
     let body = if keeper { B_KEEPER } else if woman { WOMENS[d.below(15).to_usize()] } else { MENS[d.below(20).to_usize()] }
     let head = if keeper { [6, 1, 5, 0, 3][d.below(5).to_usize()] } else if woman { 8 + d.below(6) } else { MEN_HEADS[d.below(16).to_usize()] }
     let h = head.to_usize()
-    let cut = if keeper { C_CAP } else { CUTS[h][d.below(8).to_usize()] }
+    let hood = body == B_JUMPER && d.luck(0.35)
+    let cut = if keeper { C_BRIM } else if hood { C_HOOD } else if d.luck(0.08) { C_BRIM } else { CUTS[h][d.below(8).to_usize()] }
     let tone = PALE[h] + d.below(DARK[h] - PALE[h] + 1)
     let grey = d.luck(match head { 2 => 0.80, 11 => 0.65, 6 => 0.35, 1 => 0.30, _ => 0.0 })
     let hair = if grey { one_of(mut d, GREY_HAIR) } else if tone > 3 || head == 7 || head == 9 { one_of(mut d, DARK_HAIR) } else if tone == 3 || head == 5 || head == 12 { one_of(mut d, LIGHT_HAIR[0usize..4usize]) } else { one_of(mut d, LIGHT_HAIR) }
     // the hairline: its kind, and how thickly the skin is covered under the hair
-    let line = match cut { 15 => if d.luck(0.3) { 2.62 } else { 1.66 }, 16 => 3.70, 17 => 2.16, 7 | 8 => 1.60, _ => if head == 1 || head == 2 { 2.90 } else { 1.92 } }
+    let line = match cut { 15 => if d.luck(0.3) { 2.62 } else { 1.66 }, 16 => 3.70, 17 => 2.16, 7 | 8 | 18 | 19 => 1.60, _ => if head == 1 || head == 2 { 2.90 } else { 1.92 } }
     let beard = if woman { 0.0 } else if d.luck(match head { 5 => 0.75, 2 => 0.50, 3 | 1 => 0.45, 7 => 0.10, 4 => 0.15, _ => 0.30 }) { d.span(0.60, 1.0) } else { d.span(0.12, 0.48) }
     let p = d.unit()
     let pattern = match body { 2 => 3.0, 3 => if p < 0.45 { 3.0 } else if p < 0.8 { 4.0 } else { 0.0 }, 4 => if p < 0.2 { 2.0 } else { 0.0 }, 1 => if p < 0.35 { 5.0 } else if p < 0.7 { 1.0 } else { 0.0 }, 5 | 9 => 0.0, 11 => if p < 0.55 { 6.0 } else { 0.0 }, 12 => if p < 0.35 { 7.3 } else if p < 0.47 { 2.0 } else if p < 0.75 { 7.8 } else { 0.0 },
@@ -144,11 +150,12 @@ fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11
     let top = match body { 5 => 0xa08f66u32, 2 => one_of(mut d, PLAIDS), 11 | 14 => one_of(mut d, SHIRTS), 12 => one_of(mut d, TEAMS), 13 => one_of(mut d, FROCKS), 3 => if pattern == 3.0 { one_of(mut d, PLAIDS) } else { one_of(mut d, TOPS) }, _ => one_of(mut d, TOPS) }
     let bottom = match body { 0 | 3 | 7 | 9 | 15 => one_of(mut d, DENIMS), 11 | 14 => one_of(mut d, SUITS), 12 => one_of(mut d, SPORTS[0usize..4usize]), 1 | 8 | 10 => one_of(mut d, SPORTS), 5 => 0x6a5f43u32, 2 | 6 => one_of(mut d, WORKS), _ => one_of(mut d, CHINOS) }
     let shoes = match body { 2 | 5 | 6 => one_of(mut d, BOOTS), 4 | 11 | 14 => if d.luck(0.5) { 0x4f321fu32 } else { 0x241915u32 }, 1 | 8 | 10 | 12 => one_of(mut d, TRAINERS), _ => one_of(mut d, SNEAKERS) }
-    let extra = if body == B_WALKER { one_of(mut d, PACKS) } else if body == B_OFFICE { one_of(mut d, TIES) } else { [0xe6e3dcu32, 0xe6e3dcu32, 0x8a8d90u32, 0x25272cu32][d.below(4).to_usize()] }
+    let extra = if body == B_WALKER { one_of(mut d, PACKS) } else if body == B_OFFICE { one_of(mut d, TIES) } else { [0xc2c0b9u32, 0x85888bu32, 0x3a3d42u32, 0x22242au32][d.below(4).to_usize()] }
     // some models are stout or trained already
     if body == B_FLANNEL || body == B_SPORT || body == 8 { who.heavy = who.heavy * 0.5 }
-    Dress { kin: who, body: body, head: head, cut: cut, line: line, beard: beard, skin: dyed(mut d, SKINS[tone.to_usize()], 0.05), hair: dyed(mut d, hair, 0.10), top: dyed(mut d, top, 0.10), bottom: dyed(mut d, bottom, 0.12), shoes: dyed(mut d, shoes, 0.08),
-        extra: dyed(mut d, extra, 0.06), hat: if keeper { 0x7d6f4cu32 } else { one_of(mut d, TOPS) }, pattern: if pattern > 7.0 { pattern } else { pattern + d.unit() * 0.98 } } }
+    let top_ = dyed(mut d, top, 0.10)
+    Dress { kin: who, body: body, head: head, cut: cut, line: line, beard: beard, skin: dyed(mut d, SKINS[tone.to_usize()], 0.05), hair: dyed(mut d, hair, 0.10), top: top_, bottom: dyed(mut d, bottom, 0.12), shoes: dyed(mut d, shoes, 0.08),
+        extra: dyed(mut d, extra, 0.06), hat: if keeper { 0x6a5c3eu32 } else if hood { top_ } else if cut == C_BRIM { one_of(mut d, HATS) } else { one_of(mut d, TOPS) }, pattern: if pattern > 7.0 { pattern } else { pattern + d.unit() * 0.98 } } }
 
 /// How much two people look alike, as somebody sees it who looks over the crowd.
 fn alike(a: Dress, b: Dress) -> f32 { let mut x = 0.0
@@ -181,9 +188,12 @@ pub fn open_figures(mut g: Figures, mut l: Link, mut d: Device, pack: [u32]) {
     g.bodies = 0
     while g.bodies < 16 && three_of(mut l, mut d, pack, MESH_BODY + g.bodies * 3, "body{g.bodies}") { g.bodies += 1 }
     g.heads = 0
-    while g.heads < 14 && three_of(mut l, mut d, pack, MESH_HEAD + g.heads * 3, "head{g.heads}") { g.heads += 1 }
+    while g.heads < 14 && levels(mut l, mut d, pack, MESH_HEAD + g.heads * 3, "head{g.heads}", if FAR_HEADS[g.heads.to_usize()] == g.heads { 3 } else { 2 }) { g.heads += 1 }
     g.hairs = 0
     while g.hairs < 16 && three_of(mut l, mut d, pack, MESH_HAIR + g.hairs * 3, "hair{g.hairs}") { g.hairs += 1 }
+    for k in 0..6 { let id = MESH_MORE[k.to_usize()]
+        let name = "hair{16 + k / 3}"
+        if k % 3 == 0 { if d.mesh(mut l, pack, id, name_hash(name)) { g.hairs += 1 } } else { let _ = d.level(mut l, pack, id, name_hash("{name}_{k % 3}"), MESH_MORE[(k / 3 * 3).to_usize()]) } }
     dress_all(mut g.who)
     for k in 0usize..100usize { g.who[k].body = g.who[k].body % max(g.bodies, 1)
         g.who[k].head = g.who[k].head % max(g.heads, 1) }
@@ -215,17 +225,20 @@ fn detail(far_: f32, k: f32) -> Detail {
 // Far away a parting, a wing of a nose or a belt is less than a pixel, and a shadow shows even less: there several people share a mesh, which saves draws.
 const FAR_HEADS: [i32; 14] = [0, 1, 2, 3, 3, 0, 6, 0, 8, 8, 10, 8, 8, 13]
 const SHADE_HEADS: [i32; 14] = [0, 0, 2, 0, 0, 0, 2, 0, 8, 8, 8, 8, 8, 2]
-const FAR_HAIRS: [i32; 15] = [0, 0, 2, 3, 4, 5, 2, 7, 8, 9, 10, 11, 12, 13, 0]
-const SHADE_HAIRS: [i32; 15] = [0, 0, 0, 3, 4, 5, 0, 0, 8, 9, 10, 11, 11, 13, 0]
+const FAR_HAIRS: [i32; 18] = [0, 0, 2, 3, 4, 5, 2, 7, 8, 9, 10, 11, 12, 13, 0, 15, 16, 17]
+const SHADE_HAIRS: [i32; 18] = [0, 0, 0, 3, 4, 5, 0, 0, 8, 9, 10, 11, 11, 13, 0, 15, 16, 0]
 const SHADE_BODIES: [i32; 16] = [0, 1, 2, 0, 0, 0, 6, 7, 8, 9, 7, 0, 12, 13, 14, 7]
 /// The mesh for one part of a man, counted in threes: a body (0), a head (1), his hair (2) or his beard (3), at a level; -1 where there is none.
 fn mesh_of(o: Dress, part: i32, level: i32, main_: bool) -> i32 {
     let k = match part { 0 => if level < 2 || main_ { o.body } else { SHADE_BODIES[o.body.to_usize()] },
         1 => if level < 2 { o.head } else if main_ { FAR_HEADS[o.head.to_usize()] } else { SHADE_HEADS[o.head.to_usize()] },
         3 => if o.beard < 0.6 || level > 1 || !main_ || o.head == 2 || o.head == 6 { return -1 } else { BEARD },
-        _ => if o.cut > C_PIXIE { return -1 } else if !main_ { SHADE_HAIRS[o.cut.to_usize()] } else if level < 2 { o.cut } else { FAR_HAIRS[o.cut.to_usize()] } }
+        _ => { let c = if o.cut >= C_BRIM { o.cut - 2 } else { o.cut }
+            if c >= BEARD && o.cut < C_BRIM { return -1 } else if !main_ { SHADE_HAIRS[c.to_usize()] } else if level < 2 { c } else { FAR_HAIRS[c.to_usize()] } } }
     k * 3 + level }
-fn mesh_at(d: Device, part: i32, m: i32) -> i32 { match part { 0 => level(d, MESH_BODY + m / 3 * 3, m % 3), 1 => level(d, MESH_HEAD + m / 3 * 3, m % 3), _ => level(d, MESH_HAIR + m / 3 * 3, m % 3) } }
+fn mesh_at(d: Device, part: i32, m: i32) -> i32 { match part { 0 => level(d, MESH_BODY + m / 3 * 3, m % 3), 1 => level(d, MESH_HEAD + m / 3 * 3, m % 3), _ => if m < 48 { level(d, MESH_HAIR + m / 3 * 3, m % 3) } else { let mut k = m - 48
+            while k % 3 > 0 && !d.meshes[MESH_MORE[k.to_usize()].to_usize()].made { k -= 1 }
+            MESH_MORE[k.to_usize()] } } }
 
 /// Everything before the first pass: bones to the card, instances into stream 0.
 pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
@@ -267,6 +280,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
         // most watch the gorilla's face; some glance aside
         let look = look_at(s, k, if hash1((s.time * 0.7).trunc_i32() + k * 31, 5u32) < 0.12 { s.man_at[(wrap_i(k * 7 + 3, FOLK) * H_BONES + H_HEAD).to_usize()] } else { ape })
         mood_of(s.man[k.to_usize()], k, look, s.over == 2, mut want)
+        want[F_OPEN] = max(want[F_OPEN], calling(s, k))
         glide(mut g.show[k.to_usize()], want, dt)
         let hung = swing_on(g.swing[k.to_usize()], s.man_at[(k * H_BONES).to_usize()], dt)
         g.swing[k.to_usize()] = hung }
@@ -320,7 +334,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                 let w = mesh_of(o, part, lod[i], main_)
                 if w < 0 { continue }
                 let m = w.to_usize()
-                person(mut g, next[m], s.man[k.to_usize()], k, block + k, part, share[i], 0.0, s.time)
+                person(mut g, next[m], s.man[k.to_usize()], k, block + k, part, share[i], ramp(NEARER[0] * 0.6, NEARER[1] * 0.9, want[k.to_usize()].far / fine_), s.time)
                 next[m] += 1 }
             g.count = sum }
         // ---- single hairs over the hair of those that are near
@@ -351,7 +365,7 @@ fn person(mut g: Figures, at: i32, m: Man, k: i32, line: i32, part: i32, share: 
             vec4(o.skin.to_f32(), o.hair.to_f32(), pack3(f[F_SNARL], f[F_SMILE], f[F_WIDE]), pack3(f[F_LOOK_X] * 0.5 + 0.5, f[F_LOOK_Y] * 0.5 + 0.5, f[F_SQUINT])))
         return }
     let hung = g.swing[k.to_usize()].off * (1.0 / 0.30) + vec3(0.50196)
-    thing(mut g, at, a, vec4(if part == 2 { hair } else { o.pattern }, m.grit, if part == 0 { pack3((o.kin.heavy + 1.0) / 2.55, (o.kin.strong + 1.0) / 2.55, 0.0) } else { 0.0 }, if part == 0 { pack3(hung.x, hung.y, hung.z) } else { 0.0 }), vec4(o.shoes.to_f32(), (if part == 2 { o.hat } else { o.extra }).to_f32(), m.dirt, m.flash),
+    thing(mut g, at, a, vec4(if part == 2 { hair } else { o.pattern }, m.grit, if part == 0 { pack3((o.kin.heavy + 1.0) / 2.55, (o.kin.strong + 1.0) / 2.55, if holds_phone(m.seed) && (m.doing == S_STAND || m.doing == S_WALK || m.doing == S_RUN || m.doing == S_FLEE) { 1.0 } else { 0.0 }) } else { 0.0 }, if part == 0 { pack3(hung.x, hung.y, hung.z) } else { 0.0 }), vec4(o.shoes.to_f32(), (if part == 2 { o.hat } else { o.extra }).to_f32(), m.dirt, m.flash),
         vec4(o.skin.to_f32(), o.hair.to_f32(), o.top.to_f32(), o.bottom.to_f32())) }
 fn put_rows(mut g: Figures, line: i32, b: i32, r: [vec4; 3]) { let at = (line * ROW + b * 12).to_usize()
     for k in 0usize..3usize { g.rows[at + k * 4usize] = r[k].x
@@ -398,3 +412,23 @@ test "everybody is somebody, and nobody stands beside his double" { let mut wome
         if o.kin.woman { women += 1 } }
     println("{women} women")
     assert women > 25 && women < 50 }
+/// How light a colour is, 0..1, as light.
+fn light_of(c: u32) -> f32 { let f = |k: u32| { let v = ((c >> k) & 255u32).to_f32() / 255.0
+        v * (v * (v * 0.305306 + 0.682171) + 0.012523) }
+    f(16u32) * 0.2126 + f(8u32) * 0.7152 + f(0u32) * 0.0722 }
+test "few are pale, as in any street" { let mut who = [dressed(0, 0); 100]
+    dress_all(mut who)
+    let mut pale = 0
+    let mut most = 0.0
+    let mut dark = 0
+    let mut hats = 0
+    let mut bald = 0
+    for k in 0..FOLK { let o = who[k.to_usize()]
+        let l = light_of(o.top)
+        most = max(most, max(l, max(light_of(o.bottom), max(light_of(o.skin) * 1.5, light_of(o.hair) * 1.5))))
+        if l > 0.36 { pale += 1 }
+        if l < 0.10 { dark += 1 }
+        if o.cut == C_BEANIE || o.cut == C_CAP || o.cut >= C_BRIM { hats += 1 }
+        if o.cut == C_BALD || o.cut == C_WREATH { bald += 1 } }
+    println("palest {most:.2}, {pale} pale tops, {dark} dark ones, {hats} hats, {bald} bald")
+    assert most < 0.61 && pale <= 10 && dark > 30 && hats > 10 && hats < 35 && bald < 10 }

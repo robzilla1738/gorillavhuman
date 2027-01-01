@@ -49,7 +49,7 @@ const CAPS: [usize; 8] = [0, 1, 2, 3, 12, 13, 14, 11]
 pub struct Hands {
     pub hand: i32,                            // HAND_*
     hash: [u32; 26], down: [bool; 26],
-    left: bool, strikes: f32,                 // the left button is down; how long something has been held that strikes
+    left: bool, strikes: f32, pounds: f32,    // the left button is down; how long something has been held that strikes, and that pounds
     wants: [bool; 8],                         // what was pressed since the last step, by B_*
     look: vec2, edge: vec2,                   // how far to turn, in pixels of the mouse; how hard the free mouse pushes at the rim
     pub locked: bool, armed: i32,             // what the next press makes the page do: ARM_*
@@ -295,7 +295,11 @@ pub fn hands_step(mut h: Hands, mut l: Link, wide: f32, tall: f32, dt: f32) { h.
     // held down, he strikes again and again
     h.strikes = if h.left || h.button[2] > 0.45 || h.button[7] > 0.45 || (h.pressed & 1) == 1 { h.strikes + dt } else { 0.0 }
     if h.strikes > 0.30 { h.strikes = 0.12
-        want(mut h, B_SWIPE) } }
+        want(mut h, B_SWIPE) }
+    // and pounds the ground again and again
+    h.pounds = if h.down[12] || h.down[24] || h.button[3] > 0.45 || (h.pressed & 4) == 4 { h.pounds + dt } else { 0.0 }
+    if h.pounds > 0.55 { h.pounds = 0.35
+        want(mut h, B_SLAM) } }
 /// How far the camera shall turn in this frame, in radians: x to the right, y upward.
 pub fn turned(h: Hands, t: Tuning, dt: f32) -> vec2 { let speed = 0.25 + t.look.to_f32() * 0.15
     let s = stick(h.axis[2], h.axis[3], 0.14)

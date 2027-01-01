@@ -143,7 +143,12 @@ pub const N_FULLSCREENCHANGE: i32 = 138
 pub const N_FENCE_SYNC: i32 = 139
 pub const N_GET_SYNC_PARAMETER: i32 = 140
 pub const N_COPY_TEX_SUB_IMAGE2_D: i32 = 141
-pub const NAMES: i32 = 142
+pub const N_GET_PARAMETER: i32 = 142
+pub const N_CREATE_QUERY: i32 = 143
+pub const N_BEGIN_QUERY: i32 = 144
+pub const N_END_QUERY: i32 = 145
+pub const N_GET_QUERY_PARAMETER: i32 = 146
+pub const NAMES: i32 = 147
 pub fn name_of(i: i32) -> str { match i {
     0 => "activeTexture",
     1 => "attachShader",
@@ -287,5 +292,10 @@ pub fn name_of(i: i32) -> str { match i {
     139 => "fenceSync",
     140 => "getSyncParameter",
     141 => "copyTexSubImage2D",
+    142 => "getParameter",
+    143 => "createQuery",
+    144 => "beginQuery",
+    145 => "endQuery",
+    146 => "getQueryParameter",
     _ => "",
 } }

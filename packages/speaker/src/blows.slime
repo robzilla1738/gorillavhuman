@@ -88,15 +88,23 @@ pub fn leap(mut b: Bank, at: vec3, power: f32) {
     b.brush(at, 8.0, 0.3, 0.6 * power)
     b.air(0.0, 0.16, 0.05, 0.40, 130.0, 620.0, 1.1, MID, 0.7)
     b.spray(0.0, 0.35, 500.0, 900.0, 6000.0, 0.005, 0.25) }
-/// A cupped palm on a chest full of air: the hollow hand gives the pok, the chest the weight under it.
+/// A cupped palm on a chest full of air: the hollow hand gives the pok, the chest the weight under it. `row` is how many came just before; as his breath
+/// goes the chest gets smaller and the row falls in pitch and in strength. No palm lands like the one before it.
 @no_alloc
-pub fn beat(mut b: Bank, at: vec3, power: f32, hand: i32) {
-    b.brush(at, 26.0, 0.8, 1.0 + 0.9 * power)
-    b.pitch = (if hand == 0 { 1.0 } else { 1.09 }) * b.d.span(0.97, 1.03)
-    b.strike(0.0, CHEST, 530.0, 1.0, 0.5, 1.15)
-    b.boom(0.0, 165.0, 94.0, 0.014, 0.13, 0.3, 0.55)
-    b.air(0.0, 0.0007, 0.002, 0.030, 1300.0, 800.0, 0.8, MID, 0.34)
-    b.air(0.0, 0.001, 0.004, 0.06, 420.0, 300.0, 1.2, MID, 0.35) }
+pub fn beat(mut b: Bank, at: vec3, power: f32, hand: i32, row: i32) {
+    let n = min(row, 12).to_f32()
+    let full = b.d.span(0.70, 1.08)
+    b.brush(at, 26.0, 1.0, (0.75 + 0.65 * power) * (1.0 - 0.035 * n) * full)
+    b.pitch = (if hand == 0 { 1.0 } else { 1.11 }) * (1.16 - 0.032 * n) * b.d.span(0.94, 1.06)
+    let round = b.d.span(0.35, 0.75)
+    let rings = b.d.span(0.8, 1.25)
+    b.strike(0.0, CHEST, 590.0, rings, round, 1.9)
+    // the thumb comes a moment after the palm
+    let after = b.d.span(0.004, 0.011)
+    b.strike(after, CHEST, 830.0, 0.7, 0.6, 0.55 * full)
+    b.boom(0.0, 205.0, 118.0, 0.014, 0.11, 0.3, 0.40)
+    b.air(0.0, 0.0007, 0.002, 0.026, 1500.0, 900.0, 0.8, MID, 0.50 * round)
+    b.air(0.0, 0.001, 0.005, 0.05, 620.0, 440.0, 1.6, MID, 0.55) }
 /// Cloth and arms: somebody is caught, or catches hold.
 @no_alloc
 pub fn clutch(mut b: Bank, at: vec3, power: f32) {
@@ -132,6 +140,9 @@ pub fn knock(mut b: Bank, at: vec3, power: f32, kind: i32) {
             b.boom(0.0, 105.0, 40.0, 0.035, 0.34, 0.5, 0.9)
             b.air(0.0, 0.0015, 0.02, 0.20, 420.0, 120.0, 0.7, LOW, 0.6)
             b.spray(0.03, 0.4, 140.0, 700.0, 4200.0, 0.010, 0.25) },
+        P_LOG => { b.strike(0.0, WOOD, 92.0, 1.6, h, 1.0)
+            b.strike(0.006, WOOD, 214.0, 1.0, h + 0.1, 0.5)
+            b.boom(0.0, 104.0, 46.0, 0.03, 0.30, 0.4, 0.7) },
         P_BIN => { b.strike(0.0, TIN, 236.0, 1.5, h + 0.25, 0.8)
             b.strike(0.0, DRUM, 176.0, 0.6, h, 0.5)
             b.strike(0.09, TIN, 280.0, 1.2, 0.7, 0.25) },
@@ -175,12 +186,12 @@ pub fn against(mut b: Bank, at: vec3, power: f32, kind: i32) {
             // the crown shakes off what hangs in it
             b.air(0.12, 0.25, 0.3, 1.2, 3900.0, 3000.0, 0.5, MID, 0.10 * power)
             b.spray(0.25, 1.4, 260.0, 2200.0, 7000.0, 0.005, 0.20 * power) },
-        O_CAGE => { for i in 0..4 { let t = 0.021 * i.to_f32() * b.d.span(0.4, 1.6)
+        O_CAGE | O_WHEEL => { for i in 0..4 { let t = 0.021 * i.to_f32() * b.d.span(0.4, 1.6)
                 let f = b.d.span(112.0, 196.0)
                 b.strike(t, BAR, f, 1.0, 0.72, 0.55 - 0.1 * i.to_f32()) }
             b.spray(0.03, 0.9, 34.0, 700.0, 3400.0, 0.12, 0.35)
             b.boom(0.0, 88.0, 46.0, 0.03, 0.4, 0.5, 0.6) },
-        O_KIOSK => { b.strike(0.0, PLANK, 122.0, 1.3, 0.5, 0.9)
+        O_KIOSK | O_TOWER | O_WRECK => { b.strike(0.0, PLANK, 122.0, 1.3, 0.5, 0.9)
             b.strike(0.01, TIN, 168.0, 2.0, 0.7, 0.55)
             b.strike(0.07, TIN, 214.0, 1.6, 0.7, 0.3) },
         _ => { b.strike(0.0, ROCK, 205.0, 1.4, 0.5, 0.7)

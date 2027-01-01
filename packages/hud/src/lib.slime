@@ -45,8 +45,9 @@ pub fn open_hud(mut h: Hud, mut l: Link, mut d: Device, pack: [u32]) {
 }
 /// A new fight: everybody stands.
 pub fn fresh_hud(mut h: Hud) { new_bout(mut h.bout) }
-/// The fight has already come as far as the stage says: nothing has to fall or fill up first.
-pub fn settled_hud(mut h: Hud, s: Stage) { settle_bout(mut h.bout, s) }
+/// All is already as the stage and the board say: nothing has to fall, fill up or light up first.
+pub fn settled_hud(mut h: Hud, s: Stage, b: Board) { settle_bout(mut h.bout, s)
+    h.menu.settle(b.chosen) }
 /// What can be pressed at this place of the canvas (C_*), as it was drawn last.
 pub fn under(h: Hud, x: f32, y: f32) -> i32 { h.menu.under(x, y) }
 /// Draws straight onto the canvas, after the picture. `depth`: the texture with the distances of the picture, behind which the title stands.

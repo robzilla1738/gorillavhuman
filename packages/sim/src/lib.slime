@@ -76,6 +76,7 @@ fn begin_rules(mut g: Sim, mut s: Stage) {
     s.combo = 0
     s.event_count = 0
     s.standing = FOLK
+    g.gait = no_ape_walk()
     g.king = new_king()
     g.rule = new_rule()
     g.log = new_log() }

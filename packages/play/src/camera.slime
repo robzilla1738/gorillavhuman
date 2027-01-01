@@ -215,7 +215,7 @@ fn room(mid: vec3, back: vec3, dist: f32) -> f32 {
 fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let right = vec3(0.0 - cosine(o.yaw), 0.0, sine(o.yaw))
     // a little to the side it moves over, the rest it turns its eye
-    let stepped = clamp(o.aside, -0.5, 0.5)
+    let stepped = clamp(o.aside, -0.5, 0.5) * ramp(0.7, 2.6, c.clear)
     let mid = o.mid + right * stepped
     let back = ahead(o.yaw, o.pitch) * -1.0
     // quickly in, slowly out again
@@ -241,7 +241,7 @@ fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let far = sqrt(see.x * see.x + see.z * see.z)
     let k = c.shock * c.shock
     let t = c.tremor * 13.0
-    let yaw = atan2(see.x, see.z) - atan2(o.aside - stepped, max(o.dist, 1.0)) + wave(t, 1) * k * 0.034
+    let yaw = atan2(see.x, see.z) - atan2(o.aside - clamp(o.aside, -0.5, 0.5), max(o.dist, 1.0)) + wave(t, 1) * k * 0.034
     let pitch = atan2(see.y, far) + wave(t, 2) * k * 0.030
     Eye { at: at + vec3(wave(t, 3), wave(t, 4), wave(t, 5)) * (k * 0.11), yaw: yaw, pitch: pitch, roll: c.roll.x + wave(t * 0.8, 6) * k * 0.045, fov: o.fov + tight * 0.16,
         focus: d, blur: if c.view == V_TITLE || c.view == V_END { 0.8 } else if c.view == V_HERO { 0.6 } else { s.slow * 0.5 } } }

@@ -215,13 +215,13 @@ fn clear_side(s: Stage) -> f32 {
         if bad < worth { worth = bad
             best = side } }
     best }
-/// First nothing but his open mouth, from below and so near that it fills the picture; then, as he drums, back until one sees them tumble away behind him.
+/// It goes right up to his mouth as that opens, from below; then, as he drums, back until he stands there whole.
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
     let back = ease(ramp(0.98, 1.65, t))
     let face = s.ape_at[A_HEAD.to_usize()] + ahead(s.ape.yaw, 0.0) * (0.16 * A_SIZE)
     let all = s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.22 * A_SIZE, 0.0)
-    Orbit { mid: blend3(face, all, back), yaw: s.ape.yaw + PI + c.hero_side - t * 0.09, pitch: blend(0.44, 0.24, back), dist: (1.66 - 0.14 * min(t, 1.0) + 1.9 * back) * A_SIZE, fov: fit(blend(0.56, 0.86, back), blend(0.44, 0.66, back), aspect), aside: 0.0 } }
+    Orbit { mid: blend3(face, all, back), yaw: s.ape.yaw + PI + c.hero_side - t * 0.09, pitch: blend(0.44, 0.24, back), dist: (1.62 - 0.52 * ease(ramp(0.10, 0.62, t)) + 1.75 * back) * A_SIZE, fov: fit(blend(0.56, 0.86, back), blend(0.44, 0.66, back), aspect), aside: 0.0 } }
 /// The heading nearest to `yaw` from which he can be seen from afar for the next quarter of a round, and not as a shadow before the sun.
 fn roomy(site: [Site; 6], mid: vec3, yaw: f32) -> f32 {
     let mut best = yaw

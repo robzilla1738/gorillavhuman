@@ -96,7 +96,7 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     while o.shown > s.standing && o.next <= 0.0 && o.clear > 0.5 { o.shown -= 1
         o.fell[(FOLK - 1 - o.shown).to_usize()] = 0.0
         o.jump = 1.0
-        o.next += 0.030 }
+        o.next += if o.shown > s.standing + 12 { 0.025 } else { 0.055 } }
     if o.next < 0.0 { o.next = 0.0 }
     if o.shown < s.standing { o.shown = s.standing
         for i in 0..s.standing { o.fell[(FOLK - 1 - i).to_usize()] = -1.0 } }
@@ -104,9 +104,11 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let y = (if p.low { 14.0 } else { 22.0 }) * u + size * 0.5
     let few = o.shown <= 10
     let mut t = loud(size * (1.0 + 0.13 * o.jump * o.jump), blend3(bone(), amber(), max(o.jump * 0.8, if few { 1.0 } else { 0.0 })), 0.5)
+    // it tumbles down, one by one
+    t.turn = 0.055 * o.jump * (if (o.shown & 1) == 0 { 1.0 } else { -1.0 })
     k.begin()
     k.add_number(o.shown)
-    let _ = k.say(p.w * 0.5, y, t)
+    let _ = k.say(p.w * 0.5, y + 7.0 * u * o.jump * o.jump, t)
     let mut c = calm(9.5 * u, ash(), 0.5)
     c.air = 26.0
     let _ = k.text(if o.shown == 1 { "LAST ONE" } else { "STANDING" }, p.w * 0.5, y + size * 0.5 + 15.0 * u, c)
@@ -240,17 +242,20 @@ fn combo(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
 
 /// A great moment: the word comes down hard, trembles, stands, and slides off.
 fn feat_word(mut k: Ink, b: Board, p: Plan) {
-    if b.count.feat == F_NONE || b.count.since > 1.5 { return }
     let t = b.count.since
     let u = p.u
-    // over his own face there is none: small, and at the foot of the picture
-    if b.alone > 0.5 || b.count.feat == F_RAGE { let mut w = loud(34.0 * u, amber(), 0.5)
-        w.air = 16.0
-        w.alpha = ramp(0.15, 0.45, t) * ramp(1.5, 1.2, t)
-        let _ = k.text(feat_name(b.count.feat, b.count.many), p.w * 0.5, p.h * 0.90, w)
+    if b.count.feat == F_NONE || t > (if b.count.feat == F_RAGE { 1.95 } else { 1.5 }) { return }
+    // over his own face there is none: small, at the foot of the picture, and the roar comes first
+    if b.alone > 0.5 || b.count.feat == F_RAGE { let late = if b.count.feat == F_RAGE { 0.85 } else { 0.1 }
+        let mut w = loud(27.0 * u, amber(), 0.5)
+        w.air = 20.0
+        w.alpha = ramp(late, late + 0.2, t) * (if b.count.feat == F_RAGE { ramp(1.95, 1.75, t) } else { ramp(1.5, 1.2, t) })
+        let _ = k.text(feat_name(b.count.feat, b.count.many), p.w * 0.5, p.h * 0.92, w)
         return }
+    // he and the last one have the picture for themselves: what is said of it stands low in it
+    let low = b.count.feat == F_LAST || b.count.feat == F_FAINT
     let heavy = b.count.feat == F_ROW || b.count.feat >= F_MANY && b.count.feat != F_BOOTH && b.count.feat != F_TOP && b.count.feat != F_WHEEL
-    let base = (if heavy { 78.0 } else { 60.0 }) * (if p.low { 0.72 } else { 1.0 }) * u
+    let base = (if low { 40.0 } else if heavy { 78.0 } else { 60.0 }) * (if p.low { 0.72 } else { 1.0 }) * u
     k.begin()
     k.add(feat_name(b.count.feat, b.count.many))
     let mut w = loud(base, if heavy { amber() } else { bone() }, 0.5)
@@ -267,7 +272,7 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     w.color = blend3(vec3(1.0), w.color, ramp(0.10, 0.28, t))
     let x = p.w * 0.5 + go * 60.0 * u
     // up on the tower he is where the word would stand
-    let y = p.h * (if b.count.feat == F_TOP { 0.66 } else if p.low { ABOVE } else if p.narrow { 0.30 } else { 0.265 })
+    let y = p.h * (if low { 0.76 } else if b.count.feat == F_TOP { 0.66 } else if p.low { ABOVE } else if p.narrow { 0.30 } else { 0.265 })
     let _ = k.say(x, y, w)
     // what it was worth
     let mut n = calm(15.0 * u, bone(), 0.5)

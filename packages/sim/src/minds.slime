@@ -28,7 +28,7 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
         let bulk = d.span(0.86, 1.18)
         // most stay down after one good blow or two, a few get up again and again
         let u = d.unit()
-        let hard = if u < 0.50 { d.span(0.95, 1.50) } else if u < 0.85 { d.span(2.1, 3.0) } else { d.span(3.7, 4.7) }
+        let hard = if u < 0.50 { d.span(1.05, 1.65) } else if u < 0.85 { d.span(2.3, 3.2) } else { d.span(3.9, 4.9) }
         s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: kin(k.to_i32()).size, seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
         // they begin as a loose ring that closes from all sides
         let a = k.to_f32() * 2.399963 + d.span(-0.15, 0.15)
@@ -53,10 +53,10 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
         for k in 0usize..MEN { if g.man[k].gone { continue }
             // the ten who have stood it until now are not the weakest
             s.man[k].health = 1.0
-            g.man[k].tough = max(g.man[k].tough, 1.0) + 1.3
-            g.man[k].force = g.man[k].force * 1.5
+            g.man[k].tough = clamp(g.man[k].tough, 1.0, 2.4) + 0.5
+            g.man[k].force = g.man[k].force * 1.8
             g.man[k].fear = 0.0 }
-        gather(mut g, 4.5) }
+        gather(mut g, 3.2) }
     let mut busy = 0
     let mut near_ = 0
     for k in 0usize..MEN { if g.man[k].gone { continue }
@@ -81,7 +81,9 @@ fn lessons(mut g: Sim, mut s: Stage, busy: i32) {
     let due = match n { 0 => 0.6, 1 => 5.0, 2 => 9.5, 3 => 15.0, _ => 19.0 }
     if s.time < due && !(s.time > due - 2.5 && busy == 0 && n > 0) { return }
     g.rule.lesson = n + 1
-    match n { 0 => send_from(mut g, mut s, 3, front), 1 => { for i in 0..8 { send_from(mut g, mut s, 1, front + i.to_f32() * TAU / 8.0) } },
+    match n { 0 => { send_from(mut g, mut s, 3, front)
+            // the first of them go down at the first good blow
+            for k in 0usize..MEN { if g.man[k].plan == A_RUSH { g.man[k].tough = 0.5 } } }, 1 => { for i in 0..8 { send_from(mut g, mut s, 1, front + i.to_f32() * TAU / 8.0) } },
         2 => plot_pins(mut g, 8), 3 => { send_from(mut g, mut s, 4, front + 0.4)
             send_from(mut g, mut s, 3, front + PI) }, _ => { g.rule.wave_t = 0.5
             g.rule.plot_t = 2.5 } } }
@@ -115,7 +117,7 @@ fn scheme(mut g: Sim, mut s: Stage, dt: f32) {
     if g.rule.standing > due && g.rule.plot_t > -14.0 || g.rule.plot_t > 0.0 { return }
     let first = (hash1(1, g.seed) * 3.99).trunc_i32()
     // where one cannot be done, the next one is
-    for i in 0..4 { let kind = if n % 5 == 4 && i == 0 { W_LINE } else { match (first + n - n / 5 + i) % 4 { 0 => W_RAM, 1 => W_TOWER, 2 => W_THROW, _ => W_CALLER } }
+    for i in 0..4 { let kind = if n % 4 == 3 && i == 0 { W_LINE } else { match (first + n - n / 4 + i) % 4 { 0 => W_RAM, 1 => W_TOWER, 2 => W_THROW, _ => W_CALLER } }
         if plot(mut g, mut s, kind) { g.rule.plot_n += 1
             g.rule.plot_t = 8.0
             return } }
@@ -133,7 +135,7 @@ fn last_stand(mut g: Sim, mut s: Stage, dt: f32) {
     for k in 0usize..MEN { if g.man[k].gone { continue }
         let doing = s.man[k].doing
         if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE || g.man[k].plan == A_SPRING || doing == S_CLING || doing == S_HELD || doing == S_FLY { return } }
-    let long = if g.rule.standing > 2 { 2.8 } else { 1.2 }
+    let long = if g.rule.standing > 4 { 1.8 } else { 0.6 }
     gather(mut g, long) }
 /// Where they meet: on the side of the gorilla where most of them are.
 fn gather(mut g: Sim, long: f32) {
@@ -163,9 +165,13 @@ fn send_from(mut g: Sim, mut s: Stage, many: i32, way: f32) {
     let wave = g.rule.wave
     let from = g.king.pos + from_heading(way) * 7.5
     let mut sent = 0
+    let mut busy = 0
+    for k in 0usize..MEN { if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE { busy += 1 } }
+    // when nobody is at it, also those go who would rather not, and from farther away
+    let bold = busy < 3
     for _ in 0..many { let mut best = -1
-        let mut worth = 17.0
-        for k in 0usize..MEN { if !fit(g, s, k) || g.man[k].plan > A_TAUNT || g.man[k].fear > g.man[k].nerve * 0.85 || g.man[k].wait > 2.5 { continue }
+        let mut worth = if bold { 32.0 } else { 17.0 }
+        for k in 0usize..MEN { if !fit(g, s, k) || g.man[k].plan > A_TAUNT || !bold && (g.man[k].fear > g.man[k].nerve * 0.85 || g.man[k].wait > 2.5) { continue }
             let v = dist(g.man[k].pos, from) - g.man[k].nerve * 2.5
             if v < worth { worth = v
                 best = k.to_i32() } }

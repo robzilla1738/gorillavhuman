@@ -8,37 +8,100 @@ use crate.frame.{Frame, Lights, in_sight, in_shade}
 
 const PIPE_MAN: i32 = 8
 const PIPE_MAN_SHADOW: i32 = 9
+const PIPE_STRAND: i32 = 10
+const PIPE_GRIT: i32 = 11        // paints the noise that skin, hair and cloth are made from, once
+const TEX_GRIT: i32 = 16
+const TARGET_GRIT: i32 = 70
+const SLOT_GRIT: i32 = 17
 const MESH_BODY: i32 = 10       // four numbers each: the finest, then its levels
 const MESH_HEAD: i32 = 90
-const LINES: i32 = 202          // of the bone texture: the gorilla, then the men
-const ROW: i32 = 384            // numbers in a line
+const ROW: i32 = 384            // numbers in a line of the bone texture
+// Lines of the bone texture: the gorilla and where it was a frame ago, then twice a hundred men. Which hundred is now and which was a frame ago
+// changes every frame, so only what is new goes to the card.
+const LINES: i32 = 202
+const SHELLS: i32 = 5           // of single hairs over the hair of those that are near
 
-@copy pub struct Batch { pub pass: i32, pub mesh: i32, pub first: i32, pub count: i32 }
+@copy pub struct Batch { pub pass: i32, pub pipe: i32, pub mesh: i32, pub first: i32, pub count: i32 }
 pub struct Figures {
     rows: [f32; 77568],                // LINES * ROW
-    pub things: [f32; 32000], pub count: i32,   // instances, sixteen numbers each
+    pub things: [f32; 48000], pub count: i32,   // instances, sixteen numbers each
     pub batches: [Batch; 512], pub batch_count: i32,
-    bodies: i32, heads: i32, warm: i32,
+    who: [Dress; 100],
+    bodies: i32, heads: i32, warm: i32, turn: i32,
 }
 /// What one man looks like: found from his number alone.
-@copy pub struct Dress { pub body: i32, pub head: i32, pub skin: u32, pub hair: u32, pub top: u32, pub bottom: u32, pub shoes: u32, pub extra: u32, pub pattern: f32 }
+@copy pub struct Dress { pub body: i32, pub head: i32, pub skin: u32, pub hair: u32, pub top: u32, pub bottom: u32, pub shoes: u32, pub extra: u32, pub hat: u32, pub pattern: f32 }
 
-const SKINS: [u32; 8] = [0xf0c8a8u32, 0xe8b48eu32, 0xd9a077u32, 0xc58a60u32, 0xa86f48u32, 0x85532fu32, 0x5f3a22u32, 0x452a1au32]
-const HAIRS: [u32; 7] = [0x17110du32, 0x231812u32, 0x3a2617u32, 0x5b3c20u32, 0x8a6236u32, 0x9c958cu32, 0x6b2f16u32]
-const TOPS: [u32; 12] = [0xe9e6deu32, 0x23272eu32, 0x8c2f2au32, 0x2e4d7bu32, 0x4b6b3cu32, 0xc58b2bu32, 0x6e7680u32, 0x3b2a4fu32, 0x9fb4c4u32, 0xb5533cu32, 0x1f4f4fu32, 0xd8c3a0u32]
-const BOTTOMS: [u32; 7] = [0x2f415cu32, 0x47607fu32, 0x20242cu32, 0x6b5c45u32, 0x8c7a5bu32, 0x3c4a35u32, 0x56585cu32]
-pub fn dress(k: i32, bodies: i32, heads: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11u32)
-    Dress { body: d.below(max(bodies, 1)), head: k % max(heads, 1), skin: SKINS[d.below(8).to_usize()], hair: HAIRS[d.below(7).to_usize()],
-        top: TOPS[d.below(12).to_usize()], bottom: BOTTOMS[d.below(7).to_usize()], shoes: if d.luck(0.5) { 0xddd8ccu32 } else { 0x2a2523u32 }, extra: TOPS[d.below(12).to_usize()], pattern: d.unit() } }
+// ---------------------------------------------------------------- who wears what
+// Bodies and heads as packages/folk makes them: bodies 0 to 6 and heads 0 to 6 are men's.
+const B_JUMPER: i32 = 1
+const B_FLANNEL: i32 = 2
+const B_OPEN: i32 = 3
+const B_POLO: i32 = 4
+const B_KEEPER: i32 = 5
+const B_WALKER: i32 = 6
+const B_JACKET: i32 = 9
+const MENS: [i32; 20] = [0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 6, 6]
+const WOMENS: [i32; 10] = [7, 7, 7, 8, 8, 9, 9, 9, 10, 10]
+const MEN_HEADS: [i32; 16] = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 5]
+/// The palest and the darkest skin that goes with a head, as numbers in SKINS.
+const PALE: [i32; 12] = [0, 0, 0, 2, 5, 0, 0, 0, 1, 4, 0, 0]
+const DARK: [i32; 12] = [4, 3, 5, 7, 7, 4, 4, 4, 2, 7, 3, 4]
+const SKINS: [u32; 8] = [0xeccbb5u32, 0xe2ba9cu32, 0xd2a380u32, 0xb98762u32, 0x996a49u32, 0x785036u32, 0x573826u32, 0x3d281eu32]
+const DARK_HAIR: [u32; 3] = [0x14100eu32, 0x1d1511u32, 0x2b1e16u32]
+const LIGHT_HAIR: [u32; 9] = [0x2b1e16u32, 0x3b281bu32, 0x3b281bu32, 0x54391fu32, 0x6a4a2eu32, 0x8b6a42u32, 0xb0905cu32, 0x6b3018u32, 0x1d1511u32]
+const GREY_HAIR: [u32; 3] = [0x75706au32, 0x9a948bu32, 0xc2bdb3u32]
+const TOPS: [u32; 18] = [0xe6e3dcu32, 0xe6e3dcu32, 0x25272cu32, 0x25272cu32, 0x27344cu32, 0x3a5677u32, 0x85898eu32, 0x6c2831u32, 0x304a38u32, 0xb78a33u32, 0x2f6266u32, 0xa2502fu32, 0x8fabc4u32, 0x9f3030u32, 0x5f6139u32, 0xc4b391u32, 0xb88a8bu32, 0x554a6bu32]
+const PLAIDS: [u32; 6] = [0x8e2a26u32, 0x2f4d3bu32, 0x31496cu32, 0xa5762du32, 0x7d7f80u32, 0x7a3b22u32]
+const DENIMS: [u32; 7] = [0x3f5778u32, 0x3f5778u32, 0x28354eu32, 0x28354eu32, 0x748aa6u32, 0x24262bu32, 0x55595eu32]
+const CHINOS: [u32; 6] = [0xab9773u32, 0x8b7757u32, 0x675a44u32, 0x374053u32, 0x4b5140u32, 0x2b2d32u32]
+const WORKS: [u32; 5] = [0x66573fu32, 0x3c4034u32, 0x4a4b49u32, 0x2f3949u32, 0x83704fu32]
+const SPORTS: [u32; 6] = [0x25272cu32, 0x25272cu32, 0x55585du32, 0x27344cu32, 0x2c4a4cu32, 0x4b2c3cu32]
+const SNEAKERS: [u32; 7] = [0xe4e1d9u32, 0xe4e1d9u32, 0x26272au32, 0x26272au32, 0x2b3a58u32, 0x8e2c2cu32, 0x8a8c8eu32]
+const TRAINERS: [u32; 6] = [0xdfe1e2u32, 0x2a2c31u32, 0x2c64a0u32, 0xc4482fu32, 0x6d7074u32, 0x8fbf4au32]
+const BOOTS: [u32; 4] = [0x8a6039u32, 0x503723u32, 0x2a221du32, 0x6b4a2du32]
+const PACKS: [u32; 5] = [0xa83c2au32, 0x2d597fu32, 0x3e573bu32, 0xc08b2bu32, 0x3a3c42u32]
+fn one_of(mut d: Dice, a: [u32]) -> u32 { a[d.below(a.len().to_i32()).to_usize()] }
+/// Lighter or darker by a few hundredths, each colour a little by itself: no two things are dyed the same.
+fn dyed(mut d: Dice, c: u32, much: f32) -> u32 { let k = d.span(1.0 - much, 1.0 + much)
+    let mut out = 0u32
+    for i in 0..3 { let s = (i * 8).to_u32()
+        let v = ((c >> s) & 255u32).to_f32() * k * d.span(1.0 - much * 0.4, 1.0 + much * 0.4)
+        out = out | (min(v, 255.0).trunc_i32().to_u32() << s) }
+    out }
+pub fn dress(k: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11u32)
+    let keeper = k % 20 == 7
+    let woman = !keeper && d.luck(0.40)
+    let body = if keeper { B_KEEPER } else if woman { WOMENS[d.below(10).to_usize()] } else { MENS[d.below(20).to_usize()] }
+    let head = if keeper { 6 } else if woman { 7 + d.below(5) } else if body == B_WALKER && d.luck(0.5) { 6 } else { MEN_HEADS[d.below(16).to_usize()] }
+    let h = head.to_usize()
+    let tone = PALE[h] + d.below(DARK[h] - PALE[h] + 1)
+    let grey = d.luck(match head { 2 => 0.75, 10 => 0.55, 0 | 1 | 6 => 0.15, _ => 0.0 })
+    let hair = if grey { one_of(mut d, GREY_HAIR) } else if tone > 3 || head == 8 { one_of(mut d, DARK_HAIR) } else if tone == 3 { one_of(mut d, LIGHT_HAIR[0usize..4usize]) } else { one_of(mut d, LIGHT_HAIR) }
+    let p = d.unit()
+    let pattern = match body { 2 => 3.0, 3 => if p < 0.45 { 3.0 } else if p < 0.8 { 4.0 } else { 0.0 }, 4 => if p < 0.3 { 2.0 } else { 0.0 }, 1 => if p < 0.35 { 5.0 } else if p < 0.7 { 1.0 } else { 0.0 }, 5 | 9 => 0.0,
+        8 | 10 => if p < 0.25 { 2.0 } else if p < 0.5 { 1.0 } else { 0.0 }, _ => if p < 0.20 { 2.0 } else if p < 0.36 { 1.0 } else if p < 0.62 { 5.0 } else { 0.0 } }
+    let top = match body { 5 => 0xa08f66u32, 2 => one_of(mut d, PLAIDS), 3 => if pattern == 3.0 { one_of(mut d, PLAIDS) } else { one_of(mut d, TOPS) }, _ => one_of(mut d, TOPS) }
+    let bottom = match body { 0 | 3 | 7 | 9 => one_of(mut d, DENIMS), 1 | 8 | 10 => one_of(mut d, SPORTS), 5 => 0x6a5f43u32, 2 | 6 => one_of(mut d, WORKS), _ => one_of(mut d, CHINOS) }
+    let shoes = match body { 2 | 5 | 6 => one_of(mut d, BOOTS), 4 => if d.luck(0.5) { 0x4f321fu32 } else { 0x241915u32 }, 1 | 8 | 10 => one_of(mut d, TRAINERS), _ => one_of(mut d, SNEAKERS) }
+    let extra = if body == B_WALKER { one_of(mut d, PACKS) } else { [0xe6e3dcu32, 0xe6e3dcu32, 0x8a8d90u32, 0x25272cu32][d.below(4).to_usize()] }
+    Dress { body: body, head: head, skin: dyed(mut d, SKINS[tone.to_usize()], 0.05), hair: dyed(mut d, hair, 0.10), top: dyed(mut d, top, 0.10), bottom: dyed(mut d, bottom, 0.12), shoes: dyed(mut d, shoes, 0.08),
+        extra: dyed(mut d, extra, 0.06), hat: if keeper { 0x7d6f4cu32 } else { one_of(mut d, TOPS) }, pattern: pattern + d.unit() * 0.98 } }
 
 pub fn open_figures(mut g: Figures, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_SHADOW, "solid.shadow", "solid.dark", P_WRITE | P_BIAS | P_NO_COLOR)
     d.pipe(mut l, pack, PIPE_MAN, "solid.person", "solid.folk", P_WRITE | P_BACK)
     d.pipe(mut l, pack, PIPE_MAN_SHADOW, "solid.person_shadow", "solid.dark", P_WRITE | P_BIAS | P_NO_COLOR)
+    d.pipe(mut l, pack, PIPE_STRAND, "solid.strand", "solid.folk", P_WRITE | P_BACK)
+    d.pipe(mut l, pack, PIPE_GRIT, "solid.whole", "solid.grit", 0)
     g.bodies = 0
     while g.bodies < 20 && fine(mut l, mut d, pack, MESH_BODY + g.bodies * 4, "body{g.bodies}") { g.bodies += 1 }
     g.heads = 0
     while g.heads < 15 && fine(mut l, mut d, pack, MESH_HEAD + g.heads * 4, "head{g.heads}") { g.heads += 1 }
+    for k in 0..FOLK { let mut o = dress(k)
+        o.body = o.body % max(g.bodies, 1)
+        o.head = o.head % max(g.heads, 1)
+        g.who[k.to_usize()] = o }
     d.texture(mut l, TEX_BONES, F_RGBA32F, 96, 256, 1, 0)
 }
 /// A mesh and its coarser levels, under the numbers that follow. Where a level is missing the one before it stands in.
@@ -50,46 +113,107 @@ pub fn level(d: Device, id: i32, want: i32) -> i32 { let mut k = want
     while k > 0 && !d.meshes[(id + k).to_usize()].made { k -= 1 }
     id + k }
 
+/// How finely a man is drawn whose middle is so far away, seen through a lens of 45 degrees: a level, and the next coarser one that comes in.
+const NEARER: [f32; 2] = [3.4, 10.5]
+@copy struct Detail { level: i32, next: f32, far: f32 }
+fn detail(far_: f32, k: f32) -> Detail {
+    for i in 0..2 { let edge = NEARER[i.to_usize()] * k
+        if far_ < edge { return Detail { level: i, next: ramp(edge * 0.86, edge, far_), far: far_ } } }
+    Detail { level: 2, next: 0.0, far: far_ } }
+
 /// Everything before the first pass: bones to the card, instances into stream 0.
-pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights) {
-    // where all was a frame ago goes one line down
-    for c in 0..LINES / 2 { let now = (c * 2 * ROW).to_usize()
-        for i in 0usize..ROW.to_usize() { g.rows[now + ROW.to_usize() + i] = g.rows[now + i] } }
+pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
+    // ---- bones: the gorilla's two lines, then the hundred lines whose turn it is
+    for i in 0usize..ROW.to_usize() { g.rows[ROW.to_usize() + i] = g.rows[i] }
     for b in 0..A_BONES { let i = b.to_usize()
         put_rows(mut g, 0, b, rows(s.ape_turn[i], s.ape_at[i], a_rest(b), 1.0)) }
+    let fresh = g.warm == 0
+    g.warm = 1
+    if fresh { d.texture(mut l, TEX_GRIT, F_RGBA8, 256, 256, 1, T_LINEAR | T_REPEAT)
+        d.target(mut l, TARGET_GRIT, [TEX_GRIT, -1, -1, -1], -1)
+        d.pass(mut l, TARGET_GRIT, WIPE_FORGET, vec4(0.0))
+        d.sheet(mut l, PIPE_GRIT) }
+    g.turn = 1 - g.turn
+    let block = 2 + g.turn * FOLK
     for k in 0..FOLK { let size = s.man[k.to_usize()].size
         for b in 0..H_BONES { let i = (k * H_BONES + b).to_usize()
-            put_rows(mut g, 2 + k * 2, b, rows(s.man_turn[i], s.man_at[i], h_rest(b), size)) }
-        put_turns(mut g, 2 + k * 2, k, s) }
-    if g.warm == 0 { g.warm = 1
-        for c in 0..LINES / 2 { let now = (c * 2 * ROW).to_usize()
-            for i in 0usize..ROW.to_usize() { g.rows[now + ROW.to_usize() + i] = g.rows[now + i] } } }
-    d.pixels(mut l, TEX_BONES, 0, 0, 0, 96, LINES)
-    l.view(V_F32, LINES * ROW)
-    for i in 0usize..(LINES * ROW).to_usize() { l.put(g.rows[i].to_bits()) }
-    // who is drawn where
+            put_rows(mut g, block + k, b, rows(s.man_turn[i], s.man_at[i], h_rest(b), size)) }
+        put_turns(mut g, block + k, k, s) }
+    if fresh { let to = ((2 + (1 - g.turn) * FOLK) * ROW).to_usize()
+        let from = (block * ROW).to_usize()
+        for i in 0usize..(FOLK * ROW).to_usize() { g.rows[to + i] = g.rows[from + i] }
+        for i in 0usize..ROW.to_usize() { g.rows[ROW.to_usize() + i] = g.rows[i] }
+        send_lines(g, mut l, mut d, 2 + (1 - g.turn) * FOLK, FOLK) }
+    send_lines(g, mut l, mut d, 0, 2)
+    send_lines(g, mut l, mut d, block, FOLK)
+    // ---- who is drawn where
     g.count = 0
     g.batch_count = 0
-    for pass in 0..5 {
-        let mut lod = [-1; 100]
-        for k in 0..FOLK { let at = s.man_at[(k * H_BONES + H_WAIST).to_usize()]
-            let away = at - f.eye
-            let far_ = sqrt(dot3(away, away)) * f.tan_y
-            let want = if far_ < 3.2 { 0 } else if far_ < 11.0 { 1 } else { 2 }
-            if if pass == PASS_MAIN { in_sight(f, at, 1.2) } else { in_shade(f, w, pass, at, 1.2) } { lod[k.to_usize()] = if pass == PASS_MAIN { want } else { min(max(want, 1) + pass / 2, 2) } } }
-        for part in 0..2 { for kind in 0..(if part == 0 { g.bodies } else { g.heads }) { for want in 0..3 { let from = g.count
-                    for k in 0..FOLK { if lod[k.to_usize()] != want { continue }
-                        let o = dress(k, g.bodies, g.heads)
-                        if (if part == 0 { o.body } else { o.head }) != kind { continue }
-                        let m = s.man[k.to_usize()]
-                        let face = face_of(m)
-                        thing(mut g, vec4((2 + k * 2).to_f32(), 0.0, if part == 0 { m.size } else { 0.0 - m.size }, m.seed), vec4(o.pattern, m.grit, face.x, face.y), vec4(o.shoes.to_f32(), o.extra.to_f32(), m.dirt, m.flash),
-                            vec4(o.skin.to_f32(), o.hair.to_f32(), o.top.to_f32(), o.bottom.to_f32())) }
-                    batch(mut g, pass, level(d, (if part == 0 { MESH_BODY } else { MESH_HEAD }) + kind * 4, want), from) } } } }
+    let fine_ = match quality { 0 => 0.55, 1 => 0.75, 2 => 0.9, _ => 1.0 }
+    let mut want = [Detail { level: 0, next: 0.0, far: 0.0 }; 100]
+    for k in 0..FOLK { let at = s.man_at[(k * H_BONES + H_WAIST).to_usize()]
+        let away = at - f.eye
+        want[k.to_usize()] = detail(sqrt(dot3(away, away)) * f.tan_y, fine_) }
+    for pass in 0..5 { let main_ = pass == PASS_MAIN
+        // two entries for a man on his way from one level to the next: who, which level, and how far he has come in
+        let mut who = [0; 200]
+        let mut lod = [0; 200]
+        let mut share = [0.0; 200]
+        let mut n = 0usize
+        for k in 0..FOLK { let i = k.to_usize()
+            let at = s.man_at[(k * H_BONES + H_WAIST).to_usize()]
+            if !(if main_ { in_sight(f, at, 1.2) } else { in_shade(f, w, pass, at, 1.2) }) { continue }
+            let e = want[i]
+            who[n] = k
+            share[n] = if main_ && e.next > 0.0 { 0.0 - e.next } else { 0.0 }
+            // close to where somebody looks the shadows need the same folds as the cloth they fall on
+            lod[n] = if main_ { e.level } else if pass == 0 || pass == 3 { max(e.level, 1) } else { 2 }
+            n += 1usize
+            if share[n - 1usize] < 0.0 { who[n] = k
+                share[n] = e.next
+                lod[n] = e.level + 1
+                n += 1usize } }
+        for part in 0..2 { let kinds = if part == 0 { g.bodies } else { g.heads }
+            // sorted by mesh: counted first, then put in their places
+            let mut many = [0; 64]
+            for i in 0usize..n { let o = g.who[who[i].to_usize()]
+                many[((if part == 0 { o.body } else { o.head }) * 3 + lod[i]).to_usize()] += 1 }
+            let mut next = [0; 64]
+            let mut sum = g.count
+            for m in 0..kinds * 3 { let c = many[m.to_usize()]
+                next[m.to_usize()] = sum
+                if c > 0 { batch(mut g, pass, if main_ { PIPE_MAN } else { PIPE_MAN_SHADOW }, level(d, (if part == 0 { MESH_BODY } else { MESH_HEAD }) + m / 3 * 4, m % 3), sum, c) }
+                sum += c }
+            for i in 0usize..n { let k = who[i]
+                let o = g.who[k.to_usize()]
+                let m = ((if part == 0 { o.body } else { o.head }) * 3 + lod[i]).to_usize()
+                person(mut g, next[m], s.man[k.to_usize()], o, block + k, part == 1, share[i], 0.0)
+                next[m] += 1 }
+            g.count = sum }
+        // ---- single hairs over the hair of those that are near
+        if main_ && quality > 0 { for i in 0usize..n { let k = who[i]
+                let e = want[k.to_usize()]
+                if lod[i] > 0 || e.far > 1.7 { continue }
+                let o = g.who[k.to_usize()]
+                let layers = if quality > 1 { SHELLS } else { 3 }
+                let first = g.count
+                batch(mut g, pass, PIPE_STRAND, level(d, MESH_HEAD + o.head * 4, 0), first, layers)
+                for j in 0..layers { let at = first + j
+                    person(mut g, at, s.man[k.to_usize()], o, block + k, true, (j + 1).to_f32() / layers.to_f32(), ramp(1.7, 1.3, e.far)) }
+                g.count = first + layers } } }
     d.stream(mut l, 0, g.count * 16)
     for i in 0usize..(g.count * 16).to_usize() { l.put(g.things[i].to_bits()) }
     d.streamed(mut l)
 }
+fn send_lines(g: Figures, mut l: Link, mut d: Device, first: i32, many: i32) {
+    d.pixels(mut l, TEX_BONES, 0, 0, first, 96, many)
+    l.view(V_F32, many * ROW)
+    for i in (first * ROW).to_usize()..((first + many) * ROW).to_usize() { l.put(g.rows[i].to_bits()) } }
+/// One man's body or head into the stream, as `person_at` in shaders/solid reads it.
+fn person(mut g: Figures, at: i32, m: Man, o: Dress, line: i32, head: bool, share: f32, hair: f32) {
+    let face = face_of(m)
+    thing(mut g, at, vec4(line.to_f32(), share, if head { 0.0 - m.size } else { m.size }, m.seed), vec4(if head { hair } else { o.pattern }, m.grit, face.x, face.y),
+        vec4(o.shoes.to_f32(), (if head { o.hat } else { o.extra }).to_f32(), m.dirt, m.flash), vec4(o.skin.to_f32(), o.hair.to_f32(), o.top.to_f32(), o.bottom.to_f32())) }
 fn put_rows(mut g: Figures, line: i32, b: i32, r: [vec4; 3]) { let at = (line * ROW + b * 12).to_usize()
     for k in 0usize..3usize { g.rows[at + k * 4usize] = r[k].x
         g.rows[at + k * 4usize + 1usize] = r[k].y
@@ -109,21 +233,31 @@ fn put_turns(mut g: Figures, line: i32, k: i32, s: Stage) { let mut all = [vec4(
         g.rows[at + 3usize] = e.w } }
 /// What a face shows: how far the mouth is open and the lids are shut (below 0 wide open).
 fn face_of(m: Man) -> vec2 {
-    let t = m.since
-    match m.doing { 3 => vec2(0.75, -0.7), 4 => vec2(0.45, -0.5), 5 => vec2(0.9, -1.0), 6 => vec2(0.95, -1.0), 7 => vec2(0.25, 0.75), 8 => vec2(0.2, 0.3), 9 => vec2(0.55 + 0.35 * sine(t * 3.0), -1.0), 10 => vec2(0.22, 1.0),
-        _ => vec2(m.fear * 0.6, 0.0 - m.fear) } }
-fn thing(mut g: Figures, a: vec4, b: vec4, c: vec4, e: vec4) { let mut at = (g.count * 16).to_usize()
+    let t = m.since + m.seed * 40.0
+    // now and then he blinks
+    let beat = t * 0.27
+    let blink = ramp(0.035, 0.012, abs(beat - floor(beat) - 0.5))
+    let calm = m.fear * 0.9 - 0.05
+    let v = match m.doing { S_ATTACK => vec2(0.55 + 0.30 * sine(t * 2.1), -0.55), S_CLING => vec2(0.35 + 0.20 * sine(t * 3.0), -0.4), S_HELD => vec2(0.85 + 0.15 * sine(t * 9.0), -1.0), S_FLY => vec2(0.95, -1.0), S_DOWN => vec2(0.22, 0.55), S_RISE => vec2(0.18, 0.15),
+        S_FLEE => vec2(0.60 + 0.30 * sine(t * 3.3), -1.0), S_OUT => return vec2(0.16, 1.0), S_RUN => vec2(0.22 + m.fear * 0.3 + 0.10 * sine(t * 6.0), 0.0 - calm), _ => vec2(m.fear * 0.35, 0.0 - calm) }
+    vec2(v.x, max(v.y, blink)) }
+fn thing(mut g: Figures, place: i32, a: vec4, b: vec4, c: vec4, e: vec4) { let mut at = (place * 16).to_usize()
     for v in [a, b, c, e] { g.things[at] = v.x
         g.things[at + 1usize] = v.y
         g.things[at + 2usize] = v.z
         g.things[at + 3usize] = v.w
-        at += 4usize }
-    g.count += 1 }
-fn batch(mut g: Figures, pass: i32, mesh: i32, first: i32) { if g.count == first { return }
-    g.batches[g.batch_count.to_usize()] = Batch { pass: pass, mesh: mesh, first: first, count: g.count - first }
+        at += 4usize } }
+fn batch(mut g: Figures, pass: i32, pipe: i32, mesh: i32, first: i32, count: i32) { if g.batch_count >= 512 { return }
+    g.batches[g.batch_count.to_usize()] = Batch { pass: pass, pipe: pipe, mesh: mesh, first: first, count: count }
     g.batch_count += 1 }
 
 pub fn draw_figures(g: Figures, mut l: Link, mut d: Device, pass: i32) {
+    if pass == PASS_MAIN { d.tap(mut l, SLOT_GRIT, TEX_GRIT) }
     for i in 0..g.batch_count { let b = g.batches[i.to_usize()]
-        if b.pass != pass { continue }
-        d.draw(mut l, if pass < PASS_MAIN { PIPE_MAN_SHADOW } else { PIPE_MAN }, b.mesh, 0, b.first, b.count) } }
+        if b.pass == pass { d.draw(mut l, b.pipe, b.mesh, 0, b.first, b.count) } } }
+test "everybody is somebody" { let mut women = 0
+    for k in 0..FOLK { let o = dress(k)
+        assert (o.body > 6) == (o.head > 6)
+        if o.body > 6 { women += 1 } }
+    println("{women} women")
+    assert women > 25 && women < 50 }

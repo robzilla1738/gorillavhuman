@@ -61,23 +61,26 @@ pub fn aim_muscles(mut g: Sim, k: usize, turn: [vec4; 24], local: [vec4; 24]) {
 fn keep_ends(mut g: Sim, k: usize, local: [vec4; 24]) { for e in 0usize..8usize { g.ends[k * 8usize + e] = local[end_bone(e)] } }
 fn end_bone(e: usize) -> usize { if e < 4usize { H_HAND.to_usize() + e } else { H_FOOT.to_usize() + e - 4usize } }
 
+/// Seconds it takes a man who gets up to go from how he lay into the pose.
+pub const RISING: f32 = 0.42
 /// Puts a walking man's pose on the stage and lets his parts follow it, so that whoever meets them meets them at their true speed.
 pub fn lead(mut g: Sim, mut s: Stage, k: usize, want: ManWant, dt: f32) {
     let mut local = [no_turn(); 24]
-    let mut w = g.walk[k]
-    let hips = man_move(mut w, want, dt, mut local)
-    g.walk[k] = w
+    let hips = man_move(mut g.walk[k], want, dt, mut local)
     let mut turn = [no_turn(); 24]
     let mut at = [vec3(0.0); 24]
     human_stance(hips, local, want.size, mut turn, mut at)
-    // getting up: out of the way he lay, into the pose
+    // getting up: out of the way he lay, into the pose. Joint by joint, and in every step a share of what is still missing, so that no limb flips
+    let first = k * 24usize
     let t = g.man[k].rise
-    if t > 0.0 { let m = ease(1.0 - t)
-        for b in 0usize..24usize { turn[b] = qmix(g.lay_turn[k * 24usize + b], turn[b], m) }
-        at[0] = blend3(g.lay_at[k], at[0], m)
+    if t > 0.0 { let was = ease(1.0 - min(t + dt / RISING, 1.0))
+        let m = (ease(1.0 - t) - was) / (1.0 - was)
+        for b in 0..H_BONES { let p = h_parent(b)
+            let i = b.to_usize()
+            turn[i] = if p < 0 { qmix(s.man_turn[first], turn[0], m) } else { qmul(turn[p.to_usize()], qmix(qmul(qinv(s.man_turn[first + p.to_usize()]), s.man_turn[first + i]), local[i], m)) } }
+        at[0] = blend3(s.man_at[first], at[0], m)
         string(turn, mut at, want.size) }
     aim_muscles(mut g, k, turn, local)
-    let first = k * 24usize
     for b in 0usize..24usize { s.man_turn[first + b] = turn[b]
         s.man_at[first + b] = at[b] }
     let per = 1.0 / dt
@@ -141,7 +144,7 @@ pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     g.man[k].shove = vec2(0.0)
     // which way the pose lays his head when it faces north
     let size = s.man[k].size
-    let mut w = ManWalk { begun: false, phase: 0.0, yaw: 0.0, lean: vec2(0.0) }
+    let mut w = no_man_walk()
     let mut local = [no_turn(); 24]
     let want = ManWant { doing: S_RISE, since: 0.0, variant: g.man[k].belly, yaw: 0.0, vel: vec3(0.0), look: vec3(0.0, 1.0, 5.0), at: vec3(0.0), size: size, seed: s.man[k].seed, fear: 0.0, tired: 0.0 }
     let at0 = man_move(mut w, want, 0.0166667, mut local)
@@ -151,7 +154,7 @@ pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     let lies = vec2(at[4].x - at[0].x, at[4].z - at[0].z)
     g.man[k].yaw = if len2(lies) > 0.25 { heading(along) - heading(lies) } else if g.man[k].belly == 1 { heading(along) } else { heading(along) + PI }
     g.man[k].rise = 1.0
-    g.walk[k] = ManWalk { begun: false, phase: 0.0, yaw: g.man[k].yaw, lean: vec2(0.0) }
+    g.walk[k].begun = false
     weightless(mut g, k)
     g.man[k].form = F_LED }
 
@@ -161,8 +164,6 @@ pub fn floor_of(g: Sim) -> vec3 { vec3(g.king.pos.x, lie(g, g.king.pos.x, g.king
 pub fn before_king(g: Sim, by: f32) -> vec3 { floor_of(g) + ahead(g) * by }
 
 // ---------------------------------------------------------------- blows
-pub fn mass_of(g: Sim, s: Stage, k: usize) -> f32 { let z = s.man[k].size
-    77.0 * z * z * z * g.man[k].bulk }
 /// Flings man `k`: his middle gains `dv`, the parts near `at` more and the far ones less, so that he spins as one does who is struck there.
 pub fn fling(mut g: Sim, s: Stage, k: usize, at: vec3, dv: vec3, focus: f32) {
     loosen(mut g, s, k)

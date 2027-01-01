@@ -27,7 +27,7 @@ pub struct Grown {
 const LEAFY: f32 = 31.0
 const SPOT: f32 = 0.99609375         // corners keep their place in the sheet in 256ths
 /// Where wind and feet have moved a corner. `a.w` above 2: something low that can be trodden down. `d.w`: how far wind moves its tips, in metres.
-fn moved(f: Frame, v: Corner, trod: texture2d<f32>, soft: sampler, blown: f32) -> vec3 {
+fn moved(f: Frame, v: Stem, trod: texture2d<f32>, soft: sampler, blown: f32) -> vec3 {
     let mut at = turned(v.c, v.p) * v.b.w + v.b.xyz
     if v.comb.w <= 0.004 { return at }
     let sway = v.comb.w * v.d.w * f.wind.z
@@ -38,10 +38,14 @@ fn moved(f: Frame, v: Corner, trod: texture2d<f32>, soft: sampler, blown: f32) -
         let low = v.b.y
         at.y = low + (at.y - low) * (1.0 - 0.72 * sat(t.x)) }
     at }
+/// What `moved` needs of a corner. An entry has to read every piece of it itself: what it only hands on arrives empty.
+@copy
+struct Stem { p: vec3, n: vec2, comb: vec4, a: vec4, b: vec4, c: vec4, d: vec4 }
 @gpu(vertex)
 pub fn grow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 8) trod: texture2d<f32>, @binding(0, 5) soft: sampler) -> Grown {
-    let at = moved(f, v, trod, soft, f.wind.w)
-    let was = moved(f, v, trod, soft, f.wind.w - f.field.z)
+    let stem = Stem { p: v.p, n: v.n, comb: v.comb, a: v.a, b: v.b, c: v.c, d: v.d }
+    let at = moved(f, stem, trod, soft, f.wind.w)
+    let was = moved(f, stem, trod, soft, f.wind.w - f.field.z)
     let side = unfold(v.n)
     let class = floor(v.mat.x * 255.0 + 0.5)
     Grown { clip: f.view * vec4(at, 1.0), at: at, n: turned(v.c, side), ink: vec4(lin(v.ink.xyz) * v.d.xyz, v.ink.w), mat: vec4(class, v.mat.y, v.mat.z, v.mat.w), uv: v.w.xy * SPOT, rest: v.p * v.b.w, side: side,
@@ -207,7 +211,7 @@ pub struct Cast { @builtin(position) pub clip: vec4, @location(0) pub uv: vec2, 
 @gpu(vertex)
 pub fn cast(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 8) trod: texture2d<f32>, @binding(0, 5) soft: sampler) -> Cast {
     let i = (k.a.x + 0.5).trunc_i32()
-    Cast { clip: on_tile(f, i, moved(f, v, trod, soft, f.wind.w)), uv: v.w.xy * SPOT, class: floor(v.mat.x * 255.0 + 0.5) } }
+    Cast { clip: on_tile(f, i, moved(f, Stem { p: v.p, n: v.n, comb: v.comb, a: v.a, b: v.b, c: v.c, d: v.d }, trod, soft, f.wind.w)), uv: v.w.xy * SPOT, class: floor(v.mat.x * 255.0 + 0.5) } }
 @gpu(fragment)
 pub fn holes(v: Cast, @binding(0, 5) soft: sampler, @binding(0, 18) la: texture2d<f32>) -> @location(0) vec4 {
     let c = la.sample(soft, v.uv)

@@ -21,6 +21,8 @@ impl Menu {
             if x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1 { return s.what }
             i -= 1 }
         C_NONE }
+    /// As if `what` had been chosen for a while.
+    pub fn settle(mut self, what: i32) { self.glow[(what & 31).to_usize()] = 1.0 }
     /// How much line `what` glows: grows while it is chosen.
     pub fn warm(mut self, what: i32, on: bool, dt: f32) -> f32 { let i = (what & 31).to_usize()
         self.glow[i] += ((if on { 1.0 } else { 0.0 }) - self.glow[i]) * chase(16.0, dt)

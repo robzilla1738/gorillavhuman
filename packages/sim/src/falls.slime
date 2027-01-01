@@ -36,7 +36,7 @@ pub fn bowl(mut g: Sim, mut s: Stage) {
                 continue }
             let give_ = way * (l * 0.58) + vec3(0.0, g.dice.span(1.0, 2.4), 0.0)
             let cause = if g.man[k].flung > 0 { C_BOWL } else { C_FALL }
-            knock(mut g, mut s, o, at, give_, 0.02 + 0.013 * l, cause, l)
+            knock(mut g, mut s, o, at, give_, 0.003 * l, cause, l)
             g.man[o].flung = g.man[k].flung
             g.log.bowled += 1
             for p in 0usize..PARTS { g.body[k * PARTS + p].v = g.body[k * PARTS + p].v * 0.80 } } }
@@ -55,7 +55,7 @@ pub fn bowl(mut g: Sim, mut s: Stage) {
             if dot2(d, d) > sq(b.r + 0.27) || c.y - low > 2.0 { continue }
             let m = prop_mass(s.prop[t].kind)
             let way = b.v * (1.0 / l)
-            knock(mut g, mut s, o, c, way * (l * min(0.45 + m / 130.0, 1.15)) + vec3(0.0, 1.8, 0.0), 0.08 + 0.024 * l, C_PROP, l)
+            knock(mut g, mut s, o, c, way * (l * min(0.45 + m / 130.0, 1.15)) + vec3(0.0, 1.8, 0.0), 0.05 + 0.018 * l, C_PROP, l)
             g.man[o].flung = g.prop[t].flung
             g.log.bowled += 1
             g.body[PROP0 + t].v = b.v * (m / (m + 26.0)) } } }
@@ -91,12 +91,14 @@ fn strike_ground(mut g: Sim, mut s: Stage, k: usize, p: usize, t: Touch, speed: 
     let over = speed - (if wall { 4.0 } else { 6.0 })
     if over <= 0.0 || g.man[k].stun < 0.0 { return }
     // each flight is paid for once by the ground and once by a wall
-    if wall { if g.man[k].walls > 0 { return }
-        g.man[k].walls = 1
+    if wall { if g.man[k].walls % 2 == 1 { return }
+        g.man[k].walls += 1
         g.log.walls += 1
         let cause = if g.man[k].flung > 0 { C_WALL } else { C_FALL }
-        hurt(mut g, mut s, k, 0.12 + over * 0.045, at, t.n, speed / 12.0, cause) } else if !g.man[k].gone { let harm = over * 0.032
-        s.man[k].health -= harm * 0.6
+        hurt(mut g, mut s, k, 0.05 + over * 0.018, at, t.n, speed / 12.0, cause) } else if !g.man[k].gone && g.man[k].walls < 2 { g.man[k].walls += 2
+        let harm = over * 0.016
+        s.man[k].health -= harm
+        g.log.cost[11] += harm
         if s.man[k].health <= 0.0 { hurt(mut g, mut s, k, 0.05, at, t.n, speed / 14.0, C_FALL) } } }
 
 /// Each beat for everybody who is not on his feet.
@@ -163,9 +165,7 @@ pub fn brace(mut g: Sim, s: Stage, k: usize, dt: f32) {
     let want = ManWant { doing: doing, since: s.man[k].since, variant: if doing == S_DOWN { g.man[k].belly } else if doing == S_ATTACK { g.man[k].variant } else { k.to_i32() }, yaw: heading(vec2(front.x, front.z)), vel: v,
         look: s.ape_at[2], at: vec3(m.x, lie(g, m.x, m.z).x, m.z), size: g.man[k].size, seed: s.man[k].seed, fear: s.man[k].fear, tired: 1.0 - s.man[k].health }
     let mut local = [no_turn(); 24]
-    let mut w = g.walk[k]
-    man_move(mut w, want, dt, mut local)
-    g.walk[k] = w
+    man_move(mut g.walk[k], want, dt, mut local)
     let mut turn = [no_turn(); 24]
     for b in 0..H_BONES { let p = h_parent(b)
         turn[b.to_usize()] = if p < 0 { local[0] } else { qmul(turn[p.to_usize()], local[b.to_usize()]) } }

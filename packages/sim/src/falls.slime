@@ -8,6 +8,7 @@ use crate.touch.*
 use crate.doll.*
 use crate.rules.*
 use crate.cling.*
+use crate.hits.*
 
 /// Flying men and things knock over those who stand in their way.
 pub fn bowl(mut g: Sim, mut s: Stage) {
@@ -34,12 +35,16 @@ pub fn bowl(mut g: Sim, mut s: Stage) {
             if l < 6.2 { g.man[o].shove = g.man[o].shove + vec2(way.x, way.z) * (l * 0.45)
                 for p in 0usize..PARTS { g.body[k * PARTS + p].v = g.body[k * PARTS + p].v * 0.93 }
                 continue }
-            let give_ = way * (l * 0.68) + vec3(0.0, g.dice.span(1.2, 3.4), 0.0)
-            let cause = if g.man[k].flung > 0 { C_BOWL } else { C_FALL }
-            knock(mut g, mut s, o, at, give_, if cause == C_BOWL { 0.08 + 0.035 * l } else { 0.06 }, cause, l)
-            g.man[o].flung = g.man[k].flung
+            let give_ = way * (l * 0.55) + vec3(0.0, g.dice.span(1.2, 3.4), 0.0)
+            let by = g.man[k].flung
+            // who was thrown is counted where he strikes the first of them
+            if s.man[k].health <= 0.001 { put_out(mut g, mut s, k, at) }
+            // at speed a body puts out nearly everybody it meets
+            knock(mut g, mut s, o, at, give_, if by > 0 { 0.5 + 1.6 * ramp(7.5, 10.0, l) } else { 0.06 }, if by > 0 { C_BOWL } else { C_FALL }, l, by)
             g.log.bowled += 1
-            for p in 0usize..PARTS { g.body[k * PARTS + p].v = g.body[k * PARTS + p].v * 0.84 } } }
+            // whom he strikes takes most of his speed; who was thrown goes through three or four of them
+            let keeps = if g.man[k].hurled { 0.76 } else { 0.58 }
+            for p in 0usize..PARTS { g.body[k * PARTS + p].v = g.body[k * PARTS + p].v * keeps } } }
     for t in 0usize..THINGS { let held = g.king.hold == (MEN + t).to_i32()
         if s.prop[t].kind == P_NONE || g.prop[t].form != F_LOOSE || held { continue }
         let b = g.body[PROP0 + t]
@@ -56,12 +61,14 @@ pub fn bowl(mut g: Sim, mut s: Stage) {
             let m = prop_mass(s.prop[t].kind)
             let way = b.v * (1.0 / l)
             // what they threw themselves is no blow of the gorilla's
-            let (harm, cause) = if g.prop[t].flung > 0 { (0.30 + 0.050 * l, C_PROP) } else { (0.05, C_FALL) }
-            knock(mut g, mut s, o, c, way * (l * min(0.45 + m / 130.0, 1.15)) + vec3(0.0, 1.8, 0.0), harm, cause, l)
-            g.man[o].flung = g.prop[t].flung
+            let (harm, cause) = if g.prop[t].flung > 0 { (0.4 + 0.22 * l * min(0.5 + m / 90.0, 1.5), C_PROP) } else { (0.05, C_FALL) }
+            let by = g.prop[t].flung
+            knock(mut g, mut s, o, c, way * (l * min(0.45 + m / 130.0, 1.15)) + vec3(0.0, 1.8, 0.0), harm, cause, l, by)
             g.log.bowled += 1
             g.body[PROP0 + t].v = b.v * (m / (m + 26.0)) } } }
-fn knock(mut g: Sim, mut s: Stage, o: usize, at: vec3, dv: vec3, harm: f32, cause: i32, l: f32) {
+fn knock(mut g: Sim, mut s: Stage, o: usize, at: vec3, dv: vec3, harm: f32, cause: i32, l: f32, by: i32) {
+    let dv = if last_straw(g, s, o, harm) { dv } else { tripped(g, o, dv) }
+    g.man[o].flung = by
     fling(mut g, s, o, at, dv, 1.6)
     g.man[o].tone = 0.3
     g.man[o].walls = 0
@@ -89,7 +96,9 @@ fn strike_ground(mut g: Sim, mut s: Stage, k: usize, p: usize, t: Touch, speed: 
     if g.man[k].thud_t <= 0.0 { g.man[k].thud_t = 0.14
         s.tell(E_THUD, at, t.n, sat(speed / 11.0), k.to_i32())
         s.man[k].dirt = soiled(s.man[k].dirt, speed * 0.008) }
-    if p > Q_HEAD || s.man[k].doing == S_HELD { return }
+    if s.man[k].doing == S_HELD { return }
+    if s.man[k].health <= 0.001 { put_out(mut g, mut s, k, at) }
+    if p > Q_HEAD { return }
     let over = speed - (if wall { 4.0 } else { 6.0 })
     if over <= 0.0 || g.man[k].stun < 0.0 { return }
     // each flight is paid for once by the ground and once by a wall
@@ -125,6 +134,11 @@ pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
         g.log.worst_sink = max(g.log.worst_sink, 0.0 - high)
         let wild = l + len3(g.body[k * PARTS + Q_CHEST].w) * 0.12 + len3(g.body[k * PARTS + Q_SHIN].v - v) * 0.15
         g.man[k].quiet = if wild < 0.42 { g.man[k].quiet + dt } else { max(g.man[k].quiet - dt * 2.0, 0.0) }
+        if s.man[k].doing == S_FLY && !g.man[k].gone { let thrown = s.man[k].health <= 0.001
+            if !thrown { hold_down(mut g, k, v) }
+            let far_ = dist(g.man[k].pos, g.man[k].from)
+            if if thrown { high < 0.6 || g.man[k].state_t > 1.6 } else { !spared(g) && (high > HIGH && high > g.man[k].low + 1.2 || far_ > FAR) } { if !thrown { g.log.flown += 1 }
+                put_out(mut g, mut s, k, m) } }
         if s.man[k].doing == S_FLY || s.man[k].doing == S_ATTACK { g.man[k].air += dt
             // limp from the blow at first; then arms and legs go round
             if s.man[k].doing == S_FLY && g.man[k].air > 0.12 { g.man[k].tone = near(g.man[k].tone, 0.70, dt * 2.5) }

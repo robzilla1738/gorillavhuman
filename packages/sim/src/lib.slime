@@ -53,6 +53,8 @@ const SLICES: f32 = 120.0          // and steps of the bodies, each in two halve
 pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
     g.seed = seed
     g.dice = dice(seed)
+    g.deeds = 0
+    g.by = 0
     g.tick = 1
     for i in 0usize..SHELF { g.kept[i].when = 0 }
     for i in 0usize..2usize { g.plot[i] = no_plot() }

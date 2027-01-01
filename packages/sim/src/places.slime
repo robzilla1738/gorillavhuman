@@ -261,6 +261,7 @@ fn tower(mut g: Sim, mut s: Stage, dt: f32) { let p = g.place[0]
         g.wall[W_TOWER_].r = 0.8
         g.wall[W_TOWER_].top = base + 1.0
         let at = vec3(p.at.x, base + 6.0, p.at.y)
+        new_deed(mut g, OF_PLACE + SITE_TOWER, 100 + SITE_TOWER)
         s.tell(E_TOPPLE, at, vec3(p.way.x, 0.0, p.way.y), 1.0, SITE_TOWER)
         // they cry out
         for k in 0usize..MEN { if g.man[k].gone || g.man[k].form != F_LED { continue }
@@ -283,6 +284,7 @@ fn tower(mut g: Sim, mut s: Stage, dt: f32) { let p = g.place[0]
         g.king.freeze = max(g.king.freeze, 0.12)
         slow_down(mut g, 0.72, 0.8)
         // the ground jumps beside it
+        g.by = OF_PLACE + SITE_TOWER
         for k in 0usize..MEN { let x = lane(g, place_of(g, k))
             if g.man[k].gone || g.man[k].plan == A_RIDE || g.man[k].struck == -77 || x.x < -1.5 || x.x > REACH_UP + 2.0 || abs(x.y) > 4.6 || s.man[k].doing == S_HELD || s.man[k].doing == S_CLING { continue }
             let side = if x.y > 0.0 { 1.0 } else { -1.0 }
@@ -291,7 +293,8 @@ fn tower(mut g: Sim, mut s: Stage, dt: f32) { let p = g.place[0]
             let m = middle(g, k)
             let v = g.dice.span(2.5, 4.0) + 3.5 * near_
             let up = 2.0 + 3.0 * near_
-            blow(mut g, mut s, k, m, vec3(out.x * v, up, out.y * v), 0.12 + 0.35 * max(near_, 0.0), C_PROP) }
+            blow(mut g, mut s, k, m, vec3(out.x * v, up, out.y * v), 0.3 + 1.6 * max(near_, 0.0), C_PROP) }
+        g.by = 0
         wreck_tower(mut g, mut s) } }
 pub fn place_of(g: Sim, k: usize) -> vec2 { let m = middle(g, k)
     vec2(m.x, m.z) }
@@ -310,8 +313,9 @@ fn crush(mut g: Sim, mut s: Stage, angle: f32) { let way = g.place[0].way
         let f = g.dice.span(1.0, 6.0)
         let up = g.dice.span(2.5, 6.5)
         g.man[k].struck = -1
-        let harm = g.dice.span(0.8, 1.5)
-        blow(mut g, mut s, k, m + vec3(0.0, 0.3, 0.0), vec3(out.x * a + way.x * f, up, out.y * a + way.y * f), harm, C_PROP)
+        g.by = OF_PLACE + SITE_TOWER
+        blow(mut g, mut s, k, m + vec3(0.0, 0.3, 0.0), vec3(out.x * a + way.x * f, up, out.y * a + way.y * f), 30.0, C_PROP)
+        g.by = 0
         g.man[k].struck = -77 }
     // it, too, should not stand there
     let x = lane(g, g.king.pos)
@@ -382,6 +386,7 @@ fn whirl_wheel(mut g: Sim, mut s: Stage, by: f32, way: vec2) { let c = g.place[2
     let on = dir2(d) * 3.9 + c
     let at = vec3(on.x, ground(on.x, on.y) + 1.2, on.y)
     let fast = g.place[2].speed / 8.5
+    new_deed(mut g, OF_PLACE + SITE_WHEEL, 100 + SITE_WHEEL)
     s.tell(E_SPIN, at, vec3(way.x, 0.0, way.y), fast, SITE_WHEEL) }
 fn wheel(mut g: Sim, mut s: Stage, dt: f32) { let p = g.place[2]
     let speed = IDLE + (p.speed - IDLE) * (1.0 - chase(0.20, dt))
@@ -414,7 +419,9 @@ fn wheel(mut g: Sim, mut s: Stage, dt: f32) { let p = g.place[2]
             let m = middle(g, k)
             g.man[k].lift = 0.0
             g.man[k].struck = -1
-            blow(mut g, mut s, k, m + vec3(0.0, 0.3, 0.0), vec3(dv.x, 3.2 + 0.22 * fast, dv.y), 0.55 + fast * 0.05, C_PROP)
+            g.by = OF_PLACE + SITE_WHEEL
+            blow(mut g, mut s, k, m + vec3(0.0, 0.3, 0.0), vec3(dv.x, 3.2 + 0.22 * fast, dv.y), 0.16 * fast, C_PROP)
+            g.by = 0
             s.tell(E_FLUNG, m, vec3(dv.x, 2.0, dv.y) * (1.0 / max(fast, 1.0)), sat(fast / 15.0), k.to_i32()) } }
     // whoever stands too near is swept along
     if speed > 2.6 { for k in 0usize..MEN { if g.man[k].form != F_LED || g.man[k].plan == A_RIDE { continue }
@@ -423,7 +430,9 @@ fn wheel(mut g: Sim, mut s: Stage, dt: f32) { let p = g.place[2]
             let n = dir2(d)
             let m = middle(g, k)
             let v = vec2(n.y, 0.0 - n.x) * (speed * 1.1) + n * 4.0
-            blow(mut g, mut s, k, m, vec3(v.x, 2.5 + speed * 0.3, v.y), 0.25 + speed * 0.05, C_PROP) } }
+            g.by = OF_PLACE + SITE_WHEEL
+            blow(mut g, mut s, k, m, vec3(v.x, 2.5 + speed * 0.3, v.y), 0.3 + speed * 0.25, C_PROP)
+            g.by = 0 } }
     // while it only creeps some climb on, where the gorilla is not
     if on < 5 && speed < 0.8 && p.next < -6.0 && g.rule.standing > 20 && dist(g.king.pos, c) > 10.0 { g.place[2].next = 0.0
         let k = nearest_to(g, s, c, 11.0)

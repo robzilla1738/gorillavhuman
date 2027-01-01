@@ -135,7 +135,10 @@ fn long_arm(g: Sim, h: i32) -> bool { h < FOLK || g.body[PROP0 + (h - FOLK).to_u
 /// It goes round and round with what it holds: one more turn for another blow, and when the hand is to open it lets go where the player looks.
 fn whirl_on(mut g: Sim, w: Wish) {
     if g.king.want == G_SWIPE { if g.king.spin < 2.6 && !g.king.lets_go { g.king.spin += TAU
-            g.king.serial += 1 } } else if g.king.want == G_GRAB { let rest = wrap_angle(g.king.yaw - w.yaw)
+            // the men it takes for it are still counted to the same whirl
+            let was = g.deed[deed_slot(g.king.serial)]
+            g.king.serial += 1
+            g.deed[deed_slot(g.king.serial)] = was } } else if g.king.want == G_GRAB { let rest = wrap_angle(g.king.yaw - w.yaw)
         g.king.spin = if rest < 0.5 { rest + TAU } else { rest }
         g.king.lets_go = true
         g.king.throw_yaw = w.yaw

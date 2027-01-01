@@ -15,20 +15,40 @@ pub fn let_go(mut g: Sim, mut s: Stage, k: usize) {
     g.man[k].plan = A_BACK
     g.man[k].plan_t = 0.0
     g.man[k].tone = 0.3
+    starts_here(mut g, k)
     if s.man[k].doing == S_CLING || s.man[k].doing == S_ATTACK { set_doing(mut g, mut s, k, S_FLY) } }
+/// Whoever can still take it does not fly: he is knocked off his feet, however often he is struck on the way down, and comes back.
+pub fn tripped(g: Sim, k: usize, dv: vec3) -> vec3 { let was = pace_of(g, k)
+    let v = was + dv
+    let m = min(1.0, TRIPPED / max(len2(vec2(v.x, v.z)), 0.1))
+    vec3(v.x * m, min(v.y * 0.5, 2.3), v.z * m) - was }
+const TRIPPED: f32 = 4.6
+/// Nor does he when an arm or a leg of the gorilla sweeps him along.
+pub fn hold_down(mut g: Sim, k: usize, v: vec3) { let l = len2(vec2(v.x, v.z))
+    if l < TRIPPED * 1.15 && v.y < 2.6 { return }
+    let m = min(1.0, TRIPPED * 1.15 / max(l, 0.1))
+    let by = vec3(v.x * m, min(v.y, 2.6), v.z * m) - v
+    for p in k * PARTS..(k + 1usize) * PARTS { g.body[p].v = g.body[p].v + by } }
 pub fn blow(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32, cause: i32) {
     if !g.man[k].gone && spared(g) { return }
     let first = g.man[k].struck != g.king.serial
+    let by = if g.by > 0 { g.by } else { g.king.serial }
+    // who is falling already, or lies there, goes along with it: only a slam right on top of him tells
+    let harm = if g.man[k].form != F_LED && g.man[k].seat < 0 && harm < 10.0 { harm * 0.3 } else { harm }
+    let down = last_straw(g, s, k, harm)
     // the last of them gets everything it has left
-    let dv = if g.rule.last > 0 { dv * 1.45 + vec3(0.0, 2.0, 0.0) } else { dv }
+    let dv = if g.rule.last > 0 { dv * 1.45 + vec3(0.0, 2.0, 0.0) } else if down { dv } else { tripped(g, k, dv) }
     g.man[k].struck = g.king.serial
+    g.man[k].flung = by
     if g.man[k].seat >= 0 { let_go(mut g, mut s, k) }
+    // the strongest only reel now and then, and are at it again at once
+    if !down && cause == C_FIST && g.man[k].form == F_LED && g.man[k].tough > STRONG && g.dice.luck(0.45) { reel(mut g, mut s, k, at, dv, harm)
+        return }
     fling(mut g, s, k, at, dv, 1.8)
     let speed = len3(dv)
     let axis = dir3(vec3(dv.z, g.dice.span(-6.0, 6.0), 0.0 - dv.x))
     let spin = g.dice.span(0.5, 3.6) * (speed / 10.0)
     whirl(mut g, k, axis * spin)
-    g.man[k].flung = g.king.serial
     g.man[k].walls = 0
     g.man[k].tone = 0.25
     hurt(mut g, mut s, k, harm, at, dv * (1.0 / max(speed, 0.1)), speed / 15.0, cause)
@@ -39,6 +59,16 @@ pub fn blow(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32, c
     if cause == C_FIST || cause == C_CLUB { g.king.freeze = max(g.king.freeze, 0.040 + 0.016 * min(n, 7).to_f32()) } else if cause == C_RUN { g.king.freeze = max(g.king.freeze, 0.02) }
     if n == 6 && g.king.awe <= 0.0 { linger(mut g, 0.62, 0.40) }
     if n == 11 { linger(mut g, 0.76, 0.85) } }
+const STRONG: f32 = 15.0
+/// He takes it standing, and staggers back.
+fn reel(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32) {
+    g.man[k].shove = g.man[k].shove + vec2(dv.x, dv.z) * 1.7
+    if s.man[k].doing == S_ATTACK { set_doing(mut g, mut s, k, S_STAND) }
+    g.man[k].plan = A_BACK
+    g.man[k].plan_t = 0.0
+    weaken(mut g, mut s, k, harm, at, dir3(dv), 0.5, C_FIST)
+    g.king.struck += 1
+    g.king.freeze = max(g.king.freeze, 0.05) }
 /// Time all but stands still, so that one can see it. Not again so soon.
 pub fn linger(mut g: Sim, by: f32, seconds: f32) { slow_down(mut g, by, seconds)
     g.king.awe = 7.0 }
@@ -48,6 +78,8 @@ pub fn begin(mut g: Sim, act: i32, variant: i32) { g.king.act = act
     g.king.since = 0.0
     g.king.variant = variant
     g.king.serial += 1
+    let n = g.king.serial
+    new_deed(mut g, n, act)
     g.king.struck = 0
     g.king.swept = 0.0
     g.king.told = false

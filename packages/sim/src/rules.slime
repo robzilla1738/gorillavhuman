@@ -28,6 +28,16 @@ pub const C_BARGE: i32 = 9
 pub const C_FALL: i32 = 10
 /// Less than this is no blow: it pushes and staggers, and nobody counts it.
 pub const GLANCE: f32 = 0.20
+/// Who flies higher than this, or farther, will not get up again: what is seen and what is counted agree.
+pub const HIGH: f32 = 2.5
+pub const FAR: f32 = 6.0
+
+/// `flung` of a man or a thing is the number of the act that did it, or from here on a place (`OF_PLACE + SITE_*`).
+pub const OF_PLACE: i32 = 1000000
+pub fn deed_slot(flung: i32) -> usize { if flung >= OF_PLACE { (64 + flung - OF_PLACE).to_usize() } else { (flung % 64).to_usize() } }
+/// From here on all who are flung by `flung` belong to a new deed.
+pub fn new_deed(mut g: Sim, flung: i32, act: i32) { g.deeds += 1
+    g.deed[deed_slot(flung)] = Deed2 { no: g.deeds, act: act } }
 
 // versions of S_ATTACK
 pub const V_HOOK: i32 = 0          // 0..3: fists and feet
@@ -45,18 +55,20 @@ pub fn set_doing(mut g: Sim, mut s: Stage, k: usize, doing: i32) { if s.man[k].d
 
 /// Dirt upon dirt: the more there is, the less comes on top, so that his clothes still show at the end.
 pub fn soiled(was: f32, more: f32) -> f32 { was + max(0.6 - was, 0.0) * more }
-/// Man `k` is hurt by `harm` (1: as much as most of them can take). Everything that counts is counted here.
+/// Man `k` is hurt by `harm` (1: as much as the weakest can take) and falls. Everything that counts is counted here.
 pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, power: f32, cause: i32) {
+    if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
+    g.man[k].stun = max(g.man[k].stun, 1.4 + min(harm, 3.0) * 0.5 + g.dice.span(0.0, 2.5))
+    weaken(mut g, mut s, k, harm, at, way, power, cause) }
+/// The same for somebody who stays on his feet.
+pub fn weaken(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, power: f32, cause: i32) {
     let counts = cause != C_BARGE && cause != C_FALL && harm >= GLANCE && !g.man[k].gone
     s.tell(E_HIT, at, way, if counts { clamp(power, 0.25, 1.0) } else { min(power, 0.15) }, k.to_i32())
     s.man[k].flash = 0.12 + 0.28 * sat(power)
     s.man[k].dirt = soiled(s.man[k].dirt, 0.03 + harm * 0.1)
-    if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
-    g.man[k].stun = max(g.man[k].stun, 1.8 + harm * 2.2 + g.dice.span(0.0, 3.0))
     if g.man[k].gone { return }
-    let cost = min(harm * g.dice.span(0.9, 1.1) / g.man[k].tough, if spared(g) { s.man[k].health - 0.05 } else { s.man[k].health })
-    s.man[k].health -= cost
-    g.man[k].fear = min(g.man[k].fear + 0.10 + harm * 0.15, 1.4)
+    s.man[k].health -= min(harm / g.man[k].tough, if spared(g) { s.man[k].health - 0.05 } else { s.man[k].health })
+    g.man[k].fear = min(g.man[k].fear + 0.10 + min(harm, 2.0) * 0.10, 1.4)
     if counts {
         g.log.blows += 1
         if (g.rule.kinds & (1u32 << cause.to_u32())) == 0u32 { g.rule.kinds = g.rule.kinds | (1u32 << cause.to_u32()) }
@@ -69,13 +81,16 @@ pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, 
         g.rule.score += base * min(1 + g.rule.combo / 5, 8) + kinds * 10
         if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + RAGE_BLOW + 0.001 * kinds.to_f32(), 1.0) } }
     if s.man[k].health <= 0.001 { put_out(mut g, mut s, k, at) } }
+/// Whether a blow of `harm` is the last that man `k` can take.
+pub fn last_straw(g: Sim, s: Stage, k: usize, harm: f32) -> bool { g.man[k].gone || harm / g.man[k].tough >= s.man[k].health - 0.001 }
 pub fn combo_time(combo: i32) -> f32 { 2.6 - 1.0 * sat(combo.to_f32() / 60.0) }
 fn many(bits: u32) -> i32 { let mut n = 0
     for i in 0..12 { if (bits & (1u32 << i.to_u32())) != 0u32 { n += 1 } }
     n }
-fn put_out(mut g: Sim, mut s: Stage, k: usize, at: vec3) {
+/// Out for good, and counted to the deed that flung him. Who is in its fist is only counted when he comes down.
+pub fn put_out(mut g: Sim, mut s: Stage, k: usize, at: vec3) {
     s.man[k].health = 0.0
-    if s.man[k].doing == S_HELD { return }
+    if s.man[k].doing == S_HELD || g.man[k].gone { return }
     g.man[k].gone = true
     g.man[k].tone = 0.0
     g.rule.standing -= 1
@@ -83,7 +98,9 @@ fn put_out(mut g: Sim, mut s: Stage, k: usize, at: vec3) {
     // whoever takes it to them gets his breath back
     let back = 0.0005 + 0.00006 * min(g.rule.combo, 20).to_f32()
     g.king.health = min(g.king.health + back, 1.0)
-    s.tell(E_OUT, at, vec3(0.0, 1.0, 0.0), 0.7, k.to_i32())
+    // `power`: the number of that deed, `way.x`: what it was (`Deed2`)
+    let d = if g.man[k].flung > 0 { g.deed[deed_slot(g.man[k].flung)] } else { Deed2 { no: 0, act: 0 } }
+    s.tell(E_OUT, at, vec3(d.act.to_f32(), 1.0, 0.0), d.no.to_f32(), k.to_i32())
     // those who see it lose heart
     let p = middle(g, k)
     for m in 0usize..MEN { if g.man[m].gone { continue }
@@ -103,7 +120,7 @@ pub fn spared(g: Sim) -> bool { g.rule.standing == 1 && g.rule.last == 0 && g.ru
 pub fn wound(mut g: Sim, mut s: Stage, full: f32) {
     if g.rule.over != 0 { return }
     // the first half minute forgives; the fewer are left, the better they know how to hit
-    let harm = full * ramp(-4.0, 22.0, g.rule.since) * (1.28 - 0.003 * s.standing.to_f32())
+    let harm = full * ramp(-4.0, 22.0, g.rule.since) * (0.90 - 0.002 * s.standing.to_f32())
     g.king.health -= harm
     g.king.sore += harm
     if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + harm * 0.9, 1.0) }

@@ -500,7 +500,7 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     // film sees leaves deeper and less yellow than the eye does
     let leaf = max(min(c.y - c.z, c.y - c.x * 0.80), 0.0) * 0.5
     c = max(c + vec3(-0.90, -0.55, 0.35) * leaf, vec3(0.0))
-    let mut s = film(c * vec3(0.97, 1.0, 1.12), 1.0, 1.12 - 0.22 * slow + 0.10 * rage - 0.25 * hurt, 1.65 + 0.08 * rage + 0.06 * slow)
+    let mut s = film(c * vec3(0.97, 1.0, 1.12), 1.0, 1.12 - 0.22 * slow + 0.10 * rage - 0.25 * hurt, 1.55 + 0.08 * rage + 0.06 * slow)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
     let l = luma(s)

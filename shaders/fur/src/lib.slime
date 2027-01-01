@@ -267,7 +267,7 @@ pub fn bare(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: t
     // below hair it gives way: the pelt is coarser and bends a little differently, and where a flank folds bare hide would come through in patches.
     // Not in the cheeks: they are thin, and one would look through them into the sky
     let cheek = v.p * OWN - vec3(0.0, 1.432, 0.735)
-    let thick = sat(sq(cheek.x * 8.0) + sq(cheek.z * 7.0) + sq(cheek.y * 9.0) - 1.0)
+    let thick = 0.3 + 0.7 * sat(sq(cheek.x * 8.0) + sq(cheek.z * 7.0) + sq(cheek.y * 9.0) - 1.0)
     let at = s.at - unit(s.n) * (clamp(v.mat.y * LONG * 1.3 - 0.004, 0.0, 0.055) * v.mat.z * thick)
     Skin { clip: f.view * vec4(at, 1.0), at: at, n: s.n, ink: vec4(lin(v.ink.xyz), v.ink.w), mat: vec4(floor(v.mat.x * 255.0 + 0.5), v.mat.y, v.mat.z, v.mat.w), rest: v.p * OWN, side: rest, comb: s.comb,
         now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: v.a, look: v.c }
@@ -339,14 +339,15 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         let b = hills3(v.rest * mix(190.0, 330.0, v.mat.w)).yzw
         n = unit(n - (b - n * dot(b, n)) * (0.17 + 0.07 * v.mat.w))
         m.n = n
-        m.ink = mix3(v.ink.xyz * ((0.42 + 0.62 * spots) * (1.0 - 0.25 * v.mat.w)), vec3(0.013, 0.009, 0.010), black) * mix(0.15, 1.0, flesh)
+        m.ink = mix3(v.ink.xyz * ((0.42 + 0.62 * spots) * (1.0 - 0.30 * v.mat.w)), vec3(0.013, 0.009, 0.010), black) * mix(0.15, 1.0, flesh)
         hollow = exp(0.0 - sq(inner * 7.8)) * mix(0.10, 1.0, flesh)
-        m.rough = mix(0.80, 0.30, flesh)
+        // the tongue is rough and has little shine
+        m.rough = mix(0.80, 0.30 + 0.16 * v.mat.w, flesh)
         m.open = v.ink.w * hollow
-        m.shine = 0.042
+        m.shine = 0.042 - 0.018 * v.mat.w
         m.wrap = vec3(0.24, 0.15, 0.13) * flesh
-        coat = 0.9 * flesh * hollow
-        wet = 0.45 * flesh * hollow } else if class > 7.5 {
+        coat = (0.9 - 0.4 * v.mat.w) * flesh * hollow
+        wet = (0.45 - 0.32 * v.mat.w) * flesh * hollow } else if class > 7.5 {
         // old ivory: streaks that run to the tip, brown at the gums
         let old = value3(v.rest * vec3(760.0, 70.0, 760.0)) * 0.5 + value3(v.rest * 170.0) * 0.5
         m.ink = v.ink.xyz * mix3(vec3(0.42, 0.34, 0.25), vec3(0.88, 0.87, 0.85), ramp(0.25, 0.80, old))

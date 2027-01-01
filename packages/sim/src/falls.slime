@@ -135,7 +135,7 @@ pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
         let wild = l + len3(g.body[k * PARTS + Q_CHEST].w) * 0.12 + len3(g.body[k * PARTS + Q_SHIN].v - v) * 0.15
         g.man[k].quiet = if wild < 0.42 { g.man[k].quiet + dt } else { max(g.man[k].quiet - dt * 2.0, 0.0) }
         if s.man[k].doing == S_FLY && !g.man[k].gone { let thrown = s.man[k].health <= 0.001
-            if !thrown { hold_down(mut g, k, v) }
+            if !thrown { hold_down(mut g, k, v, high) }
             let far_ = dist(g.man[k].pos, g.man[k].from)
             if if thrown { high < 0.6 || g.man[k].state_t > 1.6 } else { !spared(g) && (high > HIGH && high > g.man[k].low + 1.2 || far_ > FAR) } { if !thrown { g.log.flown += 1 }
                 put_out(mut g, mut s, k, m) } }

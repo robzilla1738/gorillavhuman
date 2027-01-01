@@ -34,9 +34,9 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 
 ## The fight
 
-What one sees and what the number says agree. Whoever rises higher than `HIGH` (2.5 m) or flies farther than `FAR` (6 m), is thrown, lies right under a slam or is struck at speed by a flying man is out, and is counted where
+What one sees and what the number says agree. Whoever rises higher than `HIGH` (2.5 m) or flies farther than `FAR` (6 m), is thrown, is one of the six nearest to a slam or a landing (fewer when the gorilla is out of breath: `shock`) or is struck at speed by a flying man is out, and is counted where
 he comes down (`lie_about` in `packages/sim/src/falls.slime`). Whoever can still take it never flies: he is knocked off his feet (`tripped`, `hold_down`), some reel and stay standing (`reel`), and he comes back. Blows are counted in
-shares of a man: each has a `tough`, a quarter of them below 1.7, the others from 11 on, and a blow that costs less than `GLANCE` of one only pushes. Those who run up in the first seconds are `hotheads` and go down at the first good blow.
+shares of a man: each has a `tough`, a quarter of them below 1.7, the others from 18 on, and a blow that costs less than `GLANCE` of one only pushes. Those who run up in the first seconds are `hotheads` and go down at the first good blow.
 
 Every blow of the gorilla and every blow of the old zoo is a deed with a number of its own (`new_deed` in `packages/sim/src/rules.slime`), and whoever goes down because of it, also at second hand, belongs to it. `E_OUT` tells it: `power` is the number of the
 deed, `way.x` what it was (`G_*`, or 100 + `SITE_*`; 0 is nobody's). The words of praise count by deed (`one_out` in `packages/hud/src/count.slime`), so the number under a word is how many that one deed has put out, and it grows until the last of them has come down.

@@ -43,7 +43,7 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
         let bulk = d.span(0.86, 1.18)
         // a third of them stay down after one good blow, the others get up again, once, twice or many times
         let u = d.unit()
-        let hard = if u < 0.24 { d.span(1.10, 1.70) } else if u < 0.62 { d.span(15.0, 22.0) } else { d.span(30.0, 44.0) }
+        let hard = if u < 0.24 { d.span(1.10, 1.70) } else if u < 0.62 { d.span(18.0, 26.0) } else { d.span(34.0, 50.0) }
         s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: kin(k.to_i32()).size, seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
         // they begin as one great horseshoe before it
         let place = horseshoe(k.to_i32(), FOLK, WALL)

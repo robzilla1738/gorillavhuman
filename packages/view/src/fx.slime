@@ -127,7 +127,7 @@ fn heard(mut g: FxLook, s: Stage, e: Event, ahead: vec3) { if e.kind >= E_CLIMB 
         g.soft.add_puff(c)
         let o = g.chance.unit()
         g.soft.add_spray(3, e.at - vec3(0.0, 0.15, 0.0), ahead * 1.4, 1.1, 0.18, 0.0026, 0.9, shade3(vec3(0.50, 0.44, 0.34)), 0.45, o) },
-    E_PUNCH | E_CLING | E_GRAB | E_SHAKE => { let mut c = puff(e.at, e.way * -0.8, 0.06, 0.20, 0.45, 0.17, shade3(vec3(0.62, 0.56, 0.48)), mut g.chance)
+    E_PUNCH | E_CLING | E_GRAB | E_SHAKE => { let mut c = puff(e.at, e.way * -0.8, 0.05, 0.16, 0.35, 0.05, shade3(vec3(0.36, 0.32, 0.27)), mut g.chance)
         c.cell = TORN + g.chance.below(2)
         c.high = 1.5
         g.soft.add_puff(c)
@@ -206,19 +206,13 @@ fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
     if g.heat_t <= 0.0 { g.heat_t = 0.16
         let a = g.chance.span(0.0, TAU)
         let o = vec3(sine(a), 0.0, cosine(a))
-        let p = king + o * g.chance.span(0.5, 1.3)
+        let p = king + o * g.chance.span(1.2, 1.9)
         let soil = soil_at(p)
-        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.15, p.z), vec3(o.z, 0.45, 0.0 - o.x) * 1.8, 0.14, 0.50, 1.1, 0.17 * hot * soil.dry, soil.dust, mut g.chance)
+        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.15, p.z), vec3(o.z, 0.45, 0.0 - o.x) * 1.8, 0.12, 0.45, 0.9, 0.10 * hot * soil.dry, soil.dust, mut g.chance)
         c.rise = 0.45
         g.soft.add_puff(c)
-        // steam off his back
+        // the air trembles over his back; no steam there: lit by the sun it lay like torn paper on his black coat
         let b = s.ape_at[A_WAIST.to_usize()] + vec3(g.chance.span(-0.5, 0.5), 0.36, g.chance.span(-0.5, 0.5)) * A_SIZE
-        let mut e = puff(b, vec3(g.chance.span(-0.5, 0.5), 0.5, g.chance.span(-0.5, 0.5)), 0.20, 0.55, 0.9, 0.05 * hot, shade3(vec3(0.86, 0.84, 0.82)), mut g.chance)
-        e.rise = 0.9
-        e.cell = TORN + g.chance.below(2)
-        e.high = 1.6
-        e.pass = 1.6
-        g.soft.add_puff(e)
         if g.chance.luck(0.4) { g.soft.add_lens(2, b + vec3(0.0, 0.75, 0.0), 1.1, 0.0045 * hot, 0.9) } } }
 /// Bodies that slide plough up the ground, people who run kick bits loose.
 fn people(mut g: FxLook, s: Stage, king: vec3, dt: f32) {

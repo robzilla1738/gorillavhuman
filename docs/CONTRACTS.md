@@ -82,7 +82,7 @@ Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfo
   (whole number the kind, rest how thick the hair is), sweat, mouth open 0..1, lids shut 0..1 (below 0 wide open); `c.x`, `d.z`, `d.w` three numbers 0..1 each: inner and outer brows raised, frown;
   upper lip drawn up, smile, mouth wide; where he looks (x, y), lower lids up; `c.y` how long the beard is. What a mood is made of: `packages/view/src/faces.slime`.
   What people are made of is as dark as in the street: the fairest skin gives back 0.37 of the red light, the whitest cloth 0.55, blond hair a third. Not one in ten is dressed in white. Whoever thinks they are too dark changes the exposure.
-  Each mesh has four levels on the same corners (`LEVELS` in `packages/view/src/figures.slime`): the next one comes at 3.4, 5.4 and 9.5 m, a third nearer at quality 2 (`NEARER`). From the third level on people share a few heads and cuts of
+  Each mesh has four levels on the same corners (`LEVELS` in `packages/view/src/figures.slime`): the next one comes at 7, 10 and 19 m through the player's lens, at quality 2 at 3.5, 6 and 11 m (`NEARER`). From the third level on people share a few heads and cuts of
   hair, in shadows from the second. A shadow is thrown by the coarsest level, except in the finest map by somebody who is seen himself, and by nobody whose shadow is out of sight. Short hair stops at the third level:
   it is made of strips, and too few of them would leave a bald head. Under the hair the skin of the head has its colour, so gaps do not show.
 - **The gorilla**: `a.x` 0, his first line in the bone texture.
@@ -187,8 +187,8 @@ to help the weakest cards must look there first, or make the canvas smaller (`Pa
 | all | 12346 / 187 / 36.9 | 14285 / 227 / 49.8 | 19187 / 304 / 87.3 |
 
 210, 240 and 290 draws; 0.7, 1.0 and 1.8 million triangles; 330 to 380 KB go to the card in each frame.
-In the fifth round, everything of a whole frame, the mean and the dearest of twelve: quality 0 to 3 in the opening 197 to 218, 196 to 214, 172 to 175 and 153 to 159 draws, 0.81, 0.92, 0.92 and 1.01 million triangles at most; in the
-thick of a fight 249 to 271, 283 to 302, 299 to 320 and 390 to 393 draws, 0.96, 1.13, 1.31 and 2.03 million at most.
+In the fifth round, everything of a whole frame, the mean and the dearest of twelve: quality 0 and 3 in the opening 193 to 211 and 241 to 243 draws, 0.78 and 1.39 million triangles at most; quality 0 to 3 in the thick of a fight 236 to
+257, 256 to 273, 265 to 285 and 348 to 359 draws, 0.93, 1.07, 1.22 and 1.91 million at most. At quality 3 that is as many draws as are allowed; most of them are people and their shadows (one draw for each mesh and level).
 
 Memory for each pixel of the scene: light 8 bytes, way 8, depth 4, the picture after `post_light` 8, and 5 more in pictures of half and quarter size. For each pixel of the canvas: 32 in the two pairs that are
 carried from frame to frame, 5 for glow and smear. The sheet of shadows: 2 bytes a place, 8 MB, and 32 MB from quality 2 on.

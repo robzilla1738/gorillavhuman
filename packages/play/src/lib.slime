@@ -33,6 +33,7 @@ const NEWS_WIDE: i32 = 2
 const NEWS_TALL: i32 = 3
 const NEWS_DENSE: i32 = 4
 const NEWS_HASH: i32 = 5
+const NEWS_CALM: i32 = 6
 // objects of the page
 const SCRATCH: i32 = 20
 const SAY: i32 = 21
@@ -52,7 +53,7 @@ pub struct Game {
     device: Device, view: View, sim: Sim, stage: Stage, hud: Hud, board: Board, hands: Hands, camera: Camera, ear: Ear, store: Store,
     eye: Eye, poses: ApeWalk, men: [ManWalk; 100],
     bars: i32, news: [Event; 96],
-    pending: i32, curtain: f32, back: i32, over_for: f32, seed: u32, kept: bool, stir: f32,
+    pending: i32, curtain: f32, back: i32, over_for: f32, seed: u32, stir: f32,
 }
 
 /// Only for the build, which has to know how large a `Link` is.
@@ -76,6 +77,11 @@ fn start(mut g: Game, mut l: Link) {
     l.call_to(DOCUMENT, N_GET_ELEMENT_BY_ID, BAR, 1)
     l.text("bar")
     l.get(BAR, N_STYLE, BAR)
+    // who asks the system for less motion gets a gentle camera, until he sets it otherwise
+    l.call_to(WINDOW, N_MATCH_MEDIA, SCRATCH, 1)
+    l.text("(prefers-reduced-motion: reduce)")
+    l.get(SCRATCH, N_MATCHES, SCRATCH)
+    l.ask(SCRATCH, NEWS_CALM)
     g.asked = nothing_asked()
     g.board.tuning = first_tuning()
     g.back = SCREEN_TITLE
@@ -126,6 +132,7 @@ fn hear_page(mut g: Game, mut l: Link, pack: [u32]) {
             4 => { g.dense = l.number(e, 0) },
             5 => { g.heard_hash = true
                 read_words(mut g.asked, l, e) },
+            6 => { if l.number(e, 0) > 0.5 && !g.store.read { g.board.tuning.shake = 1 } },
             _ => { if e.kind >= 200 { ear_news(mut g.ear, mut l, e) } else if e.kind >= 100 { hand_news(mut g.hands, mut l, e, p, g.board.screen == SCREEN_FIGHT) } else if e.kind >= NEWS_STORE { store_news(mut g.store, mut l, e, mut g.board) } },
         } }
     l.clear_news()
@@ -153,17 +160,19 @@ fn lift(mut g: Game, mut l: Link) { let q = g.asked
         l.text("0") }
     for _ in 0..(q.time * 60.0).trunc_i32() { let w = if q.screen == SCREEN_TITLE { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else { no_wish() }
         fight(mut g.sim, mut g.stage, w, 0.0166667)
-        watch(mut g.board.count, g.stage, 0.0166667) }
+        watch(mut g.board.count, g.stage, 0.0166667)
+        look(mut g, w, 0.0166667) }
     if q.screen >= 0 { set_trial(q, mut g.stage, mut g.board)
         settled_hud(mut g.hud, g.stage, g.board) } }
 
 /// A new fight, from the beginning.
 fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
-    new_count(mut g.board.count)
+    from_here(mut g) }
+/// The fight counts from now on.
+fn from_here(mut g: Game) { new_count(mut g.board.count)
     fresh_hud(mut g.hud)
     behind_him(mut g.camera, g.stage)
-    g.over_for = 0.0
-    g.kept = false }
+    g.over_for = 0.0 }
 fn go_to(mut g: Game, screen: i32) { g.board.screen = screen
     g.board.since = 0.0
     g.board.chosen = menu_line(screen, 0) }
@@ -184,8 +193,11 @@ fn choose(mut g: Game, mut l: Link, what: i32) {
         C_BACK => { keep(g.store, mut l, g.board)
             go_to(mut g, g.back)
             if g.back == SCREEN_TITLE { g.board.since = 4.0 } },
-        C_BEGIN => { g.pending = what
-            catch_mouse(mut g.hands, mut l) },
+        C_BEGIN => { catch_mouse(mut g.hands, mut l)
+            // as long as nobody has touched him behind the title, this is the fight, and the camera just goes down to him
+            if g.pending == C_NONE && g.stage.time < GATHERING && g.stage.standing == FOLK {
+                from_here(mut g)
+                go_to(mut g, SCREEN_FIGHT) } else { g.pending = what } },
         C_AGAIN => { g.pending = what
             catch_mouse(mut g.hands, mut l) },
         C_LEAVE => { g.pending = what },
@@ -264,8 +276,9 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
         if g.over_for > 2.4 { finish(mut g, mut l) } }
     // the camera
     let turned_ = if g.board.screen == SCREEN_FIGHT { turned(g.hands, g.board.tuning, dt) } else { vec2(0.0) }
-    g.eye = if q.any { watched(q, g.stage) } else { follow(mut g.camera, g.stage, g.board, turned_, w.go, dt) }
-    if q.any { g.camera.stands = q.dist + 1.9 }
+    if q.any { g.eye = watched(q, g.stage)
+        g.camera.stands = q.dist + 1.9 } else { g.camera.turn(turned_, g.board)
+        look(mut g, w, dt) }
     shake_pad(mut g, mut l, dt)
     hear_stage(mut g.ear, mut l, g.stage, g.eye, g.board.screen, dt)
     let m = mood(g.camera, g.stage)
@@ -285,6 +298,11 @@ fn dream(mut g: Game) -> Wish { let t = g.stage.time
     let mut w = no_wish()
     w.roar = t > GATHERING - 6.0 && t - g.stage.dt <= GATHERING - 6.0
     w }
+/// The camera goes along with him.
+fn look(mut g: Game, w: Wish, dt: f32) { let way = g.camera.yaw - w.yaw + heading(w.go)
+    g.eye = follow(mut g.camera, g.stage, g.board, from_heading(way) * len2(w.go), dt)
+    g.board.at = g.eye.at
+    g.board.yaw = g.eye.yaw }
 /// Lets the fight go on by `dt` seconds, in even pieces. Whatever happened in any of them is told to picture, sound and board together.
 fn play_on(mut g: Game, w: Wish, dt: f32) {
     let stands = g.asked.still || g.board.screen == SCREEN_PAUSE || g.board.screen == SCREEN_TUNING && g.back == SCREEN_PAUSE
@@ -343,8 +361,6 @@ fn write_board(mut g: Game, dt: f32) {
     g.board.time += dt
     g.board.dt = dt
     g.board.hand = if g.asked.hand >= 0 { g.asked.hand } else { g.hands.hand }
-    g.board.at = g.eye.at
-    g.board.yaw = g.eye.yaw
     g.board.side = atan2(sine(g.eye.fov * 0.5) / cosine(g.eye.fov * 0.5) * g.board.wide / g.board.tall, 1.0)
     g.board.stick = g.hands.stick
     g.board.stick_on = g.hands.stick_on

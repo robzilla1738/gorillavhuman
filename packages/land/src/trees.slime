@@ -138,10 +138,10 @@ fn tree_fern(mut s: Shape) {
         let young_ = blend(0.10, 1.35, t)
         let b = Bend { droop: blend(0.62, 0.34, t), fold: 0.22, heart: top + vec3(0.0, -1.5, 0.0), round: 0.35, sway: vec2(0.05, 1.0), shade: vec2(0.45, 1.0) }
         card(mut s, frond(), top + out * 0.1, out + vec3(0.0, young_, 0.0), vec3(0.0, 1.0, 0.0) - out * 0.2, long, long * 0.48, 6, b, glaze(if i % 4 == 0 { 0xfff4c8u32 } else { 0xe4ecc8u32 }, M_LEAF, 0).glossy(0.35).sheer(0.9)) }
-    // old fronds hang along the trunk
-    for i in 0..7 { let a = i.to_f32() * 2.6 + 0.4
+    // a few old fronds hang down
+    for i in 0..4 { let a = i.to_f32() * 2.1 + 0.4
         let out = vec3(sine(a), 0.0, cosine(a))
-        card(mut s, frond(), top + out * 0.12 - vec3(0.0, 0.1, 0.0), out * 0.35 + vec3(0.0, -1.0, 0.0), out, 1.7, 0.6, 3, Bend { sway: vec2(0.05, 0.5), shade: vec2(0.35, 0.5), heart: vec3(0.0), round: 0.0, droop: 0.0, fold: 0.2 }, glaze(0xc08a50u32, M_LEAF, 0).glossy(0.0).sheer(0.5)) }
+        card(mut s, frond(), top + out * 0.12 - vec3(0.0, 0.1, 0.0), out * d.span(0.3, 0.6) + vec3(0.0, -1.0, 0.0), out, d.span(1.0, 1.6), 0.42, 3, Bend { sway: vec2(0.05, 0.5), shade: vec2(0.35, 0.5), heart: vec3(0.0), round: 0.0, droop: 0.0, fold: 0.3 }, glaze(0xb88858u32, M_LEAF, 0).glossy(0.0).sheer(0.5)) }
 }
 /// What a tree of the forest's wall throws as a shadow: a trunk and a few large clumps, 1 m high and wide to be scaled.
 pub fn hulk(mut s: Shape) {

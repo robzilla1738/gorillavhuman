@@ -217,7 +217,7 @@ struct Scene { pub n: vec3, pub v: vec3, pub l: vec3, pub sun: f32, pub sun_ink:
 fn skin_light(f: Frame, s: Scene, slick: vec3, fine: vec3, ink: vec3, thin: f32, wet: f32, gloss: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
     let nl = vec3(dot(s.n, s.l), dot(unit(s.n + fine), s.l), dot(fine, s.l))
     let nv = max(dot(s.n, s.v), 0.03)
-    let w = vec3(0.26, 0.11, 0.06) * (1.0 + thin)
+    let w = vec3(0.19, 0.095, 0.06) * (1.0 + thin)
     let round = max(nl + w, vec3(0.0)) / ((vec3(1.0) + w) * (vec3(1.0) + w))
     // the edge of a shadow is red too
     let sun = vec3(pow(s.sun, 0.62), pow(s.sun, 0.90), s.sun)
@@ -294,11 +294,11 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
     let wet = v.own.z
     let seed = v.own.x
     let head = v.rest.y > 1.44
-    let light = ramp(0.10, 0.50, luma(v.ink.xyz))      // how fair
+    let light = ramp(0.08, 0.38, luma(v.ink.xyz))      // how fair
     // blotches: more blood here, less there
     let big = cloud(grit, soft, v.rest * 38.0 + vec3(seed * 50.0)).x
     let small = cloud(grit, soft, v.rest * 190.0)
-    let mut ink = v.ink.xyz * mix3(vec3(1.03, 0.965, 0.935), vec3(0.985, 0.87, 0.84), big * 0.7 + small.x * 0.3)
+    let mut ink = v.ink.xyz * mix3(vec3(1.03, 0.965, 0.935), vec3(0.985, 0.885, 0.855), big * 0.85 + small.x * 0.15)
     let mut gloss = v.mat.z * 0.6
     let mut slope = vec3(0.0)
     let mut hide = 1.0         // where hair or lip covers the pores
@@ -343,15 +343,15 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
             let u = (q.y - x * lean * 0.75) / sqrt(1.0 + lean * lean)
             let along_ = (x + q.y * lean) * 0.20
             let n = cloud(grit, soft, vec3(u * 1.9, along_, 3.0 + seed * 20.0)).x
-            let hairs = mix(strong * 0.80, ramp(1.06 - strong, 1.34 - strong, n + 0.22), seen(0.0016, foot))
-            ink = mix3(ink, v.hair.xyz * 0.55 + ink * vec3(0.10, 0.09, 0.08), sat(hairs * (if man { 0.93 } else { 0.84 }) * (0.72 + 0.4 * own.z)))
+            let hairs = mix(strong * 0.92, ramp(1.06 - strong, 1.34 - strong, n + 0.22), seen(0.0016, foot))
+            ink = mix3(ink, min(v.hair.xyz * 0.42, ink * 0.30) + ink * vec3(0.05, 0.045, 0.04), sat(hairs * (if man { 1.0 } else { 0.92 }) * (0.80 + 0.35 * own.z)))
             hide = hide * (1.0 - hairs * 0.7) }
         // ---- lashes: a dark soft line along the upper lid, a faint one below
         if x > 14.0 && x < 50.0 && abs(q.y) < 9.0 { let e = lid_lines(x)
             let on = ramp(15.5, 20.0, x) * ramp(49.0, 45.5, x)
-            let up = ramp(-1.2, 0.0, q.y - e.x) * ramp(1.35 + (if man { 0.0 } else { 0.5 }), 0.30, q.y - e.x)
+            let up = ramp(-1.2, 0.0, q.y - e.x) * ramp(1.35 + (if man { 0.0 } else { 0.5 }) + min(foot * 500.0, 1.1), 0.30, q.y - e.x)
             let down = ramp(0.9, 0.0, q.y - e.y) * ramp(-1.2, -0.3, q.y - e.y)
-            ink = ink * (1.0 - on * max(up * (if man { 0.80 } else { 0.92 }), down * (if man { 0.20 } else { 0.38 })))
+            ink = ink * (1.0 - on * max(up * (if man { 0.84 } else { 0.94 }), down * (if man { 0.20 } else { 0.38 })))
             // the wet edge of the lids
             gloss = mix(gloss, 0.8, on * sat(up + down) * 0.6) }
         // ---- stubble
@@ -382,10 +382,10 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
     let near = seen(0.0011, foot) * hide
     if near > 0.0 { let a = bumps(grit, soft, v.rest * 1050.0)
         let b = bumps(grit, soft, v.rest * 480.0)
-        slick = turned(v.turn, bent(side, slope + a.yzw * (near * 0.085) + b.yzw * (near * 0.050), 1.0))
+        slick = turned(v.turn, bent(side, slope + a.yzw * (near * 0.075) + b.yzw * (near * 0.022), 1.0))
         ink = ink * (1.0 - near * 0.12 * ramp(0.55, 0.30, a.x)) }
     // from farther away the same pores make the shine uneven
-    gloss = gloss * (0.70 + 0.60 * small.y)
+    gloss = gloss * (0.86 + 0.28 * small.y)
     let mut drops = 0.0
     if wet > 0.02 { let d = bumps(grit, soft, v.rest * 260.0 + vec3(0.0, f.eye.w * 0.25, 0.0))
         drops = ramp(0.76, 0.84, d.x) * wet * seen(0.0025, foot)
@@ -427,7 +427,8 @@ fn hair_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
     let lock = bumps(grit, soft, q * 120.0 + vec3(v.own.x * 40.0))
     let n3 = seen(0.0120, foot)
     let deep = 1.0 - 0.45 * ramp(0.55, 0.20, lock.x) * n3 - 0.35 * ramp(0.5, 0.15, a.x) * n1
-    let tone = (1.0 + (lock.x - 0.5) * 0.5 + (b - 0.5) * 0.7 * n2) * deep
+    let strand = if card { (hash21(vec2(floor(v.face.x * 13.0), floor(v.face.z * 255.0 + 0.5))) - 0.5) * 0.45 * n3 } else { 0.0 }
+    let tone = (1.0 + (lock.x - 0.5) * 0.5 + (b - 0.5) * 0.7 * n2 + strand) * deep
     s.n = turned(v.turn, bent(unit(v.side), lock.yzw * ((if curly { 0.55 } else { 0.30 }) * n3) + a.yzw * ((if curly { 0.55 } else { 0.30 }) * n1), 0.6))
     s.open = s.open * deep
     let mud = soiled(v, unit(v.side), soft, grit)
@@ -437,33 +438,55 @@ fn hair_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
 }
 fn eye_of(f: Frame, v: Folk, s0: Scene, sky: texture2d<f32>, soft: sampler) -> Lit {
     let mut s = s0
-    let m = vec3(if v.rest.x >= 0.0 { EYE.x } else { 0.0 - EYE.x }, EYE.y, EYE.z)
-    let d = unit(v.rest - m)
-    let r = sqrt(d.x * d.x + d.y * d.y)
+    let side = if v.rest.x >= 0.0 { 1.0 } else { -1.0 }
+    let q = (v.rest - vec3(EYE.x * side, EYE.y, EYE.z)) * 1000.0
+    let d = unit(q)
+    // the way he looks, and the ball seen along it
+    let g = unit(vec3(v.face.x * 0.60, v.face.y * 0.40, 1.0))
+    let gx = unit(cross(vec3(0.0, 1.0, 0.0), g))
+    let gy = cross(g, gx)
+    let e0 = vec2(dot(d, gx), dot(d, gy))
+    let r0 = sqrt(dot(e0, e0))
+    let front = if dot(d, g) > 0.0 { 1.0 } else { 0.0 }
+    // the iris lies some way behind the clear front of the eye
+    let eye = turned(vec4(vec3(0.0) - v.turn.xyz, v.turn.w), s.v)
+    let e = e0 - vec2(dot(eye, gx), dot(eye, gy)) * (0.085 * sat(1.0 - sq(r0 / 0.50)) / max(dot(eye, g), 0.35))
+    let r = mix(1.0, sqrt(dot(e, e)), front)
     // brown most often; hazel, grey and green are rarer, and only fair people have them
-    let fair = ramp(0.26, 0.42, luma(v.ink.xyz)) * ramp(0.010, 0.030, luma(v.hair.xyz))
+    let fair = ramp(0.20, 0.34, luma(v.ink.xyz)) * ramp(0.010, 0.030, luma(v.hair.xyz))
     let k = luck(v.own.x, 1.0) * (0.70 + 0.30 * fair)
-    let iris = if k < 0.45 { vec3(0.085, 0.036, 0.014) } else if k < 0.70 { vec3(0.036, 0.017, 0.009) } else if k < 0.80 { vec3(0.11, 0.070, 0.027) } else if k < 0.91 { vec3(0.075, 0.115, 0.135) } else { vec3(0.075, 0.105, 0.060) }
-    let a = atan2(d.y, d.x)
+    let iris = if k < 0.45 { vec3(0.046, 0.019, 0.008) } else if k < 0.70 { vec3(0.019, 0.009, 0.005) } else if k < 0.80 { vec3(0.070, 0.044, 0.017) } else if k < 0.91 { vec3(0.058, 0.086, 0.104) } else { vec3(0.050, 0.070, 0.038) }
+    let a = atan2(e.y, e.x)
     let rays = value2(vec2(a * 9.0 + 20.0, r * 9.0)) * 0.6 + value2(vec2(a * 23.0 + 50.0, r * 5.0)) * 0.4
-    let in_iris = ramp(0.495, 0.462, r)
-    let pupil = ramp(0.150, 0.172, r)
-    let ring = ramp(0.36, 0.48, r)
-    let mut ink = iris * (0.55 + 1.1 * rays) * (1.0 - 0.75 * ring) * (1.0 + 0.6 * sat(0.0 - d.y * 2.0 + 0.2))
-    ink = ink * pupil + vec3(0.004)
-    let white = vec3(0.50, 0.455, 0.42) * mix3(vec3(1.0), vec3(0.95, 0.72, 0.66), ramp(0.5, 0.95, r) * 0.8)
+    let in_iris = ramp(0.505, 0.455, r)
+    let wide = 0.155 + 0.05 * luck(v.own.x, 2.0)
+    let pupil = ramp(wide - 0.012, wide + 0.016, r)
+    let ring = ramp(0.35, 0.48, r)
+    // light that falls in from above lights the far, lower side of the iris
+    let mut ink = iris * (0.50 + 1.1 * rays) * (1.0 - 0.78 * ring) * (1.0 + 0.9 * sat(0.0 - e.y * 2.2 + 0.1))
+    ink = ink * pupil + vec3(0.003)
+    let x = q.x * side
+    let corner = ramp(0.45, 0.95, abs(d.x))
+    let white = vec3(0.42, 0.385, 0.355) * mix3(vec3(1.0), vec3(0.90, 0.64, 0.58), corner * 0.8)
     ink = mix3(white, ink, in_iris)
-    // the upper lid shades the ball
-    let lid = ramp(0.52, 0.02, d.y) * ramp(1.0, 0.62, abs(d.x)) * 0.75 + 0.22
+    // the red flesh in the inner corner
+    ink = mix3(ink, vec3(0.38, 0.145, 0.115), ramp(-11.2, -13.2, x))
+    // lids and lashes shade the ball, most below the upper one
+    let line = lid_lines(x + 31.5)
+    let top = line.x - 1.0 + 2.2 * sat(0.0 - v.face.z) - 6.0 * sat(v.face.z)
+    let lid = (0.30 + 0.70 * ramp(0.0, 5.2, top - q.y + 0.8)) * (0.60 + 0.40 * ramp(0.0, 2.2, q.y - line.y)) * mix(1.0, 0.62, corner)
     s.open = s.open * lid
+    // the clear front stands out; along the lower lid lies a line of tears
+    let tears = ramp(1.5, 0.2, q.y - line.y)
+    let n = turned(v.turn, unit(mix3(d, unit(d * 12.1 - g * 5.0), ramp(0.56, 0.44, r0) * front) + vec3(0.0, 0.7 * tears, 0.0)))
     let nl = dot(s.n, s.l)
-    let nv = max(dot(s.n, s.v), 0.03)
+    let nv = max(dot(n, s.v), 0.03)
     let h = unit(s.l + s.v)
     let fr = 0.03 + 0.97 * pow(1.0 - sat(dot(s.v, h)), 5.0)
-    let round = sat((nl + 0.25) / 1.56)
-    let direct = (ink * (round * 0.318309886 * lid) + vec3(min(ggx(sat(dot(s.n, h)), nv, sat(nl), 0.13) * fr * sat(nl), 20.0))) * s.sun_ink * s.sun
-    let r2 = s.v * -1.0 + s.n * (2.0 * dot(s.n, s.v))
-    Lit { direct: direct, soft: around(f, s.n) * ink * s.open + mirrored(f, r2, 0.06, sky, soft) * (gloss_of(0.03, 0.1, nv) * lid) }
+    let round = sat((nl + 0.35) / 1.82)
+    let direct = (ink * (round * 0.318309886 * lid) + vec3(min(ggx(sat(dot(n, h)), nv, sat(dot(n, s.l)), 0.12) * fr * sat(dot(n, s.l)), 24.0) * (0.3 + 0.7 * lid))) * s.sun_ink * s.sun
+    let r2 = s.v * -1.0 + n * (2.0 * dot(n, s.v))
+    Lit { direct: direct, soft: around(f, s.n) * ink * s.open + mirrored(f, r2, 0.05, sky, soft) * (gloss_of(0.032, 0.08, nv) * sq(lid)) }
 }
 /// 1 on a line `half` metres to each side of where `d` is 0, never thinner than a pixel but then fainter.
 fn line_at(d: f32, half: f32, foot: f32) -> f32 { let w = max(half, foot * 0.6)
@@ -734,22 +757,33 @@ fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: 
     fuzz = fuzz * (1.0 - mud.y * 0.8)
     cloth_light(f, s, ink, rough, shine, fuzz, metal, sky, soft)
 }
-fn mouth_of(f: Frame, v: Folk, s: Scene, sky: texture2d<f32>, soft: sampler) -> Lit {
+fn mouth_of(f: Frame, v: Folk, s0: Scene, sky: texture2d<f32>, soft: sampler) -> Lit {
+    let mut s = s0
     let teeth = v.mat.x > 7.5 && v.mat.x < 8.5
     let deep = ramp(0.066, 0.098, v.rest.z)
-    cloth_light(f, s, v.ink.xyz * (0.15 + 0.85 * deep), if teeth { 0.25 } else { 0.35 }, 0.045, 0.0, 0.0, sky, soft)
+    // the gaps between single teeth, and each a little whiter or yellower than the next
+    let x = abs(v.rest.x) * 1000.0
+    let y = (v.rest.y - EYE.y) * 1000.0
+    let gap = min(abs(x), min(abs(x - 8.3), min(abs(x - 14.4), abs(x - 20.0))))
+    let one = if teeth { (0.45 + 0.55 * ramp(0.1, 0.75, gap)) * (0.66 + 0.10 * luck(v.own.x, 50.0 + floor(x / 7.2))) * (0.40 + 0.60 * ramp(-65.0, -72.0, y)) } else { 1.0 }
+    // the lips stand before it all
+    s.sun = s.sun * 0.55
+    s.open = s.open * 0.70
+    cloth_light(f, s, v.ink.xyz * (0.15 + 0.85 * deep) * one, if teeth { 0.25 } else { 0.35 }, 0.045, 0.0, 0.0, sky, soft)
 }
 
 // ---------------------------------------------------------------- people, put together
-/// A man's corner. His instance: a: the line of his bones, how far this level of him has come in (0 whole, below 0 going out), his size (below 0
-/// for a head), his seed; b: pattern (for a head how much its hair stands off), sweat, how far the mouth is open, how far the lids are shut;
-/// c: shoes, extra colour, dirt, flash; d: skin, hair, top, bottom.
 /// A corner put together from its parts: only what an entry point names itself reaches it from the mesh.
 fn whole_corner(p: vec3, n: vec2, ink: vec4, mat: vec4, j: vec4u, w: vec4, comb: vec4, a: vec4, b: vec4, c: vec4, d: vec4) -> Corner { Corner { p: p, n: n, ink: ink, mat: mat, j: j, w: w, comb: comb, a: a, b: b, c: c, d: d } }
 fn mood_of(b: vec4, c: vec4, d: vec4) -> Mood { let x = three(c.x)
     let y = three(d.z)
     let z = three(d.w)
     Mood { open: b.z, shut: b.w, inner: x.x, outer: x.y, frown: x.z, snarl: y.x, smile: y.y, wide: y.z, squint: z.z, look: vec2(z.x, z.y) * 2.0 - vec2(1.0) } }
+/// A man's corner. He comes in three meshes: body, head, and hair or hat; for the last two his size is below 0. His instance: a: the line of his bones,
+/// how far this level of him has come in (0 whole, below 0 going out), his size, his seed; b: pattern of his shirt (for hair how much it stands off,
+/// for a head the kind of its hairline and how thick the hair is), sweat, and for a head how far the mouth is open and the lids are shut; c: shoes (for
+/// a head its brows), extra colour (for hair the hat's, for a head how long the beard is), dirt, flash; d: skin, hair, top, bottom (for a head the
+/// mouth and where he looks, see `mood_of`).
 fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
     let head = v.a.z < 0.0
     let class = floor(v.mat.x * 255.0 + 0.5)
@@ -769,6 +803,8 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
             let long = v.mat.z * 0.020 * v.b.x
             if hairy && shell > 0.0 { q = v.p + rest * (long * shell) + v.comb.xyz * (long * shell * shell * 0.9) }
             comb = v.comb.xyz
+            // a beard goes with the jaw and the lips it grows round
+            if hairy && v.mat.w > 0.4 { q = moved(v.p, rest, spot_of(vec4(v.j.x.to_f32(), v.j.y.to_f32(), v.j.z.to_f32(), v.j.w.to_f32())), vec4(v.mat.w * 2.0 - 1.0, 0.5, 0.0, 0.0), mood_of(v.b, v.c, v.d)) }
             face = v.w } else { let m = mood_of(v.b, v.c, v.d)
             let spot = spot_of(vec4(v.j.x.to_f32(), v.j.y.to_f32(), v.j.z.to_f32(), v.j.w.to_f32()))
             q = moved(v.p, rest, spot, v.w, m)
@@ -777,7 +813,7 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
             face = if class == 7.0 { vec4(m.look, m.shut, 0.0) } else { vec4(v.comb.x, max(m.inner, m.outer), m.frown, m.snarl) }
             more = vec4(v.w.w, m.smile + 0.5 * m.squint, v.b.x, v.c.y) }
         let p = own_face(q, v.a.w)
-        s = posed(bones, line, vec4u(4u32, 3u32, 2u32, 0u32), head_shares(p, worn), p, p, abs(v.a.z)) } else {
+        s = posed(bones, line, vec4u(4u32, 3u32, 2u32, 0u32), head_shares(p, worn && !(hairy && v.mat.w > 0.4)), p, p, abs(v.a.z)) } else {
         s = posed(bones, line, v.j, v.w, figure_of(v.p, v.j, v.w, v.b.z), pivot_of(v.p, v.comb), v.a.z)
         let o = swung(v.p, turned(s.turn, rest), slot, v.mat.z, v.b.w)
         s.at = s.at + o
@@ -820,7 +856,7 @@ pub fn folk(v: Folk, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let fade = v.comb.w
     if fade != 0.0 { let g = grain(v.clip.xy, f.jitter.z + 11.0)
         if (fade > 0.0) == (g > abs(fade)) { discard() } }
-    if class == 2.0 && v.mat.y < 0.96 && !hair_here(v, foot, grain(v.clip.xy, f.jitter.z + 3.0), soft, grit) { discard() }
+    if class == 2.0 && (v.mat.y < 0.96 || v.face.w < 0.5) && !hair_here(v, foot, grain(v.clip.xy, f.jitter.z + 3.0), soft, grit) { discard() }
     // the sun does not reach into mouths, under lids and into deep creases, which are too small for its map
     let sun = sunlit(f, v.at, n, grain(v.clip.xy, f.jitter.z), shade, tap) * ramp(0.06, 0.42, v.ink.w)
     let thin = class == 1.0 && v.mat.w > 0.16

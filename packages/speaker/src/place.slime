@@ -11,6 +11,12 @@ pub fn empty_bus(mut b: Bus) { for i in 0usize..TICK { b.l[i] = 0.0
         b.out_l[i] = 0.0
         b.out_r[i] = 0.0 } }
 
+/// Everything on it so far gets softer.
+@no_alloc
+pub fn fade_bus(mut b: Bus, g: f32) { for i in 0usize..TICK { b.l[i] *= g
+        b.r[i] *= g
+        b.out_l[i] *= g
+        b.out_r[i] *= g } }
 /// Who listens: where, and which way.
 @copy pub struct Ears { pub at: vec3, pub ahead: vec2, pub right: vec2 }
 pub fn ears(at: vec3, yaw: f32) -> Ears { let s = sine(yaw)

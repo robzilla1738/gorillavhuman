@@ -122,7 +122,8 @@ pub fn step(mut g: Game, mut l: Link, mut pack: [u32], now: f64) {
         if !g.unpacked { g.unpacked = true
             unsieve_all(mut pack) }
         // phones, and a card that just gave up, begin with a plainer picture; it gets finer by itself if there is time for it
-        if g.hands.hand == HAND_TOUCH || g.lifted { begin_plain(mut g.card.view) }
+        g.card.device.lean = g.hands.hand == HAND_TOUCH || g.lifted
+        if g.card.device.lean { begin_plain(mut g.card.view) }
         open_hud(mut g.card.hud, mut l, mut g.card.device, pack)
         open_view(mut g.card.view, mut l, mut g.card.device, pack) }
     if g.card.device.ready + g.card.device.broken < g.card.device.asked { g.card.device.poll(mut l, pack)
@@ -257,7 +258,7 @@ fn menus(mut g: Game, mut l: Link) {
     if screen == SCREEN_FIGHT { if g.hands.pause || g.hands.lost && g.asked.hold == 0 { go_to(mut g, SCREEN_PAUSE)
             free_mouse(mut g.hands, mut l) }
         return }
-    if g.hands.tuning && screen == SCREEN_TITLE { choose(mut g, mut l, C_TUNING)
+    if g.hands.tuning && (screen == SCREEN_TITLE || screen == SCREEN_PAUSE) { choose(mut g, mut l, C_TUNING)
         return }
     let scale = g.board.wide / max(g.wide, 1).to_f32()
     let x = g.hands.pointer.x * scale
@@ -332,7 +333,9 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     let turned_ = if g.board.screen == SCREEN_FIGHT { turned(g.hands, g.board.tuning, dt) } else { vec2(0.0) }
     if q.any { g.eye = watched(q, g.stage)
         g.camera.stands = q.dist + 1.9 } else { g.camera.turn(turned_, g.board)
-        look(mut g, w, dt) }
+        // nor does the camera go on by itself while the fight stands
+        let on = if stands(g) { 0.0 } else { dt }
+        look(mut g, w, on) }
     shake_pad(mut g, mut l, dt)
     ear_level(mut g.ear, if g.board.mute { 0.0 } else { g.board.tuning.loud.to_f32() * 0.1 })
     ear_line(mut g.ear, g.board.chosen)
@@ -359,10 +362,11 @@ fn look(mut g: Game, w: Wish, dt: f32) { let way = g.camera.yaw - w.yaw + headin
     g.eye = follow(mut g.camera, g.stage, g.board, from_heading(way) * len2(w.go), dt)
     g.board.at = g.eye.at
     g.board.yaw = g.eye.yaw }
+/// Whether the fight stands still.
+fn stands(g: Game) -> bool { g.asked.still || g.board.screen == SCREEN_PAUSE || g.board.screen == SCREEN_TUNING && g.back == SCREEN_PAUSE }
 /// Lets the fight go on by `dt` seconds, in even pieces. Whatever happened in any of them is told to picture, sound and board together.
 fn play_on(mut g: Game, w: Wish, dt: f32) {
-    let stands = g.asked.still || g.board.screen == SCREEN_PAUSE || g.board.screen == SCREEN_TUNING && g.back == SCREEN_PAUSE
-    if stands { fight(mut g.sim, mut g.stage, no_wish(), 0.0)
+    if stands(g) { fight(mut g.sim, mut g.stage, no_wish(), 0.0)
         return }
     // a machine that cannot keep up gets a slower fight, not a stuck one
     let n = clamp((dt / PIECE).ceil_i32(), 1, 4)
@@ -418,6 +422,7 @@ fn write_board(mut g: Game, dt: f32) {
     g.board.dt = dt
     g.board.hand = if g.asked.hand >= 0 { g.asked.hand } else { g.hands.hand }
     g.board.side = atan2(sine(g.eye.fov * 0.5) / cosine(g.eye.fov * 0.5) * g.board.wide / g.board.tall, 1.0)
+    g.board.known = learnt(mut g.card.hud, g.board.known)
     g.board.full = g.hands.full
     g.board.caps = g.hands.caps
     g.board.stick = g.hands.stick

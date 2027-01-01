@@ -14,6 +14,8 @@ pub fn press_sign(mut k: Ink, q: Board, b: i32, x: f32, y: f32, high: f32, alpha
     match b { 0 => mouse_sign(mut k, SG_MOUSE_LEFT, x, y, high, alpha), 1 => mouse_sign(mut k, SG_MOUSE_RIGHT, x, y, high, alpha), 2 => cap_sign(mut k, [q.caps[4]], x, y, high, alpha), 3 => key_sign(mut k, "SPACE", x, y, high, alpha),
         4 => cap_sign(mut k, [q.caps[5]], x, y, high, alpha), 5 => cap_sign(mut k, [q.caps[6]], x, y, high, alpha), 7 => key_sign(mut k, "SHIFT", x, y, high, alpha), _ => key_sign(mut k, "ESC", x, y, high, alpha) }
 }
+/// What makes him go.
+pub fn go_sign(mut k: Ink, q: Board, x: f32, y: f32, high: f32, alpha: f32) -> f32 { if q.hand == HAND_PAD { key_sign(mut k, "L", x, y, high, alpha) } else { cap_sign(mut k, [q.caps[0], q.caps[1], q.caps[2], q.caps[3]], x, y, high, alpha) } }
 fn mouse_sign(mut k: Ink, code: i32, x: f32, y: f32, high: f32, alpha: f32) -> f32 { let w = high * 0.70
     k.sign(code, x + w * 0.5, y, high * 1.08, 0.0, bone(), alpha, 3.0)
     w }
@@ -60,7 +62,7 @@ pub fn controls(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) {
         let from = x
         let keep = k.n
         for i in 0..8 { let high = 21.0 * u
-            x += if i == 0 { if b.hand == HAND_PAD { key_sign(mut k, "L", x, y, high, alpha) } else { cap_sign(mut k, [b.caps[0], b.caps[1], b.caps[2], b.caps[3]], x, y, high, alpha) } } else { press_sign(mut k, b, match i { 1 => 7, 2 => B_SWIPE, 3 => B_GRAB, 4 => B_SLAM, 5 => B_LEAP, 6 => B_ROAR, _ => B_SHAKE }, x, y, high, alpha) }
+            x += if i == 0 { go_sign(mut k, b, x, y, high, alpha) } else { press_sign(mut k, b, match i { 1 => 7, 2 => B_SWIPE, 3 => B_GRAB, 4 => B_SLAM, 5 => B_LEAP, 6 => B_ROAR, _ => B_SHAKE }, x, y, high, alpha) }
             x += 7.0 * u
             let mut c = calm(10.0 * u, ash(), 0.0)
             c.alpha = alpha

@@ -41,7 +41,7 @@ pub fn mood_of(m: Man, k: i32, look: vec2, glad: bool, mut out: [f32; 11]) {
             out[F_SHUT] = -0.10 },
         S_CLING => { // strain: teeth clenched, eyes narrow, now and then a cry
             let cry = ramp(0.68, 0.85, a)
-            out[F_OPEN] = 0.10 + 0.65 * cry * loud
+            out[F_OPEN] = 0.05 + 0.65 * cry * loud
             out[F_FROWN] = 0.55
             out[F_INNER] = 0.45 * odd
             out[F_SNARL] = 0.65
@@ -64,7 +64,7 @@ pub fn mood_of(m: Man, k: i32, look: vec2, glad: bool, mut out: [f32; 11]) {
                 out[F_FROWN] = 0.6 } },
         S_DOWN | S_RISE => { // pain
             let up = if m.doing == S_RISE { 0.6 } else { 1.0 }
-            out[F_OPEN] = (0.15 + 0.25 * a * own) * up
+            out[F_OPEN] = (0.06 + 0.35 * a * own) * up
             out[F_INNER] = 0.75 * up
             out[F_FROWN] = 0.70 * up
             out[F_SNARL] = 0.40 * up
@@ -105,7 +105,8 @@ pub fn mood_of(m: Man, k: i32, look: vec2, glad: bool, mut out: [f32; 11]) {
         out[F_OUTER] = 0.40 * b
         out[F_SHUT] = 0.12 }
     out[F_LOOK_X] = look.x
-    out[F_LOOK_Y] = look.y }
+    out[F_LOOK_Y] = look.y
+    for i in 0usize..MOODS { out[i] = clamp(out[i], -1.0, 1.0) } }
 /// Lets what shows glide to what is meant, faster when something happens than when it passes.
 pub fn glide(mut now: [f32; 11], want: [f32; 11], dt: f32) { for i in 0usize..MOODS { let rate = if i >= F_LOOK_X { 16.0 } else if i == F_SHUT { 18.0 } else if want[i] > now[i] { 13.0 } else { 6.0 }
         now[i] = now[i] + (want[i] - now[i]) * chase(rate, dt) } }

@@ -15,9 +15,9 @@ use crate.wild.*
 const P_ONE: i32 = 0               // the waves of a round; after the storm a small one
 const P_TWO: i32 = 1
 const P_STORM: i32 = 2
-const WAVE_ROOM: i32 = 11          // so many may be at it at once in the beginning
-const WAVE_SIZE: f32 = 5.0
-const WAVE_TIME: f32 = 5.0
+const WAVE_ROOM: i32 = 15          // so many may be at it at once in the beginning
+const WAVE_SIZE: f32 = 7.5
+const WAVE_TIME: f32 = 9.0
 const ELBOW: f32 = 0.62            // how near two of them stand
 
 pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_mul(31u32) + 5u32)
@@ -28,7 +28,7 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
         let bulk = d.span(0.86, 1.18)
         // most stay down after one good blow or two, a few get up again and again
         let u = d.unit()
-        let hard = if u < 0.62 { d.span(0.55, 1.0) } else if u < 0.90 { d.span(1.4, 1.9) } else { d.span(2.5, 3.2) }
+        let hard = if u < 0.50 { d.span(1.05, 1.65) } else if u < 0.85 { d.span(2.3, 3.2) } else { d.span(3.9, 4.9) }
         s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: kin(k.to_i32()).size, seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
         // they begin as a loose ring that closes from all sides
         let a = k.to_f32() * 2.399963 + d.span(-0.15, 0.15)
@@ -53,10 +53,10 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
         for k in 0usize..MEN { if g.man[k].gone { continue }
             // the ten who have stood it until now are not the weakest
             s.man[k].health = 1.0
-            g.man[k].tough = max(g.man[k].tough, 1.0) + 1.3
-            g.man[k].force = g.man[k].force * 1.5
+            g.man[k].tough = clamp(g.man[k].tough, 1.0, 2.4) + 0.5
+            g.man[k].force = g.man[k].force * 1.55
             g.man[k].fear = 0.0 }
-        gather(mut g, 4.5) }
+        gather(mut g, 3.2) }
     let mut busy = 0
     let mut near_ = 0
     for k in 0usize..MEN { if g.man[k].gone { continue }
@@ -81,7 +81,9 @@ fn lessons(mut g: Sim, mut s: Stage, busy: i32) {
     let due = match n { 0 => 0.6, 1 => 5.0, 2 => 9.5, 3 => 15.0, _ => 19.0 }
     if s.time < due && !(s.time > due - 2.5 && busy == 0 && n > 0) { return }
     g.rule.lesson = n + 1
-    match n { 0 => send_from(mut g, mut s, 3, front), 1 => { for i in 0..8 { send_from(mut g, mut s, 1, front + i.to_f32() * TAU / 8.0) } },
+    match n { 0 => { send_from(mut g, mut s, 3, front)
+            // the first of them go down at the first good blow
+            for k in 0usize..MEN { if g.man[k].plan == A_RUSH { g.man[k].tough = 0.5 } } }, 1 => { for i in 0..8 { send_from(mut g, mut s, 1, front + i.to_f32() * TAU / 8.0) } },
         2 => plot_pins(mut g, 8), 3 => { send_from(mut g, mut s, 4, front + 0.4)
             send_from(mut g, mut s, 3, front + PI) }, _ => { g.rule.wave_t = 0.5
             g.rule.plot_t = 2.5 } } }
@@ -90,7 +92,7 @@ fn waves(mut g: Sim, mut s: Stage, busy: i32, near_: i32) {
     let gone = 1.0 - g.rule.standing.to_f32() * 0.01
     let room = WAVE_ROOM + (gone * 10.0).trunc_i32() + (if g.rule.phase == P_STORM { 7 } else { 0 })
     // it never stands about alone
-    if busy < 2 { g.rule.wave_t = min(g.rule.wave_t, 0.35) }
+    if busy < 2 { g.rule.wave_t = min(g.rule.wave_t, 1.8) }
     // and whoever only stands there is buried
     if g.king.idle > 2.2 { g.king.idle = 0.0
         g.rule.phase = P_STORM
@@ -114,9 +116,12 @@ fn scheme(mut g: Sim, mut s: Stage, dt: f32) {
     let due = 91 - n * 8
     if g.rule.standing > due && g.rule.plot_t > -14.0 || g.rule.plot_t > 0.0 { return }
     let first = (hash1(1, g.seed) * 3.99).trunc_i32()
-    let kind = if n % 5 == 4 { W_LINE } else { match (first + n - n / 5) % 4 { 0 => W_RAM, 1 => W_TOWER, 2 => W_THROW, _ => W_CALLER } }
-    g.rule.plot_n += 1
-    g.rule.plot_t = if plot(mut g, mut s, kind) { 9.0 } else { 0.5 } }
+    // where one cannot be done, the next one is
+    for i in 0..4 { let kind = if n % 4 == 3 && i == 0 { W_LINE } else { match (first + n - n / 4 + i) % 4 { 0 => W_RAM, 1 => W_TOWER, 2 => W_THROW, _ => W_CALLER } }
+        if plot(mut g, mut s, kind) { g.rule.plot_n += 1
+            g.rule.plot_t = 8.0
+            return } }
+    g.rule.plot_t = 1.0 }
 /// The last ten come together and go in all at once; whoever is left does it again.
 fn last_stand(mut g: Sim, mut s: Stage, dt: f32) {
     if g.rule.muster > 0.0 { g.rule.muster -= dt
@@ -130,7 +135,7 @@ fn last_stand(mut g: Sim, mut s: Stage, dt: f32) {
     for k in 0usize..MEN { if g.man[k].gone { continue }
         let doing = s.man[k].doing
         if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE || g.man[k].plan == A_SPRING || doing == S_CLING || doing == S_HELD || doing == S_FLY { return } }
-    let long = if g.rule.standing > 2 { 2.8 } else { 1.2 }
+    let long = if g.rule.standing > 4 { 1.8 } else { 0.6 }
     gather(mut g, long) }
 /// Where they meet: on the side of the gorilla where most of them are.
 fn gather(mut g: Sim, long: f32) {
@@ -160,9 +165,13 @@ fn send_from(mut g: Sim, mut s: Stage, many: i32, way: f32) {
     let wave = g.rule.wave
     let from = g.king.pos + from_heading(way) * 7.5
     let mut sent = 0
+    let mut busy = 0
+    for k in 0usize..MEN { if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE { busy += 1 } }
+    // when nobody is at it, also those go who would rather not, and from farther away
+    let bold = busy < 3
     for _ in 0..many { let mut best = -1
-        let mut worth = 17.0
-        for k in 0usize..MEN { if !fit(g, s, k) || g.man[k].plan > A_TAUNT || g.man[k].fear > g.man[k].nerve * 0.85 || g.man[k].wait > 2.5 { continue }
+        let mut worth = if bold { 32.0 } else { 17.0 }
+        for k in 0usize..MEN { if !fit(g, s, k) || g.man[k].plan > A_TAUNT || !bold && (g.man[k].fear > g.man[k].nerve * 0.85 || g.man[k].wait > 2.5) { continue }
             let v = dist(g.man[k].pos, from) - g.man[k].nerve * 2.5
             if v < worth { worth = v
                 best = k.to_i32() } }
@@ -200,7 +209,7 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     let coming = dot2(g.king.vel, n * -1.0)
     // a swipe is coming: some are quick enough to jump back
     if g.king.act == G_SWIPE && g.king.since < 0.12 && g.man[k].struck != 0 - g.king.serial && l < 4.3 && me.plan != A_STRIKE { g.man[k].struck = 0 - g.king.serial
-        if abs(wrap_angle(heading(n * -1.0) - g.king.yaw)) < 1.3 && g.dice.luck(0.42 * me.nerve) { g.man[k].shove = g.man[k].shove - n * 5.2 } }
+        if abs(wrap_angle(heading(n * -1.0) - g.king.yaw)) < 1.3 && g.dice.luck(0.62 * me.nerve) { g.man[k].shove = g.man[k].shove - n * 5.2 } }
     // its shadow comes down on them: whoever sees it in time gets out from under
     if g.king.act == G_LEAP && g.king.since > 0.22 && me.plan != A_STRIKE && hash2(k.to_i32(), g.king.serial, 6u32) < 0.35 + 0.35 * me.nerve { let d = me.pos - g.king.leap_to
         if dot2(d, d) < 9.0 { return dir2(d + vec2(0.001, 0.0)) * (me.pace * 1.15) } }
@@ -253,9 +262,9 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
 fn rush(mut g: Sim, mut s: Stage, k: usize, to: vec2, l: f32, n: vec2) -> vec2 {
     let me = g.man[k]
     let storm = g.rule.phase == P_STORM || g.rule.last_rush || g.king.idle > 1.2
-    let grabby = me.role == R_JUMPER || me.role == R_TACKLER || (storm && hash2(k.to_i32(), me.wave, 9u32) < 0.60)
+    let grabby = me.role == R_JUMPER || me.role == R_TACKLER || hash2(k.to_i32(), me.wave, 9u32) < (if storm { 0.65 } else { 0.30 })
     let low = me.role == R_TACKLER || (me.role != R_JUMPER && hash2(k.to_i32(), me.wave, 4u32) < 0.40)
-    let busy = g.king.clinging >= (if storm { 20 } else { 9 })
+    let busy = g.king.clinging >= (if storm { 20 } else { 12 })
     if grabby && !busy && g.king.act != G_LEAP && l < (if low { 3.2 } else { 3.8 }) && l > 1.3 { let seat = free_seat(g, k, !low)
         if seat >= 0 { spring_at(mut g, mut s, k, seat)
             if g.dice.luck(0.6) { cry(mut g, mut s, k, 0.05, 1.0) }

@@ -73,7 +73,10 @@ fn paint_once(mut g: ZooLook, mut l: Link, mut d: Device) {
         d.pass(mut l, TARGET_PAIR, 0, vec4(0.0))
         d.sheet(mut l, PIPE_COLOUR)
         if colours >= 0 { d.mips(mut l, colours) }
-        d.mips(mut l, slopes) }
+        d.mips(mut l, slopes)
+        d.drop_target(mut l, TARGET_PAIR)
+        if colours >= 0 { d.halve(mut l, colours) }
+        d.halve(mut l, slopes) }
     write_all(mut g.pen)
     d.stream(mut l, STREAM, g.pen.count * 16)
     for i in 0usize..(g.pen.count * 16).to_usize() { l.put(g.pen.ink[i].to_bits()) }

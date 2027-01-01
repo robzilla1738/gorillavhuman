@@ -6,13 +6,13 @@ use crate.state.*
 use crate.touch.*
 use crate.doll.*
 
-pub const RAMPAGE: f32 = 10.0
-pub const HARM_PUNCH: f32 = 0.0106
-pub const HARM_CLING: f32 = 0.0072 // a second, the first of them
-pub const HARM_RAM: f32 = 0.085
-pub const HARM_TOWER: f32 = 0.030
-pub const HARM_MISSILE: f32 = 0.030
-const RAGE_BLOW: f32 = 0.0065
+pub const RAMPAGE: f32 = 8.0
+pub const HARM_PUNCH: f32 = 0.0165
+pub const HARM_CLING: f32 = 0.0105 // a second, the first of them
+pub const HARM_RAM: f32 = 0.075
+pub const HARM_TOWER: f32 = 0.026
+pub const HARM_MISSILE: f32 = 0.024
+const RAGE_BLOW: f32 = 0.0050
 
 // what hurt somebody
 pub const C_FIST: i32 = 0
@@ -52,7 +52,7 @@ pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, 
     s.man[k].flash = 0.12 + 0.28 * sat(power)
     s.man[k].dirt = soiled(s.man[k].dirt, 0.03 + harm * 0.1)
     if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
-    g.man[k].stun = max(g.man[k].stun, 0.8 + harm * 1.8 + g.dice.span(0.0, 1.6))
+    g.man[k].stun = max(g.man[k].stun, 1.8 + harm * 2.2 + g.dice.span(0.0, 3.0))
     if g.man[k].gone { return }
     let cost = min(harm * g.dice.span(0.9, 1.1) / g.man[k].tough, s.man[k].health)
     s.man[k].health -= cost
@@ -97,8 +97,10 @@ fn put_out(mut g: Sim, mut s: Stage, k: usize, at: vec3) {
         s.tell(E_WIN, c, vec3(0.0, 1.0, 0.0), 1.0, 0) } }
 
 /// The gorilla is hurt.
-pub fn wound(mut g: Sim, mut s: Stage, harm: f32) {
+pub fn wound(mut g: Sim, mut s: Stage, full: f32) {
     if g.rule.over != 0 { return }
+    // the first half minute forgives
+    let harm = full * ramp(-4.0, 22.0, s.time)
     g.king.health -= harm
     g.king.sore += harm
     if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + harm * 0.9, 1.0) }

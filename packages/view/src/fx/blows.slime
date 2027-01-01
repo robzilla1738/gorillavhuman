@@ -90,6 +90,8 @@ pub fn skirt(mut g: Soft, p: vec3, s: Soil, n: i32, from: f32, speed: f32, size:
         c.drag = d.span(2.6, 3.6)
         c.rise = d.span(0.10, 0.38)
         c.grain = 0.35 + 0.25 * s.bare
+        // only a great blow raises dust so thick that it billows
+        if cover > 0.55 { c.cell = ROUND + d.below(4) }
         g.add_puff(c) } }
 fn tongues(mut g: Soft, p: vec3, n: i32, wide: f32, size: f32, lean: f32, mut d: Dice) {
     for i in 0..n { let a = (i.to_f32() + d.unit()) / n.to_f32() * TAU
@@ -131,6 +133,7 @@ pub fn slam(mut g: Bits, mut h: Soft, p: vec3, power: f32, mut d: Dice) {
         c.grain = 0.9
         c.rise = -0.25
         c.pass = 0.6
+        c.cell = ROUND + d.below(4)
         h.add_puff(c) }
     for i in 0..3 { let o = d.unit()
         h.add_spray(0, p, vec3(0.0, d.span(5.5, 7.5) * power, 0.0), 0.62, 0.8, 0.011, 1.7, EARTH2, 0.95, o) }

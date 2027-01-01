@@ -74,9 +74,9 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     // while the title waits the fight is only a dream behind the music
     v.dream += ((if n.screen == 0 { 0.5 } else { 1.0 }) - v.dream) * (1.0 - exp(0.0 - t / 0.5))
     v.hush += ((if n.screen == 2 { 0.06 } else { 1.0 - 0.45 * n.slow }) - v.hush) * (1.0 - exp(0.0 - t / 0.10))
-    let tune = (if v.band.piece == PIECE_FIGHT { 0.50 } else { 0.80 }) * (1.0 - 0.42 * sat(v.world.beast.heat))
+    let tune = (if v.band.piece == PIECE_FIGHT { 0.30 } else { 0.80 }) * (1.0 - 0.42 * sat(v.world.beast.heat)) * (1.0 - 0.35 * v.world.mind.thump)
     let tune0 = v.tune
-    v.tune += (tune - v.tune) * (1.0 - exp(0.0 - t / 0.12))
+    v.tune += (tune - v.tune) * (1.0 - exp(0.0 - t / 0.03))
     for i in 0usize..128usize { let u = i.to_f32() * 0.0078125
         let g = (from + (v.level - from) * u) * 1.25
         let h = tune0 + (v.tune - tune0) * u
@@ -109,9 +109,9 @@ fn world_tick(mut v: Voice) {
     let e = ears(n.eye * 0.55 + (n.ape + vec3(0.0, 1.5, 0.0)) * 0.45, n.yaw)
     v.world.people.tick(e, mut v.bus)
     v.world.forest.tick(e, mut v.world.bank, mut v.bus)
-    // everybody makes way for the roar
+    // everybody makes way for the roar and the blow
     let heat = v.world.beast.heat
-    let hush = 1.0 - 0.55 * sat(heat)
+    let hush = (1.0 - 0.55 * sat(heat)) * (1.0 - 0.45 * v.world.mind.thump)
     for i in 0usize..TICK { v.bus.l[i] *= hush
         v.bus.r[i] *= hush
         v.bus.out_l[i] *= hush

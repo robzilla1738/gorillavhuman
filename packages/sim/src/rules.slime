@@ -96,6 +96,9 @@ fn put_out(mut g: Sim, mut s: Stage, k: usize, at: vec3) {
         let c = floor_of(g)
         s.tell(E_WIN, c, vec3(0.0, 1.0, 0.0), 1.0, 0) } }
 
+/// The very last one is let get up first: for so long no blow reaches him (`packages/sim/src/last.slime`).
+pub fn spared(g: Sim) -> bool { g.rule.standing == 1 && g.rule.last == 0 && g.rule.last_t < 5.0 }
+
 /// The gorilla is hurt.
 pub fn wound(mut g: Sim, mut s: Stage, full: f32) {
     if g.rule.over != 0 { return }

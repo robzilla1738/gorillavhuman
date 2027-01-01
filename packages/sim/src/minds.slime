@@ -70,7 +70,7 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
         for k in 0usize..MEN { if g.man[k].gone { continue }
             // the ten who have stood it until now are not the weakest
             s.man[k].health = 1.0
-            g.man[k].tough = clamp(g.man[k].tough, 1.0, 2.2)
+            g.man[k].tough = clamp(g.man[k].tough, 0.9, 1.7)
             g.man[k].force = g.man[k].force * 1.55
             g.man[k].fear = 0.0 }
         gather(mut g, 3.2) }

@@ -79,7 +79,7 @@ pub fn dressing(mut s: Shape) {
             if i % 3 == 0 || d.luck(0.45) { continue }
             for h in 0..3 { let b = d.span(0.0, TAU)
                 let size = d.span(0.45, 0.85)
-                card(mut s, if h == 0 { curtain() } else { spray() }, vec3(q.x, q.y + d.span(-0.6, 0.6), q.z), vec3(sine(b) * 0.55, -1.0, cosine(b) * 0.55), vec3(sine(b), 0.4, cosine(b)), if h == 0 { 0.0 - size } else { size }, size * 0.9, 1, Bend { droop: 0.0, fold: 0.2, heart: vec3(0.0), round: 0.0, sway: vec2(0.2, 0.5), shade: vec2(0.7, 0.9) }, glaze(0xd8e0bcu32, M_LEAF, 0).glossy(0.7).sheer(0.85)) } }
+                card(mut s, if h == 0 { curtain() } else { spray() }, vec3(q.x, q.y + d.span(-0.6, 0.6), q.z), vec3(sine(b) * 0.55, -1.0, cosine(b) * 0.55), vec3(sine(b), 0.4, cosine(b)), if h == 0 { 0.0 - size } else { size }, size * 0.9, 1, Bend { droop: 0.0, fold: 0.2, heart: q.xyz - vec3(0.0, 0.5, 0.0), round: 0.75, sway: vec2(0.2, 0.5), shade: vec2(0.8, 1.0) }, glaze(0xd8e0bcu32, M_LEAF, 0).glossy(0.7).sheer(0.85)) } }
         s.rod(nodes, timber(0x8c8072u32), 5, 16) }
     // two that sag from limb to limb
     for i in 0..2 { let a = 1.1 + i.to_f32() * 2.9

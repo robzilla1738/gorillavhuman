@@ -19,11 +19,11 @@ use crate.man_keys.*
 @copy pub struct ManWalk {
     pub begun: bool, pub phase: f32, pub yaw: f32, pub lean: vec2,
     going: bool, doing: i32, variant: i32, habit: i32, since: f32, time: f32, fade: f32, moving: f32, run: f32, pace: f32, spin: f32, short: f32,
-    at: vec3, vel: vec3, gaze: vec2, sink: vec2, foot: [Step; 2], now: [f32; 50], off: [f32; 50],
+    at: vec3, aside: vec3, vel: vec3, gaze: vec2, sink: vec2, foot: [Step; 2], now: [f32; 50], off: [f32; 50],
 }
 pub fn no_man_walk() -> ManWalk { let f = Step { spot: vec3(0.0), face: vec3(0.0), yaw: 0.0, gone: 0.0, air: 0.0, t: 0.0, long: 0.0, start: 0.0, free: 0.0, heel: 0.0 }
     ManWalk { begun: false, phase: 0.0, yaw: 0.0, lean: vec2(0.0), going: false, doing: 0, variant: 0, habit: 0, since: 0.0, time: 0.0, fade: 0.0, moving: 0.0, run: 0.0, pace: 0.0, spin: 0.0, short: 0.0,
-        at: vec3(0.0), vel: vec3(0.0), gaze: vec2(0.0), sink: vec2(0.0), foot: [f; 2], now: [0.0; 50], off: [0.0; 50] } }
+        at: vec3(0.0), aside: vec3(0.0), vel: vec3(0.0), gaze: vec2(0.0), sink: vec2(0.0), foot: [f; 2], now: [0.0; 50], off: [0.0; 50] } }
 /// How long it takes and when it lands: blows at the gorilla (S_ATTACK: 0 haymaker, 1 one-two, 2 kick, 3 both fists from above, 4 jumps for its back,
 /// 5 dives for its legs, 6 shoulder first, 7 shove), getting up (S_RISE: 1 from the belly, 0 from the back).
 @copy pub struct ManAct { pub long: f32, pub hit: f32 }
@@ -49,17 +49,24 @@ fn min_i(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
 
 /// Turns of his bones against their parents (bone 0: in the world), and where his hips are. The fight drives his body toward this, so it is a
 /// wish, not yet what happens. For S_FLY it is how he braces; for S_DOWN and S_RISE `variant & 1` says if he lies on his belly.
-pub fn man_move(mut w: ManWalk, a: ManWant, real_dt: f32, mut local: [vec4; 24]) -> vec3 {
+pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4; 24]) -> vec3 {
     let dt = clamp(real_dt, 0.0, 0.1)
+    let mut a = wanted
     let size = max(a.size, 0.3)
     let ahead = from_heading(a.yaw)
     let front = vec3(ahead.x, 0.0, ahead.y)
     let left = vec3(ahead.y, 0.0, 0.0 - ahead.x)
     let moved = a.at - w.at
     let fresh = !w.begun || dot3(moved, moved) > 4.0
+    // pushed out of somebody's way farther than he can step at once, he is there a moment later
+    let flat = vec3(moved.x, 0.0, moved.z)
+    let gone = sqrt(dot3(flat, flat))
+    let step_ = (1.5 * sqrt(dot3(a.vel, a.vel)) + 3.0) * dt
+    w.aside = if fresh { vec3(0.0) } else { w.aside * (1.0 - chase(11.0, dt)) - flat * (if gone > step_ { 1.0 - step_ / gone } else { 0.0 }) }
+    a.at = a.at + w.aside
     // how he truly gets along: in a crowd he is held up and pushed about, whatever he wants
     let old = w.vel
-    if fresh || dt <= 0.0 { w.vel = a.vel } else { let real = vec3(moved.x, 0.0, moved.z) * (1.0 / dt)
+    if fresh || dt <= 0.0 { w.vel = a.vel } else { let real = flat * (1.0 / dt)
         let most = 1.2 * sqrt(dot3(a.vel, a.vel)) + 1.5
         w.vel = w.vel + (real * min(1.0, most / max(sqrt(dot3(real, real)), 0.001)) - w.vel) * chase(18.0, dt) }
     let speed = sqrt(w.vel.x * w.vel.x + w.vel.z * w.vel.z)
@@ -130,7 +137,7 @@ pub fn man_move(mut w: ManWalk, a: ManWant, real_dt: f32, mut local: [vec4; 24])
     w.lean.x += (clamp(dot3(push, front) * 0.016, -0.30, 0.30) + (0.046 + 0.018 * who.a) * w.pace * w.moving * sign_of(dot3(w.vel, front)) * sat(1.0 - side) - w.lean.x) * chase(9.0, dt)
     w.lean.y += (clamp(w.spin * w.pace * -0.030 + dot3(push, left) * -0.010, -0.35, 0.35) - w.lean.y) * chase(9.0, dt)
     w.yaw = a.yaw
-    w.at = a.at
+    w.at = wanted.at
     w.doing = a.doing
     w.variant = a.variant
     w.since = a.since
@@ -201,10 +208,12 @@ fn steps(mut w: ManWalk, a: ManWant, p: Hold, front: vec3, left: vec3, rate: f32
                 let off = dot2(far, far)
                 let twisted = abs(wrap_angle(a.yaw - r.yaw))
                 let other = w.foot[1usize - i].air > 0.5
-                if (w.going && (here >= share || off > 0.9)) || (!w.going && !other && (off > 0.020 || twisted > 0.55)) { r.air = 1.0
+                // down ahead of him with the next step due already, it stays there, or it would have to rush
+                let late = here >= share && 1.0 - here < 0.15 * rate && far.x * w.vel.x + far.y * w.vel.z < 0.0
+                if (w.going && ((here >= share && !late) || off > 0.9)) || (!w.going && !other && (off > 0.020 || twisted > 0.55)) { r.air = 1.0
                     r.t = 0.0
                     r.gone = 0.0
-                    r.start = if w.going && here >= share { here } else { -1.0 }
+                    r.start = if w.going && !late { here } else { -1.0 }
                     r.long = if w.going { clamp((1.0 - share) / max(rate, 0.05), 0.12, 0.5) } else { 0.24 } } }
             if r.air > 0.5 { let by_stride = w.going && r.start >= 0.0
                 r.t = swing(r.t, by_stride, here, r.start, r.long, dt)

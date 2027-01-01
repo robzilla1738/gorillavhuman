@@ -1,4 +1,4 @@
-//! Hands and feet. The fingers are sculpted half unfolded, so that they do not grow together with the palm; `bend` in weave.slime folds them under.
+//! Hands and feet. The fingers are sculpted half unfolded, so that they do not grow together with the palm; `unbend` in weave.slime folds them under.
 use kit.*
 use sculpt.*
 use bones.*

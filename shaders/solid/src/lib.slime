@@ -130,6 +130,33 @@ pub fn whole(@builtin(vertex_index) i: u32) -> Screen { sheet(i) }
 pub fn grit(v: Screen) -> @location(0) vec4 { let x = floor(v.clip.x)
     let y = floor(v.clip.y)
     vec4(dust(x, y), dust(x + 37.0, y + 17.0), dust(x + 101.0, y + 59.0), dust(x + 138.0, y + 76.0)) }
+/// Random heights on a grid of `n` cells that closes round the picture.
+fn even(p: vec2, n: vec2, seed: f32) -> f32 {
+    let q = p * n
+    let i = floor(q)
+    let w = q - i
+    let u = w * w * w * (w * (w * 6.0 - vec2(15.0)) + vec2(10.0))
+    let a = i - n * floor(i / n)
+    let j = i + vec2(1.0)
+    let b = j - n * floor(j / n)
+    let s = vec2(seed * 7.31, seed * 3.17)
+    mix(mix(hash21(vec2(a.x, a.y) + s), hash21(vec2(b.x, a.y) + s), u.x), mix(hash21(vec2(a.x, b.y) + s), hash21(vec2(b.x, b.y) + s), u.x), u.y) }
+/// Folds side by side: round ridges, sharp valleys.
+fn pleats(p: vec2, n: vec2, seed: f32, soft: f32) -> f32 {
+    let d = (even(p, n, seed) * 0.72 + even(p, n * 2.0, seed + 1.0) * 0.28) * 2.0 - 1.0
+    let h = sqrt(d * d * 6.0 + soft * soft) - soft
+    h / (1.0 + h * 0.35) }
+/// Cloth pushed together from above and below: how high it stands at a place of the picture `creases`.
+fn squeezed(p: vec2) -> f32 {
+    let a = p + vec2(even(p, vec2(3.0, 4.0), 11.0) - 0.5, (even(p, vec2(4.0, 3.0), 12.0) - 0.5) * 1.6) * 0.10
+    let b = p + vec2(even(p, vec2(6.0, 8.0), 13.0) - 0.5, (even(p, vec2(7.0, 5.0), 14.0) - 0.5) * 1.8) * 0.05
+    pleats(a, vec2(3.0, 11.0), 3.0, 0.10) * 0.72 + pleats(b, vec2(6.0, 21.0), 8.0, 0.12) * 0.30 * (0.35 + even(p, vec2(4.0, 5.0), 40.0)) }
+/// Paints the folds of cloth once when the game begins: how steep they are across and along, and how high.
+@gpu(fragment)
+pub fn creases(v: Screen) -> @location(0) vec4 { let e = 0.001953125
+    let h = squeezed(v.uv)
+    let d = vec2(squeezed(v.uv + vec2(e, 0.0)) - squeezed(v.uv - vec2(e, 0.0)), squeezed(v.uv + vec2(0.0, e)) - squeezed(v.uv - vec2(0.0, e))) * (0.5 / e)
+    vec4(d.x * 0.025 + 0.5, d.y * 0.025 + 0.5, h * 0.8, even(v.uv, vec2(64.0), 50.0)) }
 /// 1 while a pattern of this size (metres) can still be seen, 0 once a pixel swallows it.
 fn seen(size: f32, foot: f32) -> f32 { sat(1.6 - foot * 2.4 / size) }
 /// Bends a direction at rest by the slope of a relief, `much` metres per metre.
@@ -158,7 +185,7 @@ fn skin_light(f: Frame, s: Scene, slick: vec3, ink: vec3, thin: f32, wet: f32, g
     let round = max(vec3(nl) + w, vec3(0.0)) / ((vec3(1.0) + w) * (vec3(1.0) + w))
     // the edge of a shadow is red too
     let sun = vec3(pow(s.sun, 0.75), pow(s.sun, 0.92), s.sun)
-    let through = vec3(1.0, 0.28, 0.13) * (ramp(0.15, 0.9, thin) * s.behind * (0.30 * sat(0.35 - nl) + 0.9 * pow(sat(dot(s.v, vec3(0.0) - s.l)), 3.0)))
+    let through = vec3(1.0, 0.28, 0.13) * (ramp(0.15, 0.9, thin) * s.behind * (0.07 * sat(0.35 - nl) + 0.16 * pow(sat(dot(s.v, vec3(0.0) - s.l)), 3.0)))
     let h = unit(s.l + s.v)
     let nh = sat(dot(slick, h))
     let k = sat(dot(slick, s.l))
@@ -423,7 +450,43 @@ fn soiled(v: Folk, side: vec3, soft: sampler, grit: texture2d<f32>) -> f32 { let
     let low = ramp(0.75, 0.0, v.rest.y)
     ramp(0.50, 0.62, n + d * (0.20 + 0.30 * low + 0.28 * fell) - 0.16) }
 /// Cloth, denim, leather, rubber, metal.
-fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: sampler, grit: texture2d<f32>) -> Lit {
+/// How cloth lies at a place: its direction at rest with all folds, and how high it stands there, 0 in a valley .. 1.
+@copy
+struct Fold { pub n: vec3, pub high: f32 }
+/// Folds where a body bends its clothes and where they hang: shirts from the chest, sleeves at the elbow, trousers at hip, knee and shoe.
+fn folded(v: Folk, side: vec3, top: bool, sewn: f32, foot: f32, soft: sampler, creases: texture2d<f32>) -> Fold {
+    let p = v.rest
+    let x = abs(p.x)
+    let out = if p.x >= 0.0 { 1.0 } else { -1.0 }
+    let down = (x - 0.190) * 0.6304 - (p.y - 1.440) * 0.7763
+    let mut way = vec3(0.0, 1.0, 0.0)   // along the piece
+    let mut u = vec2(0.0)               // once round it is a whole number
+    let mut press = 0.0                 // pushed together along
+    let mut hang = 0.0                  // hanging down
+    if top && down > 0.016 && x > 0.196 { way = vec3(0.6304 * out, -0.7763, 0.0)
+        let over = (x - 0.190) * 0.7763 + (p.y - 1.440) * 0.6304
+        u = vec2(atan2(over, p.z + 0.021) * 0.159155, down * 3.1)
+        press = 0.35 + 0.65 * ramp(0.13, 0.03, abs(down - 0.285)) * ramp(-0.7, 0.5, side.z) + 0.45 * ramp(0.40, 0.48, down)
+        hang = 0.45 * ramp(0.24, 0.10, down) + 0.25 }
+    else if top { u = vec2(atan2(p.x, p.z + 0.012) * 0.318310, p.y * 2.2)
+        press = 0.55 * ramp(1.14, 1.02, p.y) * ramp(0.86, 0.90, p.y) + 0.20
+        hang = ramp(1.44, 1.28, p.y) * (0.45 + 0.35 * ramp(0.05, 0.13, x)) }
+    else { u = vec2(atan2((x - 0.104) * out, p.z + 0.004) * 0.159155, p.y * 2.4)
+        press = 0.22 + 0.85 * ramp(0.30, 0.10, p.y) + 0.75 * ramp(0.13, 0.03, abs(p.y - 0.50)) * ramp(0.6, -0.4, side.z) + 0.60 * ramp(0.10, 0.03, abs(p.y - 0.90)) * ramp(0.16, 0.08, x)
+        hang = 0.35 * ramp(0.30, 0.45, p.y) }
+    let about = unit(cross(way, side) + vec3(0.00001))
+    // each man and each piece has his own part of the picture
+    let move = vec2(luck(v.own.x, if top { 21.0 } else { 22.0 }), luck(v.own.x, 23.0) + out * 0.13)
+    let fine = log2(max(foot * 1400.0, 1.0))
+    let a = creases.sample_level(soft, u + move, fine)
+    let b = creases.sample_level(soft, vec2(u.y * 0.8, u.x * 1.0) + vec2(move.y, move.x), fine)
+    let stiff = if sewn > 0.75 { 0.10 } else if sewn > 0.72 { 0.30 } else if sewn > 0.45 && sewn < 0.55 { 0.85 } else if top { 0.95 } else { 1.0 }
+    let da = (vec2(a.x, a.y) - vec2(0.5)) * (press * stiff * 1.35)
+    let db = (vec2(b.y, b.x) - vec2(0.5)) * (hang * stiff * 1.10)
+    let all = press + hang + 0.35
+    Fold { n: unit(side - about * (da.x + db.x) - way * (da.y + db.y)), high: sat((a.z * press + b.z * hang + 0.35 * 0.6) / all) }
+}
+fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: sampler, grit: texture2d<f32>, creases: texture2d<f32>) -> Lit {
     let mut s = s0
     let class = floor(v.mat.x + 0.5)
     let side = unit(v.side)
@@ -439,9 +502,9 @@ fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: 
     if class == 3.0 || class == 4.0 {
         if slot == 2.0 && v.rest.y > 0.80 && v.rest.y < 1.53 { ink = printed(ink, v.rest, side, v.own.x, v.own.y, foot, soft, grit) }
         // small wrinkles between the big folds
-        let w = bumps(grit, soft, v.rest * vec3(46.0, 30.0, 46.0) + vec3(v.own.x * 17.0))
-        let w2 = bumps(grit, soft, v.rest * vec3(105.0, 80.0, 105.0) + vec3(w.x * 2.5))
-        let mut slope = (w.yzw * 0.55 + w2.yzw * 0.45) * (0.17 * seen(0.02, foot))
+        let lie = folded(v, side, top, sewn, foot, soft, creases)
+        let w2 = bumps(grit, soft, v.rest * vec3(105.0, 80.0, 105.0) + vec3(v.own.x * 17.0))
+        let mut slope = w2.yzw * (0.045 * seen(0.02, foot))
         let mut wear = 0.0
         if v.rest.y > 0.16 && v.rest.y < 1.53 && seen(0.004, foot) > 0.0 { let q = seams(v, side, sewn, top, foot)
             ink = ink * (1.0 - 0.62 * q.x)
@@ -460,12 +523,12 @@ fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: 
             let u = cloth_place(v.rest)
             let t = if class == 4.0 { fract((u.x + u.y * 0.6) * 620.0) } else { fract(u.x * 700.0) * 0.6 + fract(u.y * 700.0) * 0.4 }
             ink = ink * (1.0 + near * (t - 0.5) * 0.34) }
-        s.n = turned(v.turn, bent(side, slope, 1.0))
-        ink = ink * (0.90 + 0.12 * w.x + 0.08 * blot)
-        s.open = s.open * (0.86 + 0.18 * w.x)
+        s.n = turned(v.turn, bent(lie.n, slope, 1.0))
+        ink = ink * (0.94 + 0.10 * blot)
+        s.open = s.open * mix(0.45, 1.0, ramp(0.05, 0.60, lie.high))
         if class == 4.0 { // denim: faded where it stands out and where it is sewn
             let thigh = ramp(0.20, 0.0, abs(v.rest.y - 0.74)) * ramp(-0.2, 0.8, side.z) + 0.7 * ramp(0.10, 0.0, abs(v.rest.y - 0.50)) * ramp(0.2, 0.9, side.z) + 0.5 * ramp(0.12, 0.0, abs(v.rest.y - 0.90)) * ramp(0.0, -0.8, side.z)
-            let worn = sat(thigh * (0.30 + 0.45 * luck(v.own.x, 12.0)) + ramp(0.84, 1.0, v.ink.w) * 0.22 + (blot - 0.5) * 0.35 + (w2.x - 0.5) * 0.20 + wear * 0.3)
+            let worn = sat(thigh * (0.30 + 0.45 * luck(v.own.x, 12.0)) + ramp(0.84, 1.0, v.ink.w) * 0.22 + (blot - 0.5) * 0.30 + (w2.x - 0.5) * 0.15 + (lie.high - 0.55) * 0.55 + wear * 0.3)
             ink = mix3(ink, ink * 1.75 + vec3(0.040, 0.050, 0.060), worn)
             fuzz = 0.6 }
         if sewn > 0.45 && sewn < 0.55 { fuzz = 1.7 } }
@@ -512,7 +575,7 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
     else if class >= 3.0 && class <= 6.0 {
         if slot == 2.0 { ink = ink * unpack(v.d.z) } else if slot == 3.0 { ink = ink * unpack(v.d.w) } else if slot == 4.0 { ink = ink * unpack(v.c.x) } else if slot == 5.0 { ink = ink * unpack(v.c.y) } }
     Folk { clip: f.view * vec4(s.at, 1.0), at: s.at, turn: s.turn, ink: vec4(ink, v.ink.w), mat: vec4(class, v.mat.yzw), rest: v.p, side: unfold(v.n), comb: vec4(if hairy { v.comb.xyz } else { vec3(0.0) }, if shell > 0.0 { 0.0 } else { v.a.y }),
-        now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: vec4(v.a.w, v.b.x, v.b.y, v.c.z), hair: vec4(hair, v.c.w) }
+        now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: vec4(floor(v.a.w * 1024.0) * 0.0009765625, floor(v.b.x * 256.0) * 0.00390625, v.b.y, v.c.z), hair: vec4(hair, v.c.w) }
 }
 @gpu(vertex)
 pub fn person(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: texture2d<f32>) -> Folk { person_at(whole_corner(v.p, v.n, v.ink, v.mat, v.j, v.w, v.comb, v.a, v.b, v.c, v.d), f, bones, 0.0) }
@@ -527,13 +590,15 @@ pub fn strand(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones:
 }
 @gpu(fragment)
 pub fn folk(v: Folk, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler,
-    @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>, @binding(0, 17) grit: texture2d<f32>) -> Paint {
+    @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>, @binding(0, 17) grit: texture2d<f32>, @binding(0, 18) creases: texture2d<f32>) -> Paint {
     // how many metres of him a pixel covers
     let wide = fwidth(v.rest)
     let foot = max(wide.x, max(wide.y, wide.z))
     let turn = v.turn * (1.0 / sqrt(max(dot(v.turn, v.turn), 0.0001)))
     let mut w = v
     w.turn = turn
+    // his number as it was sent: between corners it wavers a little, and chance made from it would sparkle
+    w.own = vec4(floor(v.own.x * 1024.0 + 0.5) * 0.0009765625, floor(v.own.y * 256.0 + 0.5) * 0.00390625, v.own.z, v.own.w)
     let n = turned(turn, unit(v.side))
     let eye = unit(f.eye.xyz - v.at)
     let class = floor(v.mat.x + 0.5)
@@ -550,10 +615,10 @@ pub fn folk(v: Folk, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     else if class == 2.0 { l = hair_of(f, w, s, foot, sky, soft, grit) }
     else if class == 7.0 { l = eye_of(f, w, s, sky, soft) }
     else if class == 8.0 || class == 9.0 { l = mouth_of(f, w, s, sky, soft) }
-    else { l = cloth_of(f, w, s, foot, sky, soft, grit) }
-    // a blow lights him up for a moment, most at his edges
-    let hit = v.hair.w * (0.25 + 0.75 * sq(1.0 - sat(dot(n, eye))))
-    paint(l.direct, l.soft * shelter(v.at) + (around(f, n) + f.sun_ink.xyz * 0.12) * hit, n, v.now, v.was)
+    else { l = cloth_of(f, w, s, foot, sky, soft, grit, creases) }
+    // a blow lights up his edges for a moment; he keeps his colours
+    let hit = v.hair.w * v.hair.w * (0.05 + 0.60 * sq(sq(1.0 - sat(dot(n, eye)))))
+    paint(l.direct, l.soft * shelter(v.at) + (around(f, n) + f.sun_ink.xyz * 0.06) * hit, n, v.now, v.was)
 }
 
 // ---------------------------------------------------------------- shadow maps

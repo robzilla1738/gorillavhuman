@@ -125,7 +125,7 @@ fn away(f: Frame, c: vec4) -> f32 { let d = c.zw - c.xy
     let w = v - d * t
     sqrt(w.x * w.x + w.y * w.y) }
 /// Near ones in full, the others with fewer triangles on the same corners; so are those in the wide shadow maps.
-fn level_at(d: Device, mesh: i32, far: f32, pass: i32) -> i32 { if (far > 7.0 || pass == 2 || pass == 3) && d.meshes[(mesh + 1).to_usize()].made { mesh + 1 } else { mesh } }
+fn level_at(d: Device, mesh: i32, far: f32, pass: i32) -> i32 { if (far > 8.5 || pass == 2 || pass == 3) && d.meshes[(mesh + 1).to_usize()].made { mesh + 1 } else { mesh } }
 /// Remembers where the loose things are, for the next frame.
 fn keep(mut g: ZooLook, s: Stage) { g.warm = true
     for i in 0usize..PROPS.to_usize() { g.was_at[i] = s.prop[i].at

@@ -34,6 +34,7 @@ pub fn strike(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
                 let at = floor_of(g) + ahead(g) * 1.1
                 s.tell(E_SLAM, at, vec3(0.0, 1.0, 0.0), if g.king.rampage > 0.0 { 1.0 } else { 0.85 }, 0)
                 g.king.freeze = max(g.king.freeze, 0.08)
+                g.king.winded = min(g.king.winded + 0.14, 1.0)
                 g.king.dirt = min(g.king.dirt + 0.05, 1.0)
                 smash_held(mut g, mut s)
                 break_near(mut g, mut s, at, 1.9) }
@@ -41,7 +42,8 @@ pub fn strike(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
                 let at = before_king(g, 1.1)
                 let from = g.king.swept
                 let far_ = SHOCK * (if g.king.rampage > 0.0 { 1.25 } else { 1.0 })
-                shock(mut g, mut s, at, from, r, far_, 1.0)
+                let force = might(g)
+                shock(mut g, mut s, at, from, r, far_, force)
                 g.king.swept = r } },
         G_CHARGE => { plough(mut g, mut s, dt, 1.25, 1.0) },
         G_LEAP => { if g.king.up < 1.1 && g.king.up_vel < 0.0 { plough(mut g, mut s, dt, 1.1, 0.9) } },
@@ -136,13 +138,16 @@ fn shock(mut g: Sim, mut s: Stage, at: vec3, from: f32, to: f32, far_: f32, forc
         let n = 1.0 - l / far_
         let out = d * (1.0 / max(l, 0.2))
         strike_prop(mut g, mut s, t, vec3(out.x * 5.0 * n, 3.0 + 5.0 * n, out.y * 5.0 * n), 0.6 * n) } }
+/// How much is left of its strength when it is out of breath.
+fn might(g: Sim) -> f32 { if g.king.rampage > 0.0 { 1.0 } else { 1.0 - 0.45 * g.king.winded } }
 pub fn land(mut g: Sim, mut s: Stage) {
     let at = floor_of(g)
     g.king.serial += 1
     s.tell(E_LAND, at, vec3(0.0, 1.0, 0.0), 0.9, 0)
     g.king.freeze = max(g.king.freeze, 0.07)
-    let far_ = 3.9 + flag(g.king.rampage > 0.0)
-    shock(mut g, mut s, at, 0.0, 9.0, far_, 1.0)
+    let force = might(g)
+    let far_ = 4.1 * force + flag(g.king.rampage > 0.0)
+    shock(mut g, mut s, at, 0.0, 9.0, far_, force)
     smash_held(mut g, mut s)
     break_near(mut g, mut s, at, 1.5) }
 

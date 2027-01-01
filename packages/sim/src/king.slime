@@ -18,8 +18,6 @@ const PATIENCE: f32 = 0.30         // how long a press waits
 pub const LEAP_TIME: f32 = 0.92
 const LEAP_PULL: f32 = 19.0
 
-/// Where the player sends it, as a heading: to the right of the picture is where headings get smaller.
-fn way_of(w: Wish) -> f32 { w.yaw - heading(w.go) }
 /// Notes what was pressed.
 pub fn listen_to(mut g: Sim, w: Wish) {
     let k = if w.roar { G_ROAR } else if w.slam { G_SLAM } else if w.leap { G_LEAP } else if w.grab { G_GRAB } else if w.shake { G_SHAKE } else if w.swipe { G_SWIPE } else { 0 }
@@ -97,7 +95,7 @@ fn answer(mut g: Sim, mut s: Stage, w: Wish) {
     let k = g.king.want
     g.king.want = 0
     let push_ = len2(w.go)
-    let way = if push_ > 0.3 { way_of(w) } else { w.yaw }
+    let way = if push_ > 0.3 { wished(w) } else { w.yaw }
     match k {
         G_SWIPE => { let near_ = meant(g, s, way, 4.6, 1.5)
             let next = if g.king.chain_t > 0.0 { (g.king.chain + 1) % 3 } else { 0 }
@@ -107,7 +105,8 @@ fn answer(mut g: Sim, mut s: Stage, w: Wish) {
             g.king.chain_t = 1.0
             g.king.target = near_ },
         G_SLAM => { begin(mut g, G_SLAM, 0) },
-        G_LEAP => { leap(mut g, mut s, way) },
+        // two leaps in a row, then its legs are tired and it can only pound
+        G_LEAP => { if g.king.winded > 0.55 && g.king.rampage <= 0.0 { begin(mut g, G_SLAM, 0) } else { leap(mut g, mut s, way) } },
         G_ROAR => { let wild = g.king.rage >= 1.0 && g.king.rampage <= 0.0
             roar_out(mut g, mut s, wild) },
         G_SHAKE => { begin(mut g, G_SHAKE, 0) },
@@ -121,16 +120,17 @@ fn roar_out(mut g: Sim, mut s: Stage, wild: bool) { begin(mut g, G_ROAR, if wild
     let at = floor_of(g) + vec3(0.0, 1.9, 0.0) + ahead(g) * 0.7
     s.tell(E_ROAR, at, ahead(g), if wild { 1.0 } else { 0.7 }, 0) }
 
-/// Where the leap goes: to the thickest of them in that direction, four to ten metres off.
+/// Where the leap goes: to the thickest of them in that direction, four to ten metres off, less when it is out of breath.
 fn leap(mut g: Sim, mut s: Stage, way: f32) {
-    let mut best = g.king.pos + from_heading(way) * 6.5
+    let most = 10.5 - g.king.winded * 4.0
+    let mut best = g.king.pos + from_heading(way) * (most * 0.62)
     let mut worth = 0.5
     for k in 0usize..MEN { if g.man[k].gone || s.man[k].doing == S_CLING || s.man[k].doing == S_HELD { continue }
         let p = place_of(g, k.to_i32()) + g.man[k].vel * (LEAP_TIME * 0.5)
         let d = p - g.king.pos
         let l = len2(d)
         let off = abs(wrap_angle(heading(d) - way))
-        if l < 3.0 || l > 10.5 || off > 0.6 { continue }
+        if l < 3.0 || l > most || off > 0.6 { continue }
         let mut v = 1.0 - off * 0.9
         for m in 0usize..MEN { if !g.man[m].gone && dist_sq(place_of(g, m.to_i32()), p) < 7.0 { v += 0.5 } }
         if v > worth { worth = v
@@ -138,6 +138,7 @@ fn leap(mut g: Sim, mut s: Stage, way: f32) {
     let l = len2(best)
     if l > MEADOW - 2.0 { best = best * ((MEADOW - 2.0) / l) }
     begin(mut g, G_LEAP, 0)
+    g.king.winded = min(g.king.winded + 0.40, 1.0)
     g.king.leap_to = best
     g.king.vel = (best - g.king.pos) * (1.0 / LEAP_TIME)
     g.king.up_vel = LEAP_PULL * LEAP_TIME * 0.5
@@ -162,14 +163,16 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let strong = (1.0 - g.king.weight * 0.62) * (if wild { 1.22 } else { 1.0 })
     let go = w.go * min(1.0, 1.0 / max(len2(w.go), 0.001))
     let ease_ = len2(go)
-    let way = way_of(w)
+    let way = wished(w)
     let running = w.run && ease_ > 0.4 && (act == G_MOVE || act == G_CHARGE || act == G_HOLD)
     // how much of its legs each act leaves it
     let legs = match act { G_MOVE => 1.0, G_CHARGE => 1.0, G_HOLD => 0.92, G_SWIPE => 0.42, G_GRAB => 0.45, G_THROW => 0.3, G_SHAKE => 0.35, G_HURT => 0.25, _ => 0.0 }
     let top = (if running { RUN - 1.4 * g.king.winded } else { WALK }) * strong * legs * ease_
     let speed = len2(g.king.vel)
     let charging = act == G_CHARGE
-    if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
+    if act == G_THROW { // it winds up toward where it will throw
+        if g.king.since < ape_act(G_THROW, 0).hit_from { g.king.yaw = turn_to(g.king.yaw, g.king.throw_yaw, 15.0 * dt) } }
+    else if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
         // it turns on the spot in an instant and leans into a charge
         let rate = if charging { 3.4 } else if act == G_SWIPE || act == G_GRAB { 2.5 } else { 11.0 - min(speed, 6.0) * 0.8 }
         let was = g.king.yaw

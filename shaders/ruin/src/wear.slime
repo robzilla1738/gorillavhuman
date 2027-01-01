@@ -43,7 +43,8 @@ pub struct Coat { pub ink: vec4, pub lean: vec3, pub z: f32, pub w: f32 }
 
 pub fn steep(c: vec2) -> vec2 { (c - vec2(0.5)) * 4.0 }
 pub fn bent(n: vec3, lean: vec3) -> vec3 { unit(n - (lean - n * dot(lean, n))) }
-pub fn shares(n: vec3) -> vec3 { let a = max(abs(n) - vec3(0.28), vec3(0.0))
+/// `sharp` (up to 0.55): the more, the fewer places take from more than one side.
+pub fn shares(n: vec3, sharp: f32) -> vec3 { let a = max(abs(n) - vec3(sharp), vec3(0.0))
     let k = a * a
     k * (1.0 / max(k.x + k.y + k.z, 0.00001)) }
 /// Letters over the ground paint: black, red, cream, green.

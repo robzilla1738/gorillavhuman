@@ -309,9 +309,9 @@ fn stand(w: ApeWalk, a: ApeWant, mut p: Pose) { let still = 1.0 - w.moving
     p.v[C_PELVIS + 2usize] += lazy * 0.05 * over
     p.v[C_CHEST + 2usize] -= lazy * 0.05 * sine(t * 0.53 - 0.5)
     p.v[C_CHEST + 1usize] += lazy * 0.06 * sine(t * 0.31 + 0.7)
-    p.v[C_CHEST] += 0.05 * a.rage + 0.05 * a.breath - 0.06
+    p.v[C_CHEST] += 0.05 * a.rage + 0.05 * a.breath - 0.08
     // its head stands well over its shoulders
-    p.v[C_NECK] += 0.14 * a.rage + 0.16 * a.breath - 0.50
+    p.v[C_NECK] += 0.14 * a.rage + 0.16 * a.breath - 0.44
     p.v[C_HEAD + 1usize] += lazy * (1.0 - a.rage) * 0.28 * sine(t * 0.43 + sine(t * 0.21) * 2.0)
     p.v[C_HEAD + 2usize] += lazy * 0.06 * sine(t * 0.27)
     for k in 0usize..2usize { p.v[C_SHRUG + k] += 0.22 * a.rage + 0.10 * a.breath }

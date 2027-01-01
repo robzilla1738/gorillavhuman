@@ -38,10 +38,11 @@ fn combed(bone: i32, p: vec3, n: vec3) -> vec3 {
     if bone == A_PELVIS || bone == A_WAIST { return dir3(vec3((0.10 + 0.25 * sat(n.x)) * out, -0.30 - 0.9 * sat(1.0 - n.y), -0.80)) }
     if bone == A_CHEST { return dir3(vec3((0.22 * sat(n.x) + 0.10) * out, -0.25 - 0.9 * sat(1.0 - n.y), -0.75)) }
     if is_of(bone, A_CLAV) { return dir3(vec3(0.55, -0.55, -0.60)) }
-    if bone == A_NECK { return dir3(vec3(0.20 * out, -0.45, -0.85)) }
+    // down the nape, which faces straight back: combed back as well it would stand off in a whorl
+    if bone == A_NECK { return dir3(vec3(0.20 * out, -0.82, -0.50)) }
     if bone == A_HEAD || bone == A_BROW || bone == A_LIP { let crown = ramp(1.62, 1.78, p.y)
         let rear = ramp(0.62, 0.44, p.z)
-        return dir3(blend3(vec3(0.22, -0.55, -0.80), vec3(0.10, blend(0.55, -0.45, rear), -0.85), crown)) }
+        return dir3(blend3(vec3(0.22 * out, -0.82, -0.52), vec3(0.10 * out, blend(0.55, -0.85, rear), -0.85), crown)) }
     if bone == A_JAW { return dir3(vec3(0.20, -0.75, -0.65)) }
     if is_of(bone, A_ARM) { return dir3(vec3(0.10 + 0.15 * n.x, -1.0, -0.30)) }
     if is_of(bone, A_FOREARM) { return dir3(vec3(0.12, 0.10, -1.0)) }

@@ -103,9 +103,13 @@ middle of the clearing.
 
 ## How loud things are to each other
 
+The game tells the speaker facts, once a frame (the records are listed at the top of `packages/speaker/src/hear.slime`); what is to be heard of them the speaker decides. Who decides what: `hear` who has to make a
+sound of it, `arena` what the crowd as a whole makes of it (it gasps, pities, cheers, charges with one cry, chants to the beat of a deed, holds its breath), `gear` how the tower, the booth, the gate, the
+merry-go-round and the truck sound, `blows` everything that strikes. A new event, thing (`P_*`) or obstacle (`O_*`) is silent or sounds of plain wood until it has a line there.
+
 The crowd, the wood and the music are the bed, and the bed makes way: `world_tick` and `tune` in `packages/speaker/src/lib.slime` turn it down while he roars, for an instant at each heavy blow, and the more the
-hotter the fight is. Measured over a minute of a real fight: a strong hit stands 9 dB out of the quarter second before it, with its weight below 120 Hz and a click above 2 kHz; a full roar 8 to 10 dB out of
-the second and a half before it, and 12 to 19 dB over the bed. The middle of a fight lies near -17 LUFS, its quiet tenth near -23. Whoever adds a sound should keep those distances, rather than turn things up.
+hotter the fight is. Two silences are kept free on purpose: the one before both fists come down, and the one after something too large to shout at. What is near is dry and full, what is far is thin, dull and
+wet (`place`). @LOUD@
 
 ## Budgets (a middling laptop, 1080p, 60 frames)
 

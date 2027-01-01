@@ -242,6 +242,8 @@ pub fn crush(mut b: Bank, at: vec3, way: vec3) { slam(mut b, at, 1.0)
 /// A thing of boards or iron flies to pieces at one blow.
 @no_alloc
 pub fn burst(mut b: Bank, at: vec3, which: i32) { match which {
+    SITE_TOWER => { shatter(mut b, at, 0.8, P_ROOF)
+        creak(mut b, at, 1.0) },
     SITE_BOOTH => { shatter(mut b, at, 1.0, P_CRATE)
         against(mut b, at, 1.0, O_KIOSK)
         b.brush(at, 18.0, 0.8, 0.9)

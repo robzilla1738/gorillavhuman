@@ -7,14 +7,16 @@ mod mend
 mod fold
 mod ends
 mod body
+mod mask
+mod bone
 mod head
-mod hair
+
 mod cast
 use body.*
 use cast.*
 
 pub const BODIES: i32 = 11
-pub const HEADS: i32 = 12
+
 pub fn folk_many() -> i32 { BODIES + HEADS }
 /// "body0", "body1", ... then "head0", ...
 pub fn folk_name(k: i32) -> String { if k < BODIES { "body{k}" } else { "head{k - BODIES}" } }

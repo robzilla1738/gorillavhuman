@@ -1,0 +1,432 @@
+//! A face as a net. One net of some three thousand corners is laid over one head of clay, with rings round the eyes, the mouth and the nostrils, and
+//! every head of the game is that same net pulled into another shape (see bone.slime). So a corner means the same place in every face: where it
+//! lies in the first one, in metres, is kept in the corner, and the shader paints lips, brows, lashes and stubble by it.
+//! Everything is measured in millimetres from the line between the pupils: x to the left, y up, z to the front.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+use crate.mend.*
+
+/// Middle of the left eye, and how large the ball is.
+pub const EYE: vec3 = vec3(0.0315, 1.683, 0.0765)
+pub const BALL: f32 = 0.0121
+pub fn nd(x: f32, y: f32, z: f32, r: f32) -> vec4 { vec4(x * 0.001, EYES + y * 0.001, z * 0.001, r * 0.001) }
+pub fn r3(x: f32, y: f32, z: f32) -> vec3 { vec3(x * 0.001, y * 0.001, z * 0.001) }
+
+// ---------------------------------------------------------------- the first head, in clay, without ears, eyelids and lips
+pub fn first_clay() -> Clay {
+    let mut c = clay(0.0025, H_PAIRS)
+    c.hush = 0.05
+    let g = glaze(0xffffffu32, M_SKIN, H_HEAD)
+    let front = vec3(0.0, 0.0, 1.0)
+    // ---- skull: a long egg, widest behind the ears, and the forehead
+    c.add(egg(mm(0.0, 37.0, -12.0), r3(74.0, 74.5, 90.0)), g)
+    c.add(egg(mm(0.0, 43.0, 36.0), r3(57.0, 49.0, 58.5)).melt(0.034), g)
+    c.add(egg(mm(0.0, -18.0, -44.0), r3(52.0, 52.0, 42.0)).melt(0.034), g)
+    c.twin = true
+    c.add(egg(mm(44.0, 22.0, -34.0), r3(31.0, 46.0, 50.0)).melt(0.034), g)
+    c.add(egg(mm(46.0, 12.0, 34.0), r3(17.5, 30.0, 30.0)).melt(0.034), g)
+    // ---- jaw: from below the ear down to its angle and forward to the chin
+    c.add(tube([nd(54.0, -22.0, 0.0, 12.0), nd(49.0, -56.0, 2.0, 10.0), nd(44.0, -78.0, 14.0, 10.0), nd(33.0, -94.0, 46.0, 10.0), nd(18.0, -104.0, 72.0, 10.5), nd(5.0, -106.0, 80.0, 12.0)]).melt(0.020), g)
+    c.twin = false
+    // ---- the middle of the face: upper jaw, mouth, chin
+    c.add(egg(mm(0.0, -38.0, 42.0), r3(50.0, 54.0, 50.0)).melt(0.026), g)
+    c.add(egg(mm(0.0, -66.0, 71.0), r3(30.0, 28.0, 30.5)).melt(0.022), g)
+    c.add(egg(mm(0.0, -88.0, 58.0), r3(35.0, 27.0, 29.0)).melt(0.020), g)
+    c.add(egg(mm(0.0, -105.0, 81.0), r3(18.0, 12.5, 15.5)).melt(0.010), g)
+    c.twin = true
+    // ---- cheekbone and its arch to the ear, flesh of the cheek, the muscle that bites
+    c.add(egg(mm(41.0, -19.0, 57.0), r3(17.5, 12.5, 20.0)).turned(0.0, 0.55, -0.15).melt(0.024), g)
+    c.add(limb(mm(54.0, -15.0, 44.0), mm(64.0, -13.0, 4.0), 0.0085, 0.0080).melt(0.022), g)
+    c.add(egg(mm(28.0, -40.0, 65.0), r3(20.0, 24.0, 21.0)).melt(0.026), g)
+    c.add(egg(mm(42.0, -58.0, 26.0), r3(14.5, 30.0, 27.0)).turned(0.15, 0.0, 0.0).melt(0.028), g)
+    c.add(egg(mm(31.0, -66.0, 60.0), r3(15.0, 20.0, 22.0)).melt(0.026), g)
+    // ---- the bone over the eyes and its outer corner, the bone under them
+    c.add(tube([nd(5.0, 13.0, 90.0, 8.0), nd(16.0, 15.0, 88.5, 8.5), nd(31.0, 17.0, 83.0, 8.0), nd(44.0, 13.0, 70.5, 6.5), nd(52.0, 3.0, 57.0, 6.0), nd(51.0, -11.0, 54.0, 6.5)]).melt(0.016), g)
+    c.add(tube([nd(17.0, -13.0, 80.0, 5.0), nd(30.0, -17.0, 78.0, 6.0), nd(43.0, -13.0, 68.0, 6.0)]).melt(0.014), g)
+    // ---- sockets
+    c.cut(egg(mm(31.5, -1.0, 93.0), r3(17.5, 11.5, 14.0)).turned(0.0, 0.34, 0.0).melt(0.012))
+    c.cut(egg(mm(16.5, -1.0, 94.0), r3(4.5, 9.0, 8.0)).melt(0.014))
+    c.twin = false
+    // ---- nose: the narrow bone, gristle, the ball of the tip, the wings, the bridge between the nostrils
+    c.add(tube([nd(0.0, 11.0, 86.0, 7.0), nd(0.0, 2.0, 84.5, 6.2), nd(0.0, -12.0, 91.5, 6.4), nd(0.0, -24.0, 99.5, 7.2), nd(0.0, -34.0, 104.0, 7.6), nd(0.0, -41.0, 107.5, 8.4)]).oval(1.0, 1.05, front).melt(0.010), g)
+    c.twin = true
+    c.add(limb(mm(5.0, -9.0, 84.0), mm(8.5, -34.0, 92.0), 0.0060, 0.0078).melt(0.012), g)
+    c.add(orb(mm(3.2, -41.0, 109.5), 0.0076).melt(0.006), g)
+    c.add(egg(mm(12.0, -42.0, 99.0), r3(5.4, 7.0, 9.6)).turned(0.12, 0.34, 0.14).melt(0.0042), g)
+    c.twin = false
+    c.add(limb(mm(0.0, -45.0, 110.0), mm(0.0, -49.0, 99.5), 0.0042, 0.0050).melt(0.0055), g)
+    // the small valley over the lip
+    c.cut(limb(mm(0.0, -54.0, 108.6), mm(0.0, -63.0, 109.6), 0.0026, 0.0032).melt(0.0046))
+    // ---- neck: throat, the two cords from behind the ears to the notch, the slope to the shoulders
+    let n = glaze(0xffffffu32, M_SKIN, H_NECK)
+    c.add(tube([nd(0.0, -40.0, -26.0, 44.0), nd(0.0, -95.0, -22.0, 47.0), nd(0.0, -140.0, -22.0, 51.0), nd(0.0, -190.0, -28.0, 58.0), nd(0.0, -236.0, -33.0, 68.0)]).oval(1.06, 1.0, front).melt(0.020), n)
+    c.add(tube([nd(0.0, -112.0, 24.0, 17.0), nd(0.0, -150.0, 17.0, 17.0), nd(0.0, -200.0, 14.0, 16.0)]).melt(0.018), n)
+    c.twin = true
+    c.add(tube([nd(54.0, -38.0, -18.0, 7.0), nd(46.0, -95.0, -4.0, 8.5), nd(30.0, -158.0, 16.0, 7.5), nd(11.0, -208.0, 27.0, 5.5)]).melt(0.014), n)
+    c.add(limb(mm(22.0, -140.0, -50.0), mm(92.0, -220.0, -36.0), 0.025, 0.020).melt(0.030), n)
+    c.add(limb(mm(12.0, -212.0, 20.0), mm(95.0, -211.0, 2.0), 0.0065, 0.0080).melt(0.020), n)
+    c.twin = false
+    c.add(egg(mm(0.0, -138.0, 33.0), r3(6.0, 10.0, 5.5)).melt(0.012), n)
+    c }
+fn gauge_at(c: Clay, p: vec3) -> f32 { c.gauge(p, c.all, 0usize, c.all.len(), false) }
+fn slope_at(c: Clay, p: vec3) -> vec3 { dir3(c.slope(p, 0.0004, c.all, 0usize, c.all.len())) }
+/// The nearest spot of the surface, or nearly.
+fn onto(c: Clay, q: vec3) -> vec3 { let mut p = q
+    for i in 0..7 { let d = gauge_at(c, p)
+        if abs(d) < 0.00004 { break }
+        p = p - slope_at(c, p) * d }
+    p }
+/// Where a line that comes from the front at x, y (in millimetres) meets the clay.
+pub fn front_at(c: Clay, x: f32, y: f32) -> vec3 { let mut p = mm(x, y, 132.0)
+    for i in 0..60 { let d = gauge_at(c, p)
+        if d < 0.00005 { break }
+        p.z = p.z - max(d * 0.85, 0.00005) }
+    p }
+
+// ---------------------------------------------------------------- the net
+/// What a corner of the net is for.
+pub const N_SKIN: i32 = 0
+pub const N_LID: i32 = 1
+pub const N_LIP: i32 = 2
+pub const N_MOUTH: i32 = 3      // behind the lips
+pub const N_NOSTRIL: i32 = 4
+/// The left half of a face and then both: places, what each is for, how lids and jaw carry it.
+pub struct Net { pub at: Vec<vec3>, pub part: Vec<i32>, pub lid: Vec<f32>, pub jaw: Vec<f32>, pub ring: Vec<i32>, pub step: Vec<i32>, pub tri: Vec<i32>, pin: Vec<bool>, pub other: Vec<i32>, pub half: i32, pub ear: i32 }
+const COLS: i32 = 28
+const ROWS: i32 = 47
+/// Corners of the grid; those of the rings come after them.
+pub const GRID: usize = 1317usize
+/// How far round each column begins, in degrees from the front.
+const ROUND: [f32; 28] = [0.0, 1.9, 3.8, 5.7, 7.6, 9.6, 11.8, 14.2, 17.0, 20.2, 23.8, 27.8, 32.2, 37.0, 42.4, 48.4, 55.0, 62.3, 70.3, 79.0, 89.0, 100.0, 113.0, 127.0, 141.0, 155.0, 168.0, 180.0]
+/// For each row: height and depth in front, height and depth behind, half the width.
+const ROW: [[f32; 5]; 47] = [
+    [-232.0, 36.0, -216.0, -98.0, 76.0], [-214.0, 31.0, -196.0, -88.0, 64.0], [-196.0, 30.0, -178.0, -81.0, 58.0], [-178.0, 31.0, -160.0, -76.0, 54.0], [-160.0, 33.0, -143.0, -73.0, 53.0],
+    [-144.0, 38.0, -126.0, -71.0, 52.0], [-131.0, 42.0, -110.0, -70.0, 52.0], [-124.0, 54.0, -96.0, -71.0, 52.0], [-120.5, 66.0, -84.0, -73.0, 53.0], [-119.0, 77.0, -73.0, -76.0, 55.0],
+    [-117.0, 88.0, -63.0, -79.0, 56.0], [-112.0, 96.0, -54.0, -82.0, 58.0], [-106.0, 99.0, -46.0, -85.0, 59.0], [-100.0, 98.0, -38.0, -88.0, 60.0], [-94.0, 95.0, -31.0, -90.0, 61.0],
+    // mouth: rows 15 to 21
+    [-90.0, 95.0, -24.0, -92.0, 62.0], [-84.0, 98.0, -18.0, -94.0, 63.0], [-78.0, 101.0, -12.0, -95.0, 64.0], [-72.0, 102.0, -6.0, -96.0, 65.0], [-66.0, 103.0, 0.0, -97.0, 66.0], [-61.0, 103.0, 5.0, -98.0, 67.0], [-57.0, 103.0, 10.0, -99.0, 68.0],
+    [-53.0, 103.0, 15.0, -100.0, 69.0], [-50.5, 105.0, 19.0, -101.0, 69.5], [-50.0, 109.0, 23.0, -101.0, 70.0], [-48.5, 113.0, 27.0, -102.0, 70.0], [-46.0, 116.5, 31.0, -102.0, 70.5], [-42.0, 118.0, 35.0, -102.0, 71.0], [-37.5, 115.5, 39.0, -102.0, 71.5], [-32.5, 112.0, 43.0, -101.0, 72.0], [-27.0, 108.5, 47.0, -101.0, 72.5],
+    // eyes: rows 31 to 37
+    [-21.0, 105.0, 51.0, -100.0, 73.0], [-15.0, 102.0, 55.0, -99.0, 73.0], [-9.0, 98.5, 59.0, -97.0, 73.0], [-3.5, 95.5, 63.0, -95.0, 73.5], [2.0, 94.0, 67.0, -92.0, 74.0], [7.5, 95.0, 71.0, -89.0, 74.0], [13.0, 97.0, 75.0, -86.0, 74.0],
+    [20.0, 98.0, 79.0, -82.0, 74.0], [29.0, 97.5, 83.0, -77.0, 73.5], [39.0, 96.0, 87.0, -72.0, 73.0], [50.0, 93.0, 91.0, -66.0, 71.0], [62.0, 87.0, 95.0, -59.0, 67.0], [75.0, 77.0, 99.0, -51.0, 61.0], [88.0, 62.0, 103.0, -42.0, 51.0], [100.0, 42.0, 107.0, -31.0, 36.0], [109.0, 18.0, 110.0, -18.0, 18.0]]
+/// How far apart corners should lie, in millimetres.
+fn grain_at(p: vec3) -> f32 { let x = abs(p.x) * 1000.0
+    let y = (p.y - EYES) * 1000.0
+    let z = p.z * 1000.0
+    if z < 0.0 { return 13.0 }
+    let nose = len3(vec3(x * 0.9, (y + 40.0) * 0.8, (z - 108.0) * 0.5))
+    let eye = len2(vec2(x - 31.0, (y + 1.0) * 1.2))
+    let mouth = len2(vec2(x * 0.8, y + 74.0))
+    let g = min(min(1.5 + nose * 0.075, 2.8 + max(eye - 18.0, 0.0) * 0.10), 3.0 + max(mouth - 20.0, 0.0) * 0.10)
+    min(g, 9.0) + ramp(30.0, 0.0, z) * 4.0 }
+fn len3(v: vec3) -> f32 { sqrt(v.x * v.x + v.y * v.y + v.z * v.z) }
+
+fn place(i: i32, j: i32) -> i32 { j * COLS + i }
+impl Net {
+    fn put(mut self, p: vec3, part: i32, ring: i32, step: i32) -> i32 { self.at.push(p)
+        self.part.push(part)
+        self.lid.push(0.0)
+        self.jaw.push(0.0)
+        self.ring.push(ring)
+        self.step.push(step)
+        self.pin.push(true)
+        self.at.len().to_i32() - 1 }
+    fn face(mut self, a: i32, b: i32, c: i32) { self.tri.push(a)
+        self.tri.push(b)
+        self.tri.push(c) }
+    /// A strip between two lines of corners that go round clockwise, `a` inside.
+    fn strip(mut self, a: [i32], b: [i32]) { for k in 0usize..a.len() - 1usize { let p = self.at[a[k].to_usize()] - self.at[b[k + 1usize].to_usize()]
+            let q = self.at[a[k + 1usize].to_usize()] - self.at[b[k].to_usize()]
+            if dot3(p, p) < dot3(q, q) { self.face(a[k], a[k + 1usize], b[k + 1usize])
+                self.face(a[k], b[k + 1usize], b[k]) } else { self.face(a[k], a[k + 1usize], b[k])
+                self.face(a[k + 1usize], b[k + 1usize], b[k]) } } }
+}
+// The holes in the net: columns and rows of their edges.
+const EYE_I0: i32 = 5
+const EYE_I1: i32 = 13
+const EYE_J0: i32 = 31
+const EYE_J1: i32 = 37
+const LIP_I: i32 = 9
+const LIP_J0: i32 = 15
+const LIP_J1: i32 = 21
+const NOS_I0: i32 = 1
+const NOS_I1: i32 = 3
+const NOS_J0: i32 = 23
+const NOS_J1: i32 = 25
+pub const LIDS: i32 = 28      // corners once round an eye
+pub const LIPS: i32 = 25      // corners half round the mouth
+fn hole(i: i32, j: i32) -> bool { i >= EYE_I0 && i < EYE_I1 && j >= EYE_J0 && j < EYE_J1 || i < LIP_I && j >= LIP_J0 && j < LIP_J1 || i >= NOS_I0 && i < NOS_I1 && j >= NOS_J0 && j < NOS_J1 }
+
+// ---------------------------------------------------------------- lids and lips
+/// How an eye is cut: see Face in bone.slime.
+@copy pub struct Slit { pub lid: f32, pub low: f32, pub tilt: f32, pub fold: f32, pub hood: f32, pub epi: f32 }
+pub fn plain_slit() -> Slit { Slit { lid: 0.0, low: 0.0, tilt: 0.0, fold: 1.0, hood: 0.0, epi: 0.0 } }
+const WIDE: f32 = 14.8      // half as long as the slit between the lids
+/// Edge of a lid `a` millimetres outward from the pupil: `up` the upper one.
+fn lid_edge(a: f32, up: bool, e: Slit) -> f32 { let t = clamp(a / WIDE, -1.0, 1.0)
+    let line = (0.9 + e.tilt * 0.6) * t - 0.6 * ramp(-0.55, -1.0, t) - e.tilt * 0.2
+    if up { let s = t + 0.10 * (1.0 - t * t)
+        line + (4.7 - e.lid) * pow(max(1.0 - s * s, 0.0), 0.72 + 0.25 * e.epi) - e.hood * 1.2 * ramp(0.0, 0.9, t) * (1.0 - t * t) } else { let s = t - 0.10 * (1.0 - t * t)
+        line - (5.6 - e.low) * pow(max(1.0 - s * s, 0.0), 0.80) } }
+/// Depth of the lids in front of the middle of the eye, for a spot `a`, `b` from it and a skin `r` from it.
+fn lid_deep(a: f32, b: f32, r: f32) -> f32 { let k = if a < 0.0 { 0.80 } else { 0.86 }
+    let q = r * r - a * a * k - b * b
+    (if q > 9.0 { sqrt(q) } else { 1.5 + q / 6.0 }) - (if a > 0.0 { 2.6 } else { 1.0 }) * sq(a / WIDE) }
+/// Where corner `k` of ring `ring`, 0 to 5, of the lids lies, from the middle of the eye. Ring 0 touches the ball, 1 is the outer edge of the lid,
+/// 4 the bottom of its fold, 5 the flesh over it.
+pub fn lid_place(ring: i32, k: i32, e: Slit) -> vec3 { let half = LIDS / 2
+    let over = k <= half
+    let f = (if over { k.to_f32() / half.to_f32() } else { (LIDS - k).to_f32() / half.to_f32() }) * PI
+    let a = 0.0 - WIDE * cosine(f)
+    let bow = max(sine(f), 0.0)
+    let edge = lid_edge(a, over, e)
+    let side = if k == 0 || k == half { 0.0 } else if over { 1.0 } else { -1.0 }
+    let inner = ramp(-0.4, -1.0, a / WIDE) * e.epi
+    let tall = if over { 1.0 - 0.45 * e.hood + (1.0 - e.fold) * 0.25 } else { 1.0 }
+    match ring {
+        0 => vec3(a, edge - side * 0.1, lid_deep(a, edge, 13.0)),
+        1 => vec3(a * 1.01, edge + side * 0.45, lid_deep(a, edge, 14.5) + inner * 0.8),
+        2 => { let b = edge + side * (if over { 1.9 * tall } else { 2.0 }) * (0.25 + 0.75 * bow)
+            vec3(a * 1.02, b - inner * 0.6, lid_deep(a, b, 14.9 + 0.5 * (1.0 - e.fold)) + inner * 1.3) },
+        3 => { let b = edge + side * (if over { 3.3 * tall } else { 4.0 }) * (0.22 + 0.78 * bow)
+            vec3(a * 1.04, b - inner * 1.4, lid_deep(a, b, if over { 14.9 + 0.9 * (1.0 - e.fold) } else { 14.8 }) + inner * 1.6) },
+        4 => { let b = edge + side * (if over { 4.1 * tall } else { 5.6 }) * (0.22 + 0.78 * bow)
+            vec3(a * 1.06, b - inner * 1.8, lid_deep(a, b, 14.9 + 1.4 * (1.0 - e.fold)) - (if over { 1.0 * e.fold } else { 0.25 }) + inner * 1.8) },
+        _ => { let b = edge + side * (if over { 4.9 * tall - 1.0 * e.hood * ramp(-0.3, 0.7, a / WIDE) } else { 7.4 }) * (0.24 + 0.76 * bow)
+            vec3(a * 1.09, b - inner * 2.0, lid_deep(a, b, if over { 16.4 + 1.0 * e.hood } else { 15.4 }) + inner * 1.8) } } }
+/// How far round the ball a lid's corner goes until the eye is shut, in turns of 0.9: above 0 down, below 0 up.
+pub fn lid_way(ring: i32, k: i32, e: Slit) -> f32 { let half = LIDS / 2
+    if ring > 4 || k == 0 || k == half { return 0.0 }
+    let a = lid_place(0, k, e).x
+    let low = lid_edge(a, false, e)
+    let meet = low + (lid_edge(a, true, e) - low) * 0.12
+    (atan2(lid_edge(a, k <= half, e), 12.0) - atan2(meet, 12.0)) / 0.9 * [1.0, 1.0, 0.72, 0.36, 0.12][ring.to_usize()] }
+/// The line where the lips meet, and their outer edges, `x` millimetres from the middle.
+pub const MOUTH: f32 = 25.5
+const LINE: f32 = -72.0
+pub fn seam(x: f32) -> f32 { let t = abs(x) / MOUTH
+    LINE + 1.6 * t * t * t - 0.9 * sq(sat(1.0 - abs(x) / 8.0)) + 0.5 * sq(sat(1.0 - abs(abs(x) - 9.0) / 7.0)) }
+fn lip_edge(x: f32, up: bool) -> f32 { let t = sat(abs(x) / MOUTH)
+    if up { seam(x) + 7.6 * pow(max(1.0 - t, 0.0), 0.80) * (1.0 + 0.35 * t) + 1.0 * small_hill((abs(x) - 5.5) / 4.0) - 0.9 * small_hill(x / 3.0) } else { seam(x) - 9.6 * pow(max(1.0 - t * t, 0.0), 0.75) * (1.0 - 0.12 * t) } }
+fn small_hill(x: f32) -> f32 { let k = max(1.0 - x * x * 0.30, 0.0)
+    k * k * k }
+/// Makes the net on the clay. Only the left half at first; the other is its mirror image.
+pub fn first_net(c: Clay) -> Net {
+    let mut n = Net { at: Vec.new(), part: Vec.new(), lid: Vec.new(), jaw: Vec.new(), ring: Vec.new(), step: Vec.new(), tri: Vec.new(), pin: Vec.new(), other: Vec.new(), half: 0, ear: 0 }
+    for j in 0..ROWS { let r = ROW[j.to_usize()]
+        for i in 0..COLS { let u = ROUND[i.to_usize()] * PI / 180.0
+            let back = 0.5 - 0.5 * cosine(u)
+            let mid = (r[1] + r[3]) * 0.5
+            let p = mm(r[4] * sine(u), blend(r[0], r[2], back), mid + (r[1] - r[3]) * 0.5 * cosine(u))
+            let k = n.put(p, N_SKIN, 0, 0)
+            n.pin[k.to_usize()] = false } }
+    let crown = n.put(mm(0.0, 112.0, -2.0), N_SKIN, 0, 0)
+    for j in 0..ROWS - 1 { for i in 0..COLS - 1 { if hole(i, j) { continue }
+            n.face(place(i, j), place(i + 1, j), place(i + 1, j + 1))
+            n.face(place(i, j), place(i + 1, j + 1), place(i, j + 1)) } }
+    for i in 0..COLS - 1 { n.face(place(i, ROWS - 1), place(i + 1, ROWS - 1), crown) }
+    eye_rings(mut n, c)
+    lip_rings(mut n, c)
+    nose(mut n)
+    settle_net(mut n, c)
+    nostril(mut n)
+    jaws(mut n)
+    n.ear = n.put(mm(70.0, -14.0, -6.0), N_SKIN, 0, 0)
+    both(mut n)
+    n }
+/// The ring of net corners round a hole, beginning at `from` and going round counterclockwise as seen from the front... inner side first, over the top.
+fn eye_loop() -> Vec<i32> { let mut v: Vec<i32> = Vec.new()
+    let m = (EYE_J0 + EYE_J1) / 2
+    for j in m..EYE_J1 { v.push(place(EYE_I0, j)) }
+    for i in EYE_I0..EYE_I1 { v.push(place(i, EYE_J1)) }
+    for j in 0..EYE_J1 - EYE_J0 { v.push(place(EYE_I1, EYE_J1 - j)) }
+    for i in 0..EYE_I1 - EYE_I0 { v.push(place(EYE_I1 - i, EYE_J0)) }
+    for j in EYE_J0..m { v.push(place(EYE_I0, j)) }
+    v }
+fn eye_rings(mut n: Net, c: Clay) {
+    let loop_ = eye_loop()
+    let half = LIDS / 2
+    let e = plain_slit()
+    let mut last: Vec<i32> = Vec.new()
+    for r in 0..9 { let ring = 8 - r
+        let mut now: Vec<i32> = Vec.new()
+        for k in 0..LIDS { let over = k <= half
+            let f = (if over { k.to_f32() / half.to_f32() } else { (LIDS - k).to_f32() / half.to_f32() }) * PI
+            let bow = max(sine(f), 0.0)
+            // the outermost lies on the bone round the eye, those between lead over to it
+            let p = if ring <= 5 { lid_place(ring, k, e) } else { let w = (ring - 5).to_f32() / 3.0
+                let rim = vec2((if k < half / 2 || k > LIDS - half / 2 { 17.5 } else { 21.0 }) * (0.0 - cosine(f)), if over { 1.5 + 14.0 * pow(bow, 0.8) } else { 0.5 - 17.0 * pow(bow, 0.8) })
+                let p5 = lid_place(5, k, e)
+                let q = vec2(blend(p5.x, rim.x, w), blend(p5.y, rim.y, w))
+                let z = front_at(c, EYE.x * 1000.0 + q.x, q.y).z * 1000.0 - EYE.z * 1000.0
+                vec3(q.x, q.y, blend(max(lid_deep(q.x, q.y, 16.6), z - 3.0), z, ease(w))) }
+            let at = EYE + p * 0.001
+            if ring == 8 { let i = loop_[k.to_usize()]
+                n.at[i.to_usize()] = at
+                n.pin[i.to_usize()] = true
+                now.push(i) } else { let i = n.put(at, if ring < 5 { N_LID } else { N_SKIN }, ring, k)
+                n.lid[i.to_usize()] = lid_way(ring, k, e)
+                now.push(i) } }
+        let begin = now[0usize]
+        now.push(begin)
+        if r > 0 { n.strip(now, last) }
+        last = now } }
+fn lip_loop() -> Vec<i32> { let mut v: Vec<i32> = Vec.new()
+    for i in 0..LIP_I { v.push(place(i, LIP_J1)) }
+    for j in 0..LIP_J1 - LIP_J0 { v.push(place(LIP_I, LIP_J1 - j)) }
+    for i in 0..LIP_I + 1 { v.push(place(LIP_I - i, LIP_J0)) }
+    v }
+/// Rings of the mouth: 0 deep inside .. 3 where the lips meet .. 6 the edge of the red .. 9 on the skin round it.
+fn lip_rings(mut n: Net, c: Clay) {
+    let loop_ = lip_loop()
+    let mut last: Vec<i32> = Vec.new()
+    for r in 0..10 { let ring = 9 - r
+        let mut now: Vec<i32> = Vec.new()
+        for k in 0..LIPS { let over = k <= LIPS / 2
+            let s = (if over { k } else { LIPS - 1 - k }).to_f32() / (LIPS / 2).to_f32()
+            let x = MOUTH * (0.55 * s + 0.45 * sine(s * PI * 0.5))
+            let t = x / MOUTH
+            let full = max(1.0 - t * t, 0.0)
+            let side = if k == LIPS / 2 { 0.0 } else if over { 1.0 } else { -1.0 }
+            let y0 = seam(x)
+            let y1 = lip_edge(x, over)
+            let z0 = front_at(c, x, y0).z * 1000.0 - 1.2
+            let p = match ring {
+                0 => vec3(x * 0.72, y0 + side * 10.0 * full, z0 - 38.0),
+                1 => vec3(x * 0.84, y0 + side * 9.0 * full, z0 - 20.0 + t * 3.0),
+                2 => vec3(x * 0.95, y0 + side * 3.0 * full, z0 - 6.0 + t * 3.0),
+                3 => vec3(x, y0 + side * 0.05, z0 - 1.2 + t * 0.6),
+                4 => vec3(x, blend(y0, y1, if over { 0.22 } else { 0.26 }), z0 + (if over { 3.6 } else { 3.6 }) * pow(full, 0.7)),
+                5 => vec3(x, blend(y0, y1, if over { 0.60 } else { 0.62 }), z0 + (if over { 4.2 } else { 2.9 }) * pow(full, 0.7)),
+                6 => vec3(x + t * 0.3, y1, z0 + (if over { 2.9 } else { -1.6 }) * full + 0.1),
+                _ => { let w = (ring - 6).to_f32() / 3.0
+                    let rim = vec2(35.0 * (0.45 * s + 0.55 * sine(s * PI * 0.5)), if over { LINE + 14.5 - 15.5 * pow(s, 2.6) } else { LINE - 18.5 + 17.5 * pow(s, 2.6) })
+                    let q = vec2(blend(x + 0.3 * t, rim.x, w), blend(y1, rim.y, w))
+                    let f = front_at(c, q.x, q.y)
+                    let z = f.z * 1000.0
+                    let own = z0 + (if over { 2.3 } else { -2.2 }) * full
+                    vec3(q.x, q.y, blend(own, z, ease(w))) } }
+            let at = mm(p.x, p.y, p.z)
+            if ring == 9 { let i = loop_[k.to_usize()]
+                n.at[i.to_usize()] = at
+                n.pin[i.to_usize()] = true
+                now.push(i) } else { now.push(n.put(at, if ring < 3 { N_MOUTH } else if ring < 7 { N_LIP } else { N_SKIN }, ring, k)) } }
+        if r > 0 { n.strip(now, last) }
+        last = now }
+    // the mouth is closed behind
+    let far_ = LIPS - 1
+    for k in 0..LIPS / 2 { if k < LIPS / 2 - 1 { n.face(last[k.to_usize()], last[(far_ - 1 - k).to_usize()], last[(k + 1).to_usize()]) }
+        n.face(last[k.to_usize()], last[(far_ - k).to_usize()], last[(far_ - 1 - k).to_usize()]) } }
+/// The lower half of the nose, set by hand: rows 22 (under it) to 29 of the grid, each from the middle outward over the ball of the tip, the crease, the
+/// wing and the crease behind the wing to the cheek.
+const NOSE: [[vec3; 9]; 8] = [
+    [vec3(0.0, -52.5, 104.0), vec3(3.3, -52.9, 104.0), vec3(6.6, -53.0, 103.0), vec3(9.8, -53.0, 101.9), vec3(12.6, -53.4, 100.3), vec3(15.0, -54.0, 99.2), vec3(17.2, -54.6, 98.4), vec3(19.6, -55.4, 97.6), vec3(22.6, -56.6, 96.4)],
+    [vec3(0.0, -50.4, 106.8), vec3(3.9, -50.3, 105.4), vec3(7.0, -50.6, 103.2), vec3(10.5, -50.4, 102.8), vec3(12.8, -50.8, 101.4), vec3(14.6, -51.4, 99.8), vec3(16.3, -52.0, 98.5), vec3(18.5, -52.8, 97.5), vec3(21.5, -54.0, 96.5)],
+    [vec3(0.0, -49.4, 111.6), vec3(3.0, -49.3, 109.5), vec3(6.0, -49.0, 110.0), vec3(11.6, -48.9, 105.8), vec3(13.5, -49.2, 104.3), vec3(15.3, -49.7, 101.6), vec3(16.7, -50.3, 98.8), vec3(18.0, -51.0, 96.9), vec3(21.0, -52.5, 96.3)],
+    [vec3(0.0, -48.0, 116.2), vec3(3.4, -48.2, 113.8), vec3(6.2, -47.9, 113.0), vec3(9.3, -47.5, 110.6), vec3(12.0, -47.4, 107.6), vec3(14.8, -47.9, 104.4), vec3(17.0, -48.6, 100.2), vec3(18.0, -49.2, 96.6), vec3(21.3, -50.0, 96.1)],
+    [vec3(0.0, -45.3, 119.0), vec3(3.7, -45.4, 118.2), vec3(6.8, -45.2, 115.6), vec3(9.2, -44.8, 112.0), vec3(10.9, -44.6, 108.2), vec3(14.2, -44.9, 106.0), vec3(17.5, -45.3, 101.0), vec3(18.4, -45.6, 96.2), vec3(21.8, -46.0, 95.8)],
+    [vec3(0.0, -41.5, 120.0), vec3(3.6, -41.5, 119.2), vec3(6.6, -41.5, 116.5), vec3(8.9, -41.4, 112.5), vec3(10.5, -41.2, 107.6), vec3(13.6, -40.9, 105.6), vec3(16.8, -40.8, 100.6), vec3(18.2, -40.8, 96.0), vec3(21.4, -41.0, 95.6)],
+    [vec3(0.0, -37.0, 117.6), vec3(3.3, -37.0, 116.6), vec3(6.0, -37.0, 113.8), vec3(8.3, -36.8, 109.6), vec3(10.0, -36.4, 105.2), vec3(12.4, -35.8, 102.8), vec3(15.2, -35.4, 98.8), vec3(17.8, -35.2, 95.9), vec3(21.3, -35.3, 95.1)],
+    [vec3(0.0, -32.0, 114.0), vec3(3.0, -32.0, 113.0), vec3(5.7, -31.9, 110.2), vec3(8.0, -31.6, 106.0), vec3(10.0, -31.2, 101.8), vec3(12.2, -30.8, 98.6), vec3(14.8, -30.5, 96.4), vec3(17.8, -30.3, 94.9), vec3(21.5, -30.2, 94.0)]]
+fn nose(mut n: Net) { for j in 0..8 { for i in 0..9 { let k = place(i, 22 + j).to_usize()
+            let p = NOSE[j.to_usize()][i.to_usize()]
+            n.at[k] = mm(p.x, p.y, p.z)
+            n.pin[k] = true } } }
+/// The dark of a nostril behind its rim.
+fn nostril(mut n: Net) {
+    let loop_ = [place(1, 23), place(1, 24), place(1, 25), place(2, 25), place(3, 25), place(3, 24), place(3, 23), place(2, 23)]
+    let mut last: Vec<i32> = Vec.new()
+    for k in 0usize..8usize { last.push(loop_[k]) }
+    last.push(loop_[0usize])
+    for ring in 1..4 { let mut now: Vec<i32> = Vec.new()
+        for k in 0usize..8usize { let p = n.at[loop_[k].to_usize()]
+            let m = mm(6.9, -49.2, 107.6)
+            let w = [0.0, 0.94, 0.80, 0.50][ring.to_usize()]
+            let up = [0.0, 1.0, 3.6, 8.0][ring.to_usize()]
+            let q = m + (p - m) * w
+            now.push(n.put(vec3(q.x, q.y + up * 0.001, q.z - up * 0.0004), N_NOSTRIL, ring, k.to_i32())) }
+        let begin = now[0usize]
+        now.push(begin)
+        n.strip(now, last)
+        last = now }
+    for k in 1usize..7usize { n.face(last[0usize], last[k + 1usize], last[k]) } }
+
+/// Lets the free corners find their places: evenly, as close as `grain_at` wants them, and on the clay.
+fn settle_net(mut n: Net, c: Clay) { for k in 0usize..n.at.len() { if !n.pin[k] { n.at[k] = onto(c, n.at[k]) } }
+    n.pin[place(0, 35).to_usize()] = true
+    relax(mut n, c, 70) }
+fn relax(mut n: Net, c: Clay, times: i32) {
+    let many = (COLS * ROWS + 1).to_usize()
+    for round in 0..times { let mut to: Vec<vec3> = Vec.with_capacity(many)
+        for k in 0usize..many { let p = n.at[k]
+            if n.pin[k] { to.push(p)
+                continue }
+            let i = k.to_i32() % COLS
+            let j = k.to_i32() / COLS
+            let mut sum = vec3(0.0)
+            let mut all = 0.0
+            if k + 1usize == many { for q in 0..COLS { let e = n.at[place(q, ROWS - 1).to_usize()]
+                    sum = sum + e
+                    sum = sum + vec3(0.0 - e.x, e.y, e.z)
+                    all += 2.0 } } else {
+                for q in 0..4 { let a = i + [1, -1, 0, 0][q.to_usize()]
+                    let b = j + [0, 0, 1, -1][q.to_usize()]
+                    if b < 0 { continue }
+                    let e = if b >= ROWS { n.at[many - 1usize] } else if a < 0 { let m = n.at[place(1, b).to_usize()]
+                        vec3(0.0 - m.x, m.y, m.z) } else if a >= COLS { let m = n.at[place(COLS - 2, b).to_usize()]
+                        vec3(0.0 - m.x, m.y, m.z) } else { n.at[place(a, b).to_usize()] }
+                    let w = 1.0 / grain_at((p + e) * 0.5)
+                    sum = sum + e * w
+                    all += w } }
+            let mut q = p + (sum * (1.0 / all) - p) * 0.75
+            if i == 0 || i == COLS - 1 || k + 1usize == many { q.x = 0.0 }
+            if j == 0 && k + 1usize < many { q.y = p.y }
+            to.push(q) }
+        for k in 0usize..many { if n.pin[k] { continue }
+            let j = k.to_i32() / COLS
+            let y = to[k].y
+            let mut p = onto(c, to[k])
+            if k.to_i32() % COLS == 0 || k.to_i32() % COLS == COLS - 1 { p.x = 0.0 }
+            if j == 0 { p.y = y }
+            n.at[k] = p } } }
+/// How much of the jaw each corner follows when the mouth opens.
+fn jaws(mut n: Net) { for k in 0usize..n.at.len() { let p = n.at[k]
+        let x = abs(p.x) * 1000.0
+        let y = (p.y - EYES) * 1000.0
+        let z = p.z * 1000.0
+        let under = seam(min(x, MOUTH)) - y
+        // below the line of the lips, and past the corners all that lies lower; not the neck, nor what is near the ear
+        let skin = ramp(-8.0, 22.0, under - max(x - 20.0, 0.0) * 0.35) * ramp(-150.0, -122.0, y) * ramp(6.0, 34.0, z + max(0.0 - y - 60.0, 0.0) * 0.5)
+        let t = sat(x / MOUTH)
+        let lower = n.step[k] > LIPS / 2
+        n.jaw[k] = if n.part[k] == N_LIP || n.part[k] == N_MOUTH || n.ring[k] >= 7 && y < -56.0 && y > -95.0 && x < 37.0 && n.part[k] == N_SKIN && near_mouth(n, k) {
+            // the lips hold together at the corners
+            let hold = pow(max(1.0 - pow(t, 2.4), 0.0), 0.6)
+            let out = ramp(6.0, 9.0, n.ring[k].to_f32())
+            let want = if n.step[k] == LIPS / 2 { 0.36 } else if lower { 0.36 + 0.64 * hold } else { 0.36 * (1.0 - hold) }
+            blend(want, skin, out) } else { skin } } }
+fn near_mouth(n: Net, k: usize) -> bool { n.ring[k] >= 7 && k >= (COLS * ROWS + 1).to_usize() && abs(n.at[k].x) < 0.037 && n.at[k].y < EYES - 0.050 }
+/// Adds the right half. Corners in the middle belong to both.
+fn both(mut n: Net) { let many = n.at.len()
+    n.half = many.to_i32()
+    for k in 0usize..many { let p = n.at[k]
+        if abs(p.x) < 0.00001 { n.other.push(k.to_i32())
+            n.at[k] = vec3(0.0, p.y, p.z) } else { n.other.push(n.at.len().to_i32())
+            let part = n.part[k]
+            let ring = n.ring[k]
+            let step = n.step[k]
+            n.put(vec3(0.0 - p.x, p.y, p.z), part, ring, step)
+            let q = n.at.len() - 1usize
+            let lid = n.lid[k]
+            let jaw = n.jaw[k]
+            n.lid[q] = lid
+            n.jaw[q] = jaw } }
+    let t = n.tri.len()
+    let mut i = 0usize
+    while i < t { let a = n.other[n.tri[i].to_usize()]
+        let b = n.other[n.tri[i + 1usize].to_usize()]
+        let c = n.other[n.tri[i + 2usize].to_usize()]
+        n.face(a, c, b)
+        i += 3usize } }

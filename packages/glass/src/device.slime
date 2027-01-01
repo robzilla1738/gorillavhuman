@@ -82,7 +82,7 @@ pub struct Device {
     pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 256],
     pub asked: i32, pub ready: i32, pub broken: i32,
     now_pipe: i32, now_how: i32, now_arrays: i32, taps: [i32; 32],
-    sizes: [i32; 32],
+    made: [bool; 32],
     pub draws: i32, pub triangles: i32,
 }
 
@@ -460,10 +460,13 @@ impl Device {
         l.i(h) }
 
     // ------------------------------------------------------------ buffers
+    /// Each is made once, however often there is nothing to put into it.
+    fn buffer(mut self, mut l: Link, b: i32) { if self.made[b.to_usize()] { return }
+        self.made[b.to_usize()] = true
+        l.call_to(GL, N_CREATE_BUFFER, BUF + b, 0) }
     /// Uniform slot `n` (0..7) gets `words` numbers: put them in right after this, with `l.put`.
     pub fn uniforms(mut self, mut l: Link, n: i32, words: i32) {
-        if self.sizes[n.to_usize()] == 0 { l.call_to(GL, N_CREATE_BUFFER, BUF + n, 0) }
-        self.sizes[n.to_usize()] = words
+        self.buffer(mut l, n)
         l.call(GL, N_BIND_BUFFER_BASE, 3)
         l.i(UNIFORM_BUFFER)
         l.i(n)
@@ -475,8 +478,7 @@ impl Device {
     /// Stream `n` (0..15) gets `words` numbers for instances: put them in right after this, then call `streamed`.
     pub fn stream(mut self, mut l: Link, n: i32, words: i32) {
         let b = 8 + n
-        if self.sizes[b.to_usize()] == 0 { l.call_to(GL, N_CREATE_BUFFER, BUF + b, 0) }
-        self.sizes[b.to_usize()] = words
+        self.buffer(mut l, b)
         l.call(GL, N_BIND_BUFFER, 2)
         l.i(ARRAY_BUFFER)
         l.h(BUF + b)

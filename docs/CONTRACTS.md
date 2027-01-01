@@ -135,6 +135,52 @@ before it, a slam or a landing 12 to 22, a full roar 3 to 10 dB out of the secon
 - The step of the fight under 4 ms, all else on the processor under 3 ms. No memory is ever asked for while playing: fixed arrays only.
 - The page under 12 MB, ready in under five seconds. Shaders that no package asks for stay out of it.
 
+## What a frame costs
+
+Counted, not timed. A browser that counts sums (one addition, multiplication or the like on one number) and looks into textures drew one frame in the thick of a fight, the gorilla large in the
+picture; the counts are turned into 1920x1080 at full scale. Each cell: millions of sums / millions of looks / millions of pixels worked on, those of leaves that are then cut out included. Quality 1 and 2
+were counted in the third round, quality 3 at its start.
+
+| Pass | Quality 1 | 2 | 3 |
+|---|---|---|---|
+| four shadow maps | 10 / 2 / 3.0 | 66 / 9 / 12.7 | 116 / 36 / 42.0 |
+| what has trodden and lies in the grass | 3 / 0 / 0.0 | 3 / 0 / 0.0 | 14 / 0 / 0.1 |
+| ground | 1113 / 15 / 0.8 | 820 / 12 / 0.5 | 353 / 9 / 0.3 |
+| grass | 754 / 4 / 4.0 | 1025 / 6 / 5.4 | 1258 / 13 / 11.0 |
+| trees and plants near | 393 / 4 / 0.8 | 1583 / 14 / 4.5 | 1859 / 28 / 6.6 |
+| trees far away | 2740 / 15 / 10.9 | 1438 / 7 / 6.1 | 638 / 9 / 4.1 |
+| his hair | 2028 / 0 / 2.6 | 2847 / 1 / 3.7 | 3884 / 2 / 4.2 |
+| the rest of him, people | 399 / 4 / 0.3 | 402 / 4 / 0.4 | 233 / 3 / 0.2 |
+| the old zoo | 275 / 3 / 0.2 | 274 / 3 / 0.2 | 541 / 9 / 0.5 |
+| dust, leaves, sparks | 365 / 14 / 3.4 | 564 / 22 / 5.2 | 380 / 18 / 6.2 |
+| corners, light from all around, haze (`post_light`) | 1149 / 45 / 4.1 | 1490 / 52 / 4.1 | 5747 / 78 / 5.2 |
+| smoothing over time | 1168 / 26 / 2.1 | 1339 / 34 / 2.1 | 1328 / 34 / 2.1 |
+| soft focus, smear, glow | 105 / 15 / 1.4 | 155 / 17 / 1.5 | 155 / 17 / 1.5 |
+| last pass | 576 / 12 / 2.1 | 901 / 25 / 2.1 | 894 / 28 / 2.1 |
+| the board | 365 / 8 / 1.1 | 365 / 8 / 1.1 | 381 / 8 / 1.3 |
+| corners of all meshes | 512 / 0 / 0.0 | 795 / 0 / 0.0 | 1176 / 0 / 0.0 |
+| all | 11964 / 172 / 36.9 | 14074 / 220 / 49.8 | 18965 / 297 / 87.3 |
+
+210, 240 and 290 draws; 0.7, 1.0 and 1.8 million triangles; 330 to 380 KB go to the card in each frame.
+
+Memory for each pixel of the scene: light 8 bytes, way 8, depth 4, the picture after `post_light` 8, and 5 more in pictures of half and quarter size. For each pixel of the canvas: 32 in the two pairs that are
+carried from frame to frame, 5 for glow and smear. The sheet of shadows: 2 bytes a place, 8 MB, and 32 MB from quality 2 on.
+
+What that would take, in milliseconds of the card for each step of the pace, if a card reaches six tenths of what its maker tells. **This is reckoned; no card has been timed.**
+
+| Card | Canvas | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|
+| a laptop of 2019, built in: 0.4 million million sums a second, 25 GB/s | 1.0 million pixels | 35 | 42 | 51 | 51 | 61 | 75 | 90 | 103 |
+| the same | 0.5 (`Pace.poor`) | 20 | 23 | 28 | 30 | 35 | 42 | 53 | 60 |
+| built in today: 2.5 million million, 75 GB/s | 2.07 (1080p) | 14 | 17 | 20 | 20 | 24 | 29 | 35 | 39 |
+| a card of its own, middling: 9 million million, 300 GB/s | 2.07 | 4 | 4 | 5 | 5 | 6 | 7 | 9 | 10 |
+| the same | 3.69 (1440p) | 6 | 7 | 9 | 9 | 11 | 13 | 15 | 17 |
+
+`COST` in `packages/view/src/pace.slime` is the third row against its last step (steps 0 and 1 are guessed from it). Whoever makes a pass much dearer should put a new number there. The dearest views are those through
+leaves close to the eye: near trees then take five times what they take above.
+
+Textures in a fight, counted from what the page asks for: 90 MB on a phone, 150 on a card nobody knows, 155 to 200 on one built in today, 370 on a card of its own.
+
 ## Where it runs, and what it does without
 
 The page knows nothing of the game: it carries out calls, and what a browser lacks or refuses is simply not there (`dare` in `web/page.html`). What only the moment of a press may do (begin to sound,

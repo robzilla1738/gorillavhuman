@@ -140,3 +140,19 @@ pub fn draw_lenses(g: Soft, mut l: Link, mut d: Device) {
     d.pass(mut l, TARGET_AIR, WIPE_NOTHING, vec4(0.0))
     d.tap(mut l, 11, TEX_BEHIND)
     d.sprites(mut l, PIPE_LENS, 6 * 64, STREAM_SOFT, g.first[2], g.count[2]) }
+test "a new cloud takes a free place, or that of the oldest, and all go in the end" {
+    let mut d = dice(9u32)
+    let none = Puff { at: vec3(0.0), v: vec3(0.0), size: 0.0, grow: 0.0, drag: 0.0, rise: 0.0, age: 0.0, life: 0.0, cover: 0.0, ink: 0.0, cell: 0, turn: 0.0, spin: 0.0, high: 0.0, grain: 0.0, pass: 0.0 }
+    let mut g = Soft { puff: [none; 150], spray: [Spray { at: vec3(0.0), age: 0.0, v: vec3(0.0), wild: 0.0, kind: 0.0, size: 0.0, own: 0.0, life: 0.0, ink: 0.0, wide: 0.0, cover: 0.0 }; 40],
+        lens: [Lens { kind: 0, at: vec3(0.0), size: 0.0, power: 0.0, age: 0.0, life: 0.0 }; 6], next_puff: 0, next_spray: 0, next_lens: 0, order: [0; 150], far: [0.0; 150], first: [0; 3], count: [0; 3] }
+    for i in 0..PUFFS { let mut c = puff(vec3(0.0, 1.0, 0.0), vec3(3.0, 0.0, 0.0), 0.2, 0.5, 2.0, 0.5, 0.0, mut d)
+        c.age = if i == 70 { 1.5 } else { 0.1 }
+        g.add_puff(c) }
+    let mut c = puff(vec3(0.0, 1.0, 0.0), vec3(3.0, 0.0, 0.0), 0.2, 0.5, 2.0, 0.5, 0.0, mut d)
+    c.ink = 7.0
+    g.add_puff(c)
+    assert g.puff[70].ink == 7.0
+    for _ in 0..30 { move_soft(mut g, vec2(0.5, 0.0), 0.0166667) }
+    assert g.puff[0].at.x > 0.5 && g.puff[0].v.x < 2.0
+    for _ in 0..100 { move_soft(mut g, vec2(0.5, 0.0), 0.0166667) }
+    for p in g.puff { assert p.size == 0.0 } }

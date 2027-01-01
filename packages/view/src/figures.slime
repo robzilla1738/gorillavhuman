@@ -126,6 +126,16 @@ fn detail(far_: f32, k: f32) -> Detail {
         if far_ < edge { return Detail { level: i, next: ramp(edge * 0.86, edge, far_), far: far_ } } }
     Detail { level: 2, next: 0.0, far: far_ } }
 
+// Far away a part, a bun or a belt is less than a pixel, and a shadow shows even less: there several people share a mesh, which saves draws.
+const FAR_HEADS: [i32; 12] = [0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 7, 11]
+const SHADE_HEADS: [i32; 12] = [0, 0, 0, 0, 4, 0, 6, 7, 8, 8, 7, 11]
+const SHADE_BODIES: [i32; 11] = [0, 1, 2, 0, 0, 0, 6, 7, 8, 9, 7]
+/// The mesh for one part of a man, counted in threes: a body (0) or a head (1), at a level.
+fn mesh_of(o: Dress, part: i32, level: i32, main_: bool) -> usize {
+    let own = if part == 0 { o.body } else { o.head }
+    let k = if level < 2 { own } else if part == 0 { if main_ { own } else { SHADE_BODIES[own.to_usize()] } } else if main_ { FAR_HEADS[own.to_usize()] } else { SHADE_HEADS[own.to_usize()] }
+    (k * 3 + level).to_usize() }
+
 /// How much is left of a man who stands between the eye and what the picture is about, his waist at `p`: the gorilla is never lost behind a back.
 fn in_the_way(f: Frame, p: vec3) -> f32 { let d = p - f.eye
     let deep = dot3(d, f.front)
@@ -198,7 +208,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
             // sorted by mesh: counted first, then put in their places
             let mut many = [0; 64]
             for i in 0usize..n { let o = g.who[who[i].to_usize()]
-                many[((if part == 0 { o.body } else { o.head }) * 3 + lod[i]).to_usize()] += 1 }
+                many[mesh_of(o, part, lod[i], main_)] += 1 }
             let mut next = [0; 64]
             let mut sum = g.count
             for m in 0..kinds * 3 { let c = many[m.to_usize()]
@@ -207,7 +217,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                 sum += c }
             for i in 0usize..n { let k = who[i]
                 let o = g.who[k.to_usize()]
-                let m = ((if part == 0 { o.body } else { o.head }) * 3 + lod[i]).to_usize()
+                let m = mesh_of(o, part, lod[i], main_)
                 person(mut g, next[m], s.man[k.to_usize()], o, block + k, part == 1, share[i], 0.0)
                 next[m] += 1 }
             g.count = sum }

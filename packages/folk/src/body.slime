@@ -1,0 +1,220 @@
+//! Bodies in their clothes, without heads and necks. Big forms come from a build (how broad, how heavy), garments are laid over it with some room,
+//! then the cloth is creased where bodies bend it.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+use crate.mend.*
+use crate.fold.*
+use crate.ends.*
+
+/// How a body is made: shares of a lean man of 1.80 m, 1 each; `bust` and `belly` from 0.
+@copy pub struct Build { pub shoulder: f32, pub chest: f32, pub waist: f32, pub hip: f32, pub seat: f32, pub thigh: f32, pub calf: f32, pub arm: f32, pub hand: f32, pub bust: f32, pub belly: f32 }
+pub fn man() -> Build { Build { shoulder: 1.0, chest: 1.0, waist: 1.0, hip: 1.0, seat: 1.0, thigh: 1.0, calf: 1.0, arm: 1.0, hand: 1.0, bust: 0.0, belly: 0.0 } }
+pub fn woman() -> Build { Build { shoulder: 0.84, chest: 0.90, waist: 0.86, hip: 1.06, seat: 1.05, thigh: 1.02, calf: 0.94, arm: 0.80, hand: 0.86, bust: 1.0, belly: 0.0 } }
+
+/// The trunk from the seat to the shoulders, with `e` metres of room. Arms are not in it.
+fn trunk(mut c: Clay, b: Build, g: Glaze, e: f32) {
+    let was = c.twin
+    c.twin = false
+    c.add(tube([vec4(0.0, 0.88, -0.006, 0.108 * b.hip + e), vec4(0.0, 0.99, -0.003, 0.107 * b.hip + e), vec4(0.0, 1.10, 0.004, 0.102 * b.waist + e), vec4(0.0, 1.20, 0.002, 0.107 * blend(b.waist, b.chest, 0.5) + e), vec4(0.0, 1.31, -0.008, 0.116 * b.chest + e), vec4(0.0, 1.40, -0.018, 0.105 * b.chest + e), vec4(0.0, 1.465, -0.028, 0.070 + e)]).oval(1.43, 1.0, vec3(0.0, 0.0, 1.0)).melt(0.03), g)
+    if b.belly > 0.0 { c.add(egg(vec3(0.0, 1.085, 0.030 + 0.040 * b.belly), vec3(0.135 + 0.030 * b.belly, 0.150, 0.092 + 0.032 * b.belly) + vec3(e)).pinched(-0.12).melt(0.07), g) }
+    c.twin = true
+    c.add(egg(vec3(0.072, 1.350, 0.050), vec3(0.088, 0.064, 0.052) * b.chest + vec3(e)).turned(0.0, 0.35, 0.12).melt(0.05), g)
+    if b.bust > 0.0 { c.add(egg(vec3(0.074, 1.322, 0.072), vec3(0.060, 0.064, 0.056) * (0.72 + 0.28 * b.bust) + vec3(e * 0.8)).turned(0.25, 0.30, 0.0).pinched(-0.15).melt(0.045), g) }
+    c.add(egg(vec3(0.098, 1.325, -0.050), vec3(0.070, 0.120, 0.056) * b.chest + vec3(e)).melt(0.06), g)
+    c.add(egg(vec3(0.084, 1.390, -0.072), vec3(0.055, 0.072, 0.034) * b.shoulder + vec3(e)).melt(0.05), g)
+    c.add(limb(vec3(0.030, 1.470, -0.034), vec3(0.160 * b.shoulder, 1.446, -0.024), 0.044 + e, 0.046 * b.shoulder + e).melt(0.05), g)
+    c.add(egg(vec3(0.078, 0.925, -0.056), vec3(0.090, 0.092, 0.078) * b.seat + vec3(e)).melt(0.05), g)
+    c.add(egg(vec3(0.108 * b.hip, 0.935, -0.004), vec3(0.068, 0.105, 0.092) * b.hip + vec3(e)).melt(0.06), g)
+    c.twin = was
+}
+/// The round of the shoulder and the arm down to a share `to` of its whole length, 1 at the wrist.
+fn arm(mut c: Clay, b: Build, g: Glaze, e: f32, to: f32, melt: f32) {
+    let was = c.twin
+    c.twin = true
+    let k = b.arm
+    let line = [vec4(0.186, 1.436, -0.020, 0.055 * k + e), vec4(0.236, 1.385, -0.021, 0.0535 * k + e), vec4(0.300, 1.308, -0.025, 0.0480 * k + e), vec4(0.376, 1.218, -0.030, 0.0405 * k + e), vec4(0.412, 1.172, -0.025, 0.0430 * k + e), vec4(0.474, 1.092, -0.016, 0.0345 * k + e), vec4(0.536, 1.013, -0.010, 0.0255 * (0.4 + 0.6 * k) + e)]
+    let mut some: Vec<vec4> = Vec.new()
+    let n = max((to * 6.0 + 0.999).trunc_i32(), 2)
+    for i in 0..n + 1 { some.push(curve(line, to * i.to_f32() / n.to_f32())) }
+    c.add(egg(vec3(0.190 * (0.9 + 0.1 * b.shoulder), 1.418, -0.020), vec3(0.053, 0.072, 0.060) * b.shoulder + vec3(e)).turned(0.0, 0.0, 0.50).melt(0.035), g.on(H_ARM))
+    c.add(tube(some).melt(melt), g.on(H_ARM).chained(2, 2))
+    if to > 0.9 { // the upper arm has a front and a back, the forearm is broad below the elbow
+        c.add(egg(vec3(0.276, 1.338, 0.000), vec3(0.030, 0.072, 0.034) * k + vec3(e)).turned(0.0, 0.0, 0.69).melt(0.03), g.on(H_ARM))
+        c.add(egg(vec3(0.270, 1.342, -0.046), vec3(0.030, 0.078, 0.032) * k + vec3(e)).turned(0.0, 0.0, 0.69).melt(0.03), g.on(H_ARM))
+        c.add(egg(vec3(0.418, 1.180, -0.018), vec3(0.036, 0.060, 0.036) * k + vec3(e)).turned(0.0, 0.0, 0.66).melt(0.025), g.on(H_FOREARM)) }
+    c.twin = was
+}
+/// Bare legs, feet left to the shoes.
+fn legs(mut c: Clay, b: Build, skin: Glaze) {
+    c.twin = true
+    c.add(tube([vec4(0.090, 0.90, 0.000, 0.096 * b.thigh), vec4(0.094, 0.78, 0.004, 0.088 * b.thigh), vec4(0.100, 0.65, 0.008, 0.072 * b.thigh), vec4(0.104, 0.555, 0.012, 0.0585 * b.thigh), vec4(0.106, 0.50, 0.010, 0.0545 * b.calf), vec4(0.108, 0.42, -0.002, 0.0560 * b.calf), vec4(0.110, 0.34, -0.014, 0.0555 * b.calf), vec4(0.111, 0.22, -0.020, 0.0425 * b.calf), vec4(0.110, 0.12, -0.022, 0.0345 * b.calf), vec4(0.110, 0.05, -0.022, 0.036)]).melt(0.012), skin.on(H_THIGH).chained(2, 2))
+    c.add(egg(vec3(0.104, 0.512, 0.044), vec3(0.030, 0.034, 0.024) * b.calf).melt(0.022), skin.on(H_SHIN))
+    c.add(egg(vec3(0.122, 0.370, -0.040), vec3(0.030, 0.090, 0.034) * b.calf).melt(0.03), skin.on(H_SHIN))
+    c.add(egg(vec3(0.094, 0.360, -0.038), vec3(0.028, 0.096, 0.034) * b.calf).melt(0.03), skin.on(H_SHIN))
+    c.add(egg(vec3(0.118, 0.66, 0.040), vec3(0.046, 0.120, 0.040) * b.thigh).melt(0.03), skin.on(H_THIGH))
+    c.add(egg(vec3(0.074, 0.62, 0.036), vec3(0.030, 0.080, 0.034) * b.thigh).melt(0.03), skin.on(H_THIGH))
+    c.add(egg(vec3(0.137, 0.094, -0.020), vec3(0.011, 0.014, 0.013)).melt(0.012), skin.on(H_SHIN))
+    c.add(egg(vec3(0.085, 0.100, -0.014), vec3(0.011, 0.014, 0.014)).melt(0.012), skin.on(H_SHIN))
+    c.twin = false
+}
+/// How trousers fall: room at the thigh, the knee and the hem, where the hem is.
+@copy pub struct Fall { pub thigh: f32, pub knee: f32, pub hem: f32, pub low: f32, pub high: f32 }
+/// A piece of its own: trousers, or shorts when `low` is above the knee.
+fn trousers(mut c: Clay, b: Build, g: Glaze, f: Fall) {
+    c.open()
+    trunk(mut c, b, g.on(H_PELVIS), 0.004)
+    c.cut(half(vec3(0.0, f.high, 0.0), vec3(0.0, -1.0, 0.06)))
+    c.twin = true
+    let shin = 0.056 * b.calf
+    if f.low < 0.4 { c.add(tube([vec4(0.088, 0.92, -0.002, 0.099 * b.thigh + f.thigh * 0.5), vec4(0.094, 0.80, 0.002, 0.091 * b.thigh + f.thigh), vec4(0.100, 0.66, 0.006, 0.075 * b.thigh + f.thigh), vec4(0.105, 0.52, 0.010, 0.060 * b.calf + f.knee), vec4(0.107, 0.40, -0.004, shin + blend(f.knee, f.hem, 0.35)), vec4(0.109, 0.22, -0.014, blend(shin, 0.048, 0.7) + blend(f.knee, f.hem, 0.7)), vec4(0.110, 0.10, -0.012, 0.045 + f.hem), vec4(0.110, 0.0, -0.004, 0.048 + f.hem)]).oval(0.98, 1.05, vec3(0.0, 0.0, 1.0)).melt(0.02), g.on(H_THIGH).chained(2, 2)) }
+    else { c.add(tube([vec4(0.088, 0.92, -0.002, 0.099 * b.thigh + f.thigh * 0.5), vec4(0.096, 0.80, 0.002, 0.091 * b.thigh + f.thigh), vec4(0.105, 0.66, 0.006, 0.077 * b.thigh + f.hem), vec4(0.109, f.low - 0.04, 0.008, 0.064 * b.thigh + f.hem * 1.2)]).oval(1.0, 1.05, vec3(0.0, 0.0, 1.0)).melt(0.02), g.on(H_THIGH)) }
+    c.cut(half(vec3(0.11, f.low, 0.0), vec3(0.0, 1.0, if f.low < 0.4 { -0.16 } else { 0.0 })))
+    if f.low >= 0.4 { c.cut(tube([vec4(0.105, f.low + 0.045, 0.006, 0.062 * b.thigh), vec4(0.109, f.low - 0.06, 0.008, 0.058 * b.thigh + f.hem)])) } else { c.cut(tube([vec4(0.110, f.low + 0.050, -0.010, 0.036 + f.hem), vec4(0.110, f.low - 0.06, -0.004, 0.040 + f.hem)])) }
+    c.twin = false
+    c.close(0.0)
+}
+/// Creases of long trousers, for one leg. `s` runs down from the hip: the knee is at 0.42, the ankle at 0.84.
+fn leg_creases(mut all: Vec<Crease>, seed: u32, stack: f32, low: f32) {
+    let mut d = dice(seed)
+    // from the crotch up and out over the thigh
+    for i in 0..4 { let k = i.to_f32()
+        all.push(crease(-0.085 + d.span(-0.01, 0.01), 0.085 + 0.018 * k, 0.045 + d.span(-0.02, 0.03), 0.015 + 0.040 * k + d.span(-0.01, 0.01), 0.012 + d.span(-0.006, 0.006), 0.0105, 0.0058 - 0.0008 * k)) }
+    // under the seat
+    for i in 0..3 { all.push(crease(-0.13 + d.span(-0.02, 0.02), 0.10 + 0.026 * i.to_f32(), -0.235 + d.span(-0.02, 0.02), 0.085 + 0.030 * i.to_f32() + d.span(-0.01, 0.01), d.span(0.004, 0.016), 0.010, 0.0052)) }
+    // long pulls down the thigh
+    for i in 0..3 { let x = d.span(-0.2, 0.2)
+        all.push(crease(x, 0.15 + d.span(0.0, 0.05), x + d.span(-0.05, 0.05), 0.36 + d.span(-0.04, 0.03), d.span(-0.015, 0.015), 0.015, 0.0032)) }
+    // behind the knee the cloth is squeezed, in front it is drawn over
+    for i in 0..5 { let y = 0.375 + 0.026 * i.to_f32() + d.span(-0.006, 0.006)
+        all.push(crease(0.10 + d.span(-0.03, 0.03), y + d.span(-0.018, 0.018), 0.335 + d.span(-0.03, 0.03), y + d.span(-0.018, 0.018), d.span(-0.014, 0.014), 0.0098, 0.0070 * d.span(0.65, 1.1))) }
+    for i in 0..4 { let y = 0.345 + 0.045 * i.to_f32()
+        let e = d.span(-1.0, 1.0)
+        all.push(crease(0.10 * e, y, -0.10 * e + d.span(-0.03, 0.03), y + 0.035 * e + d.span(-0.01, 0.02), d.span(-0.01, 0.01), 0.012, 0.0034)) }
+    for i in 0..4 { let x = d.span(-0.2, 0.2)
+        all.push(crease(x, 0.50 + d.span(0.0, 0.06), x + d.span(-0.07, 0.07), 0.66 + d.span(0.0, 0.05), d.span(-0.012, 0.012), 0.013, 0.0036)) }
+    // and it piles up on the shoe
+    let foot = 0.915 - low
+    for i in 0..9 { let y = foot - 0.012 - 0.0215 * i.to_f32() * d.span(0.9, 1.1)
+        let x = d.span(-0.21, 0.21)
+        let wide = d.span(0.055, 0.13)
+        let fade = 1.0 - i.to_f32() * 0.085
+        all.push(crease(x - wide, y + d.span(-0.012, 0.012), x + wide, y + d.span(-0.012, 0.012), d.span(-0.016, 0.016), 0.0094, 0.0072 * stack * fade * d.span(0.7, 1.15))) }
+}
+/// Creases of a loose shirt round the trunk, one side of it: armpit, waist, back.
+fn shirt_creases(mut all: Vec<Crease>, seed: u32, loose: f32) {
+    let mut d = dice(seed)
+    // from the armpit over the chest and over the shoulder blade
+    for i in 0..3 { let k = i.to_f32()
+        all.push(crease(0.165 + 0.01 * k, 0.115 + 0.028 * k, 0.05 + d.span(-0.02, 0.02), 0.17 + 0.070 * k + d.span(-0.015, 0.015), d.span(0.004, 0.018), 0.0125, 0.0050 * loose))
+        all.push(crease(0.285 - 0.01 * k, 0.115 + 0.028 * k, 0.40 + d.span(-0.02, 0.02), 0.19 + 0.070 * k + d.span(-0.015, 0.015), d.span(-0.018, -0.004), 0.0125, 0.0050 * loose)) }
+    // it sinks on the hips and bulges above them
+    for i in 0..5 { let y = 0.36 + 0.040 * i.to_f32() + d.span(-0.012, 0.012)
+        let x = d.span(0.04, 0.42)
+        let w = d.span(0.05, 0.12)
+        all.push(crease(x - w, y + d.span(-0.030, 0.030), x + w, y + d.span(-0.030, 0.030), d.span(-0.022, 0.022), 0.0125, 0.0058 * loose * d.span(0.6, 1.15))) }
+    // hanging from the chest
+    for i in 0..4 { let x = 0.03 + 0.125 * i.to_f32() + d.span(-0.03, 0.03)
+        all.push(crease(x, 0.26 + d.span(-0.04, 0.05), x + d.span(-0.05, 0.05), 0.60 + d.span(-0.05, 0.03), d.span(-0.02, 0.02), 0.019, 0.0048 * loose)) }
+}
+/// Creases of a sleeve down to `to` metres from the shoulder.
+fn sleeve_creases(mut all: Vec<Crease>, seed: u32, to: f32, loose: f32) {
+    let mut d = dice(seed)
+    // from the armpit out over the arm
+    for i in 0..4 { let k = i.to_f32()
+        let front = if i % 2 == 0 { 1.0 } else { -1.0 }
+        all.push(crease(front * -0.125, 0.045 + 0.026 * k + d.span(-0.006, 0.006), front * (0.02 + d.span(-0.03, 0.05)), 0.02 + 0.045 * k + d.span(-0.01, 0.02), d.span(-0.01, 0.01), 0.0105, 0.0050 * loose)) }
+    if to < 0.30 { return }
+    // the elbow: squeezed inside, drawn over outside
+    for i in 0..6 { let y = 0.225 + 0.027 * i.to_f32() + d.span(-0.006, 0.006)
+        let x = d.span(-0.05, 0.05)
+        let w = d.span(0.05, 0.095)
+        all.push(crease(x - w, y + d.span(-0.018, 0.018), x + w, y + d.span(-0.018, 0.018), d.span(-0.012, 0.012), 0.0100, 0.0066 * loose * d.span(0.65, 1.1))) }
+    for i in 0..3 { let x = d.span(-0.12, 0.12)
+        all.push(crease(x, 0.34 + d.span(0.0, 0.04), x + d.span(-0.05, 0.05), 0.46 + d.span(0.0, 0.03), d.span(-0.01, 0.01), 0.0115, 0.0036 * loose)) }
+    // pushed up against the cuff
+    for i in 0..5 { let y = to - 0.040 - 0.021 * i.to_f32()
+        let x = d.span(-0.12, 0.12)
+        let w = d.span(0.045, 0.09)
+        all.push(crease(x - w, y + d.span(-0.01, 0.01), x + w, y + d.span(-0.01, 0.01), d.span(-0.012, 0.012), 0.0085, 0.0056 * loose * (1.0 - 0.12 * i.to_f32()))) }
+}
+
+/// What the cloth of a figure does.
+@copy pub struct Cloth { pub top: f32, pub sleeve: f32, pub legs: f32, pub low: f32, pub hem: f32, pub flare: f32 }   // looseness of the shirt, how long its sleeve is, pile on the shoe, hem of the trousers, hem of the shirt and how it waves
+/// Lays creases into all cloth since `from`, then hangs it on the bones and takes out needless triangles.
+fn finish_body(mut s: Shape, from: Mark, k: Cloth, seed: u32, loose: f32) {
+    let mut w = web(s, from)
+    let mut legs_: [Vec<Crease>; 2] = [Vec.new(), Vec.new()]
+    let mut trunk_: [Vec<Crease>; 2] = [Vec.new(), Vec.new()]
+    let mut arms_: [Vec<Crease>; 2] = [Vec.new(), Vec.new()]
+    for i in 0usize..2usize { let n = seed * 8u32 + i.to_u32()
+        if k.low < 0.4 { leg_creases(mut legs_[i], n, k.legs, k.low) }
+        shirt_creases(mut trunk_[i], n + 3u32, k.top)
+        sleeve_creases(mut arms_[i], n + 5u32, k.sleeve, k.top) }
+    let leg = roll(vec3(0.096, 0.915, 0.0), vec3(0.110, 0.05, -0.012), 0.072)
+    let body = roll(vec3(0.0, 1.50, -0.012), vec3(0.0, 0.90, -0.004), 0.142)
+    let sleeve = roll(vec3(0.186, 1.440, -0.020), vec3(0.536, 1.013, -0.012), 0.056)
+    let n = w.at.len()
+    let mut is_arm: Vec<f32> = Vec.with_capacity(n)
+    let mut is_leg: Vec<f32> = Vec.with_capacity(n)
+    for i in 0usize..n { let b = w.bone[i]
+        is_arm.push(flag(b >= H_ARM && b < H_THIGH))
+        is_leg.push(flag(b >= H_THIGH || b == H_PELVIS)) }
+    w.spread(mut is_arm, 12)
+    w.spread(mut is_leg, 8)
+    for i in 0usize..n { let m = w.mat[i]
+        if m != M_CLOTH && m != M_DENIM && m != M_LEATHER { continue }
+        let p = w.at[i]
+        let side = if p.x >= 0.0 { 0usize } else { 1usize }
+        let mut h = 0.0
+        let top = m != M_DENIM && w.bone[i] != H_PELVIS && w.bone[i] < H_THIGH
+        if top { let a = is_arm[i]
+            let u = if side == 0usize { body.lie(p) } else { body.other().lie(p) }
+            // the creases of both sides meet in the middle, so each side fades out there
+            let mid = ramp(-0.01, 0.03, abs(p.x))
+            h += (creased(trunk_[side], u, 2.0 * PI * body.r) * (0.35 + 0.65 * mid) + (drape(p, vec3(0.0, 1.0, 0.0), 0.085, seed + 11u32) * 0.010 + drape(p, dir3(vec3(0.5, 1.0, 0.2)), 0.040, seed + 12u32) * 0.003) * k.top * ramp(1.44, 1.30, p.y)) * (1.0 - a)
+            if a > 0.0 { let q = if side == 0usize { sleeve.lie(p) } else { sleeve.other().lie(p) }
+                h += (creased(arms_[side], q, 2.0 * PI * sleeve.r) + drape(p, sleeve.t, 0.05, seed + 13u32) * 0.005 * k.top) * a }
+            // the hem waves
+            let g = ramp(k.hem + 0.14, k.hem, p.y) * (1.0 - a)
+            h += g * k.flare * (sine(u.x * 31.0 + hash1(3, seed) * 6.0) * 0.5 + sine(u.x * 53.0 + 1.0) * 0.3 + 0.35)
+        } else { let u = if side == 0usize { leg.lie(p) } else { leg.other().lie(p) }
+            h += creased(legs_[side], u, 2.0 * PI * leg.r) * ramp(0.02, 0.09, u.y) + drape(p, vec3(0.0, 1.0, 0.0), 0.055, seed + 21u32) * 0.0042 * ramp(0.0, 0.1, u.y) }
+        w.at[i] = p + w.way[i] * (h / (1.0 + abs(h) * 30.0)) }
+    w.settle(mut s)
+    w.shade(mut s, 10, 0.0085)
+    hang_body(w, mut s)
+    thin_out(mut s, from, loose, 0.6)
+}
+
+pub fn body_many() -> i32 { 1 }
+pub fn make_body(k: i32, mut s: Shape) {
+    let skin = glaze(0xffffffu32, M_SKIN, H_CHEST).glossy(0.45)
+    let shirt = glaze(0xffffffu32, M_CLOTH, H_CHEST).sheer(0.4).glossy(0.3)
+    let jeans = glaze(0xffffffu32, M_DENIM, H_PELVIS).sheer(0.6).glossy(0.3)
+    let b = man()
+    let m = s.mark()
+    let mut c = clay(0.0052, H_PAIRS)
+    c.hush = 0.16
+    arm(mut c, b, skin, 0.0, 1.0, 0.02)
+    trousers(mut c, b, jeans, Fall { thigh: 0.006, knee: 0.012, hem: 0.016, low: 0.040, high: 1.03 })
+    // the T-shirt
+    c.open()
+    trunk(mut c, b, shirt, 0.012)
+    arm(mut c, b, shirt, 0.013, 0.40, 0.04)
+    c.twin = true
+    c.add(limb(vec3(0.225, 1.385, -0.021), vec3(0.318, 1.270, -0.024), 0.062, 0.068).melt(0.03), shirt.on(H_ARM))
+    let way = vec3(0.6304, -0.7763, 0.0)
+    c.cut(brick(vec3(0.190, 1.440, -0.020) + way * 0.290, vec3(0.11, 0.100, 0.11), 0.002).along(way))
+    c.cut(limb(vec3(0.190, 1.440, -0.020) + way * 0.150, vec3(0.190, 1.440, -0.020) + way * 0.25, 0.0545, 0.060))
+    c.twin = false
+    c.cut(half(vec3(0.0, 0.868, 0.0), vec3(0.0, 1.0, 0.03)))
+    c.cut(limb(vec3(0.0, 1.45, -0.022), vec3(0.0, 1.60, -0.045), 0.060, 0.066))
+    c.add(hoop(vec3(0.0, 1.482, -0.026), 0.0675, 0.0058, 0.0105).oval(1.0, 0.98, vec3(0.0)).turned(0.42, 0.0, 0.0).melt(0.006), shirt)
+    c.close(0.0)
+    c.fire(mut s, 90000)
+    finish_body(mut s, m, Cloth { top: 1.0, sleeve: 0.19, legs: 1.0, low: 0.04, hem: 0.868, flare: 0.006 }, 5u32, 0.0016)
+    hands(mut s, skin, b.hand, 1.0, 0.0009)
+    shoes(mut s, SNEAKER, 1.0, 0.0012)
+}

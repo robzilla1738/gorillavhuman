@@ -48,6 +48,16 @@ rock is taken down, the line is leapt into. A new one needs a number in `package
 
 Whoever lies for good stays as long as it looks like a fight and not like a heap: above `MESS` near the gorilla the eldest limp off to the trees, and where nobody looks they are simply gone.
 
+### The old zoo takes part
+`Stage.site` holds six places (`SITE_*` in `packages/stage/src/scene.slime`, where every `step` is explained): the watch tower, the ticket booth, the merry-go-round, the keepers' truck, the arch of the gate
+and the cage. `packages/sim/src/places.slime` moves them and decides who suffers, `truck.slime` drives; `packages/view/src/zoo.slime` draws them from the site alone. What breaks off is a loose prop like all
+others: the first `ABOUT` of `PROPS` stand about from the start, each of the rest belongs to one thing that can break (`P_ROOF` and up) and has kind 0 until then. Whoever asks what stands in the way asks
+`obstacle_now(stage, i)`, not `obstacle(i)`: a fallen tower is a low wall, a booth in pieces is nothing. Everybody they hit goes through the same door as with the gorilla's blows, so he becomes a rag doll and is counted.
+
+- The gorilla goes up the tower if it leaps at it or keeps walking against it (`G_CLIMB`, `E_CLIMB`, 1.5 s, `E_TOP`), stands `DECK` high, and leaps down with a leap (`E_DIVE`, then `E_BOMB` in place of `E_LAND`).
+- The tower falls after that leap, after a charge or a slam at its legs, or the third swipe: `E_CREAK`, `E_TOPPLE`, two seconds later `E_CRUSH`. Who sees it coming runs out of its shadow.
+- `E_BURST` tells of the booth and the arch, `E_SPIN` and `E_FLUNG` of the merry-go-round, `E_TEAR` of iron. The truck comes when 52 are left: `E_HORN`, `E_SKID`, `E_RUNDOWN` if it hits, `E_ROLL` each time it comes down on its side or roof.
+
 ## Corners and instances
 
 Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),
@@ -103,9 +113,13 @@ middle of the clearing.
 
 ## How loud things are to each other
 
+The game tells the speaker facts, once a frame (the records are listed at the top of `packages/speaker/src/hear.slime`); what is to be heard of them the speaker decides. Who decides what: `hear` who has to make a
+sound of it, `arena` what the crowd as a whole makes of it (it gasps, pities, cheers, charges with one cry, chants to the beat of a deed, holds its breath), `gear` how the tower, the booth, the gate, the
+merry-go-round and the truck sound, `blows` everything that strikes. A new event, thing (`P_*`) or obstacle (`O_*`) is silent or sounds of plain wood until it has a line there.
+
 The crowd, the wood and the music are the bed, and the bed makes way: `world_tick` and `tune` in `packages/speaker/src/lib.slime` turn it down while he roars, for an instant at each heavy blow, and the more the
-hotter the fight is. Measured over a minute of a real fight: a strong hit stands 9 dB out of the quarter second before it, with its weight below 120 Hz and a click above 2 kHz; a full roar 8 to 10 dB out of
-the second and a half before it, and 12 to 19 dB over the bed. The middle of a fight lies near -17 LUFS, its quiet tenth near -23. Whoever adds a sound should keep those distances, rather than turn things up.
+hotter the fight is. Two silences are kept free on purpose: the one before both fists come down, and the one after something too large to shout at. What is near is dry and full, what is far is thin, dull and
+wet (`place`). @LOUD@
 
 ## Budgets (a middling laptop, 1080p, 60 frames)
 

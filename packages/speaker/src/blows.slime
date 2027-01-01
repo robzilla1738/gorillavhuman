@@ -74,6 +74,8 @@ pub fn slam(mut b: Bank, at: vec3, power: f32) {
     b.pitch = b.d.span(0.93, 1.07)
     b.boom(0.0, 155.0, 44.0, 0.03, 0.42, 0.8, 0.85)
     b.boom(0.0, 74.0, 25.0, 0.17, 1.5, 0.5, 1.15)
+    // what a speaker without a bass can still say of it
+    b.boom(0.0, 340.0, 165.0, 0.040, 0.20, 1.0, 0.60)
     b.air(0.0, 0.0006, 0.003, 0.07, 2300.0, 1100.0, 0.7, MID, 0.62)
     b.air(0.0, 0.0015, 0.02, 0.30, 620.0, 140.0, 0.7, LOW, 0.8)
     b.air(0.01, 0.01, 0.10, 1.5, 130.0, 48.0, 0.9, LOW, 0.75)
@@ -146,14 +148,26 @@ pub fn knock(mut b: Bank, at: vec3, power: f32, kind: i32) {
         P_BIN => { b.strike(0.0, TIN, 236.0, 1.5, h + 0.25, 0.8)
             b.strike(0.0, DRUM, 176.0, 0.6, h, 0.5)
             b.strike(0.09, TIN, 280.0, 1.2, 0.7, 0.25) },
-        _ => b.strike(0.0, WOOD, 240.0, 1.0, h, 0.6) } }
+        P_ROOF | P_TIN => { b.strike(0.0, TIN, if kind == P_TIN { 132.0 } else { 158.0 }, 2.2, h + 0.2, 0.9)
+            b.strike(0.03, TIN, 204.0, 1.5, 0.7, 0.4)
+            b.strike(0.0, PLANK, 138.0, 0.9, h, 0.5) },
+        P_ARCH | P_DOOR => { b.strike(0.0, BAR, if kind == P_ARCH { 96.0 } else { 134.0 }, 1.2, 0.75, 0.8)
+            b.strike(0.04, BAR, 171.0, 0.9, 0.8, 0.4)
+            b.spray(0.03, 0.5, 40.0, 700.0, 3200.0, 0.10, 0.22) },
+        P_TRUCK => { b.strike(0.0, DRUM, 82.0, 1.2, h + 0.2, 0.9)
+            b.strike(0.006, TIN, 192.0, 1.6, 0.8, 0.6)
+            b.strike(0.07, TIN, 268.0, 1.2, 0.7, 0.3) },
+        P_FLOOR | P_BEAM => { b.strike(0.0, PLANK, if kind == P_FLOOR { 112.0 } else { 146.0 }, 1.2, h, 0.9)
+            b.strike(0.02, WOOD, 232.0, 0.9, h + 0.1, 0.4) },
+        _ => { b.strike(0.0, PLANK, 214.0, 0.9, h, 0.7)
+            b.strike(0.03, WOOD, 340.0, 0.8, h, 0.3) } } }
 /// And now it is broken to bits.
 @no_alloc
 pub fn shatter(mut b: Bank, at: vec3, power: f32, kind: i32) {
     knock(mut b, at, 1.0, kind)
     b.brush(at, 12.0, 0.8, 0.9 * power)
     b.boom(0.0, 140.0, 48.0, 0.03, 0.34, 0.6, 0.7)
-    if kind == P_LAMP || kind == P_BARREL || kind == P_BIN {
+    if kind == P_LAMP || kind == P_BARREL || kind == P_BIN || kind == P_TIN || kind == P_ROOF || kind == P_TRUCK {
         for i in 0..4 { let t = 0.05 + 0.11 * i.to_f32() * b.d.span(0.7, 1.4)
             let f = b.d.span(240.0, 620.0)
             b.strike(t, TIN, f, 1.1, 0.8, 0.5 - 0.09 * i.to_f32()) }

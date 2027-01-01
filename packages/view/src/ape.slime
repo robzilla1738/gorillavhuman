@@ -80,7 +80,9 @@ pub fn gather_ape(mut g: ApeLook, mut l: Link, mut d: Device, s: Stage, f: Frame
     g.shells = clamp((most.to_f32() * min(1.0, 7.0 / max(far_, 0.1))).trunc_i32(), 8, most)
     g.lod = if far_ > 22.0 { 2 } else if far_ > (if quality > 2 { 14.0 } else { 4.5 }) || quality == 0 { 1 } else { 0 }
     d.stream(mut l, STREAM_APE, (1 + g.shells) * 16)
-    for v in [0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, s.ape.dirt, s.ape.flash, s.ape.rage, s.ape.health, 0.0, 0.0, 0.0, 0.0] { l.put(v.to_bits()) }
+    // `b.x`: how far the nostrils stand open
+    let snort = max(ramp(0.25, 0.8, s.ape.mouth), s.ape.breath * (0.5 + 0.5 * sine(s.time * 9.0)) + 0.15 * s.ape.rage)
+    for v in [0.0, -1.0, 0.0, 0.0, sat(snort), 0.0, 0.0, 0.0, s.ape.dirt, s.ape.flash, s.ape.rage, s.ape.health, 0.0, 0.0, 0.0, 0.0] { l.put(v.to_bits()) }
     g.first_coat = g.shells
     for i in 0..g.shells { // closer together near the skin
         let u = (g.shells - i).to_f32() / g.shells.to_f32()

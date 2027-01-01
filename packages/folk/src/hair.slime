@@ -277,7 +277,7 @@ fn mop(cut: i32) -> Clay { let mut c = clay(0.0030, H_PAIRS)
             c.cut(half(mm(0.0, 46.0, 0.0), vec3(0.0, 1.0, -0.10)))
             c.cut(egg(mm(0.0, 158.0, -2.0), e3(17.0, 22.0, 62.0)).melt(0.016))
             c.add(hoop(mm(0.0, 53.0, -5.0), 0.0830, 0.0062, 0.0125).oval(1.0, 1.24, vec3(0.0)).turned(-0.10, 0.0, 0.0).melt(0.002), wool.inked(0x4a4540u32))
-            c.add(hoop(mm(0.0, 44.0, -5.0), 0.1160, 0.0360, 0.0032).oval(1.0, 1.14, vec3(0.0)).turned(-0.10, 0.0, 0.0).melt(0.006), wool) },
+            c.add(hoop(mm(0.0, 44.0, -5.0), 0.1210, 0.0420, 0.0042).oval(1.0, 1.13, vec3(0.0)).turned(-0.10, 0.0, 0.0).melt(0.006), wool) },
         17 => { // it falls in one from the crown to the shoulders and leaves the face free
             let warm = wool.glossy(0.50)
             cap_of(mut c, warm, 15.0, 16.0)
@@ -340,7 +340,7 @@ fn solid(mut s: Shape, c: Clay, cut: i32, head: Clay) {
     thin_out(mut s, from, if hairy { 0.0021 } else { 0.00060 }, 0.35) }
 
 /// Strips stay strips however few corners they have; a round mass does not.
-pub fn hair_levels(cut: i32) -> [f32; 3] { match cut { 7 | 8 | 16 | 17 => [0.0026, 0.0080, 0.0], 4 => [0.0045, 0.0095, 0.0], 3 => [0.0070, 0.016, 0.0], 9 | 10 | 13 => [0.0095, 0.018, 0.0], 11 | 12 => [0.0110, 0.027, 0.0], _ => [0.0056, 0.018, 0.0] } }
+pub fn hair_levels(cut: i32) -> [f32; 3] { match cut { 7 | 8 | 16 | 17 => [0.0026, 0.0080, 0.0], 4 => [0.0045, 0.0095, 0.0], 3 => [0.0070, 0.016, 0.0], 9 | 10 | 13 => [0.0078, 0.015, 0.0], 11 | 12 => [0.0090, 0.022, 0.0], _ => [0.0044, 0.0092, 0.0] } }
 pub fn make_hair(cut: i32, mut s: Shape) {
     let bare = first_clay()
     let c = in_the_way()

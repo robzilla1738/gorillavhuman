@@ -1,0 +1,117 @@
+//! Clouds of dust, breath and mist. Eight small clouds are worked out once in space, with the light that reaches them from six sides, and kept as two
+//! pictures: so a cloud can be lit from wherever the sun stands, and turned.
+use common.*
+
+@copy
+pub struct Six { @location(0) pub a: vec4, @location(1) pub b: vec4 }
+/// The cells of the sheet: 4 across, 2 up. 0 and 1 round and billowing, 2 and 3 loose, 4 and 5 torn and flat, 6 and 7 earth flung up in tongues.
+pub const ACROSS: f32 = 4.0
+pub const UP: f32 = 2.0
+
+/// Lumps that touch each other: 1 in the middle of one, 0 in the creases between them.
+fn lumps(p: vec3) -> f32 {
+    let c = floor(p - vec3(0.5))
+    let mut near_ = 9.0
+    for i in 0..8 { let n = c + vec3((i & 1).to_f32(), ((i >> 1u32) & 1).to_f32(), ((i >> 2u32) & 1).to_f32())
+        let d = n + vec3(0.5) + (hash33(n) - vec3(0.5)) * 0.72 - p
+        near_ = min(near_, dot(d, d)) }
+    sat(1.0 - near_ * 1.15) }
+/// A heap of balls, each a bit off: below 0 inside of it. `k`: which cloud.
+fn heap(p: vec3, k: f32) -> f32 {
+    let flat = k > 3.5
+    let mut all = 1.0
+    for i in 0..11 { let h = hash33(vec3(i.to_f32() * 3.1 + 1.0, k * 7.7 + 2.0, 4.0))
+        let g = hash33(vec3(k * 5.3, i.to_f32() * 2.3, 9.0))
+        let a = (i.to_f32() + h.x) * 2.399
+        let out = 0.60 * sqrt((i.to_f32() + 0.3) / 11.0)
+        let c = vec3(cos(a) * out, (if flat { sin(a) * out * 0.34 } else { sin(a) * out * 0.92 }), (h.y - 0.5) * (if flat { 0.5 } else { 0.9 }))
+        let r = (if flat { 0.20 } else { 0.25 }) + 0.15 * g.x - 0.10 * out
+        let q = p - c
+        let d = sqrt(dot(q, q)) - r
+        // balls that come close run into each other
+        let m = sat(0.5 + 0.5 * (all - d) / 0.13)
+        all = mix(all, d, m) - 0.13 * m * (1.0 - m) }
+    all }
+/// Earth that leaves one spot in many streaks.
+fn streaks(p: vec3, k: f32) -> f32 {
+    let q = p + vec3(0.0, 0.94, 0.0)
+    let mut all = 0.0
+    for i in 0..15 { let h = hash33(vec3(i.to_f32() * 1.7 + 3.0, k * 3.9, 1.0))
+        let g = hash33(vec3(k * 2.3, i.to_f32() * 4.1, 6.0))
+        let a = (i.to_f32() + h.x * 0.8) * 2.399
+        let lean = 0.66 * sqrt((i.to_f32() + 0.4) / 15.0)
+        let w = unit(vec3(cos(a) * lean, 1.0, sin(a) * lean))
+        let t = dot(q, w)
+        if t < 0.0 { continue }
+        let long = (1.95 - lean * 1.1) * (0.55 + 0.45 * h.y)
+        let e = q - w * t
+        let r = sqrt(dot(e, e))
+        // thick at its head for a while, thinner behind
+        let wide = 0.05 + (0.05 + 0.10 * g.x) * t
+        all = max(all, sat(1.15 - r / wide) * ramp(long, long * 0.72, t) * (0.55 + 0.45 * ramp(0.1, 0.8, t / long))) }
+    all * ramp(0.0, 0.10, q.y) }
+/// How thick cloud `k` is at `p`, which runs from -1 to 1. `fine`: with all its curls, else only its shape, which is enough for shade.
+fn thick_at(p: vec3, k: f32, fine: bool) -> f32 {
+    let s = vec3(k * 7.3, k * 3.1, k * 5.7)
+    let rim = ramp(1.0, 0.86, max(abs(p.x), abs(p.y)))
+    if k > 5.5 { let body = streaks(p, k)
+        if !fine || body <= 0.0 { return body * 0.8 }
+        let g = value3(vec3(p.x * 9.0, p.y * 4.5, p.z * 9.0) + s) * 0.5 + value3(vec3(p.x * 24.0, p.y * 13.0, p.z * 24.0) + s) * 0.5
+        return sat(body * 1.5 - g * 0.95) * rim }
+    let torn = k > 3.5
+    let loose = k > 1.5 && !torn
+    // small enough that no side of its cell cuts it off straight
+    let d = heap(p * (if torn { 1.0 } else if loose { 1.16 } else { 1.0 }), k)
+    if d > 0.26 { return 0.0 }
+    if !fine { return sat((0.03 - d) * (if torn { 2.6 } else if loose { 2.0 } else { 5.0 })) }
+    let big = lumps(p * 3.4 + s)
+    let small = lumps(p * 7.9 + s * 1.7 + vec3(big * 0.5))
+    let dust = value3(p * 19.0 + s)
+    let curl = big * 0.52 + small * 0.31 + dust * 0.17
+    if loose { return sat((0.24 - d) * 1.9 - (1.0 - curl) * 1.05 + 0.04) * (0.5 + 0.5 * curl) * rim }
+    sat((0.10 - d) * (if torn { 2.9 } else { 4.2 }) - (1.0 - curl) * (if torn { 1.25 } else { 1.30 }) + 0.06) * (0.55 + 0.45 * curl) * rim }
+/// Looks through one cloud from the front. a: light from the right, from above, from the front, and how much the cloud covers. b: from the left,
+/// from below, from behind, and how deep its thick part lies.
+pub fn worked_out(uv: vec2) -> Six {
+    let c = vec2(floor(uv.x * ACROSS), floor(uv.y * UP))
+    let k = c.x + c.y * ACROSS
+    let q = (vec2(uv.x * ACROSS, uv.y * UP) - c) * 2.0 - vec2(1.0)
+    let steps = 22
+    let long = 2.0 / 22.0
+    let dense = if k > 5.5 { 13.0 } else if k > 3.5 { 6.0 } else if k > 1.5 { 5.0 } else { 9.0 }
+    let mut left = 1.0
+    let mut so_far = 0.0
+    let mut one = vec3(0.0)
+    let mut two = vec3(0.0)
+    let mut deep = 0.0
+    for i in 0..steps { let p = vec3(q.x, q.y, 1.0 - (i.to_f32() + 0.5) * long)
+        let d = thick_at(p, k, true) * dense
+        if d <= 0.001 { continue }
+        let take = 1.0 - exp(0.0 - d * long)
+        // what stands between this spot and each side
+        let mut r = 0.0
+        let mut l = 0.0
+        let mut t = 0.0
+        let mut b = 0.0
+        for j in 0..3 { let e = 0.07 + j.to_f32() * (0.09 + 0.05 * j.to_f32())
+            let w = 0.09 + 0.10 * j.to_f32()
+            r = r + thick_at(p + vec3(e, 0.0, 0.0), k, false) * w
+            l = l + thick_at(p - vec3(e, 0.0, 0.0), k, false) * w
+            t = t + thick_at(p + vec3(0.0, e, 0.0), k, false) * w
+            b = b + thick_at(p - vec3(0.0, e, 0.0), k, false) * w }
+        so_far = so_far + d * long
+        let part = take * left
+        let s = dense * 0.72
+        one = one + vec3(exp(0.0 - r * s), exp(0.0 - t * s), exp(0.0 - so_far * 0.75)) * part
+        two = two + vec3(exp(0.0 - l * s), exp(0.0 - b * s), exp(so_far * 0.75)) * part
+        deep = deep + p.z * part
+        left = left * (1.0 - take) }
+    let all = 1.0 - left
+    let k2 = 1.0 / max(all, 0.0001)
+    Six { a: vec4(one * k2, all), b: vec4(two.xy * k2, two.z * k2 * exp(0.0 - so_far * 0.75), deep * k2 * 0.5 + 0.5) } }
+/// How much light comes off it if it comes from `l` (x right, y up, z toward the eye).
+pub fn from_side(a: vec4, b: vec4, l: vec3) -> f32 {
+    let x = if l.x > 0.0 { a.x } else { b.x }
+    let y = if l.y > 0.0 { a.y } else { b.y }
+    let z = if l.z > 0.0 { a.z } else { b.z }
+    x * l.x * l.x + y * l.y * l.y + z * l.z * l.z }

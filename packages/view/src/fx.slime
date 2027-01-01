@@ -1,15 +1,258 @@
-//! Dust, clods, blades of grass, rings of pressed air: what the fight throws up.
+//! What the fight throws up and what lives in the air. fx/blows: what each event throws up; fx/bits: solid bits that fly, bounce and lie;
+//! fx/soft: dust, breath, specks, bent air; fx/living: pollen, butterflies, gnats, birds, falling leaves, mist. Shaders: shaders/fx.
 use kit.*
+use bones.*
 use glass.*
 use stage.*
+use common.{gust}
 use crate.ids.*
-use crate.frame.{Frame, Lights, knobs, in_sight}
+use crate.frame.{Frame, Lights, knobs}
+mod numbers
+mod bits
+mod soft
+mod blows
+mod living
+use numbers.*
+use bits.*
+use soft.*
+use blows.*
+use living.*
 
-pub struct FxLook { begun: bool }
-pub fn open_fx(mut g: FxLook, mut l: Link, mut d: Device, pack: [u32]) {}
-/// Once a frame: hears what happened (`s.events`), moves everything on by `dt`, fills its streams.
-pub fn gather_fx(mut g: FxLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, dt: f32) { g.begun = true }
-/// Solid bits, in the main pass and in the shadow maps.
-pub fn draw_bits(g: FxLook, mut l: Link, mut d: Device, pass: i32) {}
-/// Soft things, drawn over the lit picture (TARGET_AIR) with P_OVER. TEX_DEPTH is on slot 10: what lies behind it must be left out by the shader.
-pub fn draw_fx(g: FxLook, mut l: Link, mut d: Device) {}
+const MOTES: i32 = 620
+/// How often the clouds together may cover the picture, by quality.
+const COVER: [f32; 4] = [1.0, 1.8, 3.0, 4.5]
+
+/// A blow whose pressed air is still running.
+@copy struct Blast { at: vec3, age: f32, power: f32 }
+pub struct FxLook { bits: Bits, soft: Soft, living: Living, blast: [Blast; 2], chance: Dice, blown: f32,
+    was: [vec3; 100], went: [f32; 100], king_was: vec3, king_went: f32, breath_t: f32, roar_t: f32, heat_t: f32, busy: f32, warm: bool, painted: i32, wide: i32, tall: i32 }
+
+pub fn open_fx(mut g: FxLook, mut l: Link, mut d: Device, pack: [u32]) {
+    d.pipe(mut l, pack, PIPE_GREEN, "fx.lay_green", "fx.green", P_WRITE)
+    d.pipe(mut l, pack, PIPE_GREEN_SHADOW, "fx.green_shadow", "solid.dark", P_WRITE | P_BIAS | P_NO_COLOR)
+    d.pipe(mut l, pack, PIPE_CLOD, "fx.lay_clod", "fx.clod", P_WRITE)
+    d.pipe(mut l, pack, PIPE_CLOD_SHADOW, "fx.clod_shadow", "solid.dark", P_WRITE | P_BIAS | P_NO_COLOR)
+    d.pipe(mut l, pack, PIPE_WING, "fx.lay_wing", "fx.wing", P_WRITE)
+    d.pipe(mut l, pack, PIPE_WORK_OUT, "fx.lay_cell", "fx.work_out", 0)
+    d.pipe(mut l, pack, PIPE_PUFF, "fx.lay_puff", "fx.puff", P_MIX)
+    d.pipe(mut l, pack, PIPE_SPRAY, "fx.lay_spray", "fx.specks", P_MIX)
+    d.pipe(mut l, pack, PIPE_MOTE, "fx.lay_mote", "fx.specks", P_MIX)
+    d.pipe(mut l, pack, PIPE_GNAT, "fx.lay_gnat", "fx.specks", P_MIX)
+    d.pipe(mut l, pack, PIPE_COPY, "fx.whole", "fx.copied", 0)
+    d.pipe(mut l, pack, PIPE_LENS, "fx.lay_lens", "fx.lens", P_MIX)
+    for k in 0..4 { d.mesh(mut l, pack, MESH_BIT + k, name_hash(match k { 0 => "bit_plank", 1 => "bit_splinter", 2 => "bit_stone", _ => "bit_rod" })) }
+}
+
+fn blow(mut g: FxLook, at: vec3, power: f32) { g.blast[1] = g.blast[0]
+    g.blast[0] = Blast { at: at, age: 0.0001, power: power } }
+/// What happened in the last `dt` seconds of the fight (`s.events`), and everything in the air moves on. Needs no card, so it may also run ahead.
+pub fn live_fx(mut g: FxLook, s: Stage, dt: f32) {
+    if g.chance.s == 0u32 { g.chance = dice(77u32) }
+    let king = s.ape_at[A_CHEST.to_usize()]
+    let way = from_heading(s.ape.yaw)
+    let ahead = vec3(way.x, 0.0, way.y)
+    for i in 0..s.event_count { heard(mut g, s, s.events[i.to_usize()], ahead) }
+    if dt <= 0.0 { return }
+    g.blown += dt * 1.4
+    g.busy = g.busy * (1.0 - chase(5.0, dt))
+    let air = gust(vec2(king.x, king.z), g.blown, vec2(0.8, 0.6), 0.5) * 1.5
+    himself(mut g, s, king, ahead, dt)
+    people(mut g, s, king, dt)
+    for i in 0usize..2usize { if g.blast[i].age > 0.0 { g.blast[i].age += dt
+            if g.blast[i].age > 1.1 { g.blast[i].age = 0.0 } } }
+    let mut down = [vec4(0.0); 8]
+    let press = blasts(g)
+    let n = move_bits(mut g.bits, press, air, dt, mut down)
+    for i in 0..n { let c = down[i.to_usize()]
+        let soil = soil_at(c.xyz)
+        crumble(mut g.bits, c.xyz, 3, 0.05, 0.010, c.w * 0.35, vec3(0.0), 1.7, mut g.chance)
+        skirt(mut g.soft, c.xyz, soil, 2, 0.05, 0.9, c.w * 0.7, c.w * 2.2, 0.8, 0.34, vec3(0.0), mut g.chance) }
+    trails(mut g)
+    move_soft(mut g.soft, air, dt)
+    live_on(mut g.living, mut g.bits, mut g.soft, s, king, air, dt, mut g.chance) }
+/// The pressed air as the shaders want it: `Frame.blast`.
+pub fn blasts(g: FxLook) -> [vec4; 2] { let mut b = [vec4(0.0); 2]
+    for i in 0usize..2usize { let o = g.blast[i]
+        if o.age > 0.0 { let t = o.age / 1.1
+            b[i] = vec4(o.at.x, o.at.z, ring_at(o.age), o.power * (1.0 - t) * (1.0 - t)) } }
+    b }
+fn heard(mut g: FxLook, s: Stage, e: Event, ahead: vec3) { match e.kind {
+    E_SLAM => { let p = vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z)
+        slam(mut g.bits, mut g.soft, p, 0.75 + 0.35 * e.power, mut g.chance)
+        shake_down(mut g.bits, p, 15.0, 3.5, 10.0, 26, mut g.chance)
+        flush(mut g.living, p, vec2(ahead.x, ahead.z), mut g.chance)
+        blow(mut g, p, 2.6 * e.power) },
+    E_LAND => { let p = vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z)
+        slam(mut g.bits, mut g.soft, p, 0.60 + 0.35 * e.power, mut g.chance)
+        shake_down(mut g.bits, p, 15.0, 3.5, 10.0, 16, mut g.chance)
+        blow(mut g, p, 2.1 * e.power) },
+    E_STEP => { if e.who >= 0 { let b = (if e.who < 2 { A_KNUCKLES + (e.who & 1) } else { A_FOOT + (e.who & 1) }).to_usize()
+            let q = s.ape_at[b]
+            step(mut g.bits, mut g.soft, vec3(q.x, ground(q.x, q.z), q.z), e.power, ahead, s.ape.speed, mut g.chance) } },
+    E_HIT => { hit(mut g.bits, mut g.soft, e.at, e.way, sat(e.power), true, 1.0 / (1.0 + 0.55 * g.busy), mut g.chance)
+        g.busy += 1.0 },
+    E_CRASH => { hit(mut g.bits, mut g.soft, e.at, e.way, sat(e.power) * 0.7, false, 1.0 / (1.0 + 0.55 * g.busy), mut g.chance) },
+    E_THUD => { let v = vec3(e.way.x, 0.0, e.way.z)
+        thud(mut g.bits, mut g.soft, vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z), sat(e.power), v, mut g.chance) },
+    E_LEAP => { let p = vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z)
+        thud(mut g.bits, mut g.soft, p, 1.0, ahead * -4.0, mut g.chance)
+        thud(mut g.bits, mut g.soft, p - ahead * 0.5, 0.8, ahead * -6.0, mut g.chance)
+        blow(mut g, p, 0.9) },
+    E_CHARGE => { thud(mut g.bits, mut g.soft, vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z) - ahead * 0.6, 0.9, ahead * -7.0, mut g.chance) },
+    E_SWING => { let p = vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z)
+        let soil = soil_at(p)
+        // the arm drags the air along
+        tear(mut g.bits, p, soil, 14, 0.9, e.way * 2.5, 1.6, mut g.chance)
+        skirt(mut g.soft, p, soil, 3, 0.4, 1.2, 0.20, 0.55, 1.0, 0.20, e.way * 2.6, mut g.chance) },
+    E_ROAR => { g.roar_t = if e.power > 0.9 { 1.9 } else { 1.3 }
+        let p = s.ape_at[A_HEAD.to_usize()]
+        g.soft.add_lens(1, p + ahead * 0.7, 2.6, 0.006, 0.7)
+        g.soft.add_lens(1, p + ahead * 1.0, 3.2, 0.005, 1.1)
+        shake_down(mut g.bits, p + ahead * 7.0, 12.0, 1.5, 9.0, 60, mut g.chance)
+        flush(mut g.living, p, vec2(ahead.x, ahead.z), mut g.chance)
+        blow(mut g, vec3(p.x, 0.0, p.z), 1.3) },
+    E_BEAT => { for k in 0..3 { let mut c = puff(e.at + vec3(0.0, g.chance.span(-0.2, 0.2), 0.0), (ahead + vec3(g.chance.span(-1.0, 1.0), g.chance.span(-0.2, 0.9), g.chance.span(-1.0, 1.0))) * 1.5, 0.09, 0.36, g.chance.span(0.5, 1.1), 0.42, shade3(vec3(0.66, 0.58, 0.47)), mut g.chance)
+            c.pass = 1.4
+            g.soft.add_puff(c) }
+        let o = g.chance.unit()
+        g.soft.add_spray(3, e.at, ahead * 1.6 + vec3(0.0, 0.5, 0.0), 1.2, 0.18, 0.004, 1.3, shade3(vec3(0.72, 0.64, 0.50)), 0.7, o) },
+    E_PUNCH | E_CLING | E_GRAB | E_SHAKE => { let mut c = puff(e.at, e.way * -0.8, 0.06, 0.20, 0.45, 0.17, shade3(vec3(0.62, 0.56, 0.48)), mut g.chance)
+        c.cell = TORN + g.chance.below(2)
+        c.high = 1.5
+        g.soft.add_puff(c)
+        if e.kind == E_SHAKE { hit(mut g.bits, mut g.soft, e.at, e.way, 0.4, true, 0.6, mut g.chance) } },
+    E_KNOCK => { wreck(mut g.bits, mut g.soft, e.who, e.at, e.way * (2.0 + 3.0 * e.power), sat(e.power), false, mut g.chance)
+        if e.at.y - ground(e.at.x, e.at.z) < 0.5 { thud(mut g.bits, mut g.soft, e.at, sat(e.power) * 0.7, vec3(0.0), mut g.chance) } },
+    E_BREAK => { wreck(mut g.bits, mut g.soft, e.who, e.at, e.way, 1.0, true, mut g.chance) },
+    // the trunk of six meets him; or they go down with it
+    E_MADE => { if e.who == W_RAM { wreck(mut g.bits, mut g.soft, P_SIGN, e.at, e.way * 2.5, 1.0, false, mut g.chance)
+            hit(mut g.bits, mut g.soft, e.at, e.way, 1.0, true, 1.0, mut g.chance) } },
+    E_FOILED => { if e.who == W_RAM || e.who == W_TOWER { thud(mut g.bits, mut g.soft, vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z), 1.0, vec3(0.0), mut g.chance) } },
+    E_LOSE => { thud(mut g.bits, mut g.soft, vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z), 1.0, vec3(0.0), mut g.chance) },
+    _ => {} } }
+/// Breath, what his hands and feet plough up, and the heat of his rage.
+fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
+    let moved = king - g.king_was
+    g.king_was = king
+    let way = len2(vec2(moved.x, moved.z))
+    if way < 1.0 { g.king_went += way * flag(s.ape.speed > 4.5 && king.y - ground(king.x, king.z) < 1.9) }
+    if g.king_went > 0.42 { g.king_went = 0.0
+        let p = king - ahead * 0.7 + vec3(g.chance.span(-0.35, 0.35), 0.0, g.chance.span(-0.35, 0.35))
+        let soil = soil_at(p)
+        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.2, p.z), ahead * (s.ape.speed * 0.22) + vec3(0.0, 0.5, 0.0), 0.30, 1.05, g.chance.span(1.2, 2.0), 0.33, soil.dust, mut g.chance)
+        c.high = 0.75
+        g.soft.add_puff(c)
+        tear(mut g.bits, p, soil, 5, 0.5, ahead * -1.5, 2.6, mut g.chance)
+        crumble(mut g.bits, p, 3, 0.4, 0.012, 0.055, ahead * -2.0, 3.0, mut g.chance) }
+    let h = A_HEAD.to_usize()
+    let face = qrot(s.ape_turn[h], vec3(0.0, -0.05, 1.0))
+    let mouth = s.ape_at[h] + qrot(s.ape_turn[h], vec3(0.0, -0.03, 0.36) * A_SIZE)
+    g.roar_t = max(g.roar_t - dt, 0.0)
+    g.breath_t -= dt
+    if g.roar_t > 0.0 && s.ape.mouth > 0.25 { if g.breath_t <= 0.0 { g.breath_t = 0.045
+            breathe(mut g.soft, mouth, face, 0.65 + 0.35 * s.ape.mouth, mut g.chance)
+            if g.chance.luck(0.45) { let o = g.chance.unit()
+                g.soft.add_spray(1, mouth, face * 6.5 + vec3(0.0, 0.6, 0.0), 0.30, 0.05, 0.0042, 0.8, 16777215.0, 0.75, o) } } }
+    else if g.breath_t <= 0.0 { // he breathes: faster after he has spent himself
+        let hard = sat(s.ape.breath)
+        let t = s.time * (0.55 + 0.75 * hard)
+        g.breath_t = 0.07
+        if t - floor(t) < 0.28 { breathe(mut g.soft, mouth, face + vec3(0.0, -0.15, 0.0), 0.12 + 0.25 * hard + 0.1 * s.ape.rage, mut g.chance) } }
+    // ---- rage
+    let hot = ramp(0.85, 1.0, s.ape.rage)
+    if hot <= 0.0 { return }
+    g.heat_t -= dt
+    if g.heat_t <= 0.0 { g.heat_t = 0.16
+        let a = g.chance.span(0.0, TAU)
+        let o = vec3(sine(a), 0.0, cosine(a))
+        let p = king + o * g.chance.span(0.5, 1.3)
+        let soil = soil_at(p)
+        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.15, p.z), vec3(o.z, 0.45, 0.0 - o.x) * 1.8, 0.18, 0.75, 1.2, 0.17 * hot, soil.dust, mut g.chance)
+        c.rise = 0.45
+        g.soft.add_puff(c)
+        // steam off his back
+        let b = s.ape_at[A_WAIST.to_usize()] + vec3(g.chance.span(-0.5, 0.5), 0.36, g.chance.span(-0.5, 0.5)) * A_SIZE
+        let mut e = puff(b, vec3(g.chance.span(-0.5, 0.5), 0.5, g.chance.span(-0.5, 0.5)), 0.20, 0.55, 0.9, 0.05 * hot, shade3(vec3(0.86, 0.84, 0.82)), mut g.chance)
+        e.rise = 0.9
+        e.cell = TORN + g.chance.below(2)
+        e.high = 1.6
+        e.pass = 1.6
+        g.soft.add_puff(e)
+        if g.chance.luck(0.4) { g.soft.add_lens(2, b + vec3(0.0, 0.75, 0.0), 1.1, 0.0045 * hot, 0.9) } } }
+/// Bodies that slide plough up the ground, people who run kick bits loose.
+fn people(mut g: FxLook, s: Stage, king: vec3, dt: f32) {
+    let warm = g.warm
+    g.warm = true
+    for k in 0usize..100usize { let p = s.man_at[k * H_BONES.to_usize() + H_PELVIS.to_usize()]
+        let v = (p - g.was[k]) * (1.0 / dt)
+        g.was[k] = p
+        if !warm { continue }
+        let l = len2(vec2(v.x, v.z))
+        if l < 1.5 || l > 40.0 || abs(p.x - king.x) + abs(p.z - king.z) > 22.0 { continue }
+        let doing = s.man[k].doing
+        if doing == S_FLY || doing == S_DOWN || doing == S_OUT { let c = s.man_at[k * H_BONES.to_usize() + H_CHEST.to_usize()]
+            let q = if c.y < p.y { c } else { p }
+            if q.y - ground(q.x, q.z) > 0.42 { continue }
+            g.went[k] += l * dt
+            if g.went[k] > 0.5 { g.went[k] = 0.0
+                slide(mut g.bits, mut g.soft, vec3(q.x, ground(q.x, q.z) + 0.03, q.z), vec3(v.x, 0.0, v.z), mut g.chance) } }
+        else if (doing == S_RUN || doing == S_FLEE || doing == S_ATTACK) && l > 2.6 && abs(p.x - king.x) + abs(p.z - king.z) < 14.0 { g.went[k] += l * dt
+            if g.went[k] > 2.4 { g.went[k] = g.chance.unit() * 0.9
+                let b = k * H_BONES.to_usize() + H_FOOT.to_usize()
+                let left = s.man_at[b]
+                let right = s.man_at[b + 1usize]
+                let q = if left.y < right.y { left } else { right }
+                kick(mut g.bits, mut g.soft, vec3(q.x, ground(q.x, q.z) + 0.02, q.z), vec3(v.x, 0.0, v.z), mut g.chance) } } } }
+/// Large clods draw a thread of dust behind them.
+fn trails(mut g: FxLook) { for i in 0usize..CLODS.to_usize() { let b = g.bits.clod[i]
+        if b.size < 0.10 || b.calm > 0.0 || b.age > 0.9 || b.age < 0.03 { continue }
+        if (b.age * 22.0).trunc_i32() == ((b.age - 0.0166) * 22.0).trunc_i32() { continue }
+        let mut c = puff(b.at, b.v * 0.25, b.size * 0.55, b.size * 1.5, 0.55, 0.40, shade3(vec3(0.46, 0.36, 0.26)), mut g.chance)
+        c.grain = 0.9
+        g.soft.add_puff(c) } }
+
+/// The sheet of clouds, a few cells in each of the first frames: all at once would be felt.
+fn paint(mut g: FxLook, mut l: Link, mut d: Device) {
+    if g.painted == 0 { d.texture(mut l, TEX_SIX_A, F_RGBA8, 1024, 512, 0, T_LINEAR)
+        d.texture(mut l, TEX_SIX_B, F_RGBA8, 1024, 512, 0, T_LINEAR)
+        d.target(mut l, TARGET_SIX, [TEX_SIX_A, TEX_SIX_B, -1, -1], -1) }
+    d.pass(mut l, TARGET_SIX, if g.painted == 0 { WIPE_COLOR } else { WIPE_NOTHING }, vec4(0.0))
+    for k in g.painted..min(g.painted + 3, 8) { knobs(mut l, mut d, vec4(k.to_f32(), 0.0, 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
+        d.sprites(mut l, PIPE_WORK_OUT, 6, -1, 0, 1) }
+    g.painted = min(g.painted + 3, 8)
+    d.mips(mut l, TEX_SIX_A)
+    d.mips(mut l, TEX_SIX_B) }
+/// Once a frame, before the first pass: fills its streams. What is in it has been moved by `live_fx`.
+pub fn gather_fx(mut g: FxLook, mut l: Link, mut d: Device, f: Frame, quality: i32) {
+    if g.painted < 8 { paint(mut g, mut l, mut d) }
+    if g.wide != f.wide || g.tall != f.tall { g.wide = f.wide
+        g.tall = f.tall
+        d.texture(mut l, TEX_BEHIND, F_RGBA16F, f.wide, f.tall, 1, T_LINEAR)
+        d.target(mut l, TARGET_BEHIND, [TEX_BEHIND, -1, -1, -1], -1) }
+    let solid = count_bits(mut g.bits, f)
+    let wings = count_wings(mut g.living, f, solid)
+    d.stream(mut l, STREAM_BITS, (solid + wings) * 16)
+    send_bits(g.bits, mut l, f)
+    send_wings(g.living, mut l, f)
+    d.streamed(mut l)
+    let soft_ = count_soft(mut g.soft, f, COVER[clamp(quality, 0, 3).to_usize()])
+    let air = count_air(mut g.living, f, soft_)
+    d.stream(mut l, STREAM_SOFT, (soft_ + air) * 16)
+    send_soft(g.soft, mut l, f)
+    send_air(g.living, mut l, f)
+    d.streamed(mut l) }
+/// Solid bits, in the main pass and in the two nearer shadow maps; grass and leaves only in the nearest.
+pub fn draw_bits(g: FxLook, mut l: Link, mut d: Device, pass: i32) {
+    if pass == 2 || pass == 3 { return }
+    draw_solid(g.bits, mut l, mut d, pass == PASS_MAIN, pass != 1, PIPE_SHADOW)
+    if pass == PASS_MAIN { draw_wings(g.living, mut l, mut d) } }
+/// Soft things, drawn over the lit picture (TARGET_AIR) with P_MIX, which leaves its alpha, the distance, alone. TEX_DEPTH is on slot 10: what lies behind it is left out by the shaders.
+pub fn draw_fx(g: FxLook, mut l: Link, mut d: Device, quality: i32) {
+    d.tap(mut l, 22, TEX_NOISE)
+    if any_lens(g.soft) && quality > 0 { draw_lenses(g.soft, mut l, mut d) }
+    d.tap(mut l, 11, TEX_SIX_A)
+    d.tap(mut l, 12, TEX_SIX_B)
+    draw_mist(g.living, mut l, mut d)
+    draw_soft(g.soft, mut l, mut d)
+    draw_gnats(g.living, mut l, mut d)
+    d.sprites(mut l, PIPE_MOTE, 6 * (MOTES * (quality + 1) / 4), -1, 0, 1) }

@@ -7,22 +7,24 @@ use crate.touch.*
 use crate.doll.*
 
 fn axis_of(h: vec3) -> vec3 { if h.y >= h.x && h.y >= h.z { vec3(0.0, 1.0, 0.0) } else if h.x >= h.z { vec3(1.0, 0.0, 0.0) } else { vec3(0.0, 0.0, 1.0) } }
-pub fn lay_props(mut g: Sim, mut s: Stage) { for t in 0..PROPS { let p = prop_start(t)
-        let kind = p.x.trunc_i32()
-        let half = prop_half(kind)
-        let i = PROP0 + t.to_usize()
-        let axis = axis_of(half)
-        let long = half.x * axis.x + half.y * axis.y + half.z * axis.z
-        let thick = (half.x + half.y + half.z - long) * 0.5
-        let at = vec3(p.y, ground(p.y, p.z) + half.y, p.z)
-        g.body[i].x = at
-        g.body[i].q = turn(vec3(0.0, 1.0, 0.0), p.w)
-        g.body[i].axis = axis
-        g.body[i].r = thick
-        g.body[i].half = max(long - thick, 0.0)
-        g.prop[t.to_usize()] = Lump { form: F_LOOSE, quiet: 0.0, flung: 0, wear: 0.0, rooted: kind == P_LAMP || kind == P_SIGN, thud_t: 0.0, lo: at, hi: at }
-        still(mut g, t.to_usize())
-        s.prop[t.to_usize()] = Prop { kind: kind, at: at, turn: g.body[i].q, size: 1.0, hurt: 0.0 } } }
+pub fn lay_props(mut g: Sim, mut s: Stage) { for t in 0usize..THINGS { lay_prop(mut g, mut s, t) } }
+fn lay_prop(mut g: Sim, mut s: Stage, n: usize) { let t = n.to_i32()
+    let p = prop_start(t)
+    let kind = p.x.trunc_i32()
+    let half = prop_half(kind)
+    let i = PROP0 + t.to_usize()
+    let axis = axis_of(half)
+    let long = half.x * axis.x + half.y * axis.y + half.z * axis.z
+    let thick = (half.x + half.y + half.z - long) * 0.5
+    let at = vec3(p.y, ground(p.y, p.z) + half.y, p.z)
+    g.body[i].x = at
+    g.body[i].q = turn(vec3(0.0, 1.0, 0.0), p.w)
+    g.body[i].axis = axis
+    g.body[i].r = thick
+    g.body[i].half = max(long - thick, 0.0)
+    g.prop[t.to_usize()] = Lump { form: F_LOOSE, quiet: 0.0, flung: 0, wear: 0.0, rooted: kind == P_LAMP || kind == P_SIGN, thud_t: 0.0, lo: at, hi: at, foe: 0 }
+    still(mut g, t.to_usize())
+    s.prop[t.to_usize()] = Prop { kind: kind, at: at, turn: g.body[i].q, size: 1.0, hurt: 0.0 } }
 fn still(mut g: Sim, t: usize) { let i = PROP0 + t
     g.prop[t].form = F_ASLEEP
     g.body[i].im = 0.0
@@ -59,7 +61,7 @@ pub fn strike_prop(mut g: Sim, mut s: Stage, t: usize, v: vec3, harm: f32) {
     s.tell(E_KNOCK, at, dir3(v), sat(len3(v) * share / 12.0 + 0.2), kind)
     wear_prop(mut g, mut s, t, harm * frail(kind)) }
 /// How much one good blow does to a thing of this kind.
-fn frail(kind: i32) -> f32 { match kind { P_CRATE => 0.7, P_SIGN => 0.55, P_BENCH => 0.38, P_BIN => 0.3, P_BARREL => 0.14, P_LAMP => 0.10, _ => 0.03 } }
+pub fn frail(kind: i32) -> f32 { match kind { P_CRATE => 0.7, P_SIGN => 0.55, P_BENCH => 0.38, P_BIN => 0.3, P_BARREL => 0.14, P_LAMP => 0.10, _ => 0.03 } }
 pub fn wear_prop(mut g: Sim, mut s: Stage, t: usize, by: f32) {
     g.prop[t].wear += by
     s.prop[t].hurt = sat(g.prop[t].wear)
@@ -72,6 +74,7 @@ pub fn wear_prop(mut g: Sim, mut s: Stage, t: usize, by: f32) {
     s.prop[t].kind = P_NONE
     if g.king.hold == (MEN + t).to_i32() { g.king.hold = -1 }
     still(mut g, t)
+    g.prop[t].thud_t = 0.0
     g.body[PROP0 + t].x = vec3(0.0, -6.0, 0.0) }
 /// A fist or a landing right on top of things.
 pub fn break_near(mut g: Sim, mut s: Stage, at: vec3, r: f32) { for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.king.hold == (MEN + t).to_i32() { continue }
@@ -112,6 +115,14 @@ pub fn launch_prop(mut g: Sim, t: usize, v: vec3, w: vec3) { free_prop(mut g, t)
     g.body[i].v = v
     g.body[i].w = w
     g.prop[t].flung = g.king.serial }
+
+/// What is broken is there again after a while, where nobody looks: the zoo is full of it, and somebody fetches more.
+pub fn fetch_more(mut g: Sim, mut s: Stage, dt: f32) { for t in 0usize..THINGS { if s.prop[t].kind != P_NONE { continue }
+        g.prop[t].thud_t += dt
+        let p = prop_start(t.to_i32())
+        let d = vec2(p.y, p.z) - g.king.pos
+        if g.prop[t].thud_t < 14.0 || len2(d) < 13.0 || abs(wrap_angle(heading(d) - g.king.eye)) < 1.9 { continue }
+        lay_prop(mut g, mut s, t) } }
 
 // ---------------------------------------------------------------- each beat
 pub fn settle_props(mut g: Sim, mut s: Stage, dt: f32) { for t in 0usize..THINGS { if s.prop[t].kind == P_NONE { continue }

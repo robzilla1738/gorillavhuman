@@ -1,0 +1,25 @@
+//! Numbers of pipes, textures, targets, streams and meshes that the effects use, out of their stretch in ids.slime.
+pub const PIPE_GREEN: i32 = 64
+pub const PIPE_GREEN_SHADOW: i32 = 65
+pub const PIPE_CLOD: i32 = 66
+pub const PIPE_CLOD_SHADOW: i32 = 67
+pub const PIPE_WING: i32 = 68
+pub const PIPE_WORK_OUT: i32 = 69       // once: the sheet of clouds
+pub const PIPE_PUFF: i32 = 70
+pub const PIPE_SPRAY: i32 = 71
+pub const PIPE_MOTE: i32 = 72
+pub const PIPE_GNAT: i32 = 73
+pub const PIPE_COPY: i32 = 74
+pub const PIPE_LENS: i32 = 75
+pub const TEX_SIX_A: i32 = 80           // the sheet of clouds: light from three sides and how much they cover, 11
+pub const TEX_SIX_B: i32 = 81           // from the other three, 12
+pub const TEX_BEHIND: i32 = 82          // the picture before the air was bent
+pub const TARGET_SIX: i32 = 70
+pub const TARGET_BEHIND: i32 = 71
+pub const STREAM_BITS: i32 = 6
+pub const STREAM_SOFT: i32 = 7
+pub const MESH_BIT: i32 = 230           // plank, splinter, stone, rod
+// of the land and the zoo, only read here
+pub const TEX_NOISE: i32 = 28
+pub const TEX_RUIN: i32 = 32            // and seven more
+pub const PIPE_RUIN: i32 = 35

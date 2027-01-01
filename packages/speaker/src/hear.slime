@@ -22,7 +22,7 @@ use crate.forest.*
     pub standing: f32, pub fear: f32, pub near_: f32, pub running: f32, pub middle: vec3, pub wide: f32, pub combo: f32, pub slow: f32, pub screen: i32, pub over: i32,
 }
 const NOW: usize = 25usize
-pub struct Mind { pub now: Now, pub told: bool, doing: [i32; 100], size: [f32; 100], at: [vec3; 100], again: f32, idle: f32, hoots: i32, gap: f32, flying: f32, hits: f32, falls: f32, bumps: f32,
+pub struct Mind { pub now: Now, pub told: bool, doing: [i32; 100], size: [f32; 100], at: [vec3; 100], again: f32, idle: f32, hoots: i32, gap: f32, flying: f32, hits: f32, storm: f32, falls: f32, bumps: f32,
     /// Everything else ducks for a blow: 1 just now, gone a fifth of a second later.
     pub thump: f32, pub tap: bool,
     /// How hot the fight is, 0..1; whether he rages; how loud everything is to be; seconds until he roars that he has won.
@@ -88,7 +88,8 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
             let g = 1.0 / (1.0 + 0.7 * w.mind.hits)
             w.mind.hits = min(w.mind.hits + 1.0, 5.0)
             w.mind.thump = max(w.mind.thump, 0.4 + 0.6 * power)
-            hit(mut w.bank, at, power, g)
+            w.mind.storm += 0.25 + 0.5 * power
+            hit(mut w.bank, at, power, g / sqrt(1.0 + 0.10 * w.mind.storm), 1.0 + 0.4 * w.mind.storm)
             if on >= 0 { against(mut w.bank, at, power, on) }
             if who >= 0 && who < 100 { let fast = len3(way) > 0.1 && power > 0.45
                 let u = w.mind.d.unit()
@@ -114,13 +115,13 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
         E_THROW => { swing(mut w.bank, at, 1.0)
             cry(mut w, C_BARK, 0.7)
             if who >= 0 && who < 100 { w.people.say(U_FLY, who, size, at, way * (12.0 + 8.0 * power), 1.0) } },
-        E_THUD => { let g = 1.0 / (1.0 + 0.35 * w.mind.falls)
+        E_THUD => { let g = 1.0 / (1.0 + 0.8 * w.mind.falls)
             w.mind.falls += 1.0
             if power * g > 0.10 { thud(mut w.bank, at, power, g) }
             if on >= 0 { against(mut w.bank, at, power * 0.8, on) }
             let screamed = w.people.silence(who)
             if power > 0.3 && (screamed || w.mind.d.luck(0.35)) { w.people.say(U_OOF, who, size, at, vec3(0.0), power) } },
-        E_CRASH => { let g = 1.0 / (1.0 + 0.45 * w.mind.bumps)
+        E_CRASH => { let g = 1.0 / (1.0 + 1.1 * w.mind.bumps)
             w.mind.bumps += 1.0
             if power * g > 0.16 { crash(mut w.bank, at, power, g) } },
         E_PUNCH => punch(mut w.bank, at, power),
@@ -138,9 +139,30 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
         E_BREAK => shatter(mut w.bank, at, power, who),
         E_KNOCK => { knock(mut w.bank, at, power, who)
             if on >= 0 { against(mut w.bank, at, power * 0.7, on) } },
+        // what several of them undertake together: they call each other on, and everybody hears how it ends
+        E_DEED => match who { W_CALLER => { w.mind.surge = 1.0
+                together(mut w, U_BATTLE, 1, at) },
+            W_TOWER => together(mut w, U_EFFORT, 3, at),
+            W_THROW => together(mut w, U_TAUNT, 2, at),
+            _ => { w.mind.surge = max(w.mind.surge, 0.6)
+                together(mut w, U_BATTLE, 6, at) } },
+        E_MADE => together(mut w, U_CHEER, 7, at),
+        E_FOILED => { together(mut w, U_PANIC, 2, at)
+            together(mut w, U_GROAN, 3, at) },
         E_WIN => { w.mind.won = 1.4 },
         E_LOSE => { w.mind.joy = 9.0 },
         _ => {} } }
+/// Up to `n` of those around `at` who are on their feet say it at once.
+@no_alloc
+fn together(mut w: World, what: i32, n: i32, at: vec3) { let mut left = n
+    let from = w.mind.d.below(100)
+    for i in 0..100 { let k = ((from + i * 37) % 100).to_usize()
+        let p = w.mind.at[k]
+        let d = len3(p - at)
+        if left <= 0 || d > 6.0 || w.mind.doing[k] == S_OUT { continue }
+        left -= 1
+        let s = w.mind.size[k]
+        w.people.say(what, k.to_i32(), s, p, vec3(0.0), 1.0) } }
 fn len3(v: vec3) -> f32 { sqrt(dot3(v, v)) }
 /// A man begins to do something else.
 @no_alloc
@@ -166,6 +188,7 @@ pub fn live(mut w: World) {
     let n = w.mind.now
     w.mind.flying = max(w.mind.flying - TICK_T * 1.6, 0.0)
     w.mind.hits -= w.mind.hits * TICK_T * 11.0
+    w.mind.storm -= w.mind.storm * TICK_T * 0.9
     w.mind.falls -= w.mind.falls * TICK_T * 2.2
     w.mind.bumps -= w.mind.bumps * TICK_T * 2.2
     w.mind.thump -= w.mind.thump * TICK_T * 9.0

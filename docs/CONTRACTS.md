@@ -6,11 +6,14 @@ Nobody bleeds; people get knocked out.
 
 **Space.** Metres, seconds, y up, +z north. A creature at rest faces +z; its left is +x. A yaw of 0 looks along +z and grows toward +x. Light is linear. The sun stands low in the south-east.
 
+**The gorilla's size** is one number, `A_SIZE` in `shaders/common/src/lib.slime` (1.22; packages get it with `bones`). He is sculpted and moves in his own measure (`a_joint`), and everything that leaves
+his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his in the fight, the camera and the picture are written `0.72 * A_SIZE`.
+
 ## Parts
 
 | | |
 |---|---|
-| `tools/make` | the build: compiles what changed, relaxes shaders, bakes models, packs `dist/index.html` |
+| `tools/make` | the build: compiles what changed, makes shaders quick and short, bakes models, packs `dist/index.html` |
 | `web/page.html` | the one page; its small script only carries out the calls Slime writes down |
 | `packages/glass` | that line to the browser (`Link`), the graphics card (`Device`), the larder |
 | `packages/kit` | numbers, chance, turns |
@@ -29,14 +32,27 @@ Nobody bleeds; people get knocked out.
 **The flow of a frame** (`packages/play/src/lib.slime`): wish → `fight` fills the stage → camera → `show` draws → `draw_hud` → `hear_stage`.
 The fight knows nothing of the picture, the picture nothing of the rules.
 
+## The fight
+
+Blows are counted in shares of a man: each has a `tough` of 1 to 5, half of them below 1.7, and a blow that costs less than `GLANCE` of one only pushes. `packages/sim/src/minds.slime` sets the rhythm: five lessons in the first
+quarter of a minute, then waves, and about every eighth man out the others begin something together (`packages/sim/src/wild.slime`). The last ten come at once.
+
+What they do together is a `Deed` on the stage (`W_*`; `step` 1 they gather, 2 they stand ready, 3 they come), and three events tell of it: `E_DEED` when it begins to show, `E_FOILED` when the gorilla
+answers it (`power`: how many went down), `E_MADE` when it strikes him. Each has one best answer: the ram is charged head-on, the pyramid loses its feet, what is thrown is struck back, the man on the
+rock is taken down, the line is leapt into. A new one needs a number in `packages/stage`, a begin and a beat in `wild.slime`, a name and an answer in `deeds` of `packages/hud/src/bout.slime`.
+
+Whoever lies for good stays as long as it looks like a fight and not like a heap: above `MESS` near the gorilla the eldest limp off to the trees, and where nobody looks they are simply gone.
+
 ## Corners and instances
 
 Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),
 `j` four bones u8, `w` their shares u8, `comb` snorm8×3 + sway. Instances are four vectors `a b c d`:
 
-- **People**: `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0 whole, below 0 going out) or which
-  shell of single hairs, `a.z` his size (below 0 for a head), `a.w` his seed; `b`: pattern (whole number the kind, rest chance; for a head how far single hairs stand off), sweat, mouth open 0..1,
-  lids shut 0..1 (below 0 wide open); `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float.
+- **People** come in up to four meshes: body, head, hair or hat, full beard. Any head can wear any hair. `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0
+  whole, below 0 going out) or which shell of single hairs, `a.z` his size (below 0 for all but the body), `a.w` his seed. Body and hair: `b`: pattern (whole number the kind, rest chance; for hair
+  how far single hairs stand off), sweat; `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float. A head or a beard instead: `b`: hairline
+  (whole number the kind, rest how thick the hair is), sweat, mouth open 0..1, lids shut 0..1 (below 0 wide open); `c.x`, `d.z`, `d.w` three numbers 0..1 each: inner and outer brows raised, frown;
+  upper lip drawn up, smile, mouth wide; where he looks (x, y), lower lids up; `c.y` how long the beard is. What a mood is made of: `packages/view/src/faces.slime`.
 - **The gorilla**: `a.x` 0, his first line in the bone texture.
   The gorilla: `a.w` which shell 0..1, `b`: metres along the hair, share of the wind, how far hair stands up; `c`: dirt, flash, rage, health.
 - **Without bones**: `a.x = -1`, `b` place and size, `c` turn, `d` and `a.yzw` free.
@@ -44,7 +60,10 @@ Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfo
 Slot of a colour in `mat.w` for cloth, denim, leather, rubber (`.sheer(k)`): 0 as painted, 0.4 top, 0.6 bottom, 0.8 shoes, 1.0 extra. Paint such parts near white so the colour can multiply.
 
 The bone texture holds three rows of a matrix for each bone: lines 0 and 1 the gorilla now and a frame ago, then twice a hundred people that take turns. Texels 72..95 of a man's line are
-the turns of his bones as quaternions: people bend about a pivot, and `comb` of a body's corner is the way to it (a quarter of a metre for 1). `comb` of a face is how it moves when the mouth opens.
+the turns of his bones as quaternions: people bend about a pivot, and `comb` of a body's corner is the way to it (a quarter of a metre for 1).
+Heads are one net pulled into many faces, so a corner means the same place in each. A head's corner keeps in `j` where it lies in the first face (two numbers of 16 bits, x and y), in `w` how much it
+follows the jaw, how it goes when the lids shut, whether it is lip, how deep it lies in the mouth, in `comb.x` how old the face is. Hair is made of strips: in `w` how far across and along its strip a
+corner is, a chance, 1 for a solid mass. A beard's strips also keep `j` like a head's corner, and in `mat.w` how much they follow the jaw (0.5 not, 1 whole). Which bones carry all this follows from where they are (`head_shares` in `shaders/solid/src/face.slime`).
 For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for cloth how it is sewn (`SEWN_*` in `packages/folk/src/body.slime`).
 
 ## Passes
@@ -52,15 +71,59 @@ For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for clo
 `gather_*` of each part (fills streams, may draw into targets of its own) → four shadow maps in one sheet (near, middle, far, the gorilla's own) → main pass into light (`TEX_LIT`: rgb, share of
 light from all around in alpha), way (`TEX_WAY`: movement in uv, folded normal), depth → `post_light` → effects → `post_finish`. Numbers of pipes, textures, targets, streams and meshes: `packages/view/src/ids.slime`.
 Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)`. Things with holes `discard()`; grain that differs every frame is smoothed over time by the TAA.
-Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`. The far shadow map stands still over the clearing and is drawn every
-frame only at quality 3. Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
+Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. The far shadow map stands still over the clearing and is drawn every
+fourth frame, when the middle one rests, or every sixth on weaker cards, which draw the middle one in every other frame: `Frame.due` says whose turn it is, and nothing is gathered for a map that rests. What casts a shadow asks
+`in_shade_once`: it is left out of a wide map if a finer one shows all of its shadow; shadows take the plainest model. What smears in the last pass is movement without the camera's own (`TEX_PAST`, z and w).
+Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
+
+The meadow is one thing in three layers, which all go by `worn_down` and `grows_to` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
+as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096 high, 4 by 8 cells; `packages/view/src/land/leaves.slime` paints them and `packages/land/src/cards.slime` names them.
+
+## Effects
+
+`live_fx` hears the events of the fight and moves everything by `dt`; it needs no card, so a fight can be wound forward with it (`let_by`). `gather_fx` then fills two streams: solid bits
+(grass and leaves, clods, splinters of four models, wings) and soft things (clouds sorted from far to near, bursts of specks, bent air, mist, gnats). What each event throws up is in `packages/view/src/fx/blows.slime`.
+- **Pressed air** runs over the ground as a ring: `Frame.blast`, two of them, each where it began (x, z), how far it has come, how strong. `blasted` turns it into a push that grass and leaves add to the wind.
+- **Clouds** are cards that look into one of eight small clouds, worked out on the card in the first three frames with the light that reaches them from six sides (`shaders/fx/src/cloud.slime`); so they can be turned
+  and lit from wherever the sun stands. Three looks into the shadow map along their depth let shafts of sun fall through them. They thin out where they come near to a surface, and close to the eye.
+- **Specks** are never sent one by one: an instance is a burst of 96, and the card works out where each is from the time that has gone by. Pollen needs no stream at all.
+- Together clouds cover the picture at most 1, 1.8, 3 or 4.5 times over, by quality; the farthest are left out first.
+
+## How loud things are to each other
+
+The crowd, the wood and the music are the bed, and the bed makes way: `world_tick` and `tune` in `packages/speaker/src/lib.slime` turn it down while he roars, for an instant at each heavy blow, and the more the
+hotter the fight is. Measured over a minute of a real fight: a strong hit stands 9 dB out of the quarter second before it, with its weight below 120 Hz and a click above 2 kHz; a full roar 8 to 10 dB out of
+the second and a half before it, and 12 to 19 dB over the bed. The middle of a fight lies near -17 LUFS, its quiet tenth near -23. Whoever adds a sound should keep those distances, rather than turn things up.
 
 ## Budgets (a middling laptop, 1080p, 60 frames)
 
-- Triangles on screen about 1.5 million, draws under 400. Gorilla 40 000 and its shells. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.
+- Triangles in a frame, shadow maps and all: under 2.2 million at quality 3, 1.3 million at quality 2; draws under 350. No shader over 25 KB. Gorilla 40 000 and his hair: at most 44 shells, 360 000 near at quality 3, 75 000 from 4.5 m on at quality 1 and 2, 12 000 from far away. A man near (to about 8 m): body 9 000, head 5 400, hair 2 000 to 5 000; then 2 600, 1 150 and about 1 000; far 900, 350 and about 250. At most 65 535 corners a mesh.
 - The step of the fight under 4 ms, all else on the processor under 3 ms. No memory is ever asked for while playing: fixed arrays only.
-- The page under 15 MB, ready in under five seconds.
+- The page under 12 MB, ready in under five seconds. Shaders that no package asks for stay out of it.
+
+## Where it runs, and what it does without
+
+The page knows nothing of the game: it carries out calls, and what a browser lacks or refuses is simply not there (`dare` in `web/page.html`). What only the moment of a press may do (begin to sound,
+catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
+
+| Missing | Then |
+|---|---|
+| WebGL 2, or both float and half float targets | the page says so in words |
+| `EXT_color_buffer_float` (some phones) | half floats do; distances for the mist and the soft focus are coarser |
+| `KHR_parallel_shader_compile` | one program a step, so the row of figures on the veil still fills |
+| filters of full floats, `EXT_float_blend` | never used |
+| `DecompressionStream`, WebAssembly with vectors (before 2023) | the page says the browser is too old |
+| the audio thread, or its program from one kind of address | the other kind of address, then silence |
+| pointer lock | the rims of the window turn the camera |
+| the browser's store | nothing is kept between visits |
+| room on the card, as in a phone | what has been painted stays at half its size (`halve` in `Device`): about 160 MB of textures instead of 400 |
+| enough time for a frame | smaller and plainer pictures, step by step (`packages/view/src/pace.slime`); phones begin low |
+| the graphics card, taken away for a while | all that lies on it is in one struct, `Card` of `packages/play`; the page fills it with zeros and Slime makes it anew, the fight waits in the pause |
+
+A target that was needed once goes with `drop_target`: as long as it is there it keeps its textures on the card, even deleted ones.
+
+At most ten textures and eleven varyings a shader: WebGL 2 promises sixteen and fifteen.
 
 ## Looking at it
 

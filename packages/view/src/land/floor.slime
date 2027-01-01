@@ -14,7 +14,7 @@ const RINGS: i32 = 6
 const FINE: f32 = 0.125                 // size of a cell in the innermost ring
 const HALF: f32 = 40.0                  // of the trample map, as `Frame.field.y`
 
-pub struct Floor { first: i32, pieces: i32, print: [f32; 6720], prints: i32, healed: f32 }
+pub struct Floor { first: i32, pieces: i32, print: [f32; 6720], prints: i32, healed: f32, walked: bool }
 
 pub fn open_floor(mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_GROUND, "ground.lay", "ground.meadow", P_WRITE | P_BACK)
@@ -32,6 +32,20 @@ fn print(mut g: Floor, x: f32, z: f32, long: f32, wide: f32, way: f32, kind: f32
     g.prints += 1 }
 /// Something round that lies or stands at `p`, `r` wide, if it is near enough to the ground.
 fn rest_on(mut g: Floor, p: vec3, r: f32, power: f32, reach: f32) { if p.y - ground(p.x, p.z) < reach { print(mut g, p.x, p.z, r, r, 0.0, 0.0, power, 0.0) } }
+/// Shoes went to and fro here before the fight: trails that wander over the clearing, and a few where the gorilla walks his round.
+fn old_trails(mut g: Floor) {
+    for k in 0..21 { let mut d = dice(3301u32 + k.to_u32())
+        let ape = k < 3
+        let a = d.span(0.0, TAU)
+        let r = d.span(2.0, 15.0)
+        let mut p = vec2(sine(a), cosine(a)) * r
+        let mut way = d.span(0.0, TAU)
+        for i in 0..(if ape { 12 } else { 19 }) { let side = if i % 2 == 0 { 1.0 } else { -1.0 }
+            way += d.span(-0.16, 0.16)
+            p = p + vec2(sine(way), cosine(way)) * (if ape { 0.62 } else { d.span(0.58, 0.72) })
+            let q = p + vec2(cosine(way), 0.0 - sine(way)) * (side * (if ape { 0.26 } else { 0.10 }))
+            if ape { print(mut g, q.x, q.y, 0.24 * A_SIZE, 0.17 * A_SIZE * side, way, 1.0, d.span(0.5, 0.9), d.unit()) }
+            else { print(mut g, q.x, q.y, 0.155, 0.056 * side, way + side * 0.12, 4.0, d.span(0.45, 1.0), d.unit()) } } } }
 /// Draws everybody's weight into the trample map. Once a frame, before the first pass.
 pub fn tread(mut g: Floor, mut l: Link, mut d: Device, s: Stage) {
     g.prints = 0
@@ -46,16 +60,18 @@ pub fn tread(mut g: Floor, mut l: Link, mut d: Device, s: Stage) {
             let p = s.ape_at[b]
             let ahead = qrot(s.ape_turn[b], vec3(0.0, 0.0, 1.0))
             let way = heading(vec2(ahead.x, ahead.z))
-            let m = if hand { 0.0 } else { 0.10 }
-            print(mut g, p.x + sine(way) * m, p.z + cosine(way) * m, if hand { 0.17 } else { 0.24 }, (if hand { 0.19 } else { 0.17 }) * (if left { 1.0 } else { -1.0 }), way, if hand { 2.0 } else { 1.0 }, 0.7 + 0.3 * sat(e.power), own) }
+            let m = if hand { 0.0 } else { 0.10 * A_SIZE }
+            print(mut g, p.x + sine(way) * m, p.z + cosine(way) * m, (if hand { 0.17 } else { 0.24 }) * A_SIZE, (if hand { 0.19 } else { 0.17 }) * A_SIZE * (if left { 1.0 } else { -1.0 }), way, if hand { 2.0 } else { 1.0 }, 0.7 + 0.3 * sat(e.power), own) }
         if e.kind == E_THUD { print(mut g, e.at.x, e.at.z, 0.75, 0.55, own * TAU, 0.0, 0.9, own) } }
-    for b in [A_KNUCKLES, A_KNUCKLES + 1, A_FOOT, A_FOOT + 1, A_TOES, A_TOES + 1] { rest_on(mut g, s.ape_at[b.to_usize()], 0.34, 0.95, 0.30) }
-    if s.ape.doing == G_FALL { for b in [A_PELVIS, A_CHEST, A_HEAD] { rest_on(mut g, s.ape_at[b.to_usize()], 0.9, 1.0, 1.2) } }
+    for b in [A_KNUCKLES, A_KNUCKLES + 1, A_FOOT, A_FOOT + 1, A_TOES, A_TOES + 1] { rest_on(mut g, s.ape_at[b.to_usize()], 0.34 * A_SIZE, 0.95, 0.30 * A_SIZE) }
+    if s.ape.doing == G_FALL { for b in [A_PELVIS, A_CHEST, A_HEAD] { rest_on(mut g, s.ape_at[b.to_usize()], 0.9 * A_SIZE, 1.0, 1.2 * A_SIZE) } }
     for k in 0..FOLK { let at = (k * H_BONES).to_usize()
         let doing = s.man[k.to_usize()].doing
         if doing == S_CLING || doing == S_HELD { continue }
         if doing == S_DOWN || doing == S_OUT || doing == S_RISE { for b in [H_PELVIS, H_CHEST, H_HEAD, H_SHIN, H_SHIN + 1] { rest_on(mut g, s.man_at[at + b.to_usize()], if b == H_CHEST { 0.42 } else { 0.32 }, 0.95, 0.38) } }
         else if doing != S_FLY { for b in [H_FOOT, H_FOOT + 1] { rest_on(mut g, s.man_at[at + b.to_usize()], 0.20, 0.62, 0.16) } } }
+    if !g.walked { g.walked = true
+        old_trails(mut g) }
     g.healed += s.dt
     let heal = g.healed > 0.5
     if g.prints == 0 && !heal { return }

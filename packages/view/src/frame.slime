@@ -3,9 +3,9 @@ use kit.*
 use glass.*
 use stage.*
 use crate.ids.*
-use common.{clear_sky, sun_through, surround}
+use common.{A_SIZE, clear_sky, sun_through, surround}
 
-pub const FRAME_WORDS: i32 = 232
+pub const FRAME_WORDS: i32 = 240
 pub const NEAR: f32 = 0.12
 pub const FAR: f32 = 1400.0
 
@@ -26,8 +26,10 @@ pub struct Frame {
     pub eye: vec3, pub right: vec3, pub up: vec3, pub front: vec3, pub tan_x: f32, pub tan_y: f32, pub focus: f32,      // focus: how far away stands what the picture is about
     pub still: [f32; 16], pub before: [f32; 16], pub view: [f32; 16], pub jitter: vec2, pub old_jitter: vec2,
     pub shade: [[f32; 16]; 4], pub ball: [vec4; 4], pub deep: vec4, pub sheet: i32,
+    pub due: [i32; 4],                                // which shadow maps are drawn in this frame
     pub full_wide: i32, pub full_tall: i32,           // of the canvas
     pub wind: f32, pub blew: f32, pub time: f32,
+    pub blast: [vec4; 2],     // pressed air running over the ground, from fx.slime
 }
 
 /// How much is left of something near that stands between the eye and what the picture is about: its middle, half its width, how high its top lies.
@@ -75,9 +77,9 @@ pub fn light_up(mut w: Lights, height: f32, around: f32, low: f32) {
     for k in 0usize..9usize { w.sh[k] = vec4(c[k], 0.0) }
     w.haze = 0.0024
     w.thin = 0.060
-    w.air = c[0] * vec3(0.30, 0.44, 0.52)
+    w.air = c[0] * vec3(0.27, 0.36, 0.50)
     w.mist = vec3(3.2, 0.55, 1.0)
-    w.exposure = 0.85
+    w.exposure = 1.05
 }
 
 pub fn aim(mut f: Frame, w: Lights, e: Eye, wide: i32, tall: i32, hero: vec3, dt: f32, shake: vec2) {
@@ -112,12 +114,13 @@ pub fn aim(mut f: Frame, w: Lights, e: Eye, wide: i32, tall: i32, hero: vec3, dt
     for i in 0..4 { let r = SHADE_REACH[i.to_usize()]
         let c = f.eye + f.front * (r * 0.72)
         let mid = if i == 3 { hero } else if i == 2 { vec3(0.0, 13.0, 0.0) } else { vec3(c.x, max(c.y * 0.5, 0.5), c.z) }
-        shade_box(mut f, w, i, mid, r) }
+        // a map that is not drawn stays where it was
+        if f.due[i.to_usize()] != 0 { shade_box(mut f, w, i, mid, r) } }
 }
 /// Half the width of each shadow map in metres, and how far each looks toward the sun and away from it.
-const SHADE_REACH: [f32; 4] = [7.5, 24.0, 72.0, 2.9]
+const SHADE_REACH: [f32; 4] = [7.5, 24.0, 72.0, 2.9 * A_SIZE]
 const SHADE_UP: [f32; 4] = [100.0, 110.0, 130.0, 100.0]
-const SHADE_DOWN: [f32; 4] = [14.0, 40.0, 110.0, 6.0]
+const SHADE_DOWN: [f32; 4] = [26.0, 64.0, 110.0, 6.0]
 /// A box of light `r` metres to each side of `mid`, moved in whole texels so that edges stand still.
 fn shade_box(mut f: Frame, w: Lights, i: i32, mid: vec3, r: f32) {
     let s = w.sun
@@ -148,15 +151,31 @@ pub fn in_sight(f: Frame, p: vec3, r: f32) -> bool {
     let y = abs(dot3(d, f.up))
     x - z * f.tan_x < r * sqrt(1.0 + f.tan_x * f.tan_x) && y - z * f.tan_y < r * sqrt(1.0 + f.tan_y * f.tan_y)
 }
-/// Could it throw a shadow into map `i`?
+/// Where `p` lies in shadow map `i`, seen from the sun: from the middle 0 to the edge 1 in x and y.
+fn on_map(f: Frame, i: i32, p: vec3) -> f32 { let m = f.shade[i.to_usize()]
+    let ox = if i == 1 || i == 3 { 0.75 } else { 0.25 }
+    let oy = if i >= 2 { 0.75 } else { 0.25 }
+    max(abs(m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12] - ox), abs(m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13] - oy)) * 4.0 }
+/// Could something that reaches `r` around `p` throw a shadow into map `i`?
 pub fn in_shade(f: Frame, w: Lights, i: i32, p: vec3, r: f32) -> bool {
     let b = f.ball[i.to_usize()]
-    let d = p - b.xyz
-    let t = dot3(d, w.sun)
-    if t < 0.0 - SHADE_DOWN[i.to_usize()] - r || t > SHADE_UP[i.to_usize()] + r { return false }
-    let a = d - w.sun * t
-    let reach = b.w * 1.42 + r
-    dot3(a, a) < reach * reach }
+    let t = dot3(p - b.xyz, w.sun)
+    f.due[i.to_usize()] != 0 && t > 0.0 - SHADE_DOWN[i.to_usize()] - r && t < SHADE_UP[i.to_usize()] + r && on_map(f, i, p) < 1.0 + r / b.w }
+/// The same for what has to be there only if no finer map shows all of its shadow. Seen from the sun a thing and its shadow lie at one place, and
+/// shaders read the finest map that holds a place (`map_for` in shaders/common), so it may be left out of the coarser ones. The map that stands still is
+/// not drawn in every frame: there it takes some more room.
+pub fn in_shade_once(f: Frame, w: Lights, i: i32, p: vec3, r: f32) -> bool {
+    if !in_shade(f, w, i, p, r) { return false }
+    if i == 3 { return true }
+    for k in 0..i { if on_map(f, k, p) < 0.85 - (r + (if i == 2 { 4.0 } else { 0.5 })) / f.ball[k.to_usize()].w { return false } }
+    true }
+/// And for something long and low, from `line.xy` to `line.zw` on the ground and `r` around it.
+pub fn line_in_shade(f: Frame, w: Lights, i: i32, line: vec4, y: f32, r: f32) -> bool {
+    let d = line.zw - line.xy
+    let n = (sqrt(d.x * d.x + d.y * d.y) / r).trunc_i32() + 1
+    for k in 0..n + 1 { let q = line.xy + d * (k.to_f32() / n.to_f32())
+        if in_shade(f, w, i, vec3(q.x, y, q.y), r) { return true } }
+    false }
 
 fn num(mut l: Link, x: f32) { l.put(x.to_bits()) }
 fn four(mut l: Link, v: vec3, w: f32) { num(mut l, v.x)
@@ -190,6 +209,7 @@ pub fn send(f: Frame, w: Lights, mut l: Link, mut d: Device, e: Eye, m: Mood, he
     four(mut l, f.deep.xyz, f.deep.w)
     four(mut l, vec3(f.full_wide.to_f32(), f.full_tall.to_f32(), 1.0 / f.full_wide.to_f32()), 1.0 / f.full_tall.to_f32())
     four(mut l, w.mist, f.time)
+    for i in 0usize..2usize { four(mut l, f.blast[i].xyz, f.blast[i].w) }
     d.streamed(mut l)
 }
 /// Up to sixteen free numbers for the next draws, slot 1.
@@ -197,7 +217,7 @@ pub fn knobs(mut l: Link, mut d: Device, a: vec4, b: vec4, c: vec4, e: vec4) {
     d.uniforms(mut l, 1, 16)
     for v in [a, b, c, e] { four(mut l, v.xyz, v.w) }
     d.streamed(mut l) }
-test "the frame fills its block" { assert FRAME_WORDS == 7 * 16 + 4 * 4 + 9 * 4 + 17 * 4 }
+test "the frame fills its block" { assert FRAME_WORDS == 7 * 16 + 4 * 4 + 9 * 4 + 19 * 4 }
 /// Filled by the test below; too large for the stack.
 struct LightsRoom { w: Lights }
 test "light from all around is never dark, brighter from the side of the sun and warmer from the trees it shines on" {

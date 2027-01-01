@@ -7,9 +7,9 @@ use crate.link.*
 use crate.larder.*
 
 // objects of the page, by number
-const GL: i32 = 8
+pub const GL: i32 = 8
 const SCRATCH: i32 = 9
-const SCRATCH2: i32 = 10
+const FROM: i32 = 15
 const CONSOLE: i32 = 11
 const PARALLEL: i32 = 12
 const CRISP: i32 = 13
@@ -29,8 +29,6 @@ const NEWS_LINKED: i32 = 5000
 const NEWS_FACT: i32 = 6000
 
 pub const MAX_PIPES: i32 = 128
-pub const MAX_TEXTURES: i32 = 128
-pub const MAX_TARGETS: i32 = 80
 pub const MAX_MESHES: i32 = 256
 
 // ---------------------------------------------------------------- texture formats and traits
@@ -72,18 +70,19 @@ pub const WIPE_FORGET: i32 = 4  // what was there is not needed: cheaper on tile
 
 @copy pub struct Tex { pub format: i32, pub w: i32, pub h: i32, pub levels: i32, pub traits: i32 }
 @copy pub struct Target { pub w: i32, pub h: i32, pub colors: i32, pub depth: bool, pub made: bool }
-@copy pub struct Pipe { pub state: i32, pub taps: u32, pub blocks: u32, pub how: i32 }   // state: 0 none, 1 asked for, 2 compiled, 3 ready, 4 broken
+@copy pub struct Pipe { pub state: i32, pub taps: u32, pub blocks: u32, pub how: i32, text: [i32; 4] }   // state: 0 none, 1 compiling, 2 compiled, 3 ready, 4 broken, 5 asked for; `text`: where its two shaders lie in the larder and how long they are
 @copy pub struct Mesh { pub indices: i32, pub corners: i32, pub wide: bool, pub made: bool }
 
 /// Fill with zeros before use; that is a device nobody has opened yet.
 pub struct Device {
     pub wide: i32, pub tall: i32,
-    pub opened: i32,          // 0 not yet, 1 waiting for facts, 2 open, -1 this browser cannot
+    pub lean: bool,           // a card with little room, as in a phone: see `halve`
+    pub opened: i32,          // 0 not yet, 1 waiting for facts, 2 open, -1 this browser cannot, -2 this card cannot
     pub crisp: i32, pub parallel: i32, pub floats: i32, pub half_floats: i32,
     pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 256],
     pub asked: i32, pub ready: i32, pub broken: i32,
     now_pipe: i32, now_how: i32, now_arrays: i32, taps: [i32; 32],
-    sizes: [i32; 32],
+    made: [bool; 32],
     pub draws: i32, pub triangles: i32,
 }
 
@@ -166,8 +165,11 @@ impl Device {
                 1 => { self.floats = if yes { 1 } else { 0 } },
                 2 => { self.half_floats = if yes { 1 } else { 0 } },
                 3 => { self.parallel = if yes { 1 } else { 0 } },
-                _ => { self.crisp = if yes { 1 } else { 0 }
-                    self.opened = if self.floats == 1 { 2 } else { -1 } },
+                // half as many bits for what is drawn will do as well, see `texture`
+                4 => { self.crisp = if yes { 1 } else { 0 }
+                    self.opened = if self.floats == 1 || self.half_floats == 1 { 2 } else { -1 } },
+                _ => { let state = l.number(e, 0).trunc_i32()
+                    if state != 36053 && state != 0 { self.opened = -2 } },
             }
             return true }
         if e.kind >= NEWS_LINKED { let id = e.kind - NEWS_LINKED
@@ -188,43 +190,47 @@ impl Device {
         let v = find(pack, name_hash(vertex))
         let f = find(pack, name_hash(fragment))
         self.asked += 1
-        self.pipes[id.to_usize()] = Pipe { state: if v.kind == K_SHADER && f.kind == K_SHADER { 1 } else { 4 }, taps: v.a | f.a, blocks: v.b | f.b, how: how }
+        self.pipes[id.to_usize()] = Pipe { state: if v.kind == K_SHADER && f.kind == K_SHADER { 5 } else { 4 }, taps: v.a | f.a, blocks: v.b | f.b, how: how, text: [v.at, v.bytes, f.at, f.bytes] }
         if v.kind != K_SHADER || f.kind != K_SHADER { self.broken += 1
             l.call(CONSOLE, N_LOG, 3)
             l.text("The larder has no such shader:")
             l.text(vertex)
-            l.text(fragment)
-            return }
-        l.call_to(GL, N_CREATE_PROGRAM, PROGRAM + id, 0)
-        self.stage(mut l, pack, v, VERTEX + id, 35633, id)
-        self.stage(mut l, pack, f, FRAGMENT + id, 35632, id)
-        l.call(GL, N_LINK_PROGRAM, 1)
-        l.h(PROGRAM + id)
+            l.text(fragment) }
     }
-    fn stage(mut self, mut l: Link, pack: [u32], e: Entry, object: i32, kind: i32, id: i32) {
+    fn compile(mut self, mut l: Link, pack: [u32], id: i32) { let t = self.pipes[id.to_usize()].text
+        self.pipes[id.to_usize()].state = 1
+        l.call_to(GL, N_CREATE_PROGRAM, PROGRAM + id, 0)
+        self.stage(mut l, pack, t[0], t[1], VERTEX + id, 35633, id)
+        self.stage(mut l, pack, t[2], t[3], FRAGMENT + id, 35632, id)
+        l.call(GL, N_LINK_PROGRAM, 1)
+        l.h(PROGRAM + id) }
+    fn stage(mut self, mut l: Link, pack: [u32], from: i32, bytes: i32, object: i32, kind: i32, id: i32) {
         l.call_to(GL, N_CREATE_SHADER, object, 1)
         l.i(kind)
         l.call(GL, N_SHADER_SOURCE, 2)
         l.h(object)
-        l.bytes_text(pack, e.at, e.bytes)
+        l.bytes_text(pack, from, bytes)
         l.call(GL, N_COMPILE_SHADER, 1)
         l.h(object)
         l.call(GL, N_ATTACH_SHADER, 2)
         l.h(PROGRAM + id)
         l.h(object)
     }
-    /// Asks how far the compiling is. Once a step while `ready + broken < asked`.
-    pub fn poll(mut self, mut l: Link) {
+    /// Gives the card some more to compile and asks how far it is. Once a step while `ready + broken < asked`.
+    /// Most browsers compile beside the page. In one that does not, each step waits for one program only, so that the page can still show how far it is.
+    pub fn poll(mut self, mut l: Link, pack: [u32]) {
         let mut asked = 0
+        let mut given = if self.parallel == 1 { 6 } else { 1 }
         for id in 0..MAX_PIPES { if self.pipes[id.to_usize()].state == 1 && asked < 24 { asked += 1
                 if self.parallel == 1 { l.call_to(GL, N_GET_PROGRAM_PARAMETER, SCRATCH, 2)
                     l.h(PROGRAM + id)
                     l.i(37297)
-                    l.ask(SCRATCH, NEWS_GLASS + id) } else if asked < 3 { self.pipes[id.to_usize()].state = 2
+                    l.ask(SCRATCH, NEWS_GLASS + id) } else if asked < 2 { self.pipes[id.to_usize()].state = 2
                     l.call_to(GL, N_GET_PROGRAM_PARAMETER, SCRATCH, 2)
                     l.h(PROGRAM + id)
                     l.i(35714)
-                    l.ask(SCRATCH, NEWS_LINKED + id) } } }
+                    l.ask(SCRATCH, NEWS_LINKED + id) } } else if self.pipes[id.to_usize()].state == 5 && given > 0 { given -= 1
+                self.compile(mut l, pack, id) } }
     }
     fn settle(mut self, mut l: Link, id: i32) {
         self.pipes[id.to_usize()].state = 3
@@ -267,7 +273,6 @@ impl Device {
         l.text("PROGRAM BROKEN")
         l.h(SCRATCH)
     }
-    pub fn is_ready(self, id: i32) -> bool { self.pipes[id.to_usize()].state == 3 }
 
     // ------------------------------------------------------------ textures
     /// Makes texture `id`, or makes it anew if its size changed. `levels` 0 is a full chain of smaller pictures (fill it with `mips`).
@@ -282,7 +287,8 @@ impl Device {
         self.textures[id.to_usize()] = Tex { format: format, w: w, h: h, levels: n, traits: traits }
         l.call_to(GL, N_CREATE_TEXTURE, TEX + id, 0)
         self.hold(mut l, id)
-        let f = format_of(format)
+        // a card that draws only half floats: distances then are a little coarser, and light takes twice the room
+        let f = format_of(if self.floats != 0 { format } else { match format { F_R32F => F_R16F, F_RGB11F => F_RGBA16F, _ => format } })
         l.call(GL, N_TEX_STORAGE2_D, 5)
         l.i(TEXTURE_2D)
         l.i(n)
@@ -330,6 +336,33 @@ impl Device {
     pub fn mips(mut self, mut l: Link, id: i32) { self.hold(mut l, id)
         l.call(GL, N_GENERATE_MIPMAP, 1)
         l.i(TEXTURE_2D) }
+    /// On a card with little room a picture that has been painted stays only at half its size, which takes a quarter of the room. Call it after `mips`.
+    pub fn halve(mut self, mut l: Link, id: i32) { let t = self.textures[id.to_usize()]
+        if !self.lean || t.w < 512 || t.levels < 2 { return }
+        // `Object(x)` is `x`: so the whole picture gets a second name, and the half one takes its first
+        l.call_to(WINDOW, N_OBJECT, SCRATCH, 1)
+        l.h(TEX + id)
+        l.call_to(GL, N_CREATE_FRAMEBUFFER, FROM, 0)
+        l.call(GL, N_BIND_FRAMEBUFFER, 2)
+        l.i(FRAMEBUFFER)
+        l.h(FROM)
+        l.call(GL, N_FRAMEBUFFER_TEXTURE2_D, 5)
+        l.i(FRAMEBUFFER)
+        l.i(36064)
+        l.i(TEXTURE_2D)
+        l.h(SCRATCH)
+        l.i(1)
+        self.textures[id.to_usize()].w = 0
+        self.texture(mut l, id, t.format, t.w / 2, t.h / 2, t.levels - 1, t.traits)
+        self.hold(mut l, id)
+        l.call(GL, N_COPY_TEX_SUB_IMAGE2_D, 8)
+        for v in [TEXTURE_2D, 0, 0, 0, 0, 0, t.w / 2, t.h / 2] { l.i(v) }
+        self.mips(mut l, id)
+        l.call(GL, N_DELETE_TEXTURE, 1)
+        l.h(SCRATCH)
+        l.call(GL, N_DELETE_FRAMEBUFFER, 1)
+        l.h(FROM)
+        for k in 0usize..31usize { if self.taps[k] == id { self.taps[k] = -1 } } }
     /// Only levels `from..=to` can be read, so another one can be drawn into meanwhile. Undo with 0, 1000.
     pub fn levels(mut self, mut l: Link, id: i32, from: i32, to: i32) { self.hold(mut l, id)
         self.trait_of(mut l, 33084, from)
@@ -360,7 +393,16 @@ impl Device {
         l.call(GL, N_DRAW_BUFFERS, 1)
         match n { 0 => l.list([0]), 1 => l.list([36064]), 2 => l.list([36064, 36065]), 3 => l.list([36064, 36065, 36066]), _ => l.list([36064, 36065, 36066, 36067]) }
         self.targets[id.to_usize()] = Target { w: w, h: h, colors: n, depth: depth >= 0, made: true }
+        // the most demanding ones tell whether this card can draw the game at all
+        if n > 1 && depth >= 0 { l.call_to(GL, N_CHECK_FRAMEBUFFER_STATUS, SCRATCH, 1)
+            l.i(FRAMEBUFFER)
+            l.ask(SCRATCH, NEWS_FACT + 5) }
     }
+    /// A target that is not needed any more. As long as it is there it keeps its textures on the card, even those that were deleted or made anew.
+    pub fn drop_target(mut self, mut l: Link, id: i32) { if !self.targets[id.to_usize()].made { return }
+        l.call(GL, N_DELETE_FRAMEBUFFER, 1)
+        l.h(FRAMES + id)
+        self.targets[id.to_usize()].made = false }
     fn attach(self, mut l: Link, point: i32, texture: i32, level: i32) { l.call(GL, N_FRAMEBUFFER_TEXTURE2_D, 5)
         l.i(FRAMEBUFFER)
         l.i(point)
@@ -418,10 +460,13 @@ impl Device {
         l.i(h) }
 
     // ------------------------------------------------------------ buffers
+    /// Each is made once, however often there is nothing to put into it.
+    fn buffer(mut self, mut l: Link, b: i32) { if self.made[b.to_usize()] { return }
+        self.made[b.to_usize()] = true
+        l.call_to(GL, N_CREATE_BUFFER, BUF + b, 0) }
     /// Uniform slot `n` (0..7) gets `words` numbers: put them in right after this, with `l.put`.
     pub fn uniforms(mut self, mut l: Link, n: i32, words: i32) {
-        if self.sizes[n.to_usize()] == 0 { l.call_to(GL, N_CREATE_BUFFER, BUF + n, 0) }
-        self.sizes[n.to_usize()] = words
+        self.buffer(mut l, n)
         l.call(GL, N_BIND_BUFFER_BASE, 3)
         l.i(UNIFORM_BUFFER)
         l.i(n)
@@ -433,8 +478,7 @@ impl Device {
     /// Stream `n` (0..15) gets `words` numbers for instances: put them in right after this, then call `streamed`.
     pub fn stream(mut self, mut l: Link, n: i32, words: i32) {
         let b = 8 + n
-        if self.sizes[b.to_usize()] == 0 { l.call_to(GL, N_CREATE_BUFFER, BUF + b, 0) }
-        self.sizes[b.to_usize()] = words
+        self.buffer(mut l, b)
         l.call(GL, N_BIND_BUFFER, 2)
         l.i(ARRAY_BUFFER)
         l.h(BUF + b)

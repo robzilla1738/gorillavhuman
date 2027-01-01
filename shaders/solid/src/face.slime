@@ -1,0 +1,170 @@
+//! Faces: how they move, and what is painted where. All heads are one net (packages/folk/src/mask.slime), so a place is told by where it lies in the
+//! first face: millimetres from the line between the pupils, to the side and round the back in x, height in y.
+use common.*
+
+/// Middle of the left eye at rest.
+pub const EYE: vec3 = vec3(0.0315, 1.683, 0.0765)
+
+/// What a face does, 0..1 each: see `Mood` in packages/view/src/faces.slime.
+@copy
+pub struct Mood { pub open: f32, pub shut: f32, pub inner: f32, pub outer: f32, pub frown: f32, pub snarl: f32, pub smile: f32, pub wide: f32, pub squint: f32, pub look: vec2 }
+/// Three numbers 0..1 that travelled as one.
+pub fn three(x: f32) -> vec3 { let r = floor(x / 65536.0)
+    let g = floor((x - r * 65536.0) / 256.0)
+    vec3(r, g, x - r * 65536.0 - g * 256.0) * (1.0 / 255.0) }
+/// The place in the first face that a corner carries: two numbers of 16 bits in four bytes `j`.
+pub fn spot_of(j: vec4) -> vec2 { (vec2(j.x + j.y * 256.0, j.z + j.w * 256.0) * 0.0000152590219 - vec2(0.5)) * 500.0 }
+/// A head hangs on head, neck and chest; how much on which follows from where a corner is. Hair goes with the head longer.
+pub fn head_shares(p: vec3, hairy: bool) -> vec4 { let y = (p.y - EYE.y) * 1000.0
+    if hairy { let h = ramp(-150.0, -70.0, y)
+        return vec4(h, (1.0 - h) * 0.45, (1.0 - h) * 0.55, 0.0) }
+    let n = ramp(-140.0, -62.0, y + 0.35 * (p.z * 1000.0 - 20.0))
+    let t = ramp(-175.0, -232.0, y) * 0.9
+    vec4(n, (1.0 - n) * (1.0 - t), (1.0 - n) * t, 0.0) }
+
+/// A soft push of one part of the face: everything near `at` goes along `way`.
+@copy
+struct Moved { at: vec3, n: vec3 }
+fn push(m: Moved, q: vec2, side: f32, at: vec2, wide: vec2, way: vec3, much: f32) -> Moved {
+    let d = (q - at) / wide
+    let g = exp(0.0 - dot(d, d)) * much * 0.001
+    let w = vec3(way.x * side, way.y, way.z)
+    // the surface leans where its neighbours go farther
+    let slope = vec2(d.x / wide.x * side, d.y / wide.y) * (-2000.0 * g)
+    Moved { at: m.at + w * g, n: m.n - vec3(slope, 0.0) * dot(w, m.n) } }
+/// A face in motion. `carry`: how much a corner follows the jaw, how it goes when the lids shut, how much it is lip.
+pub fn moved(p: vec3, n: vec3, spot: vec2, carry: vec4, m: Mood) -> vec3 { face_moved(p, n, spot, carry, m).at }
+pub fn moved_way(p: vec3, n: vec3, spot: vec2, carry: vec4, m: Mood) -> vec3 { unit(face_moved(p, n, spot, carry, m).n) }
+fn face_moved(p: vec3, n: vec3, spot: vec2, carry: vec4, m: Mood) -> Moved {
+    let mut o = Moved { at: p, n: n }
+    if p.z < 0.0 || spot.y < -150.0 { return o }
+    let side = if spot.x < 0.0 { -1.0 } else { 1.0 }
+    let q = vec2(abs(spot.x), spot.y)
+    let upper = 1.0 - ramp(0.30, 0.70, carry.x)
+    // brows and the skin over them
+    o = push(o, q, side, vec2(11.0, 20.0), vec2(13.0, 17.0), vec3(0.12, 1.0, 0.15), 9.0 * m.inner)
+    o = push(o, q, side, vec2(39.0, 20.0), vec2(16.0, 17.0), vec3(0.0, 1.0, 0.10), 8.0 * m.outer)
+    o = push(o, q, side, vec2(13.0, 17.0), vec2(14.0, 12.0), vec3(-0.50, -0.82, 0.28), 10.5 * m.frown)
+    o = push(o, q, side, vec2(35.0, 18.0), vec2(15.0, 11.0), vec3(-0.15, -0.9, 0.22), 4.5 * m.frown)
+    // wings of the nose and the upper lip: a snarl
+    o = push(o, q, side, vec2(17.0, -45.0), vec2(10.0, 12.0), vec3(0.25, 0.85, 0.20), 5.5 * m.snarl * upper)
+    o = push(o, q, side, vec2(13.0, -63.0), vec2(15.0, 11.0), vec3(0.10, 0.95, 0.15), 8.0 * m.snarl * upper)
+    // the corners of the mouth, and what they push before them
+    o = push(o, q, side, vec2(27.0, -70.0), vec2(17.0, 15.0), vec3(0.72, 0.62, -0.28), 11.5 * m.smile)
+    o = push(o, q, side, vec2(36.0, -33.0), vec2(17.0, 15.0), vec3(0.20, 0.60, 0.75), 6.5 * (m.smile + 0.50 * m.squint + 0.45 * m.snarl))
+    o = push(o, q, side, vec2(8.0, -65.0), vec2(16.0, 8.0), vec3(0.0, 1.0, -0.20), 3.6 * m.smile * upper)
+    o = push(o, q, side, vec2(28.0, -72.0), vec2(17.0, 15.0), vec3(0.85, -0.50, -0.15), 8.5 * m.wide)
+    o = push(o, q, side, vec2(12.0, -84.0), vec2(18.0, 10.0), vec3(0.0, -1.0, 0.0), 8.0 * m.wide * (1.0 - upper))
+    // an open mouth pulls its corners together
+    o = push(o, q, side, vec2(26.0, -72.0), vec2(12.0, 14.0), vec3(-0.9, 0.0, 0.35), 4.5 * m.open)
+    // the jaw turns about its hinge before the ear
+    let a = 0.36 * m.open * carry.x
+    if a > 0.0001 { let h = vec3(0.0, EYE.y - 0.014, 0.010)
+        let r = o.at - h
+        let c = cos(a)
+        let s = sin(a)
+        o.at = h + vec3(r.x, r.y * c - r.z * s, r.y * s + r.z * c - 0.002 * m.open * carry.x)
+        o.n = vec3(o.n.x, o.n.y * c - o.n.z * s, o.n.y * s + o.n.z * c) }
+    // lids go round the ball; the upper one follows the look a little
+    let lid = carry.y * 2.0 - 1.0
+    if abs(lid) > 0.01 { let turn = if lid > 0.0 { lid * max(m.shut, 0.30 * m.squint - 0.0) + lid * min(m.shut, 0.0) * 0.45 - lid * m.look.y * 0.22 } else { lid * max(max(m.shut, 0.0), m.squint * 0.75) * 1.0 - lid * max(0.0 - m.look.y, 0.0) * 0.3 }
+        let b = turn * 0.9
+        let e = vec3(EYE.x * side, EYE.y, EYE.z)
+        let r = o.at - e
+        let c = cos(b)
+        let s = sin(b)
+        o.at = e + vec3(r.x, r.y * c - r.z * s, r.y * s + r.z * c)
+        o.n = vec3(o.n.x, o.n.y * c - o.n.z * s, o.n.y * s + o.n.z * c) }
+    o }
+
+// ---------------------------------------------------------------- where things are painted
+/// Edges of the lips, as in mask.slime.
+fn seam(x: f32) -> f32 { let t = x / 25.5
+    0.1 * t * t * t - 72.0 - 0.9 * sq(sat(1.0 - x * 0.125)) + 0.5 * sq(sat(1.0 - abs(x - 9.0) / 7.0)) }
+fn hill(x: f32) -> f32 { let k = max(1.0 - x * x * 0.30, 0.0)
+    k * k * k }
+/// How much a place is red of lip, with a soft edge: x; y: 1 on the line between the lips.
+pub fn lips(q: vec2) -> vec2 { let x = abs(q.x)
+    if x > 27.0 || q.y < -86.0 || q.y > -58.0 { return vec2(0.0) }
+    let t = sat(x / 25.5)
+    let s = seam(x)
+    let up = 7.6 * pow(1.0 - t, 0.80) * (1.0 + 0.35 * t) + hill((x - 5.5) * 0.25) - 0.9 * hill(x * 0.3333)
+    let low = 9.6 * pow(1.0 - t * t, 0.75) * (1.0 - 0.12 * t)
+    let d = q.y - s
+    vec2(ramp(1.1, -1.1, d - up) * ramp(-1.6, 1.0, d + low) * ramp(26.2, 23.0, x), ramp(1.3, 0.0, abs(d)) * ramp(26.5, 24.0, x)) }
+/// Brows: how thick the hair stands. `own` 0..1 three chances of this face, `fine` 1 for a narrow plucked brow.
+pub fn brows(q: vec2, own: vec3, fine: f32) -> f32 { let x = abs(q.x)
+    let y = q.y
+    if x > 56.0 || y < 2.0 || y > 32.0 { return 0.0 }
+    let t = (x - 9.0) / 42.0
+    // rises outward to its bend, then falls
+    let line = 14.0 + fine * 2.5 + (own.x - 0.5) * 2.5 + (5.0 + 2.5 * own.y) * sin(min(t * 1.55, 1.57) * 1.0) - 9.5 * sq(max(t - 0.62, 0.0) * 2.0)
+    let half = mix(3.7, 2.3, fine) * (0.85 + 0.4 * own.z) * (1.0 - 0.72 * sq(sat(t))) * ramp(-0.10, 0.12, t)
+    sat(1.0 - sq((y - line) / max(half, 0.3)) * 0.75) * ramp(1.06, 0.80, t) * ramp(-0.12, 0.10, t) }
+/// Where a beard grows.
+pub fn beard(q: vec2) -> f32 { let x = abs(q.x)
+    let y = q.y
+    if y > -10.0 || y < -150.0 || x > 84.0 { return 0.0 }
+    // its upper edge: under the nose, round the cheek, up before the ear
+    let top = -53.0 - 13.0 * ramp(14.0, 34.0, x) + 45.0 * ramp(40.0, 66.0, x)
+    let skin = ramp(top + 5.0, top - 8.0, y) * ramp(-142.0, -118.0, y + 0.25 * x) * ramp(82.0, 72.0, x)
+    // bare beside the lower lip and round the red
+    let bare = ramp(10.0, 7.0, abs(x - 12.0) + 3.0) * ramp(-90.0, -86.0, y) * ramp(-76.0, -80.0, y)
+    skin * (1.0 - 0.8 * bare) * (1.0 - lips(q).x) * ramp(0.0, 3.5, abs(y + 74.0) - 6.0 * sqrt(max(1.0 - sq(x / 27.0), 0.0)) * 1.5 + 3.0) }
+/// Millimetres from the hairline into the hair; `z` tells how far before the ears. `kind`: 1 full, 2 gone at the temples, 3 a wreath over the ears.
+/// As in packages/folk/src/hair.slime.
+pub fn into_hair(q: vec2, z: f32, kind: f32, sway: f32) -> f32 { let x = abs(q.x)
+    let y = q.y
+    let thin = if kind > 1.5 { 1.0 } else { 0.0 }
+    let front = 61.0 + 4.0 * sin(x * 0.055) - 0.010 * sq(max(x - 22.0, 0.0)) + thin * (7.0 + 14.0 * hill((x - 33.0) * 0.07)) + 3.0 * sway
+    let temple = 15.0 + 37.0 * ramp(2.0, 58.0, y) - thin * 8.0 * ramp(10.0, 40.0, y) - z + 3.0 * sway
+    let low = if z > -10.0 { mix(22.0, -23.0, ramp(1.0, 7.0, z)) } else { mix(22.0, -60.0, ramp(-25.0, -45.0, z)) }
+    let h = min(max(y - front, temple), y - low)
+    if kind > 2.5 { min(h, 52.0 - 0.10 * z - y + 4.0 * sway) } else { h } }
+/// Blood near the skin, 0..1: cheeks, nose, chin, ears.
+pub fn blood(q: vec2) -> f32 { let x = abs(q.x)
+    let y = q.y
+    if x > 83.0 { return 0.85 }
+    let nose = exp(0.0 - sq(x / 13.0) - sq((y + 42.0) / 12.0))
+    let cheek = exp(0.0 - sq((x - 40.0) / 17.0) - sq((y + 31.0) / 15.0))
+    let chin = exp(0.0 - sq(x / 15.0) - sq((y + 106.0) / 9.0))
+    nose * 0.80 + cheek * 0.62 + chin * 0.35 }
+/// The thin dark skin round the eyes: x all round, y the blue under them.
+pub fn sockets(q: vec2) -> vec2 { let x = abs(q.x)
+    let d = vec2((x - 30.0) / 21.0, (q.y - 1.0) / 13.0)
+    let u = vec2((x - 24.0) / 13.0, (q.y + 13.5) / 6.0)
+    vec2(exp(0.0 - dot(d, d)), exp(0.0 - dot(u, u))) }
+/// Edge of the upper (x) and the lower lid (y) at rest.
+pub fn lid_lines(x: f32) -> vec2 { let t = clamp((x - 31.5) / 14.8, -1.0, 1.0)
+    let line = 0.9 * t - 0.6 * ramp(-0.55, -1.0, t)
+    let a = t + 0.10 * (1.0 - t * t)
+    let b = t - 0.10 * (1.0 - t * t)
+    vec2(line + 4.7 * pow(max(1.0 - a * a, 0.0), 0.72), line - 5.6 * pow(max(1.0 - b * b, 0.0), 0.80)) }
+/// Lines in the skin as slopes across (x) and along the height (y): of the forehead, between the brows, at the outer corners of the eyes, on the
+/// bridge of the nose, round the mouth. Each shows with age and when the face pulls it.
+pub fn lines(q: vec2, age: f32, raised: f32, frown: f32, smile: f32, snarl: f32, wave: vec2) -> vec2 { let x = abs(q.x)
+    let y = q.y
+    let mut s = vec2(0.0)
+    let old = ramp(0.30, 1.0, age)
+    let brow = (old * 0.5 + raised * (0.45 + 0.55 * old)) * ramp(58.0, 34.0, x) * ramp(24.0, 31.0, y) * ramp(62.0, 52.0, y)
+    if brow > 0.01 { let u = (y - 0.0035 * x * x + wave.x * 7.0) * 0.78
+        s.y = s.y + groove(u) * brow }
+    let mid = (frown * 0.9 + old * 0.35) * ramp(15.0, 9.0, x) * ramp(1.0, 9.0, y) * ramp(38.0, 24.0, y)
+    if mid > 0.01 { let u = (x - 5.0 - 0.06 * (y - 12.0) + wave.y * 1.5) * 0.45
+        s.x = s.x + groove(u) * mid * sign(q.x) }
+    let crow = (smile * 0.9 + old * 0.5) * ramp(47.0, 53.0, x) * ramp(68.0, 60.0, x) * ramp(17.0, 9.0, abs(y + 1.0))
+    if crow > 0.01 { let a = atan2(y + 1.0, x - 38.0)
+        s.y = s.y + groove(a * 7.5 + wave.x * 1.5) * crow }
+    // the fold from the wing of the nose round the mouth, the cheek full above it
+    let cheek = sat(smile * 0.9 + snarl * 0.8 + old * 0.35)
+    if cheek > 0.01 && x > 13.0 && x < 46.0 && y < -38.0 && y > -88.0 { let t = (-40.0 - y) * 0.0286
+        let d = (x - 17.5 - 17.0 * pow(max(t, 0.0), 0.75)) * 0.40
+        let k = exp(0.0 - d * d) * cheek * ramp(0.0, 0.22, t) * ramp(1.35, 0.9, t)
+        s = s + vec2(q.x / max(x, 0.1), 0.55) * (k * (if d > 0.0 { 1.3 } else { 0.5 }) * (0.0 - d) * 1.9 - k * 0.55) }
+    let bunny = snarl * ramp(13.0, 7.0, x) * ramp(-22.0, -14.0, y) * ramp(6.0, 0.0, y)
+    if bunny > 0.01 { s.y = s.y + groove((y + x * 0.6) * 0.9) * bunny }
+    s }
+/// Slope of a row of soft furrows, one for each whole number.
+fn groove(u: f32) -> f32 { let t = fract(u) - 0.5
+    let k = exp(0.0 - t * t * 28.0)
+    t * k * 5.0 }

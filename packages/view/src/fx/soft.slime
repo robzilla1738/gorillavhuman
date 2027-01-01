@@ -1,0 +1,158 @@
+//! Soft things: clouds of dust, breath and mist, bursts of specks, and air that is pressed or hot and bends what lies behind it.
+use kit.*
+use glass.*
+use stage.*
+use crate.ids.*
+use crate.frame.{Frame, in_sight}
+use crate.fx.numbers.*
+use crate.fx.bits.{send_four}
+
+pub const PUFFS: i32 = 150
+pub const SPRAYS: i32 = 40
+pub const SPECKS: i32 = 96              // in each spray
+pub const LENSES: i32 = 6
+// which cells of the sheet: shaders/fx/src/cloud.slime
+pub const ROUND: i32 = 0                // two billowing ones
+pub const LOOSE: i32 = 2                // two
+pub const TORN: i32 = 4                 // two
+pub const TONGUE: i32 = 6               // two
+
+/// A cloud: `size` half its width at first, `grow` how much wider it gets, `drag` how fast the air stops it, `rise` metres a second, `cover` how much it hides at its
+/// thickest, `high` its height against its width, `grain` 0 smoke .. 1 crumbs, `pass` how much light it throws on, `hold` the share of its life before it goes.
+@copy pub struct Puff { pub at: vec3, pub v: vec3, pub size: f32, pub grow: f32, pub drag: f32, pub rise: f32, pub age: f32, pub life: f32, pub cover: f32, pub ink: f32, pub cell: i32,
+    pub turn: f32, pub spin: f32, pub high: f32, pub grain: f32, pub pass: f32 }
+/// A burst of specks, which the card moves by itself. `kind`: 0 earth, 1 drops, 2 sparks, 3 chaff.
+@copy pub struct Spray { pub at: vec3, pub age: f32, pub v: vec3, pub wild: f32, pub kind: f32, pub size: f32, pub own: f32, pub life: f32, pub ink: f32, pub wide: f32, pub cover: f32 }
+/// `kind`: 0 a ring that runs over the ground, 1 a roar, 2 heat.
+@copy pub struct Lens { pub kind: i32, pub at: vec3, pub size: f32, pub power: f32, pub age: f32, pub life: f32 }
+pub struct Soft { pub puff: [Puff; 150], pub spray: [Spray; 40], pub lens: [Lens; 6], next_puff: i32, next_spray: i32, next_lens: i32, order: [i32; 150], far: [f32; 150], first: [i32; 3], count: [i32; 3] }
+
+pub fn puff(at: vec3, v: vec3, size: f32, grow: f32, life: f32, cover: f32, ink: f32, mut d: Dice) -> Puff {
+    Puff { at: at, v: v, size: size, grow: grow, drag: 3.0, rise: 0.12, age: 0.0, life: life, cover: cover, ink: ink, cell: LOOSE + d.below(2), turn: d.span(0.0, TAU), spin: d.span(-0.35, 0.35), high: 1.0, grain: 0.35, pass: 1.0 } }
+impl Soft {
+    /// Takes the place of one that is gone, or of the one that is nearest to its end.
+    pub fn add_puff(mut self, p: Puff) { let mut best = self.next_puff
+        let mut most = -1.0
+        for k in 0..PUFFS { let i = (self.next_puff + k) % PUFFS
+            let o = self.puff[i.to_usize()]
+            let t = if o.size <= 0.0 { 2.0 } else { o.age / o.life }
+            if t > most { most = t
+                best = i }
+            if t >= 2.0 { break } }
+        self.puff[best.to_usize()] = p
+        self.next_puff = (best + 1) % PUFFS }
+    pub fn add_spray(mut self, kind: i32, at: vec3, v: vec3, wild: f32, wide: f32, size: f32, life: f32, ink: f32, cover: f32, own: f32) {
+        self.spray[self.next_spray.to_usize()] = Spray { at: at, age: 0.0001, v: v, wild: wild, kind: kind.to_f32(), size: size, own: own, life: life, ink: ink, wide: wide, cover: cover }
+        self.next_spray = (self.next_spray + 1) % SPRAYS }
+    pub fn add_lens(mut self, kind: i32, at: vec3, size: f32, power: f32, life: f32) {
+        self.lens[self.next_lens.to_usize()] = Lens { kind: kind, at: at, size: size, power: power, age: 0.0001, life: life }
+        self.next_lens = (self.next_lens + 1) % LENSES }
+}
+pub fn move_soft(mut g: Soft, wind: vec2, dt: f32) {
+    for i in 0usize..PUFFS.to_usize() { let mut p = g.puff[i]
+        if p.size <= 0.0 { continue }
+        p.age += dt
+        if p.age >= p.life { g.puff[i].size = 0.0
+            continue }
+        let k = chase(p.drag, dt)
+        // once it has lost its own way the wind takes it
+        p.v = p.v + (vec3(wind.x * 0.7, p.rise, wind.y * 0.7) - p.v) * k
+        p.at = p.at + p.v * dt
+        p.turn += p.spin * dt * (1.0 + 4.0 * (1.0 - sat(p.age * 2.5)))
+        if p.at.y < 1.5 { p.at.y = max(p.at.y, ground(p.at.x, p.at.z) + (p.size + p.grow * 0.5) * p.high * 0.22) }
+        g.puff[i] = p }
+    for i in 0usize..SPRAYS.to_usize() { if g.spray[i].age > 0.0 { g.spray[i].age += dt
+            if g.spray[i].age > g.spray[i].life { g.spray[i].age = 0.0 } } }
+    for i in 0usize..LENSES.to_usize() { if g.lens[i].age > 0.0 { g.lens[i].age += dt
+            if g.lens[i].age > g.lens[i].life { g.lens[i].age = 0.0 } } } }
+fn wide_now(p: Puff) -> f32 { p.size + p.grow * (1.0 - 1.0 / (1.0 + p.age * 2.6)) * (1.0 + 0.25 * p.age / p.life) }
+/// Sorts the clouds, far ones first, and says how many instances there will be. Clouds that would together cover the picture more than `most` times over are left out, the farthest first.
+pub fn count_soft(mut g: Soft, f: Frame, most: f32) -> i32 {
+    let mut n = 0
+    for i in 0usize..PUFFS.to_usize() { let p = g.puff[i]
+        if p.size <= 0.0 || !in_sight(f, p.at, wide_now(p) * max(p.high, 1.0)) { continue }
+        let z = dot3(p.at - f.eye, f.front)
+        // kept in order as they come
+        let mut j = n
+        while j > 0 && g.far[(j - 1).to_usize()] < z { g.far[j.to_usize()] = g.far[(j - 1).to_usize()]
+            g.order[j.to_usize()] = g.order[(j - 1).to_usize()]
+            j -= 1 }
+        g.far[j.to_usize()] = z
+        g.order[j.to_usize()] = i.to_i32()
+        n += 1 }
+    // near ones are large: from the front backward until the picture is covered often enough
+    let mut all = 0.0
+    let mut k = n
+    while k > 0 { let p = g.puff[g.order[(k - 1).to_usize()].to_usize()]
+        let w = wide_now(p) / max(g.far[(k - 1).to_usize()], 0.5)
+        all += min(w / f.tan_x, 1.0) * min(w * p.high / f.tan_y, 1.0)
+        if all > most { break }
+        k -= 1 }
+    g.first[0] = k
+    g.count[0] = n - k
+    g.first[1] = n - k
+    let mut m = 0
+    for i in 0usize..SPRAYS.to_usize() { if g.spray[i].age > 0.0 { m += 1 } }
+    g.count[1] = m
+    g.first[2] = n - k + m
+    let mut o = 0
+    for i in 0usize..LENSES.to_usize() { if g.lens[i].age > 0.0 { o += 1 } }
+    g.count[2] = o
+    n - k + m + o }
+pub fn send_soft(g: Soft, mut l: Link, f: Frame) {
+    for j in g.first[0]..g.first[0] + g.count[0] { let p = g.puff[g.order[j.to_usize()].to_usize()]
+        let t = p.age / p.life
+        let wide = wide_now(p)
+        // it comes at once and goes slowly
+        let here = sat(p.age * 22.0 + 0.15) * (1.0 - t) * (1.0 - t * 0.35)
+        let tongue = p.cell >= TONGUE
+        let mut at = p.at
+        let mut high = p.high
+        let mut turn_ = p.turn
+        if tongue { // earth shoots up, hangs and falls back into itself; it leans the way it was thrown
+            high = p.high * (0.35 + 1.25 * sat(t * 3.2) - 0.55 * t * t)
+            at.y = ground(p.at.x, p.at.z) + wide * high * 0.86 - p.size * 0.10 - wide * 0.5 * t * t
+            turn_ = 0.0 - dot3(p.v, f.right) * 0.16 }
+        // what flies fast is drawn out along its way
+        let fast = sqrt(dot3(p.v, p.v))
+        let drawn = if tongue || fast < 0.5 { vec4(0.0) } else { vec4(p.v * (1.0 / fast), sqrt(min((fast - 0.5) * 0.05, 0.38))) }
+        send_four(mut l, vec4(at, wide), vec4(p.ink, p.cover * here, (if tongue { 0.1 + 0.75 * t } else { t * 0.85 }), p.cell.to_f32()), vec4(turn_, high, p.grain, p.pass), drawn) }
+    for i in 0usize..SPRAYS.to_usize() { let s = g.spray[i]
+        if s.age > 0.0 { send_four(mut l, vec4(s.at, s.age), vec4(s.v, s.wild), vec4(s.kind, s.size, s.own, s.life), vec4(s.ink, s.wide, ground(s.at.x, s.at.z), s.cover)) } }
+    for i in 0usize..LENSES.to_usize() { let s = g.lens[i]
+        if s.age <= 0.0 { continue }
+        let t = s.age / s.life
+        let fade = (1.0 - t) * (1.0 - t)
+        if s.kind == 0 { send_four(mut l, vec4(s.at, ring_at(s.age)), vec4(0.0, s.power * fade, 0.55 + 0.5 * t, 0.0), vec4(0.0), vec4(0.0)) }
+        else { send_four(mut l, vec4(s.at, s.size * (if s.kind == 1 { 0.3 + 0.9 * t } else { 1.0 })), vec4(s.kind.to_f32(), s.power * (if s.kind == 1 { fade } else { sine(t * PI) }), 0.0, 0.0), vec4(0.0, 0.0, 0.0, s.at.x), vec4(0.0)) } } }
+/// How far pressed air has run `t` seconds after a blow.
+pub fn ring_at(t: f32) -> f32 { 0.5 + 11.5 * (1.0 - 1.0 / (1.0 + 1.7 * t + 1.2 * t * t)) }
+pub fn any_lens(g: Soft) -> bool { g.count[2] > 0 }
+pub fn draw_soft(g: Soft, mut l: Link, mut d: Device) { d.tap(mut l, 11, TEX_SIX_A)
+    d.tap(mut l, 12, TEX_SIX_B)
+    d.sprites(mut l, PIPE_PUFF, 6, STREAM_SOFT, 0, g.count[0])
+    d.sprites(mut l, PIPE_SPRAY, 6 * SPECKS, STREAM_SOFT, g.first[1], g.count[1]) }
+/// Before the soft things: bends the picture as it is so far.
+pub fn draw_lenses(g: Soft, mut l: Link, mut d: Device) {
+    d.tap(mut l, 11, TEX_SCENE)
+    d.pass(mut l, TARGET_BEHIND, WIPE_FORGET, vec4(0.0))
+    d.sheet(mut l, PIPE_COPY)
+    d.pass(mut l, TARGET_AIR, WIPE_NOTHING, vec4(0.0))
+    d.tap(mut l, 11, TEX_BEHIND)
+    d.sprites(mut l, PIPE_LENS, 6 * 64, STREAM_SOFT, g.first[2], g.count[2]) }
+test "a new cloud takes a free place, or that of the oldest, and all go in the end" {
+    let mut d = dice(9u32)
+    let none = Puff { at: vec3(0.0), v: vec3(0.0), size: 0.0, grow: 0.0, drag: 0.0, rise: 0.0, age: 0.0, life: 0.0, cover: 0.0, ink: 0.0, cell: 0, turn: 0.0, spin: 0.0, high: 0.0, grain: 0.0, pass: 0.0 }
+    let mut g = Soft { puff: [none; 150], spray: [Spray { at: vec3(0.0), age: 0.0, v: vec3(0.0), wild: 0.0, kind: 0.0, size: 0.0, own: 0.0, life: 0.0, ink: 0.0, wide: 0.0, cover: 0.0 }; 40],
+        lens: [Lens { kind: 0, at: vec3(0.0), size: 0.0, power: 0.0, age: 0.0, life: 0.0 }; 6], next_puff: 0, next_spray: 0, next_lens: 0, order: [0; 150], far: [0.0; 150], first: [0; 3], count: [0; 3] }
+    for i in 0..PUFFS { let mut c = puff(vec3(0.0, 1.0, 0.0), vec3(3.0, 0.0, 0.0), 0.2, 0.5, 2.0, 0.5, 0.0, mut d)
+        c.age = if i == 70 { 1.5 } else { 0.1 }
+        g.add_puff(c) }
+    let mut c = puff(vec3(0.0, 1.0, 0.0), vec3(3.0, 0.0, 0.0), 0.2, 0.5, 2.0, 0.5, 0.0, mut d)
+    c.ink = 7.0
+    g.add_puff(c)
+    assert g.puff[70].ink == 7.0
+    for _ in 0..30 { move_soft(mut g, vec2(0.5, 0.0), 0.0166667) }
+    assert g.puff[0].at.x > 0.5 && g.puff[0].v.x < 2.0
+    for _ in 0..100 { move_soft(mut g, vec2(0.5, 0.0), 0.0166667) }
+    for p in g.puff { assert p.size == 0.0 } }

@@ -16,7 +16,7 @@ pub const SIDE_SEATS: i32 = 14
 @copy pub struct Seat { pub limb: usize, pub at: vec3, pub out: vec3 }
 pub fn seat_of(i: usize) -> Seat { let s = if (i % 2usize) == 0usize { 1.0 } else { -1.0 }
     let side = i % 2usize
-    let one = |limb: usize, x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32| Seat { limb: limb, at: vec3(x * s, y, z), out: dir3(vec3(nx * s, ny, nz)) }
+    let one = |limb: usize, x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32| Seat { limb: limb, at: vec3(x * s, y, z) * A_SIZE, out: dir3(vec3(nx * s, ny, nz)) }
     match i / 2usize {
         0usize => one(2, 0.21, 1.56, 0.02, 0.35, 0.9, -0.4), 1usize => one(1, 0.20, 1.40, -0.24, 0.3, 0.8, -0.55), 2usize => one(0, 0.16, 1.20, -0.62, 0.2, 0.55, -0.8),
         3usize => one(3, 0.10, 1.74, 0.42, 0.3, 0.95, -0.2), 4usize => one(4usize + side, 0.49, 1.27, 0.24, 0.9, 0.5, -0.1), 5usize => one(1, 0.37, 1.10, -0.14, 1.0, 0.1, -0.1), 6usize => one(2, 0.26, 1.12, 0.42, 0.5, 0.0, 0.9),
@@ -95,6 +95,7 @@ fn bind(mut g: Sim, k: usize, a: usize, b: usize, la: vec3, lb: vec3, most: f32)
         g.tie[t] = Tie { live: true, man: k.to_i32(), a: a, b: b, la: la, lb: lb, most: most, j: vec3(0.0), ra: vec3(0.0), rb: vec3(0.0), kd: vec3(0.0), ko: vec3(0.0), strain: 0.0, age: 0.0 }
         return } }
 
+const HEAP: i32 = 7
 /// Thrown off: away from its middle and round with its turn.
 pub fn throw_off(mut g: Sim, mut s: Stage, k: usize, speed: f32) {
     let m = middle(g, k)
@@ -103,11 +104,19 @@ pub fn throw_off(mut g: Sim, mut s: Stage, k: usize, speed: f32) {
     let_go(mut g, mut s, k)
     let round_ = vec3(out.z, 0.0, 0.0 - out.x) * (if g.dice.luck(0.5) { 1.0 } else { -1.0 })
     let v = (out * 0.9 + round_ * g.dice.span(0.1, 0.7)) * (speed * g.dice.span(0.8, 1.25)) + vec3(0.0, g.dice.span(3.0, 6.5), 0.0)
-    blow(mut g, mut s, k, m - out * 0.2, v, 0.03 + speed * 0.008, C_SHAKE)
+    blow(mut g, mut s, k, m - out * 0.2, v, 0.10 + speed * 0.025, C_SHAKE)
     g.man[k].struck = g.king.serial
     s.tell(E_SHAKE, m, out, sat(speed / 9.0), k.to_i32()) }
-/// The shaking itself: one after the other loses his grip, wherever he hangs.
-pub fn shake_off(mut g: Sim, mut s: Stage, u: f32) { for k in 0usize..MEN { if s.man[k].doing != S_CLING { continue }
+/// The shaking itself: one after the other loses his grip, wherever he hangs. When it is covered with them it gathers itself, and all fly at once.
+pub fn shake_off(mut g: Sim, mut s: Stage, u: f32) {
+    if g.king.clinging >= HEAP && !g.king.told || g.king.variant == 1 { g.king.variant = 1
+        if u < 0.30 || g.king.told { return }
+        g.king.told = true
+        g.king.freeze = max(g.king.freeze, 0.12)
+        linger(mut g, 0.80, 0.9)
+        for k in 0usize..MEN { if s.man[k].doing == S_CLING { throw_off(mut g, mut s, k, 12.5) } }
+        return }
+    for k in 0usize..MEN { if s.man[k].doing != S_CLING { continue }
         let when = 0.05 + 0.80 * hash2(k.to_i32(), g.king.serial, 5u32)
         if u >= when { throw_off(mut g, mut s, k, 10.0) } } }
 

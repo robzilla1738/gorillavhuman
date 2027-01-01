@@ -13,10 +13,12 @@ use crate.lumps.*
 
 const WALK: f32 = 4.6
 const RUN: f32 = 10.2
-const GIRTH: f32 = 0.72            // of its stand, for what it cannot walk through
+const GIRTH: f32 = 0.72 * A_SIZE   // of its stand, for what it cannot walk through
 const PATIENCE: f32 = 0.30         // how long a press waits
 pub const LEAP_TIME: f32 = 0.92
 const LEAP_PULL: f32 = 19.0
+const CROUCH: f32 = 0.10           // on the ground first, before it leaps
+const ROUND: f32 = 0.60            // seconds for once round with what it holds
 
 /// Notes what was pressed.
 pub fn listen_to(mut g: Sim, w: Wish) {
@@ -31,7 +33,8 @@ fn begin(mut g: Sim, act: i32, variant: i32) { g.king.act = act
     g.king.struck = 0
     g.king.swept = 0.0
     g.king.told = false
-    g.king.done = false }
+    g.king.done = false
+    g.king.spin = 0.0 }
 /// Back to walking about.
 fn settle(mut g: Sim) { let act = if g.king.hold >= 0 { G_HOLD } else { G_MOVE }
     if g.king.act != act { begin(mut g, act, 0) } }
@@ -67,13 +70,16 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     g.king.jolt = g.king.jolt * (1.0 - chase(9.0, dt))
     g.king.dirt = max(g.king.dirt - dt * 0.002, 0.0)
     g.king.sore = max(g.king.sore - dt * 0.025, 0.0)
+    g.king.awe = max(g.king.awe - dt, 0.0)
+    g.king.eye = w.yaw
+    g.king.idle = if len2(g.king.vel) < 0.8 && (g.king.act == G_MOVE || g.king.act == G_HOLD) { g.king.idle + dt } else { 0.0 }
     if g.king.rampage > 0.0 { g.king.rampage -= dt
         g.king.rage = max(g.king.rampage / RAMPAGE, 0.0) }
     let act = ape_act(g.king.act, g.king.variant)
     let quick = if g.king.rampage > 0.0 { 0.78 } else { 1.0 }
     let easy = g.king.act == G_MOVE || g.king.act == G_HOLD || g.king.act == G_CHARGE
     // the third blow of a chain swings so wide that it takes a moment to come back from it
-    let wide = if g.king.act == G_SWIPE && g.king.chain == 2 { 0.24 } else { 0.05 }
+    let wide = if g.king.act == G_SWIPE && g.king.chain == 2 { 0.28 } else { 0.15 }
     let free = easy || (g.king.act != G_LEAP && g.king.act != G_FALL && g.king.since >= (act.free + wide) * quick)
     if g.rule.over == 0 && free && g.king.want_t > 0.0 && g.king.want != 0 { answer(mut g, mut s, w) }
     // the last of them lies, and it lets the whole valley know
@@ -95,10 +101,13 @@ fn answer(mut g: Sim, mut s: Stage, w: Wish) {
     let push_ = len2(w.go)
     let way = if push_ > 0.3 { wished(w) } else { w.yaw }
     match k {
-        G_SWIPE => { let near_ = meant(g, s, way, 4.6, 1.5)
+        G_SWIPE => { let near_ = meant(g, s, way, 5.0, 1.5)
             let next = if g.king.chain_t > 0.0 { (g.king.chain + 1) % 3 } else { 0 }
             let how = if g.king.hold >= 0 { next * 2 % 4 } else { next }
-            begin(mut g, G_SWIPE, how)
+            // with something in its fist the third goes all the way round
+            let round_ = g.king.hold >= 0 && next == 2
+            begin(mut g, G_SWIPE, if round_ { 0 } else { how })
+            if round_ { g.king.spin = TAU }
             g.king.chain = next
             g.king.chain_t = 1.0
             g.king.target = near_ },
@@ -111,11 +120,11 @@ fn answer(mut g: Sim, mut s: Stage, w: Wish) {
         _ => { if g.king.hold >= 0 { begin(mut g, G_THROW, 0)
                 g.king.throw_yaw = w.yaw
                 g.king.throw_pitch = w.pitch } else { begin(mut g, G_GRAB, 0)
-                g.king.target = meant(g, s, way, 3.6, 1.7) } },
+                g.king.target = meant(g, s, way, 4.0, 1.7) } },
     } }
 
 fn roar_out(mut g: Sim, mut s: Stage, wild: bool) { begin(mut g, G_ROAR, if wild { 1 } else { 0 })
-    let at = floor_of(g) + vec3(0.0, 1.9, 0.0) + ahead(g) * 0.7
+    let at = floor_of(g) + (vec3(0.0, 1.9, 0.0) + ahead(g) * 0.7) * A_SIZE
     s.tell(E_ROAR, at, ahead(g), if wild { 1.0 } else { 0.7 }, 0) }
 
 /// Where the leap goes: to the thickest of them in that direction, four to ten metres off, less when it is out of breath.
@@ -137,21 +146,30 @@ fn leap(mut g: Sim, mut s: Stage, way: f32) {
     if l > MEADOW - 2.0 { best = best * ((MEADOW - 2.0) / l) }
     begin(mut g, G_LEAP, 0)
     g.king.winded = min(g.king.winded + 0.40, 1.0)
-    g.king.leap_to = best
-    g.king.vel = (best - g.king.pos) * (1.0 / LEAP_TIME)
+    g.king.leap_to = best }
+/// It has crouched; now it goes.
+fn take_off(mut g: Sim, mut s: Stage) { g.king.told = true
+    let way = g.king.leap_to - g.king.pos
+    g.king.vel = way * (1.0 / LEAP_TIME)
     g.king.up_vel = LEAP_PULL * LEAP_TIME * 0.5
     g.king.up = 0.01
-    g.king.yaw = heading(best - g.king.pos)
+    g.king.yaw = heading(way)
     let at = floor_of(g)
     s.tell(E_LEAP, at, ahead(g), 0.8, 0) }
 
 fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let act = g.king.act
     let wild = g.king.rampage > 0.0
-    if act == G_LEAP { g.king.up_vel -= LEAP_PULL * dt
+    if act == G_LEAP { if !g.king.told { g.king.vel = g.king.vel * (1.0 - chase(14.0, dt))
+            g.king.pos = g.king.pos + g.king.vel * dt
+            g.king.yaw = turn_to(g.king.yaw, heading(g.king.leap_to - g.king.pos), 18.0 * dt)
+            if g.king.since >= CROUCH { take_off(mut g, mut s) }
+            keep_out(mut g, mut s)
+            return }
+        g.king.up_vel -= LEAP_PULL * dt
         g.king.up += g.king.up_vel * dt
         g.king.pos = g.king.pos + g.king.vel * dt
-        if g.king.up <= 0.0 && g.king.since > 0.2 { g.king.up = 0.0
+        if g.king.up <= 0.0 && g.king.since > 0.3 { g.king.up = 0.0
             g.king.up_vel = 0.0
             g.king.vel = g.king.vel * 0.25
             land(mut g, mut s)
@@ -168,7 +186,16 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let top = (if running { RUN - 1.4 * g.king.winded } else { WALK }) * strong * legs * ease_
     let speed = len2(g.king.vel)
     let charging = act == G_CHARGE
-    if act == G_THROW { // it winds up toward where it will throw
+    if g.king.spin > 0.0 { if g.king.since > 0.24 { let more = min(TAU / ROUND * dt, g.king.spin)
+            g.king.yaw = wrap_angle(g.king.yaw - more)
+            g.king.spin -= more
+            // its arm stays out as long as it turns
+            g.king.since -= dt
+            if g.king.spin <= 0.001 { g.king.swept = 1.0
+                let n = g.king.struck.to_f32()
+                let at = floor_of(g) + vec3(0.0, 1.2, 0.0)
+                if n > 4.0 { s.tell(E_FOILED, at, vec3(0.0, 1.0, 0.0), n, W_ROUND) } } } }
+    else if act == G_THROW { // it winds up toward where it will throw
         if g.king.since < ape_act(G_THROW, 0).hit_from { g.king.yaw = turn_to(g.king.yaw, g.king.throw_yaw, 15.0 * dt) } }
     else if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
         // it turns on the spot in an instant and leans into a charge
@@ -183,11 +210,11 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let l = len2(d)
     g.king.vel = if l > pull * dt { g.king.vel + d * (pull * dt / l) } else { goal }
     // a step toward the one it means
-    if (act == G_SWIPE || act == G_GRAB) && g.king.target >= 0 { let times = ape_act(act, g.king.variant)
+    if (act == G_SWIPE || act == G_GRAB) && g.king.target >= 0 && g.king.spin <= 0.0 { let times = ape_act(act, g.king.variant)
         if g.king.since < times.hit_to { let to = place_of(g, g.king.target) - g.king.pos
             let far_ = len2(to)
             g.king.yaw = turn_to(g.king.yaw, heading(to), 15.0 * dt)
-            if far_ > 1.55 && far_ < 5.5 { let dash = min((far_ - 1.45) / max(times.hit_from - g.king.since, 0.05), if wild { 11.0 } else { 8.5 })
+            if far_ > 1.80 && far_ < 5.8 { let dash = min((far_ - 1.70) / max(times.hit_from - g.king.since, 0.05), if wild { 11.0 } else { 8.5 })
                 g.king.vel = g.king.vel + (to * (dash / far_) - g.king.vel) * chase(18.0, dt) } } }
     g.king.pos = g.king.pos + g.king.vel * dt
     let now = len2(g.king.vel)
@@ -216,9 +243,9 @@ fn keep_out(mut g: Sim, mut s: Stage) {
         let p = vec2(g.body[PROP0 + t].x.x, g.body[PROP0 + t].x.z)
         let d = g.king.pos - p
         let l = len2(d)
-        if l > 0.8 || l < 0.001 { continue }
+        if l > 0.95 || l < 0.001 { continue }
         if len2(g.king.vel) > 6.0 || g.king.act == G_LEAP { let v = g.king.vel
-            strike_prop(mut g, mut s, t, vec3(v.x * 0.9, 2.5, v.y * 0.9), 1.0) } else { g.king.pos = p + d * (0.8 / l) } }
+            strike_prop(mut g, mut s, t, vec3(v.x * 0.9, 2.5, v.y * 0.9), 1.0) } else { g.king.pos = p + d * (0.95 / l) } }
     let r = len2(g.king.pos)
     if r > MEADOW - 1.0 { g.king.pos = g.king.pos * ((MEADOW - 1.0) / r) } }
 /// It has run into something that does not give way.
@@ -227,6 +254,16 @@ fn bump(mut g: Sim, mut s: Stage, c: vec2, n: vec2, speed: f32) {
     let at = vec3(c.x, floor_of(g).y + 1.0, c.y)
     s.tell(E_KNOCK, at, vec3(n.x, 0.0, n.y), min(speed / 12.0, 1.0), P_BOULDER)
     if g.king.act == G_CHARGE { begin(mut g, G_HURT, 1) } }
+
+/// Thrown back by something heavy.
+pub fn knock_back(mut g: Sim, v: vec2) { let h = g.king.hold
+    begin(mut g, G_HURT, 1)
+    g.king.hold = h
+    g.king.vel = v
+    g.king.jolt = g.king.jolt + vec3(v.x, 0.5, v.y) * 0.5
+    g.king.steady = 3.0
+    g.king.sore = 0.0
+    g.rule.combo_t = 0.0 }
 
 /// A blow that went home makes it stagger, if it was not about something and has stood firm for a while.
 pub fn flinch(mut g: Sim) { if g.king.steady > 0.0 || g.king.rampage > 0.0 || g.king.sore < 0.030 || g.rule.over != 0 { return }
@@ -240,7 +277,7 @@ fn face_about(mut g: Sim, s: Stage, w: Wish) {
     let base = floor_of(g)
     let near_ = if g.king.target >= 0 && !g.man[g.king.target.to_usize()].gone { g.king.target } else { whom(g, s, g.king.yaw, 9.0, 1.3) }
     let out = vec3(sine(w.yaw), 0.0, cosine(w.yaw))
-    let front = base + ahead(g) * 1.7 + vec3(0.0, 1.1, 0.0)
+    let front = base + ahead(g) * 2.0 + vec3(0.0, 1.25, 0.0)
     let goal = if near_ >= 0 { let b = near_.to_usize() * PARTS
         g.body[b + Q_HEAD].x } else { base + out * 9.0 + vec3(0.0, 1.4, 0.0) }
     let t = 0.12

@@ -15,6 +15,8 @@ pub const PIPE_MAP: i32 = 99
 pub const PIPE_SPRAY: i32 = 100
 pub const PIPE_SIT: i32 = 101
 pub const PIPE_NESTLE: i32 = 102
+// and one more that is always used
+pub const PIPE_TUFT: i32 = 103
 
 pub const TEX_MAP: i32 = 20             // the ground map, 7
 pub const TEX_TROD: i32 = 21            // the trample map, 8
@@ -38,7 +40,7 @@ pub const STREAM_ONCE: i32 = 4          // what the pictures are painted from
 
 /// Meshes: the models of packages/land/src/lib.slime in their order, then the coarser levels of a few.
 pub const MESH_PLAIN: i32 = 150         // a square of ground, 16 by 16 cells
-pub const MESH_TURF: i32 = 151          // blades of grass, fine to coarse
+pub const MESH_TURF: i32 = 151          // single blades, then tufts on cards of two pieces and of one
 pub const MESH_RIDGE: i32 = 154
 pub const MESH_GIANT: i32 = 155         // two trunks
 pub const MESH_DRESS: i32 = 157         // what climbs on them

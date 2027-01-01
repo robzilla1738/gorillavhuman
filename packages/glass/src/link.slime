@@ -3,16 +3,14 @@
 //! `l.call(GL, N_BIND_BUFFER, 2); l.i(ARRAY_BUFFER); l.h(buffer)` is `gl.bindBuffer(gl.ARRAY_BUFFER, buffer)`.
 use crate.names.*
 
-pub const INBOX: i32 = 4094
-pub const OUTBOX: i32 = 1572864
-/// The page's own objects.
+/// The page's own objects. Numbers of objects: 1..7 and 14 the page, 8..13, 15 and 100.. `Device`, 20.. packages/play.
 pub const WINDOW: i32 = 1
 pub const DOCUMENT: i32 = 2
 pub const CANVAS: i32 = 3
 pub const NAVIGATOR: i32 = 4
-pub const SPEAKER: i32 = 5
 pub const DESK: i32 = 6
 pub const VEIL: i32 = 7
+pub const DESK_TOO: i32 = 14
 /// Kinds of numbers in a view.
 pub const V_U8: i32 = 0
 pub const V_U16: i32 = 1
@@ -89,8 +87,13 @@ impl Link {
         self.int(object)
         self.int(kind)
         self.int(out) }
-    pub fn forget(mut self, object: i32) { self.head(10u32, 0)
-        self.int(object) }
+    /// From now on the page calls `object.name()` by itself right when a key, a button or a finger is pressed: some things a browser allows only then.
+    /// There are four such places `k`; `object` 0 empties one. `firm`: of all keys only Enter and Space.
+    pub fn at_press(mut self, k: i32, object: i32, name: i32, firm: bool) { self.head(11u32, 0)
+        self.int(k)
+        self.int(object)
+        self.int(name)
+        self.put(if firm { 1u32 } else { 0u32 }) }
 
     // ------------------------------------------------------------ arguments
     pub fn nothing(mut self) { self.put(1u32) }

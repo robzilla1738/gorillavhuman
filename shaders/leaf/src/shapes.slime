@@ -13,6 +13,8 @@ pub const S_PETAL: f32 = 5.0
 pub const S_LANCE: f32 = 6.0       // narrow: bamboo, grass
 pub const S_PINNA: f32 = 7.0       // one side branch of a fern, toothed
 pub const S_HAIR: f32 = 8.0        // a strand of beard lichen
+pub const S_BLADE: f32 = 9.0       // a blade of grass that bows to one side: its curl says how far
+pub const S_EAR: f32 = 10.0        // a culm with its ear
 /// `uv`: across -1..1 and along 0..1. `c`: shape, curl, a chance, how worn. `wide`: half its width as a share of its length. `d`: colour, thinness.
 pub fn leaf_shape(uv: vec2, c: vec4, wide: f32, d: vec4) -> Spot {
     let none = Spot { ink: vec3(0.0), slope: vec2(0.0), thin: 0.0, open: -1.0 }
@@ -104,10 +106,35 @@ pub fn leaf_shape(uv: vec2, c: vec4, wide: f32, d: vec4) -> Spot {
         let sign_ = if bent >= 0.0 { 1.0 } else { -1.0 }
         let ink = d.xyz * (0.72 + 0.30 * (1.0 - g * g) + 0.3 * (noise - 0.4)) + d.xyz * (rib * 0.35)
         return Spot { ink: ink, slope: vec2(sign_ * (0.3 - 0.9 * u), g * 0.55 + c.y * (0.5 - v)), thin: d.w * (1.0 - 0.5 * rib), open: 0.60 + 0.40 * ramp(0.0, 0.35, u) } }
+    if k > 8.5 { return grassy(uv, c, wide, d, k > 9.5) }
     let wave = (value2(vec2(v * 7.0, c.z * 91.0)) - 0.5) * 1.3 * v
     let strand = abs(uv.x - wave)
     let half = (0.10 + 0.20 * fine) * (1.0 - v * 0.75)
     let twig = abs(fract(v * 23.0 + c.z * 7.0) - 0.5) < 0.09 && strand < 0.42 * (1.0 - v)
     if strand > half && !twig { return none }
     Spot { ink: d.xyz * (0.7 + 0.6 * fine), slope: vec2((uv.x - wave) * 2.0, 0.0), thin: d.w, open: 0.8 } }
+/// Grass: dark at its foot where the others shade it, pale along its rib, its tip dry as far as `c.w` says.
+fn grassy(uv: vec2, c: vec4, wide: f32, d: vec4, ear: bool) -> Spot {
+    let none = Spot { ink: vec3(0.0), slope: vec2(0.0), thin: 0.0, open: -1.0 }
+    let v = uv.y
+    let mid = c.y * v * v + 0.05 * sin(v * 7.0 + c.z * 20.0) * v
+    let x = uv.x - mid
+    let grain = value2(vec2(v * 40.0, c.z * 90.0))
+    if ear { let t = sat((v - 0.66) / 0.33)
+        // spikelets to both sides, shorter toward the tip
+        let side = if x > 0.0 { 0.0 } else { 0.5 }
+        let row = fract(v * 38.0 + side - abs(x) * 9.0)
+        // some are tight as a cat's tail, others loose, with air between the grains
+        let loose = sat(c.z * 2.0 - 0.7)
+        let husk = (0.040 + 0.040 * loose) * pow(sin(pow(t, 0.7) * 3.0), 0.6) * ((0.5 - 0.42 * loose) + (0.5 + 0.42 * loose) * sqrt(sat(1.0 - sq(row * 2.0 - 1.0))))
+        let half = if t > 0.0 { max(husk, 0.007) } else { 0.008 }
+        if abs(x) > half { return none }
+        return Spot { ink: d.xyz * (0.30 + 0.75 * v) * (0.75 + 0.5 * row), slope: vec2(x / half * 0.8, 0.0), thin: d.w, open: 0.5 + 0.5 * v } }
+    let half = 0.031 * pow(1.0 - v, 0.55) * (0.72 + 0.28 * sat(v * 5.0))
+    let u = x / max(half, 0.0001)
+    if abs(u) > 1.0 { return none }
+    let rib = 1.0 - sat(abs(u) * 5.0)
+    let dry = ramp(0.98 - 0.45 * c.w, 1.0, v + (grain - 0.5) * 0.12)
+    let ink = mix3(d.xyz * (0.34 + 0.80 * sqrt(v)) * (0.86 + 0.28 * grain) * (1.0 + 0.45 * rib - 0.14 * abs(u)), vec3(0.150, 0.110, 0.055), dry * 0.8)
+    Spot { ink: ink, slope: vec2(u * 0.9, 0.0), thin: d.w, open: 0.35 + 0.65 * v } }
 fn step_up(x: f32, at: f32) -> f32 { if x > at { 1.0 } else { 0.0 } }

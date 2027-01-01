@@ -29,6 +29,7 @@ pub const C_SHAKE: i32 = 12
 pub const C_LOUD: i32 = 13
 pub const C_PICTURE: i32 = 14
 pub const C_WORDS: i32 = 15
+pub const C_FULL: i32 = 16       // fill the screen: the page itself does it
 pub const C_LESS: i32 = 100      // added to one of the settings: its arrow to the left
 pub const C_MORE: i32 = 200
 
@@ -38,8 +39,8 @@ pub fn first_tuning() -> Tuning { Tuning { look: 5, invert: false, shake: 2, lou
 
 /// 0 D, 1 C, 2 B, 3 A, 4 S
 pub fn grade(t: Tally) -> i32 { if !t.won { return if t.out >= 80 { 1 } else { 0 } }
-    let quick = ramp(330.0, 150.0, t.time)
-    let p = quick * 0.45 + sat(t.health) * 0.25 + sat(t.combo.to_f32() / 250.0) * 0.20 + sat(t.hit.to_f32() / 40.0) * 0.10
+    let quick = ramp(300.0, 140.0, t.time)
+    let p = quick * 0.45 + sat(t.health) * 0.25 + sat(t.combo.to_f32() / 90.0) * 0.20 + sat(t.hit.to_f32() / 22.0) * 0.10
     if p > 0.72 { 4 } else if p > 0.48 { 3 } else { 2 } }
 
 /// A place that can be pressed.
@@ -48,7 +49,8 @@ pub fn grade(t: Tally) -> i32 { if !t.won { return if t.out >= 80 { 1 } else { 0
 pub struct Board {
     pub screen: i32, pub since: f32, pub time: f32, pub dt: f32,     // real seconds: this screen, all in all, this frame
     pub wide: f32, pub tall: f32, pub dense: f32,
-    pub hand: i32, pub chosen: i32,
+    pub hand: i32, pub chosen: i32, pub known: i32,                  // `known`: what the player needs no hint for, see `learnt`
+    pub full: i32, pub caps: [i32; 8],                               // the page fills the screen: -1 cannot, 0 no, 1 yes; what is printed on the keys W A S D F R Q E
     pub at: vec3, pub yaw: f32, pub side: f32,                       // the camera: where, which way, half the width of its view in radians
     pub count: Count,                                                // this fight so far
     pub tally: Tally, pub best: Tally, pub fresh: i32,               // the fight that just ended, the best of all; which lines of it are new bests, a bit each
@@ -59,11 +61,16 @@ pub struct Board {
 }
 /// Where things go: `u` is how many pixels a point has.
 @copy pub struct Plan { pub w: f32, pub h: f32, pub u: f32, pub narrow: bool, pub low: bool, pub thumbs: bool, pub edge: f32 }
-pub fn plan(b: Board) -> Plan { let d = max(b.dense, 0.5)
-    let cw = b.wide / d
-    let ch = b.tall / d
+pub fn plan(b: Board) -> Plan { plan_for(b.wide, b.tall, b.dense, b.hand == HAND_TOUCH) }
+pub fn plan_for(wide: f32, tall: f32, dense: f32, thumbs: bool) -> Plan { let d = max(dense, 0.5)
+    let cw = wide / d
+    let ch = tall / d
     let u = clamp(min(cw / 1280.0, ch / 720.0), 0.80, 3.0) * d
-    Plan { w: b.wide, h: b.tall, u: u, narrow: cw < ch * 0.95, low: ch < 460.0, thumbs: b.hand == HAND_TOUCH, edge: max(22.0 * u, min(b.wide, b.tall) * 0.045) } }
+    // a phone held sideways has its camera and its round corners in the picture
+    let edge = max(22.0 * u, min(wide, tall) * 0.045)
+    Plan { w: wide, h: tall, u: u, narrow: cw < ch * 0.95, low: ch < 460.0, thumbs: thumbs, edge: if thumbs && ch < 460.0 && cw > ch { max(edge, 48.0 * d) } else { edge } } }
+/// How far the buttons and the stick stay from the sides because of that.
+fn aside(p: Plan) -> f32 { if p.low && p.thumbs && !p.narrow { 28.0 * p.u / 0.8 } else { 0.0 } }
 
 // ---------------------------------------------------------------- buttons of the screen
 pub const B_SWIPE: i32 = 0
@@ -77,10 +84,10 @@ pub const THUMB_BUTTONS: i32 = 7
 pub const STICK_REACH: f32 = 54.0
 /// Middle and radius of button `i` in pixels of the canvas.
 pub fn thumb_button(p: Plan, i: i32) -> vec3 { let u = p.u / 0.8 * (if p.narrow { 0.94 } else { 1.0 })
-    let x = p.w - 74.0 * u
+    let x = p.w - 74.0 * u - aside(p)
     let y = p.h - (if p.narrow { 108.0 } else { 78.0 }) * u
     match i { 0 => vec3(x, y, 42.0 * u), 1 => vec3(x - 92.0 * u, y + 22.0 * u, 30.0 * u), 2 => vec3(x - 78.0 * u, y - 54.0 * u, 30.0 * u), 3 => vec3(x - 12.0 * u, y - 94.0 * u, 30.0 * u),
-        4 => vec3(x + 30.0 * u - 12.0 * u, y - 168.0 * u, 27.0 * u), 5 => vec3(x - 92.0 * u, y - 134.0 * u, 33.0 * u), _ => vec3(p.w - 34.0 * u, 34.0 * u, 20.0 * u) } }
+        4 => vec3(x + 30.0 * u - 12.0 * u, y - 168.0 * u, 27.0 * u), 5 => vec3(x - 92.0 * u, y - 134.0 * u, 33.0 * u), _ => vec3(p.w - 34.0 * u - aside(p), 34.0 * u, 20.0 * u) } }
 /// Where the stick rests.
 pub fn stick_home(p: Plan) -> vec2 { let u = p.u / 0.8
-    vec2(94.0 * u, p.h - (if p.narrow { 124.0 } else { 96.0 }) * u) }
+    vec2(94.0 * u + aside(p), p.h - (if p.narrow { 124.0 } else { 96.0 }) * u) }

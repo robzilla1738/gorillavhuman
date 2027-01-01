@@ -1,0 +1,374 @@
+//! What the fight throws up and what lives in the air. Solid bits (blades of grass, leaves, clods, wings) are drawn with everything else; soft things
+//! (dust, breath, mist, specks, motes, bent air) come over the lit picture and end in `in_air`. Nothing here has a model: corners come from their number.
+//! Slots besides the usual: 10 depth of the picture, 11 and 12 the two pictures of the clouds (or the picture before the air was bent), 22 noise.
+use common.*
+mod cloud
+mod shapes
+use cloud.*
+use shapes.*
+
+fn unpack(x: f32) -> vec3 { let r = floor(x / 65536.0)
+    let g = floor((x - r * 65536.0) / 256.0)
+    lin(vec3(r, g, x - r * 65536.0 - g * 256.0) * (1.0 / 255.0)) }
+/// Width of a pixel at `p`, in metres.
+fn pixel_at(f: Frame, p: vec3) -> f32 { max(dot(p - f.eye.xyz, f.front.xyz), 0.2) * f.up.w * 2.0 * f.size.w }
+
+// ---------------------------------------------------------------- blades of grass, leaves
+@copy
+pub struct Sheet {
+    @builtin(position) pub clip: vec4,
+    @location(0) pub at: vec3, @location(1) pub ink: vec3, @location(2) pub uv: vec3,      // across -1..1, along 0..1, how much of a leaf it is
+    @location(3) pub now: vec3, @location(4) pub was: vec3,
+}
+/// Where corner `i` of a blade or leaf is, in its own space: it lies along z and faces up. `own`: half its width, 0 a blade .. 1 a leaf, how far it is curled, a chance.
+fn sheet_corner(i: u32, long: f32, own: vec4, least: f32) -> vec4 {
+    let uv = cell_corner(i, 2u32, 3u32)
+    let u = uv.x
+    let t = uv.y
+    let leaf = pow(max(sin(pow(t, 0.72) * 3.14159265), 0.0), 0.8)
+    let blade = (1.0 - t * t) * 0.9 + 0.1
+    let half = max(own.x * mix(blade, leaf + 0.02, own.y), least)
+    let c = (t - 0.5) * 2.0
+    let fold_ = mix(0.10, 0.34, own.y) * own.w
+    vec4(u * half, abs(u) * half * fold_ + own.z * (1.0 - c * c) * long * 0.28, (t - 0.5) * long * (1.0 - 0.12 * own.z * own.z), t) }
+/// `a`: where it is, its length. `b`: its turn. `c`: how far it moved since the last frame, its colour. `d`: as `own` above.
+@gpu(vertex)
+pub fn lay_green(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame) -> Sheet {
+    let k = sheet_corner(i, a.w, d, if a.w > 0.001 { pixel_at(f, a.xyz) * 0.45 } else { 0.0 })
+    let at = a.xyz + turned(b, k.xyz)
+    Sheet { clip: f.view * vec4(at, 1.0), at: at, ink: unpack(c.w) * (0.80 + 0.45 * fract(d.w * 13.7)), uv: vec3(cell_corner(i, 2u32, 3u32).x, k.w, d.y), now: screen_of(f.still, at), was: screen_of(f.before, at - c.xyz) } }
+@gpu(fragment)
+pub fn green(v: Sheet, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>) -> Paint {
+    let to = f.eye.xyz - v.at
+    let eye = unit(to)
+    let n = unit(cross(dpdx(v.at), dpdy(v.at)))
+    let rib = (1.0 - sat(abs(v.uv.x) * 9.0)) * v.uv.z
+    let ink = v.ink * (1.0 - 0.25 * v.uv.z * sat(abs(v.uv.x) - 0.4) + 0.35 * rib)
+    let sun = sunlit_once(f, v.at + f.sun.xyz * 0.03, shade, tap)
+    let fresh = ramp(0.0, 0.25, 1.0 - max(v.ink.x, v.ink.z) / max(v.ink.y, 0.001))
+    let through = mix3(ink * vec3(1.25, 0.95, 0.6), ink * vec3(1.9, 1.55, 0.42), fresh)
+    let l = lit_leaf(f, ink, through, n, 0.5, 0.035, 1.0, v.at, eye, sun, sky, soft)
+    paint(l.direct, l.soft, n, v.now, v.was) }
+@gpu(vertex)
+pub fn green_shadow(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs) -> @builtin(position) vec4 {
+    on_tile(f, (k.a.x + 0.5).trunc_i32(), a.xyz + turned(b, sheet_corner(i, a.w, d, 0.0).xyz)) }
+
+// ---------------------------------------------------------------- clods of earth
+@copy
+pub struct Clod {
+    @builtin(position) pub clip: vec4,
+    @location(0) pub at: vec3, @location(1) pub rest: vec3, @location(2) pub ink: vec3, @location(3) pub n: vec3,
+    @location(4) pub now: vec3, @location(5) pub was: vec3, @location(6) pub own: vec2,
+}
+fn clod_corner(i: u32, d: vec4) -> vec3 { let p = ball_corner(i)
+    let s = vec3(d.w * 91.0, d.w * 37.0, d.w * 53.0)
+    let r = 0.58 + 0.52 * value3(p * 1.7 + s) + 0.34 * (value3(p * 4.3 + s) - 0.3)
+    p * (r * 0.5) * vec3(1.0, d.x, d.y) }
+/// `a`: where it is, its size. `b`: its turn. `c`: how far it moved, its colour. `d`: how flat it is each way, 1 if grass still sits on it, a chance.
+@gpu(vertex)
+pub fn lay_clod(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame) -> Clod {
+    let rest = clod_corner(i, d)
+    let at = a.xyz + turned(b, rest * a.w)
+    Clod { clip: f.view * vec4(at, 1.0), at: at, rest: rest * a.w, ink: unpack(c.w), n: turned(b, unit(rest)), now: screen_of(f.still, at), was: screen_of(f.before, at - c.xyz), own: vec2(d.z, d.w) } }
+@gpu(fragment)
+pub fn clod(v: Clod, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>) -> Paint {
+    let eye = unit(f.eye.xyz - v.at)
+    let crumb = hills3(v.rest * 95.0 + vec3(v.own.y * 40.0))
+    let fine = value3(v.rest * 260.0)
+    let flat = unit(cross(dpdx(v.at), dpdy(v.at)))
+    let n = unit(flat + v.n * 0.7 - crumb.yzw * 0.55)
+    let mut ink = v.ink * (0.55 + 0.75 * crumb.x + 0.35 * (fine - 0.5))
+    // the meadow's skin on one side of it
+    let turf = v.own.x * ramp(0.010, 0.030, v.rest.y + (crumb.x - 0.5) * 0.06)
+    ink = mix3(ink, mix3(vec3(0.046, 0.066, 0.016), vec3(0.12, 0.10, 0.045), ramp(0.45, 0.75, fine)) * (0.4 + crumb.x), turf * 0.85)
+    let mut m = matter(ink, n, 0.95)
+    m.shine = 0.02
+    m.open = 0.45 + 0.55 * crumb.x
+    let l = lit(f, m, v.at, eye, sunlit_once(f, v.at + f.sun.xyz * 0.03, shade, tap), sky, soft)
+    paint(l.direct, l.soft, n, v.now, v.was) }
+@gpu(vertex)
+pub fn clod_shadow(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs) -> @builtin(position) vec4 {
+    on_tile(f, (k.a.x + 0.5).trunc_i32(), a.xyz + turned(b, clod_corner(i, d) * a.w)) }
+
+// ---------------------------------------------------------------- wings: butterflies and birds
+@copy
+pub struct Wing {
+    @builtin(position) pub clip: vec4,
+    @location(0) pub at: vec3, @location(1) pub ink: vec3, @location(2) pub uv: vec3,      // along the body, outward, 0 butterfly or 1 bird
+    @location(3) pub now: vec3, @location(4) pub was: vec3, @location(5) @interpolate(flat) pub own: f32,
+}
+/// `a`: where it is, its span. `b`: its turn, flying along z. `c`: how far it moved, its colour. `d`: how high its wings are raised, in radians, the same
+/// a frame ago, 0 butterfly or 1 bird, a chance.
+@gpu(vertex)
+pub fn lay_wing(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame) -> Wing {
+    let q = wing_corner(i, d.x, d.z)
+    let o = wing_corner(i, d.y, d.z)
+    let at = a.xyz + turned(b, q.xyz * a.w)
+    let was = a.xyz - c.xyz + turned(b, o.xyz * a.w)
+    Wing { clip: f.view * vec4(at, 1.0), at: at, ink: unpack(c.w), uv: vec3(q.w, wing_out(i), d.z), now: screen_of(f.still, at), was: screen_of(f.before, was), own: d.w } }
+@gpu(fragment)
+pub fn wing(v: Wing, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>) -> Paint {
+    let n = unit(cross(dpdx(v.at), dpdy(v.at)))
+    let c = wing_look(v.uv.x, v.uv.y, v.uv.z, v.ink, v.own)
+    if c.w < 0.5 { discard() }
+    let l = lit_leaf(f, c.xyz, c.xyz * 0.8, n, 0.6, 0.03, 1.0, v.at, unit(f.eye.xyz - v.at), sunlit_once(f, v.at, shade, tap), sky, soft)
+    paint(l.direct, l.soft, n, v.now, v.was) }
+
+// ---------------------------------------------------------------- the air between the eye and a soft thing
+/// Where `p` lies on the sheet of shadow maps, ready to be held against it; w below 0: nowhere, and x says how much sun there is. Worked out at corners,
+/// so that a pixel only needs its one tap.
+fn spot_of(f: Frame, p: vec3) -> vec4 {
+    for i in 0..3 { let c = (f.shade[i] * vec4(p, 1.0)).xyz
+        let x = if i == 1 { 0.75 } else { 0.25 }
+        let y = if i == 2 { 0.75 } else { 0.25 }
+        if max(abs(c.x - x), abs(c.y - y)) < 0.235 && c.z > 0.0 && c.z < 0.998 { return vec4(c.xy, c.z - f.deep[i] * f.ball[i].w * 0.005, i.to_f32()) } }
+    vec4(0.3, 0.0, 0.0, -1.0) }
+fn sun_at(c: vec4, shade: depth_texture2d, tap: comparison_sampler) -> f32 { if c.w < 0.0 { return c.x }
+    shade.compare(tap, c.xy, c.z) }
+/// How far the picture reaches behind a pixel at `z`, in metres: 0 where something stands in front of it.
+fn room_behind(f: Frame, depth: texture2d<f32>, at: vec2, z: f32) -> f32 { max(far_of(f, depth.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).x) - z, 0.0) }
+
+// ---------------------------------------------------------------- clouds: dust, earth flung up, breath, mist
+/// One cell of the sheet of clouds: the one that `k.a.x` names.
+@gpu(vertex)
+pub fn lay_cell(@builtin(vertex_index) i: u32, @binding(0, 1) @uniform k: Knobs) -> Screen { let q = quad_corner(i) * 0.5 + vec2(0.5)
+    let n = k.a.x
+    let row = floor(n / ACROSS)
+    let uv = vec2((n - row * ACROSS + q.x) / ACROSS, (row + q.y) / UP)
+    Screen { clip: vec4(uv * 2.0 - vec2(1.0), 0.0, 1.0), uv: uv } }
+@gpu(vertex)
+pub fn whole(@builtin(vertex_index) i: u32) -> Screen { sheet(i) }
+@gpu(fragment)
+pub fn work_out(v: Screen) -> Six { worked_out(v.uv) }
+@copy
+pub struct Puff {
+    @builtin(position) pub clip: vec4,
+    @location(0) pub uv: vec2,                                  // in the sheet of clouds
+    @location(1) pub at: vec4,                                  // in the world, and how far along the view
+    @location(2) pub sun: vec3, @location(3) pub sky: vec3,     // light of the sun that gets here, and from all around
+    @location(4) pub haze: vec4,                                // what the air adds, how much it takes
+    @location(5) @interpolate(flat) pub way: vec3,              // where the sun stands, seen from the cloud's own front
+    @location(6) pub own: vec4,                                 // how much it covers, how far it has dissolved, its size, how coarse its grain is
+    @location(7) pub spot: vec4,                                // on the sheet of shadow maps
+    @location(8) @interpolate(flat) pub along: vec3,            // and how far it moves there from the front of the cloud to its back
+}
+/// `a`: its middle, half its width. `b`: colour, how much it covers 0..1, how far it has dissolved 0..1, which cell. `c`: how it is turned, how high it is against
+/// its width, how coarse its grain is, how much light it lets on. `d`: which way it is drawn out, how much.
+@gpu(vertex)
+pub fn lay_puff(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame) -> Puff {
+    let q = quad_corner(i)
+    let to = f.eye.xyz - a.xyz
+    let away = sqrt(dot(to, to))
+    let front = to * (1.0 / away)
+    // upright things stay upright, but lie back when seen from above
+    let right = unit(vec3(front.z, 0.0, 0.0 - front.x))
+    let up = cross(front, right)
+    let s = sin(c.x)
+    let o = cos(c.x)
+    let r = vec2(q.x * o - q.y * s, q.x * s + q.y * o)
+    let pull = vec2(dot(d.xyz, right), dot(d.xyz, up)) * d.w
+    let m = vec2(r.x, r.y * c.y) + pull * dot(vec2(r.x, r.y), pull)
+    let at = a.xyz + (right * m.x + up * m.y) * a.w
+    let l = vec3(dot(f.sun.xyz, right), dot(f.sun.xyz, up), dot(f.sun.xyz, front))
+    // one map for all of it, or its halves would not fit
+    let mid = spot_of(f, a.xyz)
+    let k = max(mid.w, 0.0).trunc_i32()
+    // looked up a little nearer to the sun, or every blade of grass would draw a dark line through the dust
+    let c0 = f.shade[k] * vec4(at + f.sun.xyz * 0.55 + vec3(0.0, 0.25, 0.0), 1.0)
+    let spot = if mid.w < 0.0 { mid } else { vec4(c0.xy, c0.z - f.deep[k] * f.ball[k].w * 0.005, mid.w) }
+    let ink = unpack(b.x)
+    // dust throws light on, far more of it ahead than back
+    let ahead = sq(sq(sat(0.0 - l.z)))
+    let glow = haze_to(f, at)
+    Puff { clip: f.view * vec4(at, 1.0), uv: vec2((q.x * 0.5 + 0.5) * 0.985 + 0.0075 + b.w, (q.y * 0.5 + 0.5) * 0.985 + 0.0075), at: vec4(at, dot(at - f.eye.xyz, f.front.xyz)),
+        sun: f.sun_ink.xyz * ink * (0.52 + 1.15 * ahead * c.w), sky: around(f, vec3(0.0, 1.0, 0.0)) * ink * (0.95 * shelter(a.xyz)),
+        haze: vec4(haze_ink(f, unit(at - f.eye.xyz)) * (glow * shelter(at)), 1.0 - glow),
+        way: vec3(l.x * o + l.y * s, l.y * o - l.x * s, l.z), own: vec4(b.y * ramp(0.35, 1.6, away - a.w * 0.35), b.z, a.w, c.z),
+        spot: spot, along: if mid.w < 0.0 { vec3(0.0) } else { (f.shade[k] * vec4(front * a.w, 0.0)).xyz } } }
+@gpu(fragment)
+pub fn puff(v: Puff, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 10) depth: texture2d<f32>, @binding(0, 11) six_a: texture2d<f32>, @binding(0, 12) six_b: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>, @binding(0, 5) soft: sampler) -> @location(0) vec4 {
+    let cell = floor(v.uv.x)
+    let row = floor(cell / ACROSS)
+    let uv = vec2((v.uv.x - row * ACROSS) / ACROSS, (v.uv.y + row) / UP)
+    let a = six_a.sample(soft, uv)
+    let b = six_b.sample(soft, uv)
+    let g = grit.sample(soft, vec2(v.uv.x, v.uv.y) * (0.20 + 0.45 * v.own.w) + vec2(v.own.z * 0.07, 0.0 - v.own.y * 0.05))
+    // it thins out from its rims and along its own curls
+    let curl = mix(g.x * 0.6 + g.y * 0.4, g.w, 0.25 + 0.6 * v.own.w)
+    let hold = a.w - v.own.y * 0.95 - (curl - 0.5) * (0.45 + 1.3 * v.own.y + 0.8 * v.own.w)
+    let room = room_behind(f, depth, v.clip.xy, v.at.w - (b.w - 0.5) * v.own.z * 0.9)
+    let alpha = a.w * ramp(0.0, 0.66 - 0.40 * v.own.w, hold) * v.own.x * sat(room / (v.own.z * 0.24 + 0.03))
+    // most of a card is empty: that part costs no look into the shadows
+    if alpha < 0.008 { discard() }
+    let side = from_side(a, b, v.way)
+    // shadows fall through it: chance says how deep in it this pixel looks
+    let deep = grain(v.clip.xy, f.jitter.z) * 0.3 - 0.35
+    let mut sun = 0.0
+    for i in 0..3 { sun = sun + sun_at(vec4(v.spot.xyz + v.along * (deep + i.to_f32() * 0.3), v.spot.w), shade, tap) * 0.3333 }
+    let light = v.sun * (sun * side * sqrt(side) * (1.0 + 0.5 * (curl - 0.5))) + v.sky * (0.16 + 0.84 * a.y)
+    vec4(light * v.haze.w + v.haze.xyz, alpha) }
+
+// ---------------------------------------------------------------- specks: a burst of them is one instance, its card knows where each is
+@copy
+pub struct Speck {
+    @builtin(position) pub clip: vec4,
+    @location(0) pub uv: vec2,
+    @location(1) @interpolate(flat) pub sun: vec4,      // its light if the sun gets there, how much it covers
+    @location(2) @interpolate(flat) pub soft: vec4,     // all other light, how far away it is
+    @location(3) @interpolate(flat) pub spot: vec4,     // on the sheet of shadow maps
+}
+const GONE: vec4 = vec4(0.0, 0.0, 3.0, 1.0)
+fn speck_gone() -> Speck { Speck { clip: GONE, uv: vec2(0.0), sun: vec4(0.0), soft: vec4(0.0), spot: vec4(0.0) } }
+/// A card of `half` width round `p`, drawn out along `v` metres; what is thinner than a pixel gets as wide as one and fainter for it.
+fn speck(f: Frame, i: u32, p: vec3, v: vec3, half: f32, sun: vec3, other: vec3, cover: f32) -> Speck {
+    let q = quad_corner(i)
+    let to = f.eye.xyz - p
+    let z = dot(p - f.eye.xyz, f.front.xyz)
+    if z < 0.25 { return speck_gone() }
+    let px = z * f.up.w * f.size.w
+    let wide = max(half, px * 0.75)
+    let eye = unit(to)
+    let along = v - eye * dot(v, eye)
+    let long = sqrt(dot(along, along))
+    let u = if long > 0.0001 { along * (1.0 / long) } else { f.up.xyz }
+    let s = cross(u, eye)
+    let at = p + s * (q.x * wide) + u * (q.y * (wide + long * 0.5))
+    let haze = haze_to(f, p)
+    Speck { clip: f.view * vec4(at, 1.0), uv: q, sun: vec4(sun * (1.0 - haze), cover * sq(half / wide) * (wide / (wide + long * 0.35))),
+        soft: vec4(other * (1.0 - haze) + haze_ink(f, eye * -1.0) * (haze * shelter(p)), z), spot: spot_of(f, p) } }
+/// `a`: where it bursts, how long ago. `b`: which way and how fast, how far it spreads. `c`: kind (0 earth, 1 drops, 2 sparks, 3 chaff), size, a chance, how
+/// long it lasts. `d`: colour, how wide the place it comes from is, how high the ground lies, how much it covers.
+@gpu(vertex)
+pub fn lay_spray(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame) -> Speck {
+    let id = i / 6u32
+    let r = hash33(vec3(id.to_f32() * 1.37 + 3.0, c.z * 71.0, 11.0 + id.to_f32() * 0.31))
+    let e = hash33(vec3(c.z * 57.0, id.to_f32() * 2.11, 5.0))
+    let t = a.w * (0.85 + 0.3 * e.x)
+    let life = c.w * (0.45 + 0.55 * e.y)
+    if t > life || t < 0.0 { return speck_gone() }
+    let turn = r.x * 6.2831853
+    let y = r.y * 2.0 - 1.0
+    let ring = sqrt(max(1.0 - y * y, 0.0))
+    let out = vec3(cos(turn) * ring, y, sin(turn) * ring)
+    let speed = sqrt(dot(b.xyz, b.xyz))
+    let v0 = b.xyz * (0.25 + 0.95 * r.z * r.z) + out * (speed * b.w * (0.3 + 0.7 * e.z))
+    let drag = if c.x < 0.5 { 1.1 } else if c.x < 1.5 { 1.6 } else if c.x < 2.5 { 0.9 } else { 4.2 }
+    let fall = if c.x > 2.5 { 1.3 } else { 9.2 }
+    // thrown against the air: after a while it only falls
+    let k = exp(0.0 - drag * t)
+    let run = (1.0 - k) / drag
+    let sink = (t - run) / drag * fall
+    let from = a.xyz + vec3(cos(turn), 0.0, sin(turn)) * (d.y * sqrt(e.z))
+    let mut p = from + v0 * run - vec3(0.0, sink, 0.0)
+    let v = v0 * k - vec3(0.0, run * fall, 0.0)
+    if c.x > 2.5 { let g = gust(p.xz, f.wind.w, f.wind.xy, r.x)
+        p = p + vec3(g.x, 0.0, g.y) * (t * t * 0.5) }
+    if p.y < d.z - 0.02 { return speck_gone() }
+    let eye = unit(f.eye.xyz - p)
+    let ahead = sq(sq(sat(0.0 - dot(eye, f.sun.xyz))))
+    let all = around(f, vec3(0.0, 1.0, 0.0))
+    let ink = unpack(d.x)
+    let fade = sat((life - t) / (life * 0.35))
+    let mut sun = ink * f.sun_ink.xyz * 0.20
+    let mut other = ink * all * 0.8
+    if c.x > 0.5 && c.x < 1.5 {
+        // a drop is a lens: it throws the sun on, and a little of the sky
+        sun = f.sun_ink.xyz * (0.05 + 1.6 * ahead)
+        other = all * 0.5 }
+    if c.x > 1.5 && c.x < 2.5 { sun = vec3(0.0)
+        other = mix3(vec3(420.0, 200.0, 70.0), vec3(150.0, 26.0, 2.5), sat(t / life * 1.3)) * fade }
+    speck(f, i % 6u32, p, v * 0.016, c.y * (0.35 + 0.9 * r.z * e.y), sun, other, d.w * fade) }
+@gpu(fragment)
+pub fn specks(v: Speck, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 10) depth: texture2d<f32>) -> @location(0) vec4 {
+    let r = dot(v.uv, v.uv)
+    let alpha = v.sun.w * ramp(1.0, 0.35, r)
+    if alpha < 0.004 || room_behind(f, depth, v.clip.xy, v.soft.w) <= 0.0 { discard() }
+    vec4(v.sun.xyz * sun_at(v.spot, shade, tap) + v.soft.xyz, alpha) }
+
+// ---------------------------------------------------------------- what always hangs in the air
+fn wrapped(x: vec3, room: vec3) -> vec3 { x - room * floor(x / room + vec3(0.5)) }
+/// Pollen, seeds and dust in the shafts of the sun: always the same ones round the eye, `MOTES` of them, that drift with the wind.
+@gpu(vertex)
+pub fn lay_mote(@builtin(vertex_index) i: u32, @binding(0, 0) @uniform f: Frame) -> Speck {
+    let id = (i / 6u32).to_f32()
+    let r = hash33(vec3(id * 0.731 + 2.0, id * 1.117, 7.0))
+    let e = hash33(vec3(id * 1.931, 3.0, id * 0.371 + 9.0))
+    // a third of them close to the eye, the rest wherever it looks
+    let near = e.x < 0.3
+    let room = if near { vec3(5.0, 3.0, 5.0) } else { vec3(19.0, 6.0, 19.0) }
+    let time = f.eye.w
+    let big = e.y > 0.90
+    let drift = vec3(f.wind.x * f.wind.w * 0.34, time * (0.05 - 0.09 * e.z), f.wind.y * f.wind.w * 0.34)
+    let swirl = vec3(sin(time * (0.5 + r.x) + r.z * 40.0), sin(time * (0.4 + r.y * 0.7) + r.x * 40.0) * 0.6, cos(time * (0.45 + r.z * 0.8) + r.y * 40.0)) * (0.16 + 0.25 * e.z)
+    let mid = f.eye.xyz + f.front.xyz * (if near { 2.2 } else { 8.5 })
+    let p = mid + wrapped(r * room + drift + swirl - mid, room)
+    let low = ground_height(p.xz)
+    if p.y < low + 0.05 { return speck_gone() }
+    let to = f.eye.xyz - p
+    let away = sqrt(dot(to, to))
+    let edge = ramp(room.x * 0.62, room.x * 0.42, sqrt(sq(p.x - mid.x) + sq(p.z - mid.z))) * ramp(0.35, 0.9, away)
+    if edge <= 0.0 { return speck_gone() }
+    let c = sat(0.0 - dot(to * (1.0 / away), f.sun.xyz))
+    let sun = f.sun_ink.xyz * (0.12 + 0.75 * c * c + 3.2 * sq(sq(c)) * c)
+    // close to the eye it is out of focus: wide and faint
+    let half = (if big { 0.0085 } else { 0.0044 }) + 0.0065 * ramp(2.2, 0.5, away)
+    let blink = 0.55 + 0.45 * sin(time * (1.3 + 3.0 * e.z) + id)
+    speck(f, i % 6u32, p, vec3(0.0), half, sun, f.air.xyz * 0.6, edge * blink * (if away < 2.2 { 0.20 } else { 0.75 })) }
+/// A swarm of gnats is one instance, `a`: its middle, how wide it is, `b.x` a chance, `b.y` how many of them there are, 0..1.
+@gpu(vertex)
+pub fn lay_gnat(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @binding(0, 0) @uniform f: Frame) -> Speck {
+    let id = (i / 6u32).to_f32()
+    let r = hash33(vec3(id * 0.913 + b.x * 31.0, 4.0, id * 1.313))
+    if fract(r.x * 17.0 + r.y) > b.y { return speck_gone() }
+    let s = f.eye.w * (1.6 + 1.9 * r.z)
+    let w = f.eye.w * (5.0 + 6.0 * r.y)
+    let p = a.xyz + (vec3(sin(s + r.x * 50.0) + 0.5 * sin(s * 2.3 + r.y * 31.0), sin(s * 0.83 + r.z * 47.0) * 1.3 + 0.35 * sin(s * 3.1 + r.x * 9.0), cos(s * 1.17 + r.y * 50.0) + 0.5 * sin(s * 1.9 + r.z * 23.0)) * (0.30 + 0.45 * r.x)
+        + vec3(sin(w), cos(w * 1.3), sin(w * 0.8 + 2.0)) * 0.05) * a.w
+    let eye = unit(f.eye.xyz - p)
+    let c = sq(sq(sat(0.0 - dot(eye, f.sun.xyz))))
+    speck(f, i % 6u32, p, vec3(cos(w), sin(w * 1.3), cos(w * 0.8 + 2.0)) * 0.006, 0.0024, f.sun_ink.xyz * (0.03 + 1.3 * c), vec3(0.03), 0.95) }
+
+// ---------------------------------------------------------------- pressed and hot air bends what lies behind it
+@copy
+pub struct Lens { @builtin(position) pub clip: vec4, @location(0) pub uv: vec2, @location(1) pub far: f32, @location(2) pub push: vec4 }
+/// `a`: middle, half its width. `b.x`: 0 a ring of pressed air that runs over the ground, 1 breath that shakes the air, 2 heat. `b.y`: how strong, in parts
+/// of the picture's height. `b.z`: how high the ring stands. `c`: which way the breath goes.
+@gpu(vertex)
+pub fn lay_lens(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @binding(0, 0) @uniform f: Frame) -> Lens {
+    if b.x < 0.5 {
+        // a low fence of 64 boards round the place
+        let n = i / 6u32
+        let q = quad_corner(i % 6u32)
+        let t = (n.to_f32() + q.x * 0.5 + 0.5) / 64.0 * 6.2831853
+        let out = vec3(sin(t), 0.0, cos(t))
+        let p = a.xyz + out * (a.w + q.y * 0.12)
+        let at = vec3(p.x, ground_height(p.xz) - 0.05 + (q.y * 0.5 + 0.5) * b.z, p.z)
+        let side = vec2(dot(out, f.right.xyz), dot(out, f.up.xyz))
+        return Lens { clip: f.view * vec4(at, 1.0), uv: vec2(0.0, q.y), far: dot(at - f.eye.xyz, f.front.xyz), push: vec4(side * b.y, 0.0, 0.0) } }
+    if i >= 6u32 { return Lens { clip: GONE, uv: vec2(0.0), far: 0.0, push: vec4(0.0) } }
+    let q = quad_corner(i)
+    let at = a.xyz + (f.right.xyz * q.x + f.up.xyz * q.y) * a.w
+    Lens { clip: f.view * vec4(at, 1.0), uv: q, far: dot(at - f.eye.xyz, f.front.xyz), push: vec4(0.0, b.y, b.x, c.w) } }
+/// What was behind it, before it was bent: slot 11.
+@gpu(fragment)
+pub fn lens(v: Lens, @binding(0, 0) @uniform f: Frame, @binding(0, 10) depth: texture2d<f32>, @binding(0, 11) was: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>, @binding(0, 5) soft: sampler) -> @location(0) vec4 {
+    if room_behind(f, depth, v.clip.xy, v.far) <= 0.0 { discard() }
+    let uv = v.clip.xy * f.size.zw
+    let mut off = vec2(0.0)
+    let mut edge = 1.0
+    if v.push.z < 0.5 { let t = v.uv.y * 0.5 + 0.5
+        edge = ramp(0.0, 0.25, t) * ramp(1.0, 0.45, t)
+        off = v.push.xy * edge } else { let r = sqrt(dot(v.uv, v.uv))
+        edge = ramp(1.0, 0.55, r)
+        let way = v.uv * (1.0 / max(r, 0.05))
+        if v.push.z < 1.5 { off = way * (sin(r * 26.0 - f.eye.w * 75.0) * edge * ramp(0.02, 0.25, r) * v.push.y) } else {
+            let g = grit.sample_level(soft, v.uv * 0.35 + vec2(v.push.w, 0.0 - f.eye.w * 0.55), 0.0)
+            off = (g.xy - vec2(0.5)) * (edge * v.push.y * 2.0) } }
+    let p = clamp(uv + off * vec2(f.size.y * f.size.z, 1.0), vec2(0.001), vec2(0.999))
+    // what stands in front of it must not be pulled in
+    let c = was.sample_level(soft, p, 0.0)
+    if c.w < v.far { discard() }
+    vec4(c.xyz * (1.0 + 0.04 * edge), edge) }
+/// The picture so far, as it is.
+@gpu(fragment)
+pub fn copied(v: Screen, @binding(0, 11) was: texture2d<f32>) -> @location(0) vec4 { was.load(vec2i(v.clip.x.trunc_i32(), v.clip.y.trunc_i32()), 0) }

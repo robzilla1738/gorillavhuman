@@ -5,7 +5,7 @@ use stage.*
 use crate.ids.*
 use common.{A_SIZE, clear_sky, sun_through, surround}
 
-pub const FRAME_WORDS: i32 = 240
+pub const FRAME_WORDS: i32 = 248
 pub const NEAR: f32 = 0.12
 pub const FAR: f32 = 1400.0
 
@@ -211,6 +211,10 @@ pub fn send(f: Frame, w: Lights, mut l: Link, mut d: Device, e: Eye, m: Mood, he
     four(mut l, vec3(f.full_wide.to_f32(), f.full_tall.to_f32(), 1.0 / f.full_wide.to_f32()), 1.0 / f.full_tall.to_f32())
     four(mut l, w.mist, f.time)
     for i in 0usize..2usize { four(mut l, f.blast[i].xyz, f.blast[i].w) }
+    // the patches of sun wander with the crowns that make them
+    let right = dir3(vec3(w.sun.z, 0.0, 0.0 - w.sun.x))
+    four(mut l, right, 0.35 * sine(f.time * 0.37) + f.wind * 0.05)
+    four(mut l, cross3(w.sun, right), 0.20 * sine(f.time * 0.29 + 2.0))
     d.streamed(mut l)
 }
 /// Up to sixteen free numbers for the next draws, slot 1.
@@ -218,7 +222,7 @@ pub fn knobs(mut l: Link, mut d: Device, a: vec4, b: vec4, c: vec4, e: vec4) {
     d.uniforms(mut l, 1, 16)
     for v in [a, b, c, e] { four(mut l, v.xyz, v.w) }
     d.streamed(mut l) }
-test "the frame fills its block" { assert FRAME_WORDS == 7 * 16 + 4 * 4 + 9 * 4 + 19 * 4 }
+test "the frame fills its block" { assert FRAME_WORDS == 7 * 16 + 4 * 4 + 9 * 4 + 21 * 4 }
 /// Filled by the test below; too large for the stack.
 struct LightsRoom { w: Lights }
 test "light from all around is never dark, brighter from the side of the sun and warmer from the trees it shines on" {

@@ -201,8 +201,9 @@ pub fn sward(v: Tuft, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let k = ramp(0.5, 2.5, l)
     let mut spin = 0.0
     if rushes(v.now, v.was, f.size.xy) { spin = stuck(v.uv * vec2(2048.0, 4096.0), l, floor(fract(v.ink.y * 37.0) * 16.0) * 0.0625) } else { spin = fract(grain(v.clip.xy, f.jitter.z) * 7.13 + 0.37) }
-    if v.stem < 0.75 && c.w * (1.0 + (0.25 + 1.5 * v.stem) * k) + k * (0.40 - 0.80 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6) < 0.5 { discard()
-        return no_paint() }
+    let gone1 = v.stem < 0.75 && c.w * (1.0 + (0.25 + 1.5 * v.stem) * k) + k * (0.40 - 0.80 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6) < 0.5
+    if gone1 { discard() }
+    if gone1 { return no_paint() }
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
     let n = unit(v.n)

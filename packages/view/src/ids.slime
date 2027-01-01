@@ -8,10 +8,12 @@
 //! sky, post  40..63     40..79     20..59
 //! effects    64..79     80..89     70..75      6..8    230..235
 //! hud        80..95     90..99     60..69     9..11    240..255
+//! rehearsal                                   12
 //! land, once 96..104    (what paints its pictures when the game begins, and the last two tufts of grass and stalks in seed)
 pub const PIPE_SHADOW: i32 = 0
 pub const PIPE_SHADOW_LEAF: i32 = 1     // with holes
 pub const PIPE_FLOOR: i32 = 7
+pub const STREAM_NOTHING: i32 = 12      // zeros, for the rehearsal before the first picture
 
 pub const TEX_BONES: i32 = 0            // 96 by 256: three texels a bone; two lines a creature, now and a frame ago
 pub const TEX_SHADE: i32 = 1            // four shadow maps in one sheet

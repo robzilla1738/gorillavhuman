@@ -122,8 +122,9 @@ fn sun_on(f: Frame, p: vec3, side: vec3, xy: vec2, shade: depth_texture2d, tap: 
 @gpu(fragment)
 pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler) -> Paint {
     let part = v.how.x / max(v.how.y, 0.0005)
-    if part > 1.0 { discard()
-        return no_paint() }
+    let gone1 = part > 1.0
+    if gone1 { discard() }
+    if gone1 { return no_paint() }
     // flat on the plane the skin faces most; where two are as good, chance decides, or a line would show
     let a = abs(v.side) + vec3(0.10, 0.0, 0.0) * sin(dot(v.root, vec3(171.0, 127.0, 93.0))) - vec3(0.0, 0.0, 0.10) * sin(dot(v.root, vec3(-83.0, 149.0, 161.0)) + 2.0)
     let mut q = vec2(v.root.x, v.root.y)
@@ -150,24 +151,27 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let alone = if fract(r.x * 37.3 + r.y * 11.9) > 0.95 { 0.75 } else { 0.0 }
     let high = (0.74 + 0.10 * k.own) * (1.0 - (0.12 + 0.44 * clump) * (1.0 - inner)) * (0.50 + 0.50 * sqrt(r.x))
     // most pixels of a shell lie between the hairs: they are thrown away before anything dear is asked
-    if part > mix(high, 1.0, alone) || r.y > v.how.z + 0.02 { discard()
-        return no_paint() }
+    let gone2 = part > mix(high, 1.0, alone) || r.y > v.how.z + 0.02
+    if gone2 { discard() }
+    if gone2 { return no_paint() }
     // long hair hangs together in larger tufts as well
     let shaggy = ramp(0.024, 0.070, v.how.y)
     let mut g = Lock { along: 0.0, across: 0.0, own: 0.5, inner: 1.0 }
     if f.field.w > 0.5 && shaggy > 0.0 { g = lock_at(q + vec2(31.0, 17.0), c, LARGE) }
     let tuft = 1.0 - shaggy * (0.66 - 0.26 * g.own) * (1.0 - g.inner)
     let top = mix(high * tuft, 1.0, alone)
-    if part > top || r.y > v.how.z + 0.02 - scarred(v.root) * 1.1 { discard()
-        return no_paint() }
+    let gone3 = part > top || r.y > v.how.z + 0.02 - scarred(v.root) * 1.1
+    if gone3 { discard() }
+    if gone3 { return no_paint() }
     // ---- a strand is thick at the root and runs to a point; seen from afar it is a share of the pixel
     let z = part / top
     let half_ = 0.52 * sqrt(1.0 - z * z)
     let pixel = v.state.w * f.up.w * 2.0 * f.size.w / (wide * close * A_SIZE)
     let off = abs(x - own - 0.5)
     let there = mix(sat((half_ - off) / max(pixel, 0.06) + 0.5), half_ * 2.0, ramp(0.5, 1.6, pixel))
-    if there < grain(v.clip.xy, f.jitter.z + floor(v.how.x * 2000.0)) { discard()
-        return no_paint() }
+    let gone4 = there < grain(v.clip.xy, f.jitter.z + floor(v.how.x * 2000.0))
+    if gone4 { discard() }
+    if gone4 { return no_paint() }
     // ---- its own colour
     let fine = ramp(0.5, 1.6, pixel)
     let share = sat(v.how.w * 1.15 - 0.08 + ((k.own - 0.5) * 0.50 + (g.own - 0.5) * 0.45) * sat(v.how.w * 3.0)) * 0.90

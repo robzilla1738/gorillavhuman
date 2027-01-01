@@ -74,8 +74,8 @@ pub const WIPE_FORGET: i32 = 4  // what was there is not needed: cheaper on tile
 
 @copy pub struct Tex { pub format: i32, pub w: i32, pub h: i32, pub levels: i32, pub traits: i32 }
 @copy pub struct Target { pub w: i32, pub h: i32, pub colors: i32, pub depth: bool, pub made: bool }
-@copy pub struct Pipe { pub state: i32, pub taps: u32, pub blocks: u32, pub how: i32, text: [i32; 4] }   // state: 0 none, 1 compiling, 2 compiled, 3 ready, 4 broken, 5 asked for; `text`: where its two shaders lie in the larder and how long they are
-@copy pub struct Mesh { pub indices: i32, pub corners: i32, pub wide: bool, pub made: bool }
+@copy pub struct Pipe { pub state: i32, pub taps: u32, pub blocks: u32, pub how: i32, text: [i32; 4], used: bool }   // state: 0 none, 1 compiling, 2 compiled, 3 ready, 4 broken, 5 asked for; `text`: where its two shaders lie in the larder and how long they are
+@copy pub struct Mesh { pub indices: i32, pub corners: i32, pub wide: bool, pub made: bool, used: bool }
 
 /// Fill with zeros before use; that is a device nobody has opened yet.
 pub struct Device {
@@ -238,7 +238,7 @@ impl Device {
         let v = find(pack, name_hash(vertex))
         let f = find(pack, name_hash(fragment))
         self.asked += 1
-        self.pipes[id.to_usize()] = Pipe { state: if v.kind == K_SHADER && f.kind == K_SHADER { 5 } else { 4 }, taps: v.a | f.a, blocks: v.b | f.b, how: how, text: [v.at, v.bytes, f.at, f.bytes] }
+        self.pipes[id.to_usize()] = Pipe { state: if v.kind == K_SHADER && f.kind == K_SHADER { 5 } else { 4 }, taps: v.a | f.a, blocks: v.b | f.b, how: how, text: [v.at, v.bytes, f.at, f.bytes], used: false }
         if v.kind != K_SHADER || f.kind != K_SHADER { self.broken += 1
             l.call(CONSOLE, N_LOG, 3)
             l.text("The larder has no such shader:")
@@ -573,7 +573,7 @@ impl Device {
         l.i(24)
         self.attribute(mut l, 5, 4, UBYTE, true, 36, 28)
         self.attribute(mut l, 6, 4, BYTE, true, 36, 32)
-        self.meshes[id.to_usize()] = Mesh { indices: e.b.to_i32(), corners: e.a.to_i32(), wide: e.c == 4u32, made: true }
+        self.meshes[id.to_usize()] = Mesh { indices: e.b.to_i32(), corners: e.a.to_i32(), wide: e.c == 4u32, made: true, used: false }
         true
     }
     fn arrays(mut self, mut l: Link, object: i32) { if self.now_arrays == object { return }
@@ -607,6 +607,7 @@ impl Device {
         if self.now_pipe != pipe { self.now_pipe = pipe
             l.call(GL, N_USE_PROGRAM, 1)
             l.h(PROGRAM + pipe) }
+        self.pipes[pipe.to_usize()].used = true
         if self.now_how != p.how { self.now_how = p.how
             let how = p.how
             self.switch(mut l, DEPTH_TEST, (how & (P_WRITE | P_TEST | P_EQUAL)) != 0)
@@ -640,6 +641,7 @@ impl Device {
         let m = self.meshes[mesh.to_usize()]
         let indices = ((m.indices / 3).to_f32() * share + 0.5).trunc_i32() * 3
         if count <= 0 || !m.made || !self.put_on(mut l, pipe) { return }
+        self.meshes[mesh.to_usize()].used = true
         self.arrays(mut l, ARRAYS + mesh)
         self.instances(mut l, stream, first)
         l.call(GL, N_DRAW_ELEMENTS_INSTANCED, 5)
@@ -651,6 +653,30 @@ impl Device {
         self.draws += 1
         self.triangles += indices / 3 * count
     }
+    /// Before anybody looks: every pipe that has drawn nothing so far, whose ways hold `these` and not `those`, draws one triangle of nothing into the target
+    /// of this pass, and with `pipe` every mesh does so (-1 for none). Cards and browsers put off much of the work with a shader and a mesh until they are
+    /// drawn for the first time, and that would be in the middle of the fight. `stream` is one nobody else uses.
+    pub fn rehearse(mut self, mut l: Link, these: i32, those: i32, pipe: i32, stream: i32) {
+        self.stream(mut l, stream, 16)
+        for _ in 0..16 { l.put(0u32) }
+        self.streamed(mut l)
+        let mut any = -1
+        for i in 0usize..self.meshes.len() { if self.meshes[i].made { any = i.to_i32()
+                break } }
+        if any < 0 { return }
+        for i in 0usize..self.pipes.len() { let p = self.pipes[i]
+            if p.state == 3 && !p.used && (p.how & these) != 0 && (p.how & those) == 0 { self.nothing(mut l, i.to_i32(), any, stream) } }
+        if pipe >= 0 { for i in 0usize..self.meshes.len() { if self.meshes[i].made && !self.meshes[i].used { self.nothing(mut l, pipe, i.to_i32(), stream) } } } }
+    fn nothing(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32) { if !self.put_on(mut l, pipe) { return }
+        self.meshes[mesh.to_usize()].used = true
+        self.arrays(mut l, ARRAYS + mesh)
+        self.instances(mut l, stream, 0)
+        l.call(GL, N_DRAW_ELEMENTS_INSTANCED, 5)
+        l.i(4)
+        l.i(3)
+        l.i(if self.meshes[mesh.to_usize()].wide { 5125 } else { 5123 })
+        l.i(0)
+        l.i(1) }
     /// Draws `corners` corners without a mesh `count` times: the shader makes them from `vertex_index`. Instances from `stream`, or -1 for none.
     pub fn sprites(mut self, mut l: Link, pipe: i32, corners: i32, stream: i32, first: i32, count: i32) { self.loose(mut l, pipe, 4, corners, stream, first, count) }
     /// The same as one strip of triangles for each instance.

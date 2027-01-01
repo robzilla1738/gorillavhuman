@@ -127,17 +127,19 @@ pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     let mut last = 0.0
     let mut thick = 0.0
     let mut air = vec3(0.0)
+    let mut beam = 0.0
     for i in 0..n { // how thick the air is changes slowly: one look for two steps
         if (i & 1) == 0 { let x = (i.to_f32() + 0.5 + spin) / k.a.z
             let p = f.eye.xyz + d * (reach * x * sqrt(x))
             thick = haze_at(f, p) * drifting(f, p, grit, soft)
-            air = f.air.xyz * shelter(p) }
+            air = f.air.xyz * shelter(p)
+            beam = 0.12 + 2.1 * ramp(0.44, 0.66, dapple(f, p)) }
         let x = (i.to_f32() + 1.0) / k.a.z
         let next = reach * x * sqrt(x)
         let t = mix(last, next, spin)
         let c = c0 + dc * t
         // the third map holds the whole clearing with the trees around it
-        let sun = (if c.x > 0.002 && c.x < 0.498 && c.y > 0.502 && c.y < 0.998 { shade.compare(tap, c.xy, c.z - 0.0012) } else { 0.35 }) * (0.12 + 2.1 * ramp(0.44, 0.66, dapple(f, f.eye.xyz + d * t)))
+        let sun = (if c.x > 0.002 && c.x < 0.498 && c.y > 0.502 && c.y < 0.998 { shade.compare(tap, c.xy, c.z - 0.0012) } else { 0.35 }) * beam
         let part = 1.0 - exp(0.0 - thick * (next - last) * long)
         sum = sum + (air + glow * sun) * (part * left)
         left = left * (1.0 - part)
@@ -201,7 +203,8 @@ pub fn joined(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unifo
         sum = sum + air.load(j, 0) * w
         all = all + w }
     let a = sum * (1.0 / all)
-    vec4(ink * a.w + a.xyz, z)
+    // a number that is none would never leave the picture again
+    vec4(max(ink * a.w + a.xyz, vec3(0.0)), z)
 }
 
 // ---------------------------------------------------------------- smoothed over time
@@ -240,13 +243,15 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     // a weak card looks at the four next to it only
     let nine = f.field.w > 1.5
     let count = if nine { 1.0 / 9.0 } else { 0.2 }
+    // how near each column and each row of them is
+    let o = b + vec2(0.5) - s
+    let ex = exp(vec3(sq(o.x - 1.0), sq(o.x), sq(o.x + 1.0)) * -2.3)
+    let ey = exp(vec3(sq(o.y - 1.0), sq(o.y), sq(o.y + 1.0)) * -2.3)
     for y in -1..2 { for x in -1..2 { if !nine && x != 0 && y != 0 { continue }
-            let q = clamp(b + vec2(x.to_f32(), y.to_f32()), vec2(0.0), edge)
-            let j = vec2i(q.x.trunc_i32(), q.y.trunc_i32())
-            let read = now.load(j, 0)
-            let c = to_ycc(tamed(max(read.xyz, vec3(0.0)), e))
-            let o = b + vec2(x.to_f32() + 0.5, y.to_f32() + 0.5) - s
-            let w = exp(-2.3 * dot(o, o))
+            let q = b + vec2(x.to_f32(), y.to_f32())
+            let read = now.sample_level(near, (q + vec2(0.5)) * f.size.zw, 0.0)
+            let c = to_ycc(tamed(read.xyz, e))
+            let w = (if x < 0 { ex.x } else if x == 0 { ex.y } else { ex.z }) * (if y < 0 { ey.x } else if y == 0 { ey.y } else { ey.z })
             sure = max(sure, w)
             mid = mid + c * w
             all = all + w
@@ -260,6 +265,7 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     mid = mid * (1.0 / all)
     let mean = wide * count
     let dev = sqrt(max(wide2 * count - mean * mean, vec3(0.0)))
+    at = clamp(at, vec2(0.0), edge)
     let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
     let mine = way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0)
     // dust hides this pixel (`Veil` in shaders/fx): nothing of the last frame is to be carried along in it, or its flow would comb it into streaks
@@ -311,10 +317,9 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
 /// and in the clearing as well is blurred, by the lesser of the two. Only asked where the picture is going to be smeared at all.
 fn smears(f: Frame, uv: vec2, z: f32, m: vec2) -> vec2 { if f.field.w < 1.5 { return m }
     let p = vec4(f.eye.xyz + eye_dir(f, uv) * z, 1.0)
-    let a = f.still * p
     let b = f.before * p
     if b.w < 0.05 { return vec2(0.0) }
-    let o = m - (a.xy / a.w - b.xy / b.w) * 0.5
+    let o = m - uv + vec2(0.5) + b.xy * (0.5 / b.w)
     if dot(o, o) < dot(m, m) { o } else { m } }
 /// The fastest movement in four by four places of each tile, in uv, as `steadied` left it. Knobs a: size of what it reads, b: of what it writes.
 @gpu(fragment)

@@ -226,7 +226,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let up = unit(n + t * 0.30)
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
     // the picture's grade turns shade blue: here that is taken back, or black would be navy
-    let soft = vec3(1.04, 1.0, 0.90) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 0.55 * white))) + paled(around(f, toward), 0.90) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
+    let soft = vec3(1.10, 1.0, 0.80) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 0.55 * white))) + paled(around(f, toward), 0.90) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
     paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }

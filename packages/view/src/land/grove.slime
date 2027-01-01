@@ -1,0 +1,324 @@
+//! Everything that stands: where each tree, plant and stone is, and what of it is drawn how finely. Places are found once, kind by kind, so that
+//! each kind lies in one piece of the list.
+use kit.*
+use glass.*
+use stage.*
+use common.{ground_height, valley}
+use crate.ids.*
+use crate.frame.{Frame, Lights, in_sight, in_shade, in_the_way}
+use crate.land.numbers.*
+use crate.land.heap.*
+use crate.land.making.{FAR_SIZE}
+
+// ---------------------------------------------------------------- kinds
+const TREES: i32 = 5                    // broad, pole, gnarled, young, tree fern
+const PLANTS: i32 = 8                   // fern, ginger, elephant ear, banana, bush, sapling, tussock, bamboo
+const FLOWERS: i32 = 4
+const KINDS: i32 = 17
+const TALL: [f32; 17] = [24.0, 28.0, 13.5, 9.3, 5.2, 0.7, 1.7, 1.4, 3.5, 1.5, 3.3, 0.9, 9.0, 0.5, 0.5, 0.5, 0.5]
+const WIDE: [f32; 17] = [7.9, 6.3, 9.3, 4.2, 2.6, 1.1, 0.8, 1.3, 1.5, 1.2, 1.0, 0.7, 3.9, 0.7, 0.7, 0.7, 0.7]
+/// How far wind moves the tips, in metres.
+const SWAY: [f32; 17] = [0.16, 0.20, 0.12, 0.12, 0.22, 0.13, 0.20, 0.16, 0.32, 0.10, 0.14, 0.24, 0.35, 0.16, 0.16, 0.16, 0.20]
+@copy struct Plant { at: vec3, size: f32, turn: vec4, tint: vec3, own: f32 }
+const MOST: i32 = 5200
+pub struct Grove { plants: [Plant; 5200], from: [i32; 18], solid: [Plant; 16], solids: i32, batch: [Batch; 360], batches: i32 }
+@copy struct Batch { pass: i32, pipe: i32, mesh: i32, first: i32, count: i32 }
+
+// ---------------------------------------------------------------- where they stand
+/// Free of trees and bushes: the way in through the gate, the path around the ring, the front of the booth.
+fn way_near(p: vec2) -> f32 { let gate = min(seg_dist(p, vec2(0.0, 140.0), vec2(0.0, 39.0)) - 2.6, seg_dist(p, vec2(0.0, 39.0), vec2(2.2, 27.0)) - 2.2)
+    min(gate, seg_dist(p, vec2(3.0, 28.0), vec2(12.0, 28.6)) - 1.6) }
+/// How far `p` is from the nearest thing that stands, and of what kind that is.
+@copy struct Close { d: f32, kind: i32 }
+fn close_to(p: vec2) -> Close { let mut c = Close { d: 1000.0, kind: -1 }
+    for i in 0..OBSTACLES { let o = obstacle(i)
+        let d = seg_dist(p, o.a, o.b) - o.r
+        if d < c.d { c = Close { d: d, kind: o.kind } } }
+    c }
+/// How far `p` is from what people left beyond the edge; below 0 inside.
+fn left_behind(p: vec2) -> f32 { let mut d = 1000.0
+    for i in 0..3 { let o = outpost(i)
+        let m = vec2(o.x, o.y)
+        // the last one is a wall that follows the edge
+        d = min(d, if i == 2 { max(dist(p, m) - o.z, abs(len2(p) - len2(m)) - 0.8) } else { dist(p, m) - o.z }) }
+    d }
+fn facing_up(a: f32, lean: f32, toward: f32) -> vec4 { let y = vec4(0.0, sine(a * 0.5), 0.0, cosine(a * 0.5))
+    let x = vec4(sine(lean * 0.5) * cosine(toward), 0.0, sine(lean * 0.5) * sine(toward), cosine(lean * 0.5))
+    // first the turn, then the lean
+    vec4(x.w * y.x + x.x * y.w + x.y * y.z - x.z * y.y, x.w * y.y - x.x * y.z + x.y * y.w + x.z * y.x, x.w * y.z + x.x * y.y - x.y * y.x + x.z * y.w, x.w * y.w - x.x * y.x - x.y * y.y - x.z * y.z) }
+fn plant(mut g: Grove, kind: i32, p: vec2, size: f32, mut d: Dice, lean: f32) {
+    let n = g.from[(kind + 1).to_usize()]
+    if n >= MOST { return }
+    let light = d.span(0.80, 1.20)
+    let warm = d.span(-0.12, 0.14)
+    g.plants[n.to_usize()] = Plant { at: vec3(p.x, ground_height(p) - 0.02, p.y), size: size, turn: facing_up(d.span(0.0, TAU), d.unit() * lean, d.span(0.0, TAU)),
+        tint: vec3(light * (1.0 + warm), light, light * (1.0 - warm * 1.5)), own: d.unit() }
+    g.from[(kind + 1).to_usize()] = n + 1 }
+/// Which tree stands in a square of the forest, if any.
+fn trees_of(mut g: Grove, kind: i32, step: f32, lo: f32, hi: f32, seed: u32) {
+    let n = (hi / step).trunc_i32() + 1
+    for j in -n..n + 1 { for i in -n..n + 1 { let mut d = dice(hash_of(i, j, seed))
+            let p = vec2(i.to_f32() + d.span(-0.42, 0.42), j.to_f32() + d.span(-0.42, 0.42)) * step
+            let r = len2(p)
+            if r < lo || r >= hi || way_near(p) < (if r < 60.0 { 1.0 } else { 0.0 }) { continue }
+            let v = valley(p, r)
+            let c = close_to(p)
+            if c.d < (if c.kind == O_TREE { 4.2 } else { 2.0 }) || left_behind(p) < 1.4 { continue }
+            let pick = d.unit()
+            let edge = ramp(lo + 9.0, lo, r)
+            let mut k = if pick < blend(0.46, 0.24, edge) { 0 } else if pick < blend(0.74, 0.38, edge) { 1 } else if pick < blend(0.84, 0.48, edge) { 2 } else if pick < blend(1.0, 0.84, edge) { 3 } else { 4 }
+            let mut size = d.span(0.82, 1.22)
+            // toward the morning sun only what stays below the line of sight
+            if v > 0.08 { if d.unit() < v * 0.45 { continue }
+                let top = blend(34.0, 2.2 + r * 0.035, ramp(0.05, 0.6, v)) - ground_height(p)
+                if k < 2 && top < TALL[k.to_usize()] * 0.75 { k = if d.luck(0.45) { 2 } else { 3 } }
+                if top < TALL[k.to_usize()] * size { size = top / TALL[k.to_usize()] }
+                if size < 0.42 { continue } }
+            if k == 4 && r > 75.0 { k = 3 }
+            if k == kind { plant(mut g, k, p, size, mut d, 0.07) } } } }
+fn hash_of(i: i32, j: i32, seed: u32) -> u32 { (hash2(i, j, seed) * 16777215.0).trunc_i32().to_u32() + seed }
+/// What grows below: thick under the trees' edge, and wherever something keeps feet away.
+fn plants_of(mut g: Grove, kind: i32) {
+    let step = 1.45
+    let n = (64.0 / step).trunc_i32()
+    for j in -n..n + 1 { for i in -n..n + 1 { let mut d = dice(hash_of(i, j, 907u32))
+            let p = vec2(i.to_f32() + d.span(-0.48, 0.48), j.to_f32() + d.span(-0.48, 0.48)) * step
+            let r = len2(p)
+            if r > 63.0 || r < 12.0 { continue }
+            let way = way_near(p)
+            if way < 0.15 { continue }
+            let c = close_to(p)
+            if c.d < (if c.kind == O_TREE { 0.9 } else if c.kind == O_KIOSK { 0.7 } else { 0.22 }) || left_behind(p) < 0.3 { continue }
+            let drift = noise2(p.x * 0.13 + 40.0, p.y * 0.13 + 11.0, 5u32)
+            let edge = ramp(37.5, 45.5, r + (drift - 0.5) * 11.0)
+            let near_ = match c.kind { 0 => ramp(5.6, 2.0, c.d) * 0.85, 7 => ramp(1.5, 0.4, c.d), 3 => ramp(1.0, 0.3, c.d) * 0.8, 4 => ramp(1.3, 0.7, c.d) * 0.7, _ => ramp(1.5, 0.3, c.d) * 0.95 }
+            let want = max(edge * (0.86 - 0.35 * ramp(54.0, 62.0, r)), near_ * ramp(0.30, 0.52, drift + 0.1))
+            if d.unit() > want { continue }
+            let inner = r < 43.0 && edge < 0.6
+            let v = valley(p, r)
+            let high = noise2(p.x * 0.09 + 7.0, p.y * 0.09 + 3.0, 6u32)
+            let pick = d.unit()
+            let mut k = if pick < 0.36 { 0 } else if pick < 0.36 + 0.22 * ramp(0.38, 0.6, high) { 1 } else if pick < 0.64 { 2 } else if pick < 0.80 { 4 } else if pick < 0.86 { 6 } else if pick < 0.93 { 5 } else if pick < 0.975 { 3 } else { 7 }
+            if inner && (k == 3 || k == 5 || k == 7 || k == 4) { k = if d.luck(0.6) { 0 } else { 6 } }
+            if v > 0.25 && (k == 3 || k == 7 || k == 5) { k = if d.luck(0.5) { 0 } else { 4 } }
+            if c.d < 1.6 && c.kind != O_TREE && k != 6 { k = if d.luck(0.75) { 0 } else { 2 } }
+            if k == 7 && way < 3.0 { k = 0 }
+            if k == kind { plant(mut g, TREES + k, p, d.span(0.72, 1.28) * (if inner { 0.72 } else { 1.0 }), mut d, 0.16) } } }
+    if kind != 0 { return }
+    // young ferns on dead wood
+    for i in 0..OBSTACLES { let o = obstacle(i)
+        if o.kind != O_LOG { continue }
+        let mut d = dice(601u32 + i.to_u32())
+        let long = o.b - o.a
+        let way = dir2(long)
+        for j in 0..7 { let side = d.span(-0.75, 0.75)
+            let p = o.a + long * ((j.to_f32() + d.unit()) / 7.0) + vec2(way.y, 0.0 - way.x) * (side * o.r)
+            plant(mut g, TREES, p, d.span(0.20, 0.44), mut d, 0.3)
+            g.plants[(g.from[(TREES + 1).to_usize()] - 1).to_usize()].at.y += o.tall - o.r * (1.0 - sqrt(1.0 - side * side)) } } }
+fn flowers_of(mut g: Grove, kind: i32) {
+    for j in -36..37 { for i in -36..37 { let mut d = dice(hash_of(i, j, 1201u32))
+            let p = vec2(i.to_f32() + d.span(-0.5, 0.5), j.to_f32() + d.span(-0.5, 0.5)) * 1.3
+            let r = len2(p)
+            if r < 9.0 || r > 47.0 || way_near(p) < 0.4 || close_to(p).d < 0.5 || abs(r - 29.0) < 1.3 { continue }
+            let drift = noise2(p.x * 0.11 + 3.0, p.y * 0.11 + 60.0, 15u32)
+            let thick = ramp(0.60, 0.76, drift + (d.unit() - 0.5) * 0.10) * ramp(7.0, 22.0, r)
+            if d.unit() > thick * 0.75 { continue }
+            let k = (noise2(p.x * 0.05 + 30.0, p.y * 0.05, 16u32) * 5.0 + d.span(-0.3, 0.3)).trunc_i32() % FLOWERS
+            if k == kind { plant(mut g, TREES + PLANTS + k, p, d.span(0.85, 1.25), mut d, 0.0) } } } }
+pub fn open_grove(mut g: Grove, mut l: Link, mut d: Device, pack: [u32]) {
+    d.pipe(mut l, pack, PIPE_LEAF, "leaf.grow", "leaf.leaf", P_WRITE)
+    d.pipe(mut l, pack, PIPE_BARK, "leaf.grow", "leaf.hard", P_WRITE | P_BACK)
+    d.pipe(mut l, pack, PIPE_FAR, "leaf.stand_far", "leaf.distant", P_WRITE)
+    d.pipe(mut l, pack, PIPE_HILL, "leaf.rise", "leaf.wooded", P_WRITE | P_BACK)
+    d.pipe(mut l, pack, PIPE_SHADOW_LEAF, "leaf.cast", "leaf.holes", P_WRITE | P_BIAS | P_NO_COLOR)
+    let names = ["ridge", "giant0", "giant1", "dressing", "crown0", "crown1", "dome", "broad", "pole", "gnarled", "young", "treefern", "broad_far", "pole_far", "gnarled_far", "young_far",
+        "fern", "ginger", "elephant", "banana", "bush", "sapling", "tussock", "bamboo", "fern_far", "ginger_far", "elephant_far", "banana_far", "bush_far", "bamboo_far",
+        "balsam", "stars", "daisies", "spires", "leaves", "mushrooms", "boulder0", "boulder1", "trunk", "hulk"]
+    for i in 0..40 { d.mesh(mut l, pack, MESH_RIDGE + i, name_hash(names[i.to_usize()])) }
+    for i in 0..2 { for k in 0..2 { d.level(mut l, pack, MESH_GIANT_FAR + i * 2 + k, name_hash("giant{i}_{k + 1}"), MESH_GIANT + i) }
+        d.level(mut l, pack, MESH_ROCK_FAR + i, name_hash("boulder{i}_1"), MESH_ROCK + i) }
+    sow(mut g) }
+/// Finds a place for everything.
+fn sow(mut g: Grove) {
+    g.from[0] = 0
+    for k in 0..KINDS { g.from[(k + 1).to_usize()] = g.from[k.to_usize()]
+        if k < TREES { trees_of(mut g, k, 4.3, 46.5, 64.0, 301u32)
+            trees_of(mut g, k, 5.6, 64.0, 92.0, 302u32)
+            trees_of(mut g, k, 7.2, 92.0, 128.0, 303u32) }
+        else if k < TREES + PLANTS { plants_of(mut g, k - TREES) }
+        else { flowers_of(mut g, k - TREES - PLANTS) } }
+    // giants, stones and logs are where the fight knows them
+    for i in 0..OBSTACLES { let o = obstacle(i)
+        if o.kind != O_TREE && o.kind != O_ROCK && o.kind != O_LOG { continue }
+        let m = (o.a + o.b) * 0.5
+        let way = o.b - o.a
+        let mut p = Plant { at: vec3(m.x, ground_height(m), m.y), size: o.r, turn: facing_up(hash1(i, 4u32) * TAU, 0.0, 0.0), tint: vec3(1.0), own: hash1(i, 9u32) + o.kind.to_f32() * 10.0 }
+        if o.kind == O_TREE { p.size = 0.5 * (o.r / 1.1 + o.tall / 28.5) }
+        if o.kind == O_LOG { p.size = o.r / 0.48
+            p.turn = facing_up(atan2(0.0 - way.y, way.x), 0.0, 0.0)
+            p.at.y -= 0.04 }
+        g.solid[g.solids.to_usize()] = p
+        g.solids += 1 }
+}
+
+// ---------------------------------------------------------------- what is drawn
+fn send_one(mut h: Heap, p: Plant, wet: f32, share: f32, sway: f32) { h.add(vec4(-1.0, wet, p.own, share), vec4(p.at, p.size), p.turn, vec4(p.tint, sway)) }
+impl Grove {
+    fn note(mut self, h: Heap, pass: i32, pipe: i32, mesh: i32, first: i32) {
+        if h.count <= first || self.batches >= 360 { return }
+        self.batch[self.batches.to_usize()] = Batch { pass: pass, pipe: pipe, mesh: mesh, first: first, count: h.count - first }
+        self.batches += 1 }
+}
+fn away(f: Frame, p: vec3) -> f32 { let d = p - f.eye
+    sqrt(dot3(d, d)) }
+/// Could it throw a shadow into map `i`? Not if it stands behind what the map shows.
+fn casts(f: Frame, w: Lights, i: i32, p: vec3, r: f32) -> bool { let b = f.ball[i.to_usize()]
+    dot3(p - b.xyz, w.sun) > 0.0 - r - b.w * 1.2 && in_shade(f, w, i, p, r) }
+/// Where the fallen leaves lie that are more than a picture on the ground.
+pub fn littered(p: vec2) -> bool { let r = len2(p)
+    if way_near(p) < 0.5 { return false }
+    if r + noise2(p.x * 0.2, p.y * 0.2, 31u32) * 9.0 > 45.0 { return r < 70.0 }
+    let c = close_to(p)
+    c.kind == O_TREE && c.d < 7.0 || c.kind == O_LOG && c.d < 1.3 || noise2(p.x * 0.17 + 9.0, p.y * 0.17, 33u32) > 0.72 && r > 12.0 }
+pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32) {
+    g.batches = 0
+    let good = match quality { 3 => 1.0, 2 => 0.82, 1 => 0.64, _ => 0.48 }
+    // ---- what the fight runs into
+    for k in 0..2 { for lod in 0..3 { let first = h.count
+            for i in 0..g.solids { let p = g.solid[i.to_usize()]
+                if p.own >= 10.0 || i % 2 != k { continue }
+                let d = away(f, p.at)
+                if (if d < 24.0 * good { 0 } else if d < 50.0 * good { 1 } else { 2 }) == lod && in_sight(f, p.at + vec3(0.0, 9.0 * p.size, 0.0), 10.5 * p.size) { send_one(mut h, p, 0.85, 1.0, 0.0) } }
+            g.note(h, PASS_MAIN, PIPE_BARK, if lod == 0 { MESH_GIANT + k } else { MESH_GIANT_FAR + k * 2 + lod - 1 }, first) }
+        for lod in 0..2 { let first = h.count
+            for i in 0..g.solids { let p = g.solid[i.to_usize()]
+                if p.own < 60.0 || p.own >= 70.0 || i % 2 != k { continue }
+                if (if away(f, p.at) < 14.0 * good { 0 } else { 1 }) == lod && in_sight(f, p.at, 1.8 * p.size) { send_one(mut h, p, 0.52, 1.0, 0.0) } }
+            g.note(h, PASS_MAIN, PIPE_BARK, if lod == 0 { MESH_ROCK } else { MESH_ROCK_FAR } + k, first) } }
+    let logs = h.count
+    for i in 0..g.solids { let p = g.solid[i.to_usize()]
+        if p.own >= 70.0 && in_sight(f, p.at, 4.0) { send_one(mut h, p, 0.95, 1.0, 0.0) } }
+    g.note(h, PASS_MAIN, PIPE_BARK, MESH_LOG, logs)
+    let caps = h.count
+    for i in 0..g.solids { let p = g.solid[i.to_usize()]
+        if p.own < 70.0 || away(f, p.at) > 26.0 { continue }
+        for j in 0..4 { let along = vec3(cosine_of(p.turn), 0.0, sine_of(p.turn)) * ((j.to_f32() - 1.3) * 1.25 * p.size)
+            send_one(mut h, Plant { at: p.at + along + vec3(0.0, 0.905 * p.size, 0.0), size: 1.0, turn: p.turn, tint: vec3(1.0), own: hash1(j, 3u32) }, 0.0, 1.0, 0.0) } }
+    g.note(h, PASS_MAIN, PIPE_BARK, MESH_MUSHROOM, caps)
+    // ---- leaves of the giants
+    for part in 0..3 { let first = h.count
+        for i in 0..g.solids { let p = g.solid[i.to_usize()]
+            if p.own >= 10.0 { continue }
+            if part == 0 { let left = 1.0 - ramp(54.0, 66.0, away(f, p.at))
+                if left > 0.0 && in_sight(f, p.at + vec3(0.0, 9.0, 0.0), 11.0) { send_one(mut h, p, 0.0, left, 0.10) } }
+            else if i % 2 == part - 1 && in_sight(f, p.at + vec3(0.0, 20.5 * p.size, 0.0), 12.5 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.22) } }
+        g.note(h, PASS_MAIN, PIPE_LEAF, if part == 0 { MESH_DRESS } else { MESH_CROWN + part - 1 }, first) }
+    // ---- plants: near ones whole, others coarse, and past that none
+    for k in TREES..KINDS { let small = k - TREES
+        let whole = if small < PLANTS { MESH_PLANT + small } else { MESH_FLOWER + small - PLANTS }
+        let coarse = if small < 5 { MESH_PLANT_FAR + small } else if small == 7 { MESH_PLANT_FAR + 5 } else { -1 }
+        let tall = TALL[k.to_usize()]
+        let wide = WIDE[k.to_usize()]
+        let turn = min(7.0 + 5.0 * tall, 22.0) * good
+        let end = (if small >= PLANTS { 34.0 } else { 62.0 + tall * 6.0 }) * good
+        for lod in 0..2 { if lod == 1 && coarse < 0 { continue }
+            let first = h.count
+            for i in g.from[k.to_usize()]..g.from[(k + 1).to_usize()] { let p = g.plants[i.to_usize()]
+                let d = away(f, p.at)
+                if d > end || !in_sight(f, p.at + vec3(0.0, tall * 0.5 * p.size, 0.0), (wide + tall * 0.3) * p.size) { continue }
+                let s = if coarse < 0 { 1.0 } else { 1.0 - ramp(turn * 0.88, turn * 1.12, d) }
+                let share = if lod == 0 { s } else if s > 0.0 { s - 1.0 } else { 1.0 - ramp(end * 0.85, end, d) }
+                if lod == 0 && s <= 0.0 || lod == 1 && s >= 1.0 { continue }
+                let seen = if coarse < 0 { 1.0 - ramp(end * 0.85, end, d) } else { share }
+                let left = if seen > 0.0 { seen * in_the_way(f, p.at, wide * p.size, p.at.y + tall * p.size) } else { seen }
+                if left == 0.0 { continue }
+                send_one(mut h, p, 0.3, if tall < 2.0 { 4.0 + left } else { left }, SWAY[k.to_usize()]) }
+            g.note(h, PASS_MAIN, PIPE_LEAF, if lod == 0 { whole } else { coarse }, first) } }
+    // ---- loose leaves and sticks around the eye
+    let strewn = h.count
+    let ex = floor(f.eye.x * 0.5).trunc_i32()
+    let ez = floor(f.eye.z * 0.5).trunc_i32()
+    for j in -6..7 { for i in -6..7 { let p = vec2((ex + i).to_f32() * 2.0 + 1.0, (ez + j).to_f32() * 2.0 + 1.0)
+            let d = dist(p, vec2(f.eye.x, f.eye.z))
+            if d > 12.0 * good || !littered(p) || !in_sight(f, vec3(p.x, ground(p.x, p.y), p.y), 1.5) { continue }
+            let own = hash2(ex + i, ez + j, 77u32)
+            send_one(mut h, Plant { at: vec3(p.x, ground(p.x, p.y), p.y), size: 1.0, turn: facing_up(own * TAU, 0.0, 0.0), tint: vec3(0.85 + 0.3 * own), own: own }, 0.25, 1.0 - ramp(7.5 * good, 12.0 * good, d), 0.0) } }
+    g.note(h, PASS_MAIN, PIPE_LEAF, MESH_LEAVES, strewn)
+    // ---- the forest: whole, coarse, and as pictures
+    let n0 = 27.0 * good
+    let n1 = 54.0 * good
+    for k in 0..TREES { let tall = TALL[k.to_usize()]
+        for lod in 0..2 { if lod == 1 && k == 4 { continue }
+            let first = h.count
+            for i in g.from[k.to_usize()]..g.from[(k + 1).to_usize()] { let p = g.plants[i.to_usize()]
+                let d = away(f, p.at)
+                if d > n1 * 1.06 || !in_sight(f, p.at + vec3(0.0, tall * 0.5 * p.size, 0.0), tall * 0.62 * p.size) { continue }
+                let s = if k == 4 { 1.0 } else { 1.0 - ramp(n0 * 0.94, n0 * 1.06, d) }
+                let s1 = 1.0 - ramp(n1 * 0.94, n1 * 1.06, d)
+                if lod == 0 && s <= 0.0 || lod == 1 && s >= 1.0 { continue }
+                send_one(mut h, p, 0.7, if lod == 0 { if k == 4 { s1 } else { s } } else if s > 0.0 { s - 1.0 } else { s1 }, SWAY[k.to_usize()]) }
+            g.note(h, PASS_MAIN, PIPE_LEAF, if lod == 0 { MESH_TREE + k } else { MESH_TREE_FAR + k }, first) } }
+    let first = h.count
+    for k in 0..4 { let size = FAR_SIZE[k.to_usize()]
+        for i in g.from[k.to_usize()]..g.from[(k + 1).to_usize()] { let p = g.plants[i.to_usize()]
+            let d = away(f, p.at)
+            if d < n1 * 0.94 || !in_sight(f, p.at + vec3(0.0, size.y * 0.5 * p.size, 0.0), size.y * 0.62 * p.size) { continue }
+            let s = 1.0 - ramp(n1 * 0.94, n1 * 1.06, d)
+            h.add(vec4(k.to_f32(), p.own * TAU, p.own, if s > 0.0 { s - 1.0 } else { 1.0 }), vec4(p.at, p.size), vec4(size.x, size.y, 0.0, 0.0), vec4(p.tint, 0.0)) } }
+    g.note(h, PASS_MAIN, PIPE_FAR, -1, first)
+    let here = h.count
+    h.add(vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0))
+    g.note(h, PASS_MAIN, PIPE_HILL, MESH_RIDGE, here)
+    // ---- shadows
+    for pass in 0..4 { shadows(mut g, mut h, f, w, pass, good) }
+}
+fn cosine_of(q: vec4) -> f32 { 1.0 - 2.0 * (q.y * q.y + q.z * q.z) }
+fn sine_of(q: vec4) -> f32 { 2.0 * (q.x * q.z - q.w * q.y) }
+fn shadows(mut g: Grove, mut h: Heap, f: Frame, w: Lights, pass: i32, good: f32) {
+    let wide_ = pass == 2
+    for k in 0..2 { let first = h.count
+        for i in 0..g.solids { let p = g.solid[i.to_usize()]
+            if p.own < 10.0 && i % 2 == k && casts(f, w, pass, p.at + vec3(0.0, 9.0 * p.size, 0.0), 10.5 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.0) } }
+        g.note(h, pass, PIPE_SHADOW_LEAF, MESH_GIANT_FAR + k * 2 + (if pass == 1 || wide_ { 1 } else { 0 }), first)
+        let rocks = h.count
+        for i in 0..g.solids { let p = g.solid[i.to_usize()]
+            if p.own >= 60.0 && p.own < 70.0 && i % 2 == k && casts(f, w, pass, p.at, 1.8 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.0) } }
+        g.note(h, pass, PIPE_SHADOW_LEAF, MESH_ROCK_FAR + k, rocks) }
+    let logs = h.count
+    for i in 0..g.solids { let p = g.solid[i.to_usize()]
+        if p.own >= 70.0 && casts(f, w, pass, p.at, 3.8) { send_one(mut h, p, 0.0, 1.0, 0.0) } }
+    g.note(h, pass, PIPE_SHADOW_LEAF, MESH_LOG, logs)
+    let domes = h.count
+    for i in 0..g.solids { let p = g.solid[i.to_usize()]
+        if p.own < 10.0 && casts(f, w, pass, p.at + vec3(0.0, 20.5 * p.size, 0.0), 12.5 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.22) } }
+    g.note(h, pass, PIPE_SHADOW_LEAF, MESH_DOME, domes)
+    // the forest's trees as plain hulks, and not all of them: crowns let more light through than a few large clumps would
+    let hulks = h.count
+    for k in 0..4 { let size = FAR_SIZE[k.to_usize()]
+        for i in g.from[k.to_usize()]..g.from[(k + 1).to_usize()] { let p = g.plants[i.to_usize()]
+            if p.own < 0.50 || len2(vec2(p.at.x, p.at.z)) > 92.0 || !casts(f, w, pass, p.at + vec3(0.0, size.y * 0.5 * p.size, 0.0), size.y * 0.55 * p.size) { continue }
+            send_one(mut h, Plant { size: p.size * size.y, ..p }, 0.0, 1.0, 0.0) } }
+    g.note(h, pass, PIPE_SHADOW_LEAF, MESH_HULK, hulks)
+    if pass == 3 { return }
+    for k in TREES..TREES + PLANTS { let small = k - TREES
+        let tall = TALL[k.to_usize()]
+        if wide_ && tall < 5.0 { continue }
+        let first = h.count
+        for i in g.from[k.to_usize()]..g.from[(k + 1).to_usize()] { let p = g.plants[i.to_usize()]
+            if away(f, p.at) < (9.0 + 10.0 * tall) * good && casts(f, w, pass, p.at + vec3(0.0, tall * 0.5, 0.0), tall * 0.7 + 0.3) { send_one(mut h, p, 0.0, if tall < 2.0 { 5.0 } else { 1.0 }, SWAY[k.to_usize()]) } }
+        g.note(h, pass, PIPE_SHADOW_LEAF, if small < 5 { MESH_PLANT_FAR + small } else if small == 7 { MESH_PLANT_FAR + 5 } else { MESH_PLANT + small }, first) }
+}
+/// Draws what was gathered for `pass`, near and solid things first.
+pub fn draw_grove(g: Grove, mut l: Link, mut d: Device, pass: i32, sky: bool) {
+    for i in 0..g.batches { let b = g.batch[i.to_usize()]
+        if b.pass != pass || (b.pipe == PIPE_FAR || b.pipe == PIPE_HILL) != sky { continue }
+        if b.mesh < 0 { d.sprites(mut l, b.pipe, 6, STREAM_LAND, b.first, b.count) } else { d.draw(mut l, b.pipe, b.mesh, STREAM_LAND, b.first, b.count) } } }
+
+test "everything that grows finds room, and nothing grows in the way in" {
+    let mut g = Grove { plants: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 5200], from: [0; 18], solid: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 16], solids: 0, batch: [Batch { pass: 0, pipe: 0, mesh: 0, first: 0, count: 0 }; 360], batches: 0 }
+    sow(mut g)
+    assert g.from[17] < MOST && g.from[5] > 300
+    for k in 0..KINDS { print("{g.from[(k + 1).to_usize()] - g.from[k.to_usize()]} ") }
+    println("")
+    for i in 0..g.from[17] { let p = g.plants[i.to_usize()]
+        assert way_near(vec2(p.at.x, p.at.z)) > 0.0 || len2(vec2(p.at.x, p.at.z)) > 60.0 } }

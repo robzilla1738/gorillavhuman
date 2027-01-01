@@ -1,30 +1,105 @@
-//! The gorilla's picture: bare skin, then fur in many thin shells. Its bones are sent by figures.slime as lines 0 and 1 of the bone texture.
+//! The gorilla's picture: bare skin and wet parts, then hair in many thin shells, the outermost first so that it hides those below. Its bones are
+//! sent by figures.slime as lines 0 and 1 of the bone texture; how far the hair of each bone trails behind it is worked out here.
 use kit.*
 use glass.*
 use bones.*
 use stage.*
 use crate.ids.*
 use crate.frame.{Frame, Lights, in_sight, in_shade}
-use crate.figures.{fine, level}
+use crate.figures.{level}
 
-const PIPE_APE: i32 = 16
-const MESH_APE: i32 = 0         // and its coarser levels
+const PIPE_HIDE: i32 = 16
+const PIPE_HAIR: i32 = 17
+const PIPE_CAST: i32 = 18
+// three numbers for each piece that has coarser levels
+const MESH_APE: i32 = 0
+const MESH_COAT: i32 = 3
+const MESH_MANE: i32 = 6
+const MESH_WET: i32 = 9
 const STREAM_APE: i32 = 1
-pub struct ApeLook { shown: [i32; 8] }
+const TEX_LAG: i32 = 18
+const SLOT_LAG: i32 = 16
+
+const HAIR_LONG: f32 = 0.16     // as in packages/ape: the longest hair, and the longest of the coat
+const COAT_LONG: f32 = 0.060
+const SHELLS: i32 = 44
+
+pub struct ApeLook { shown: [i32; 8], shells: i32, first_coat: i32, lod: i32,
+    warm: bool, spot: [vec3; 32], speed: [vec3; 32], lag: [vec3; 32], swing: [vec3; 32] }
+
+fn piece(mut l: Link, mut d: Device, pack: [u32], id: i32, name: str) {
+    d.mesh(mut l, pack, id, name_hash(name))
+    for k in 1..3 { d.level(mut l, pack, id + k, name_hash("{name}_{k}"), id) } }
 pub fn open_ape(mut g: ApeLook, mut l: Link, mut d: Device, pack: [u32]) {
-    d.pipe(mut l, pack, PIPE_APE, "solid.body", "solid.flesh", P_WRITE | P_BACK)
-    fine(mut l, mut d, pack, MESH_APE, "ape")
+    d.pipe(mut l, pack, PIPE_HIDE, "fur.bare", "fur.hide", P_WRITE | P_BACK)
+    d.pipe(mut l, pack, PIPE_HAIR, "fur.grow", "fur.hair", P_WRITE | P_BACK)
+    d.pipe(mut l, pack, PIPE_CAST, "fur.cast", "solid.dark", P_WRITE | P_BIAS | P_NO_COLOR)
+    piece(mut l, mut d, pack, MESH_APE, "ape")
+    piece(mut l, mut d, pack, MESH_COAT, "ape_coat")
+    piece(mut l, mut d, pack, MESH_MANE, "ape_mane")
+    d.mesh(mut l, pack, MESH_WET, name_hash("ape_wet"))
+    d.texture(mut l, TEX_LAG, F_RGBA32F, 32, 1, 1, 0)
 }
+/// Hair hangs on springs: it stays behind when its bone sets off and swings on when that stops.
+fn trail(mut g: ApeLook, s: Stage) {
+    let dt = min(s.dt, 0.033)
+    for b in 0..A_BONES { let i = b.to_usize()
+        // the middle of the limb, which moves more than its joint
+        let child = if b >= A_ARM && b < A_HAND || b >= A_THIGH && b < A_FOOT { b + 2 } else { b }
+        let at = (s.ape_at[i] + s.ape_at[child.to_usize()]) * 0.5
+        if !g.warm || dt <= 0.0 { if !g.warm { g.spot[i] = at }
+            continue }
+        let v = (at - g.spot[i]) * (1.0 / dt)
+        g.spot[i] = at
+        let push = (v - g.speed[i]) * (1.0 / dt)
+        g.speed[i] = v
+        // in shares of the hair's length: a pull of 60 m/s2 turns it aside by about a third
+        let pull = push * -1.0 - v * 2.4 - g.lag[i] * 190.0 - g.swing[i] * 10.0
+        let mut swing = g.swing[i] + pull * dt
+        let fast = sqrt(dot3(swing, swing))
+        if fast > 12.0 { swing = swing * (12.0 / fast) }
+        let mut lag = g.lag[i] + swing * dt
+        let far_ = sqrt(dot3(lag, lag))
+        if far_ > 0.55 { lag = lag * (0.55 / far_) }
+        g.swing[i] = swing
+        g.lag[i] = lag }
+    g.warm = true }
 /// Before the first pass.
-pub fn gather_ape(mut g: ApeLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights) {
+pub fn gather_ape(mut g: ApeLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
     let hero = s.ape_at[A_CHEST.to_usize()]
     for pass in 0..5 { g.shown[pass.to_usize()] = if if pass == PASS_MAIN { in_sight(f, hero, 2.4) } else { in_shade(f, w, pass, hero, 2.4) } { 1 } else { 0 } }
-    d.stream(mut l, STREAM_APE, 16)
-    for v in [0.0, -1.0, 0.0, 0.0, s.ape.dirt, s.ape.flash, s.ape.rage, s.ape.health, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] { l.put(v.to_bits()) }
+    trail(mut g, s)
+    d.pixels(mut l, TEX_LAG, 0, 0, 0, 32, 1)
+    l.view(V_F32, 128)
+    for b in 0usize..32usize { let p = g.lag[b]
+        for v in [p.x, p.y, p.z, 0.0] { l.put(v.to_bits()) } }
+    // fewer shells from farther away and on weaker cards
+    let off = hero - f.eye
+    let far_ = sqrt(dot3(off, off)) * f.tan_y * 2.6
+    let most = match quality { 0 => 16, 1 => 24, 2 => 34, _ => SHELLS }
+    g.shells = clamp((most.to_f32() * min(1.0, 7.0 / max(far_, 0.1))).trunc_i32(), 8, most)
+    g.lod = if far_ > 22.0 { 2 } else if far_ > 12.0 || quality == 0 { 1 } else { 0 }
+    d.stream(mut l, STREAM_APE, (1 + g.shells) * 16)
+    for v in [0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, s.ape.dirt, s.ape.flash, s.ape.rage, s.ape.health, 0.0, 0.0, 0.0, 0.0] { l.put(v.to_bits()) }
+    g.first_coat = g.shells
+    for i in 0..g.shells { // closer together near the skin
+        let u = (g.shells - i).to_f32() / g.shells.to_f32()
+        let along = HAIR_LONG * 0.80 * pow(u, 1.7)
+        if along <= COAT_LONG && g.first_coat == g.shells { g.first_coat = i }
+        for v in [0.0, -1.0, 0.0, u, along, 0.10, s.ape.rage, 0.0, s.ape.dirt, s.ape.flash, s.ape.rage, s.ape.health, 0.0, 0.0, 0.0, 0.0] { l.put(v.to_bits()) } }
     d.streamed(mut l)
 }
 pub fn draw_ape(g: ApeLook, mut l: Link, mut d: Device, pass: i32) {
     if g.shown[pass.to_usize()] == 0 { return }
-    let mesh = level(d, MESH_APE, if pass < PASS_MAIN { 1 } else { 0 })
-    d.draw(mut l, if pass < PASS_MAIN { PIPE_SHADOW } else { PIPE_APE }, mesh, STREAM_APE, 0, 1)
+    if pass < PASS_MAIN { let shape = level(d, MESH_APE, 1)
+        d.draw(mut l, PIPE_CAST, shape, STREAM_APE, 0, 1)
+        return }
+    d.tap(mut l, SLOT_LAG, TEX_LAG)
+    let mane = level(d, MESH_MANE, g.lod)
+    let coat = level(d, MESH_COAT, g.lod)
+    let skin = level(d, MESH_APE, g.lod)
+    d.draw(mut l, PIPE_HAIR, mane, STREAM_APE, 1, g.shells)
+    d.draw(mut l, PIPE_HAIR, coat, STREAM_APE, 1 + g.first_coat, g.shells - g.first_coat)
+    d.draw(mut l, PIPE_HIDE, skin, STREAM_APE, 0, 1)
+    if g.lod < 2 { d.draw(mut l, PIPE_HIDE, MESH_WET, STREAM_APE, 0, 1) }
 }

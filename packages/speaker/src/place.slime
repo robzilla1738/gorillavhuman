@@ -1,0 +1,110 @@
+//! Where a sound is, and how it comes to both ears: softer and duller with the way, later and darker at the ear that is turned away,
+//! and part of it by way of the trees.
+use kit.*
+use crate.tone.*
+
+/// Everything that is heard gathers here, one tick at a time: straight to each ear, and what goes out among the trees.
+pub struct Bus { pub l: [f32; 64], pub r: [f32; 64], pub out_l: [f32; 64], pub out_r: [f32; 64] }
+@no_alloc
+pub fn empty_bus(mut b: Bus) { for i in 0usize..TICK { b.l[i] = 0.0
+        b.r[i] = 0.0
+        b.out_l[i] = 0.0
+        b.out_r[i] = 0.0 } }
+
+/// Who listens: where, and which way.
+@copy pub struct Ears { pub at: vec3, pub ahead: vec2, pub right: vec2 }
+pub fn ears(at: vec3, yaw: f32) -> Ears { let s = sine(yaw)
+    let c = cosine(yaw)
+    Ears { at: at, ahead: vec2(s, c), right: vec2(0.0 - c, s) } }
+/// Left to right -1..1, back to front -1..1, metres away.
+@no_alloc
+pub fn bearing(e: Ears, at: vec3) -> vec3 { let d = at - e.at
+    let far = sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+    // what is very near is all around
+    let l = 1.0 / (far + 0.9)
+    vec3((d.x * e.right.x + d.z * e.right.y) * l, (d.x * e.ahead.x + d.z * e.ahead.y) * l, far) }
+
+/// How one sound sits in space. `reach` is the distance at which it is half as loud as close by, `airy` how much of it goes out among the trees.
+@copy pub struct Seat { pub at: vec3, pub reach: f32, pub airy: f32, l: f32, r: f32, out: f32, dull: f32, shade_l: f32, shade_r: f32, late_l: i32, late_r: i32, sat_: bool, tail: [f32; 32] }
+@no_alloc
+pub fn seat(at: vec3, reach: f32, airy: f32) -> Seat { Seat { at: at, reach: reach, airy: airy, l: 0.0, r: 0.0, out: 0.0, dull: 0.0, shade_l: 0.0, shade_r: 0.0, late_l: 0, late_r: 0, sat_: false, tail: [0.0; 32] } }
+/// How loud something at `far` metres still is.
+@no_alloc
+pub fn carried(far: f32, reach: f32) -> f32 { reach / (reach + far) }
+
+const HEAD: f32 = 26.0       // samples the far ear is late
+/// Lays a tick of sound on the bus.
+@no_alloc
+pub fn place(mut s: Seat, x: [f32; 64], e: Ears, mut b: Bus) {
+    let w = bearing(e, s.at)
+    let g = carried(w.z, s.reach)
+    let l1 = g * sqrt(0.5 - 0.40 * w.x)
+    let r1 = g * sqrt(0.5 + 0.40 * w.x)
+    let out1 = s.airy * sqrt(g) * (0.35 + 0.65 * g)
+    let late_l = (max(w.x, 0.0) * HEAD + 0.5).trunc_i32()
+    let late_r = (max(0.0 - w.x, 0.0) * HEAD + 0.5).trunc_i32()
+    if !s.sat_ { s.sat_ = true
+        s.l = l1
+        s.r = r1
+        s.out = out1
+        s.late_l = late_l
+        s.late_r = late_r }
+    let air = 1.0 / (1.0 + w.z * 0.022) * (1.0 - 0.28 * max(0.0 - w.y, 0.0))
+    let kl = 1.0 - 0.72 * max(w.x, 0.0)
+    let kr = 1.0 - 0.72 * max(0.0 - w.x, 0.0)
+    let mut line = [0.0f32; 96]
+    for i in 0usize..32usize { line[i] = s.tail[i] }
+    let mut dull = s.dull
+    for i in 0usize..TICK { dull += (x[i] - dull) * air
+        line[32usize + i] = dull }
+    s.dull = dull
+    for i in 0usize..32usize { s.tail[i] = line[64usize + i] }
+    let mut l = s.l
+    let mut r = s.r
+    let mut out = s.out
+    let dl = (l1 - l) * PART
+    let dr = (r1 - r) * PART
+    let dout = (out1 - out) * PART
+    // whoever moves goes over from one delay to the next within the tick
+    let (l_was, l_now) = (32usize - s.late_l.to_usize(), 32usize - late_l.to_usize())
+    let (r_was, r_now) = (32usize - s.late_r.to_usize(), 32usize - late_r.to_usize())
+    let mut a = s.shade_l
+    let mut c = s.shade_r
+    let mut u = 0.0
+    for i in 0usize..TICK { l += dl
+        r += dr
+        out += dout
+        u += PART
+        let xl = line[l_was + i] + (line[l_now + i] - line[l_was + i]) * u
+        let xr = line[r_was + i] + (line[r_now + i] - line[r_was + i]) * u
+        a += (xl - a) * kl
+        c += (xr - c) * kr
+        b.l[i] += a * l
+        b.r[i] += c * r
+        b.out_l[i] += a * out
+        b.out_r[i] += c * out }
+    s.l = l1
+    s.r = r1
+    s.out = out1
+    s.late_l = late_l
+    s.late_r = late_r
+    s.shade_l = a
+    s.shade_r = c
+}
+test "what stands to the right is louder there and later to the left" {
+    let e = ears(vec3(0.0), 0.0)
+    let w = bearing(e, vec3(-10.0, 0.0, 0.0))
+    assert w.x > 0.9 && abs(w.y) < 0.01
+    let f = bearing(ears(vec3(0.0), 1.5707964), vec3(10.0, 0.0, 0.0))
+    assert f.y > 0.9 && abs(f.x) < 0.01
+    let mut s = seat(vec3(-10.0, 0.0, 0.0), 5.0, 0.0)
+    let mut b = Bus { l: [0.0; 64], r: [0.0; 64], out_l: [0.0; 64], out_r: [0.0; 64] }
+    let mut x = [0.0f32; 64]
+    x[0] = 1.0
+    place(mut s, x, e, mut b)
+    let mut first_l = 0usize
+    let mut first_r = 0usize
+    for i in 0usize..64usize { if b.l[63usize - i] > 0.001 { first_l = 63usize - i }
+        if b.r[63usize - i] > 0.001 { first_r = 63usize - i } }
+    assert first_l > first_r + 15usize
+}

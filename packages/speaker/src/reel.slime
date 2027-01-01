@@ -1,0 +1,106 @@
+//! Between what is made, always 48 000 samples a second in ticks of 64, and what the machine plays: a short tape that can run slower than it was
+//! recorded, which is how slow motion sounds; and the last hand on it all, a limiter that sees peaks coming.
+use kit.*
+use crate.tone.*
+
+pub struct Reel { l: [f32; 1024], r: [f32; 1024], put: i32, pub at: f32, pub l_now: [f32; 128], pub r_now: [f32; 128] }
+impl Reel {
+    /// Whether another tick is needed before 128 samples can be read at this speed.
+    @no_alloc
+    pub fn hungry(self, speed: f32) -> bool { self.put.to_f32() < self.at + 128.0 * speed + 3.0 }
+    @no_alloc
+    pub fn feed(mut self, l: [f32; 64], r: [f32; 64]) { let p = self.put.to_usize()
+        for i in 0usize..TICK { self.l[(p + i) & 1023usize] = l[i]
+            self.r[(p + i) & 1023usize] = r[i] }
+        self.put += 64 }
+    /// Reads 128 samples, running from one speed to another.
+    @no_alloc
+    pub fn run(mut self, from: f32, to: f32) { let mut at = self.at
+        for i in 0usize..128usize { let k = at.trunc_i32().to_usize()
+            let x = at - k.to_f32()
+            self.l_now[i] = curve(self.l[(k + 1023usize) & 1023usize], self.l[k & 1023usize], self.l[(k + 1usize) & 1023usize], self.l[(k + 2usize) & 1023usize], x)
+            self.r_now[i] = curve(self.r[(k + 1023usize) & 1023usize], self.r[k & 1023usize], self.r[(k + 1usize) & 1023usize], self.r[(k + 2usize) & 1023usize], x)
+            at += from + (to - from) * i.to_f32() * 0.0078125 }
+        // the count starts over before it grows too large to be exact
+        if at >= 1024.0 { at -= 1024.0
+            self.put -= 1024 }
+        self.at = at }
+}
+@no_alloc
+fn curve(a: f32, b: f32, c: f32, d: f32, x: f32) -> f32 {
+    let p = (c - a) * 0.5
+    let q = a - 2.5 * b + 2.0 * c - 0.5 * d
+    let r = (d - a) * 0.5 + (b - c) * 1.5
+    ((r * x + q) * x + p) * x + b
+}
+
+/// Takes the tip off a sharp peak, so that one blow does not press everything else down. Up to 0.5 nothing changes; 1.3 comes out as 0.9.
+@no_alloc
+fn blunt(x: f32) -> f32 { let y = abs(x)
+    if y < 0.5 { return x }
+    let z = 0.5 + 0.55 * bend((y - 0.5) * 1.8182)
+    if x < 0.0 { 0.0 - z } else { z } }
+const LOOK: usize = 64usize
+pub struct Guard { late_l: [f32; 64], late_r: [f32; 64], push: f32, need: f32, heat: f32, dc: [f32; 4], glue: f32, low: [f32; 2] }
+pub fn stand_guard(mut g: Guard) { g.push = 1.0
+    g.need = 1.0
+    g.glue = 1.0 }
+impl Guard {
+    /// Presses a loud stretch together a little, then makes sure no sample is louder than a speaker can say.
+    @no_alloc
+    pub fn pass(mut self, mut l: [f32; 128], mut r: [f32; 128], rate: f32) {
+        let quick = 1.0 - exp(-1.0 / (rate * 0.012))
+        let calm = 1.0 - exp(-1.0 / (rate * 0.16))
+        let ease = 1.0 - exp(0.0 - LOOK.to_f32() / (rate * 0.11))
+        let mut from = 0usize
+        while from < 128usize { let mut top = 0.0
+            for i in from..from + LOOK {
+                // nothing a speaker cannot move
+                let x = tidy(l[i])
+                let y = tidy(r[i])
+                let a = x - self.dc[0] + 0.9975 * self.dc[1]
+                self.dc[0] = x
+                self.dc[1] = a + 0.0000000000000001
+                let b = y - self.dc[2] + 0.9975 * self.dc[3]
+                self.dc[2] = y
+                self.dc[3] = b + 0.0000000000000001
+                // it listens above the drums: a deep blow is not to push the voices down
+                self.low[0] += (a - self.low[0]) * 0.016
+                self.low[1] += (b - self.low[1]) * 0.016
+                let a1 = a - 0.8 * self.low[0]
+                let b1 = b - 0.8 * self.low[1]
+                let p = a1 * a1 + b1 * b1
+                self.heat += (p - self.heat) * (if p > self.heat { quick } else { calm })
+                let want = if self.heat > 0.07 { exp(log(0.07 / self.heat) * 0.27) } else { 1.0 }
+                self.glue += (want - self.glue) * 0.004
+                l[i] = blunt(a * self.glue)
+                r[i] = blunt(b * self.glue)
+                top = max(top, max(abs(l[i]), abs(r[i]))) }
+            let need = if top > 0.93 { 0.93 / top } else { 1.0 }
+            let was = self.push
+            let mut to = min(need, self.need)
+            if to > was { to = min(was + (1.0 - was) * ease, to) }
+            for i in 0usize..LOOK { let j = from + i
+                let g = was + (to - was) * i.to_f32() * 0.015625
+                let a = self.late_l[i] * g
+                let b = self.late_r[i] * g
+                self.late_l[i] = l[j]
+                self.late_r[i] = r[j]
+                l[j] = clamp(a, -0.98, 0.98)
+                r[j] = clamp(b, -0.98, 0.98) }
+            self.push = to
+            self.need = need
+            from += LOOK } }
+}
+
+test "whatever comes, no speaker is torn" {
+    let mut g = Guard { late_l: [0.0; 64], late_r: [0.0; 64], push: 0.0, need: 0.0, heat: 0.0, dc: [0.0; 4], glue: 0.0, low: [0.0; 2] }
+    stand_guard(mut g)
+    let mut n = 5u32
+    for k in 0..200 { let mut l = [0.0f32; 128]
+        let mut r = [0.0f32; 128]
+        for i in 0usize..128usize { l[i] = white(mut n) * 9.0
+            r[i] = if k == 7 && i == 3usize { 0.0 / (n.to_f32() * 0.0) } else { white(mut n) * 0.1 } }
+        g.pass(mut l, mut r, RATE)
+        for i in 0usize..128usize { assert abs(l[i]) < 0.99 && abs(r[i]) < 0.99 } }
+}

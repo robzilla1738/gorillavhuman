@@ -17,10 +17,13 @@ pub struct Frame {
     pub sun_ink: vec4,     // its light, thickness of the haze
     pub air: vec4,         // colour of the haze, how fast it thins with height
     pub wind: vec4,        // direction x z, strength, how far it has blown
-    pub field: vec4,       // half the size of the ground map in metres, of the trample map, 1 if foliage is on, quality 0..3
+    pub field: vec4,       // half the size of the ground map in metres, of the trample map, how far the wind blew since the last frame, quality 0..3
     pub hero: vec4,        // the gorilla: middle of its body, how much room it takes
     pub mood: vec4,        // rage 0..1, slow motion 0..1, hurt 0..1, white flash 0..1
     pub lens: vec4,        // distance in focus, strength of the blur, shutter (share of a frame), near distance
+    pub deep: vec4,        // how much depth a metre along the sun makes in each of the four shadow maps
+    pub full: vec4,        // the finished picture in pixels, and one over it: `size` may be smaller
+    pub mist: vec4,        // how much thicker the haze is under the trees, how patchy it is, how much sunlight it throws about, how far it has drifted
 }
 @copy
 pub struct Knobs { pub a: vec4, pub b: vec4, pub c: vec4, pub d: vec4 }

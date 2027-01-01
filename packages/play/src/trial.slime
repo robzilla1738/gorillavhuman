@@ -1,0 +1,135 @@
+//! For looking at things: the words behind the address, the camera they ask for, single acts, and screens in a state one seldom meets.
+//! What each word does is explained at the top of lib.slime.
+use kit.*
+use glass.*
+use bones.*
+use stage.*
+use view.{Eye}
+use move.*
+use sim.{still_ape, stand_man}
+use hud.*
+
+/// Words behind the address.
+@copy pub struct Asked { pub yaw: f32, pub pitch: f32, pub dist: f32, pub up: f32, pub at: vec3, pub fov: f32, pub time: f32, pub wide: i32, pub tall: i32, pub hold: i32, pub still: bool, pub any: bool, pub on: i32, pub seed: u32, pub fight: bool, pub go: bool,
+    pub ape: vec3, pub man: vec3, pub vel: f32, pub screen: i32, pub since: f32, pub hand: i32, pub out: i32, pub life: vec3, pub feat: vec3, pub row: i32, pub cling: i32, pub bare: bool, pub quality: f32, pub scale: f32 }
+pub fn nothing_asked() -> Asked { Asked { yaw: 0.0, pitch: -8.0, dist: 7.0, up: 1.2, at: vec3(0.0), fov: 42.0, time: 0.0, wide: 0, tall: 0, hold: 0, still: false, any: false, on: -2, seed: 7u32, fight: false, go: false,
+    ape: vec3(-1.0), man: vec3(-1.0), vel: 0.0, screen: -1, since: 0.0, hand: -1, out: 0, life: vec3(-1.0), feat: vec3(0.0), row: 0, cling: 0, bare: false, quality: 0.0, scale: 0.0 } }
+
+/// Reads "#name=1.5&other&at=1,2,3" letter by letter.
+pub fn read_words(mut q: Asked, l: Link, e: News) {
+    let mut i = 0
+    let mut name = 2166136261u32
+    let mut v = [0.0; 3]
+    let mut n = 0usize
+    let mut in_name = true
+    let mut sign = 1.0
+    let mut part = 0.0
+    while i <= e.count { let c = if i == e.count { 38 } else { l.number(e, i).trunc_i32() }
+        i += 1
+        if c == 35 { continue }
+        if c == 38 || c == 61 || c == 44 { if c == 61 { in_name = false
+                continue }
+            v[n] = v[n] * sign
+            sign = 1.0
+            part = 0.0
+            if c == 44 { n = min(n + 1usize, 2usize)
+                continue }
+            word_said(mut q, name, v)
+            name = 2166136261u32
+            v = [0.0; 3]
+            n = 0usize
+            in_name = true
+            continue }
+        if in_name { name = (name ^ c.to_u32()).wrapping_mul(16777619u32) } else if c == 45 { sign = -1.0 } else if c == 46 { part = 1.0 } else if c >= 48 && c < 58 {
+            if part > 0.0 { part *= 0.1
+                v[n] += (c - 48).to_f32() * part } else { v[n] = v[n] * 10.0 + (c - 48).to_f32() } } }
+}
+fn word_said(mut q: Asked, name: u32, v: [f32; 3]) {
+    let x = v[0]
+    let k = x.trunc_i32()
+    let all = vec3(v[0], v[1], v[2])
+    if name == name_hash("yaw") { q.yaw = x
+        q.any = true }
+    else if name == name_hash("pitch") { q.pitch = x }
+    else if name == name_hash("dist") { q.dist = x }
+    else if name == name_hash("up") { q.up = x }
+    else if name == name_hash("at") { q.at = all }
+    else if name == name_hash("fov") { q.fov = x }
+    else if name == name_hash("t") { q.time = x }
+    else if name == name_hash("q") { q.quality = x + 1.0 }
+    else if name == name_hash("scale") { q.scale = x }
+    else if name == name_hash("w") { q.wide = k }
+    else if name == name_hash("h") { q.tall = k }
+    else if name == name_hash("hold") { q.hold = k }
+    else if name == name_hash("on") { q.on = k
+        q.any = true }
+    else if name == name_hash("seed") { q.seed = k.to_u32() }
+    else if name == name_hash("fight") { q.fight = true }
+    else if name == name_hash("go") { q.go = true }
+    else if name == name_hash("ape") { q.ape = all }
+    else if name == name_hash("man") { q.man = all }
+    else if name == name_hash("vel") { q.vel = x }
+    else if name == name_hash("still") { q.still = true }
+    else if name == name_hash("screen") { q.screen = k }
+    else if name == name_hash("since") { q.since = x }
+    else if name == name_hash("hand") { q.hand = k }
+    else if name == name_hash("out") { q.out = k }
+    else if name == name_hash("life") { q.life = all }
+    else if name == name_hash("feat") { q.feat = all }
+    else if name == name_hash("row") { q.row = k }
+    else if name == name_hash("cling") { q.cling = k }
+    else if name == name_hash("bare") { q.bare = true }
+}
+/// Keeps the stage in the state that was asked for, whatever the fight has made of it.
+pub fn hold_trial(q: Asked, mut s: Stage) { if q.screen < 0 { return }
+    if q.out > 0 { s.standing = max(FOLK - q.out, 0) }
+    if q.life.x >= 0.0 { s.ape.health = q.life.x
+        s.ape.rage = max(q.life.y, 0.0) }
+    if q.row > 0 { s.combo = q.row
+        s.combo_left = 0.7 }
+    if q.cling > 0 { s.ape.clinging = q.cling }
+    if q.screen == SCREEN_END { s.over = if q.go && s.over != 0 { s.over } else if q.out >= FOLK || q.out == 0 { 1 } else { 2 } } }
+/// Puts the stage and the board into the state that was asked for. Before the first picture.
+pub fn set_trial(q: Asked, mut s: Stage, mut b: Board) {
+    // a fight that was played to its end has figures of its own
+    let played = q.go && s.over != 0
+    hold_trial(q, mut s)
+    let own = b.count.tally
+    set_count(mut b.count, s)
+    b.count.feat = q.feat.x.trunc_i32()
+    b.count.many = q.feat.y.trunc_i32()
+    b.count.far = q.feat.y
+    b.count.since = q.feat.z
+    if q.screen == SCREEN_END { let won = q.out >= FOLK || q.out == 0
+        b.tally = if played { own } else { Tally { time: 161.0, out: if won { FOLK } else { q.out }, throw_: 23.4, combo: 211, hit: 38, won: won, health: 0.44 } }
+        b.fresh = 4 }
+    b.best = Tally { time: 187.0, out: 100, throw_: 19.2, combo: 226, hit: 41, won: true, health: 0.3 } }
+
+/// The camera that the words behind the address ask for.
+pub fn watched(q: Asked, s: Stage) -> Eye {
+    let yaw = q.yaw / 57.29578
+    let pitch = q.pitch / 57.29578
+    let look = vec3(sine(yaw) * cosine(pitch), sine(pitch), cosine(yaw) * cosine(pitch))
+    let on = if q.on == -1 { vec3(s.ape.at.x, s.ape.at.y, s.ape.at.z) } else if q.on >= 0 { let p = s.man_at[(q.on * H_BONES).to_usize()]
+        vec3(p.x, ground(p.x, p.z), p.z) } else { vec3(0.0) }
+    Eye { at: on + q.at + vec3(0.0, q.up, 0.0) - look * q.dist, yaw: yaw, pitch: pitch, roll: 0.0, fov: q.fov / 57.29578, focus: q.dist, blur: 0.0 }
+}
+/// Shows one act by itself, for looking at movement: `ape=` and `man=` behind the address.
+pub fn pose(q: Asked, mut s: Stage, mut ape: ApeWalk, mut men: [ManWalk; 100]) {
+    if q.ape.x >= 0.0 { let on = vec3(sine(s.ape.yaw), 0.0, cosine(s.ape.yaw))
+        let mut want = still_ape(s)
+        want.doing = q.ape.x.trunc_i32()
+        want.since = q.ape.y
+        want.variant = q.ape.z.trunc_i32()
+        want.vel = on * q.vel
+        s.ape.doing = want.doing
+        ape_move(mut ape, want, 0.0166667, mut s) }
+    if q.man.x >= 0.0 { for k in 0..FOLK { let i = k.to_usize()
+            let at = s.man_at[(k * H_BONES).to_usize()]
+            let m = s.man[i]
+            let yaw = atan2(0.0 - at.x, 0.0 - at.z)
+            let want = ManWant { doing: q.man.x.trunc_i32(), since: q.man.y, variant: if q.man.z < 0.0 { k } else { q.man.z.trunc_i32() }, yaw: yaw, vel: vec3(sine(yaw), 0.0, cosine(yaw)) * q.vel,
+                look: vec3(0.0, 1.3, 0.0), at: vec3(at.x, ground(at.x, at.z), at.z), size: m.size, seed: m.seed, fear: m.fear, tired: 0.0 }
+            s.man[i].doing = want.doing
+            stand_man(mut s, mut men[i], k, want, 0.0166667) } }
+}

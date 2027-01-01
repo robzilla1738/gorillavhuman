@@ -1,39 +1,175 @@
 //! The fight: who does what, who hits whom, and what bodies do when they are hit. Fills the `Stage`.
+//! `state` is all it remembers; `parts`, `doll`, `touch`, `solve` are the falling bodies; `king`, `blows`, `cling`, `lumps` the gorilla and what it does
+//! to people and things; `minds` the hundred heads; `falls` what becomes of who was struck; `rules` who is hurt, out, and when it is over; `trial` a player for tests.
 use kit.*
 use bones.*
 use stage.*
 use move.*
+pub mod state
+pub use state.Sim
+pub mod parts
+pub mod solve
+pub mod touch
+pub mod doll
+pub mod rules
+pub mod hits
+pub mod lumps
+pub mod cling
+pub mod blows
+pub mod king
+pub mod falls
+pub mod minds
+pub mod trial
+pub mod empty
+pub use empty.{no_sim, no_stage}
+pub use trial.play_itself
+use state.*
+use parts.*
+use solve.*
+use touch.*
+use doll.*
+use rules.*
+use hits.*
+use cling.*
+use lumps.*
+use blows.*
+use king.*
+use falls.*
+use minds.*
 
-/// Everything the fight remembers that is not to be seen. Zeros at first.
-pub struct Sim { seed: u32, begun: bool, walk: ApeWalk, men: [ManWalk; 100] }
+const BEAT: f32 = 60.0             // thoughts and poses each second of play, at least
+const SLICES: f32 = 120.0          // and steps of the bodies, each in two halves
+
 /// Sets everybody up for a new fight.
 pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
     g.seed = seed
-    s.time = 0.0
-    s.over = 0
-    s.standing = FOLK
-    s.ape = Ape { doing: G_MOVE, since: 0.0, at: vec3(0.0, ground(0.0, 0.0), 0.0), yaw: 0.0, speed: 0.0, health: 1.0, rage: 0.0, breath: 0.0, clinging: 0, mouth: 0.0, flash: 0.0, dirt: 0.0 }
-    let mut d = dice(seed)
-    for k in 0..FOLK { s.man[k.to_usize()] = Man { doing: S_STAND, since: 0.0, size: d.span(0.93, 1.06), seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 } }
-    for i in 0..PROPS { let p = prop_start(i)
-        let kind = p.x.trunc_i32()
-        s.prop[i.to_usize()] = Prop { kind: kind, at: vec3(p.y, ground(p.y, p.z) + prop_half(kind).y, p.z), turn: turn(vec3(0.0, 1.0, 0.0), p.w), size: 1.0, hurt: 0.0 } }
-    g.begun = true
+    g.dice = dice(seed)
+    g.tick = 1
+    for i in 0usize..SHELF { g.kept[i].when = 0 }
+    for i in 0usize..BODIES { g.body[i].im = 0.0
+        g.body[i].it = 0.0
+        g.body[i].id = 0.0
+        g.body[i].v = vec3(0.0)
+        g.body[i].w = vec3(0.0)
+        g.body[i].x = vec3(0.0, -6.0, 0.0)
+        g.body[i].q = no_turn()
+        g.body[i].axis = vec3(0.0, 1.0, 0.0) }
+    lay_parts(mut g)
+    lay_place(mut g)
+    begin_rules(mut g, mut s)
+    give_birth(mut g, mut s)
+    lay_props(mut g, mut s)
+    for i in 0usize..LIMBS { let p = limb_of(i)
+        g.body[APE0 + i].axis = p.axis
+        g.body[APE0 + i].half = p.half
+        g.body[APE0 + i].r = p.r }
+    pose_king(mut g, mut s, 0.0166667)
+    for i in 0usize..LIMBS { g.body[APE0 + i].v = vec3(0.0) }
+    publish(mut g, mut s)
 }
-/// One step of `dt` real seconds.
+fn begin_rules(mut g: Sim, mut s: Stage) {
+    s.time = 0.0
+    s.dt = 0.0
+    s.slow = 0.0
+    s.over = 0
+    s.score = 0
+    s.combo = 0
+    s.event_count = 0
+    s.standing = FOLK
+    g.gait = no_ape_walk()
+    g.king = new_king()
+    g.rule = new_rule()
+    g.log = new_log() }
+
+/// Lets `dt` real seconds pass. What was pressed counts once.
 pub fn fight(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     s.event_count = 0
-    s.dt = dt
-    s.time += dt
-    let want = still_ape(s)
-    ape_move(mut g.walk, want, dt, mut s)
-    for k in 0..FOLK { let a = k.to_f32() * 2.399963
-        let r = 5.0 + sqrt(k.to_f32()) * 1.35
-        let x = sine(a) * r
-        let z = cosine(a) * r
-        let want = ManWant { doing: S_STAND, since: s.time, variant: k, yaw: a + PI, vel: vec3(0.0), look: vec3(0.0, 1.2, 0.0), at: vec3(x, ground(x, z), z), size: s.man[k.to_usize()].size, seed: s.man[k.to_usize()].seed, fear: 0.0, tired: 0.0 }
-        stand_man(mut s, mut g.men[k.to_usize()], k, want, dt) }
+    let now = passing(mut g, mut s, min(dt, 0.1))
+    s.dt = now
+    s.time += now
+    if g.rule.over == 0 { listen_to(mut g, w) }
+    if now > 0.00002 {
+        let beats = max((now * BEAT - 0.05).ceil_i32(), 1)
+        for _ in 0..beats { beat(mut g, mut s, w, now / beats.to_f32()) } }
+    publish(mut g, mut s)
 }
+/// Real time made into play time: a big blow stops it for a moment, a great one slows it.
+fn passing(mut g: Sim, mut s: Stage, dt: f32) -> f32 {
+    if g.king.slow_t > 0.0 { g.king.slow_t -= dt
+        s.slow = near(s.slow, g.king.slow, dt * 9.0) } else { s.slow = near(s.slow, 0.0, dt * 2.6)
+        g.king.slow = 0.0 }
+    // what lights up at a blow fades even while time stands still
+    g.king.flash = max(g.king.flash - dt * 4.0, 0.0)
+    for k in 0usize..MEN { s.man[k].flash = max(s.man[k].flash - dt * 4.0, 0.0) }
+    let flow = dt * (1.0 - 0.86 * s.slow)
+    if g.king.freeze > 0.0 { let held = min(g.king.freeze, dt)
+        g.king.freeze -= dt
+        return flow * (1.0 - 0.94 * held / max(dt, 0.0001)) }
+    flow }
+
+fn beat(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
+    rule_king(mut g, mut s, w, dt)
+    pose_king(mut g, mut s, dt)
+    place_rings(mut g, s)
+    direct(mut g, mut s, dt)
+    walk_all(mut g, mut s, dt)
+    hang(mut g, mut s, dt)
+    for k in 0usize..MEN { if g.man[k].form == F_LOOSE { brace(mut g, s, k, dt) } }
+    let slices = max((dt * SLICES - 0.05).ceil_i32(), 1)
+    for _ in 0..slices { slice(mut g, mut s, dt / slices.to_f32()) }
+    lie_about(mut g, mut s, dt)
+    settle_props(mut g, mut s, dt)
+    reckon(mut g, mut s, dt)
+    for k in 0usize..MEN { s.man[k].grit = near(s.man[k].grit, if g.man[k].form == F_LED && len2(g.man[k].vel) > 3.0 { 1.0 } else { 0.25 }, dt * 0.03) } }
+/// One step of everything that is loose.
+fn slice(mut g: Sim, mut s: Stage, dt: f32) {
+    g.tick += 1
+    bowl(mut g, mut s)
+    bound(mut g, dt)
+    find_touches(mut g, s, dt)
+    solve(mut g, dt, 2)
+    keep_touches(mut g)
+    feel_touches(mut g, mut s)
+    wake_struck(mut g, mut s)
+    let mut loose = 0
+    for k in 0usize..MEN { if g.man[k].form != F_LOOSE { continue }
+        loose += 1
+        if mend(mut g, k) { g.log.mended += 1 } }
+    g.log.most_loose = max(g.log.most_loose, loose) }
+
+/// The gorilla's pose, and its limbs as led bodies that reach it at the end of the beat.
+fn pose_king(mut g: Sim, mut s: Stage, dt: f32) {
+    let want = king_want(g)
+    ape_move(mut g.gait, want, dt, mut s)
+    let per = 1.0 / dt
+    for i in 0usize..LIMBS { let p = limb_of(i)
+        let b = p.bone.to_usize()
+        let at = s.ape_at[b] + qrot(s.ape_turn[b], p.mid - a_rest(p.bone))
+        let v = (at - g.body[APE0 + i].x) * per
+        let l = len3(v)
+        if l > 40.0 { g.body[APE0 + i].x = at
+            g.body[APE0 + i].v = vec3(0.0)
+            g.body[APE0 + i].w = vec3(0.0)
+            g.body[APE0 + i].q = s.ape_turn[b]
+            continue }
+        g.body[APE0 + i].v = v
+        g.body[APE0 + i].w = spin_between(g.body[APE0 + i].q, s.ape_turn[b], per) } }
+
+/// What everybody may see.
+fn publish(mut g: Sim, mut s: Stage) {
+    for k in 0usize..MEN { if g.man[k].form == F_LOOSE { show_doll(g, mut s, k) }
+        s.man[k].fear = sat(g.man[k].fear)
+        s.man[k].health = sat(s.man[k].health) }
+    let k = g.king
+    let roaring = if k.act == G_ROAR { pulse(k.since / 1.7, 0.25) } else if k.act == G_SLAM || k.act == G_SWIPE { 0.45 * pulse(k.since / 0.6, 0.4) } else if k.act == G_CHARGE { 0.35 } else { 0.0 }
+    g.king.mouth = k.mouth + (max(roaring, flag(k.rampage > 0.0) * 0.25) - k.mouth) * chase(22.0, s.dt)
+    s.ape = Ape { doing: k.act, since: k.since, at: floor_of(g) + vec3(0.0, k.up, 0.0), yaw: k.yaw, speed: len2(k.vel), health: k.health, rage: k.rage, breath: sat(k.winded + 0.5 * k.weight), clinging: k.clinging, mouth: g.king.mouth, flash: k.flash, dirt: k.dirt }
+    s.standing = max(g.rule.standing, 0)
+    s.score = g.rule.score
+    s.combo = g.rule.combo
+    s.combo_left = sat(g.rule.combo_t / combo_time(g.rule.combo))
+    s.over = g.rule.over }
+
 pub fn still_ape(s: Stage) -> ApeWant { ApeWant { doing: s.ape.doing, since: s.ape.since, variant: 0, at: s.ape.at, yaw: s.ape.yaw, vel: vec3(0.0), up: 0.0, up_vel: 0.0, look: s.ape.at + vec3(sine(s.ape.yaw) * 8.0, 1.5, cosine(s.ape.yaw) * 8.0),
     aim: s.ape.at + vec3(sine(s.ape.yaw) * 1.6, 1.0, cosine(s.ape.yaw) * 1.6), weight: 0.0, rage: s.ape.rage, breath: s.ape.breath, jolt: vec3(0.0) } }
 /// Puts man `k` exactly where the movement wants him, without any physics.
@@ -46,3 +182,17 @@ pub fn stand_man(mut s: Stage, mut w: ManWalk, k: i32, a: ManWant, dt: f32) {
     for b in 0usize..24usize { s.man_turn[k.to_usize() * 24usize + b] = t[b]
         s.man_at[k.to_usize() * 24usize + b] = p[b] }
 }
+
+// Whole fights take the interpreter hours; this is as much as it can play in a few seconds.
+test "a fight begins on its feet" {
+    let mut g = no_sim()
+    let mut s = no_stage()
+    begin_fight(mut g, mut s, 7u32)
+    for _ in 0..3 { let w = play_itself(g, s)
+        fight(mut g, mut s, w, 0.0166667) }
+    for k in 0usize..100usize { let head = s.man_at[k * 24usize + H_HEAD.to_usize()]
+        let up = head.y - ground(head.x, head.z)
+        assert up > 1.0 && up < 2.1 }
+    assert s.standing == 100
+    assert s.over == 0
+    assert g.log.mended == 0 }

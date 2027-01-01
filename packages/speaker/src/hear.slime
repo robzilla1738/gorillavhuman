@@ -1,0 +1,234 @@
+//! What the speaker is told, and what it makes of it. A message is a row of records, each a kind and then its numbers:
+//!
+//! - below 100, something that happened (E_* of packages/stage): at x y z, way x y z, power, who, how large he is, what stands right there (O_*, -1 nothing)
+//! - 100, how things stand, once a frame (`Now`)
+//! - 101, where somebody is who cannot help it, and how he moves: who, x y z, x y z
+//! - 102, somebody begins to do something else: who, what (S_*), how large, x y z, x y z, his fear
+//! - 103, how loud everything is to be, 0..1
+//! - 104, another line of a menu is chosen: which
+use kit.*
+use stage.*
+use crate.tone.*
+use crate.place.*
+use crate.bank.*
+use crate.blows.*
+use crate.beast.*
+use crate.people.*
+use crate.forest.*
+
+/// Record 100, in this order.
+@copy pub struct Now {
+    pub eye: vec3, pub yaw: f32, pub ape: vec3, pub doing: i32, pub speed: f32, pub rage: f32, pub breath: f32, pub health: f32, pub clinging: f32,
+    pub standing: f32, pub fear: f32, pub near_: f32, pub running: f32, pub middle: vec3, pub wide: f32, pub combo: f32, pub slow: f32, pub screen: i32, pub over: i32,
+}
+const NOW: usize = 25usize
+pub struct Mind { pub now: Now, pub told: bool, doing: [i32; 100], size: [f32; 100], at: [vec3; 100], again: f32, idle: f32, hoots: i32, gap: f32, flying: f32, hits: f32, falls: f32, bumps: f32,
+    /// Everything else ducks for a blow: 1 just now, gone a fifth of a second later.
+    pub thump: f32, pub tap: bool,
+    /// How hot the fight is, 0..1; whether he rages; how loud everything is to be; seconds until he roars that he has won.
+    pub heat: f32, pub wild: bool, pub loud: f32, won: f32, joy: f32, cheer: f32,
+    /// How much he has just done, 0..1, and when his heart beats next.
+    worn: f32, heart: f32,
+    /// How many usually run, what is left of the cry with which they all went at him, and when they can do it again.
+    usual: f32, surge: f32, hoarse: f32, d: Dice }
+pub fn open_mind(mut m: Mind, seed: u32) { m.d = dice(seed ^ 0x3c1u32)
+    m.loud = 1.0
+    m.now = Now { eye: vec3(0.0, 2.0, -7.0), yaw: 0.0, ape: vec3(0.0), doing: 0, speed: 0.0, rage: 0.0, breath: 0.0, health: 1.0, clinging: 0.0, standing: 0.0, fear: 0.0, near_: 0.0, running: 0.0, middle: vec3(0.0), wide: 12.0, combo: 0.0, slow: 0.0, screen: 0, over: 0 }
+    m.idle = 4.0
+    for k in 0usize..100usize { m.size[k] = 1.0 } }
+
+/// Everything in the world that can sound.
+pub struct World { pub mind: Mind, pub bank: Bank, pub beast: Beast, pub people: People, pub forest: Forest }
+
+@no_alloc
+fn three(m: [f32], i: usize) -> vec3 { vec3(sane(m[i]), sane(m[i + 1usize]), sane(m[i + 2usize])) }
+/// Takes a whole message.
+@no_alloc
+pub fn listen(mut w: World, m: [f32]) { let mut i = 0usize
+    while i < m.len() { let kind = m[i].trunc_i32()
+        let n = match kind { 100 => NOW, 101 => 7usize, 102 => 10usize, 103 | 104 => 1usize, _ => 10usize }
+        let a = i + 1usize
+        if a + n > m.len() { return }
+        match kind {
+            100 => { let before = w.mind.now.doing
+                w.mind.now = Now { eye: three(m, a), yaw: sane(m[a + 3usize]), ape: three(m, a + 4usize), doing: m[a + 7usize].trunc_i32(), speed: sane(m[a + 8usize]), rage: sane(m[a + 9usize]), breath: sane(m[a + 10usize]), health: sane(m[a + 11usize]), clinging: sane(m[a + 12usize]),
+                    standing: sane(m[a + 13usize]), fear: sane(m[a + 14usize]), near_: sane(m[a + 15usize]), running: sane(m[a + 16usize]), middle: three(m, a + 17usize), wide: sane(m[a + 20usize]), combo: sane(m[a + 21usize]), slow: sat(sane(m[a + 22usize])), screen: m[a + 23usize].trunc_i32(), over: m[a + 24usize].trunc_i32() }
+                w.mind.told = true
+                if w.mind.now.doing != before { changed(mut w, w.mind.now.doing) } },
+            101 => { let who = m[a].trunc_i32()
+                let at = three(m, a + 1usize)
+                if who >= 0 && who < 100 { w.mind.at[who.to_usize()] = at }
+                w.people.moved(who, at, three(m, a + 4usize)) },
+            102 => { begins(mut w, m[a].trunc_i32(), m[a + 1usize].trunc_i32(), sane(m[a + 2usize]), three(m, a + 3usize), three(m, a + 6usize), sane(m[a + 9usize])) },
+            103 => { w.mind.loud = sat(sane(m[a])) },
+            104 => { w.mind.tap = true },
+            _ => { happened(mut w, kind, three(m, a), three(m, a + 3usize), sat(sane(m[a + 6usize])), m[a + 7usize].trunc_i32(), sane(m[a + 8usize]), m[a + 9usize].trunc_i32()) } }
+        i += n + 1usize } }
+
+@no_alloc
+fn cry(mut w: World, what: i32, power: f32) { if w.beast.yields(what) { w.beast.cry(what, power)
+        if what == C_ROAR || what == C_RAMPAGE || what == C_SCREAM { w.forest.scare(mut w.bank, if what == C_ROAR { 0.85 } else { 1.0 }) } } }
+/// He begins to do something else.
+@no_alloc
+fn changed(mut w: World, doing: i32) { match doing {
+    G_HURT => cry(mut w, C_HURT, 0.8),
+    G_FALL => cry(mut w, C_FALL, 1.0),
+    _ => {} } }
+/// Something happened.
+@no_alloc
+fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, size: f32, on: i32) {
+    match kind {
+        E_STEP => step(mut w.bank, at, power, who),
+        E_SWING => { swing(mut w.bank, at, power)
+            w.mind.worn = min(w.mind.worn + 0.055, 1.0)
+            let u = w.mind.d.unit()
+            let wild = w.mind.wild
+            cry(mut w, if wild && u < 0.22 { C_SCREAM } else if power > 0.9 || wild && u < 0.7 { C_BARK } else { C_GRUNT }, 0.45 + 0.4 * u) },
+        E_HIT => { // of several who are swept away together the first is the blow
+            let g = 1.0 / (1.0 + 0.7 * w.mind.hits)
+            w.mind.hits = min(w.mind.hits + 1.0, 5.0)
+            w.mind.thump = max(w.mind.thump, 0.4 + 0.6 * power)
+            hit(mut w.bank, at, power, g)
+            if on >= 0 { against(mut w.bank, at, power, on) }
+            if who >= 0 && who < 100 { let fast = len3(way) > 0.1 && power > 0.45
+                let u = w.mind.d.unit()
+                if fast && u < 0.4 && w.mind.flying < 3.0 { w.mind.flying += 1.0
+                    w.people.say(U_FLY, who, size, at, way * (7.0 + 9.0 * power) + vec3(0.0, 3.0, 0.0), power) } else if g > 0.4 { w.people.say(U_OOF, who, size, at, way * 4.0, power) } } },
+        E_SLAM => { w.mind.thump = 1.0
+            slam(mut w.bank, at, power)
+            cry(mut w, C_BARK, 0.9)
+            w.forest.scare(mut w.bank, 0.4) },
+        E_LAND => { w.mind.thump = 1.0
+            slam(mut w.bank, at, power * 0.75)
+            cry(mut w, C_GRUNT, 0.8) },
+        E_LEAP => { w.mind.worn = min(w.mind.worn + 0.12, 1.0)
+            leap(mut w.bank, at, power)
+            cry(mut w, C_BARK, 0.7) },
+        E_ROAR => { w.mind.hoots = 0
+            if power > 0.95 { w.mind.wild = true }
+            cry(mut w, if power > 0.95 { C_RAMPAGE } else { C_ROAR }, power) },
+        E_BEAT => { w.mind.thump = max(w.mind.thump, 0.8)
+            beat(mut w.bank, at, power, who) },
+        E_GRAB => { clutch(mut w.bank, at, power)
+            cry(mut w, C_GRUNT, 0.5) },
+        E_THROW => { swing(mut w.bank, at, 1.0)
+            cry(mut w, C_BARK, 0.7)
+            if who >= 0 && who < 100 { w.people.say(U_FLY, who, size, at, way * (12.0 + 8.0 * power), 1.0) } },
+        E_THUD => { let g = 1.0 / (1.0 + 0.35 * w.mind.falls)
+            w.mind.falls += 1.0
+            if power * g > 0.10 { thud(mut w.bank, at, power, g) }
+            if on >= 0 { against(mut w.bank, at, power * 0.8, on) }
+            let screamed = w.people.silence(who)
+            if power > 0.3 && (screamed || w.mind.d.luck(0.35)) { w.people.say(U_OOF, who, size, at, vec3(0.0), power) } },
+        E_CRASH => { let g = 1.0 / (1.0 + 0.45 * w.mind.bumps)
+            w.mind.bumps += 1.0
+            if power * g > 0.16 { crash(mut w.bank, at, power, g) } },
+        E_PUNCH => punch(mut w.bank, at, power),
+        E_CLING => { clutch(mut w.bank, at, power)
+            w.people.say(U_EFFORT, who, size, at, vec3(0.0), 0.6) },
+        E_SHAKE => { swing(mut w.bank, at, power * 0.7)
+            clutch(mut w.bank, at, power * 0.6)
+            cry(mut w, C_GROWL, 0.9)
+            w.people.say(U_FLY, who, size, at, way * (5.0 + 5.0 * power) + vec3(0.0, 2.0, 0.0), power) },
+        E_SHOUT => { let u = w.mind.d.unit()
+            w.people.say(if power < 0.25 { if u < 0.7 { U_BATTLE } else { U_TAUNT } } else if power < 0.6 { U_WARN } else { U_PANIC }, who, size, at, vec3(0.0), sat(0.5 + way.y * 0.5)) },
+        E_OUT => {},
+        E_CHARGE => { w.mind.hoots = 0
+            cry(mut w, C_BARK, 1.0) },
+        E_BREAK => shatter(mut w.bank, at, power, who),
+        E_KNOCK => { knock(mut w.bank, at, power, who)
+            if on >= 0 { against(mut w.bank, at, power * 0.7, on) } },
+        E_WIN => { w.mind.won = 1.4 },
+        E_LOSE => { w.mind.joy = 9.0 },
+        _ => {} } }
+fn len3(v: vec3) -> f32 { sqrt(dot3(v, v)) }
+/// A man begins to do something else.
+@no_alloc
+fn begins(mut w: World, who: i32, what: i32, size: f32, at: vec3, vel: vec3, fear: f32) { if who < 0 || who >= 100 { return }
+    let k = who.to_usize()
+    let was = w.mind.doing[k]
+    w.mind.doing[k] = what
+    w.mind.size[k] = size
+    w.mind.at[k] = at
+    let u = w.mind.d.unit()
+    match what {
+        S_FLEE => { if u < 0.6 { w.people.say(U_PANIC, who, size, at, vel, fear) } },
+        S_ATTACK => { if u < 0.35 { w.people.say(U_EFFORT, who, size, at, vel, 0.8) } else if u < 0.45 { w.people.say(U_BATTLE, who, size, at, vel, 0.8) } },
+        S_HELD => w.people.say(U_HELD, who, size, at, vel, 1.0),
+        S_DOWN => { if u < 0.3 && was == S_FLY { w.people.say(U_GROAN, who, size, at, vel, 0.5) } },
+        S_RISE => { if u < 0.4 { w.people.say(U_GROAN, who, size, at, vel, 0.3) } },
+        S_OUT => { if u < 0.25 { w.people.say(U_GROAN, who, size, at, vel, 0.6) } },
+        _ => {} } }
+
+/// Once a tick: what nobody has to tell him to do.
+@no_alloc
+pub fn live(mut w: World) {
+    let n = w.mind.now
+    w.mind.flying = max(w.mind.flying - TICK_T * 1.6, 0.0)
+    w.mind.hits -= w.mind.hits * TICK_T * 11.0
+    w.mind.falls -= w.mind.falls * TICK_T * 2.2
+    w.mind.bumps -= w.mind.bumps * TICK_T * 2.2
+    w.mind.thump -= w.mind.thump * TICK_T * 9.0
+    w.beast.seat.at = n.ape + vec3(0.0, 1.6, 0.0)
+    // how hot the fight is: men close by, those that hang on him, what he does to them
+    let fight = n.screen == 1 || n.screen == 0
+    let want = if !fight || n.standing < 0.5 { 0.0 } else { sat(n.near_ * 0.020 + n.clinging * 0.05 + min(n.combo, 40.0) * 0.006 + n.running * 0.003 + (if n.rage >= 0.99 { 0.1 } else { 0.0 }) + (if w.mind.wild { 0.4 } else { 0.0 }) + (1.0 - n.health) * 0.15) }
+    if n.screen != 2 { w.mind.heat += (want - w.mind.heat) * tick_follow(if want > w.mind.heat { 0.9 } else { 5.0 }) }
+    if n.rage <= 0.01 || n.over != 0 { w.mind.wild = false }
+    let h = w.mind.heat
+    // when many start to run at once they do it with one cry
+    w.mind.usual += (n.running - w.mind.usual) * tick_follow(2.5)
+    w.mind.surge = max(w.mind.surge - TICK_T * 0.55, 0.0)
+    w.mind.hoarse -= TICK_T
+    if n.running > max(w.mind.usual * 1.35, 16.0) && n.running < 95.0 && n.fear < 0.6 && n.over == 0 && n.screen != 2 && w.mind.hoarse <= 0.0 { w.mind.hoarse = w.mind.d.span(6.0, 10.0)
+        w.mind.surge = 1.0
+        let from = w.mind.d.below(100)
+        let mut left = 7
+        for i in 0..100 { let k = ((from + i * 37) % 100).to_usize()
+            if left > 0 && w.mind.doing[k] == S_RUN { left -= 1
+                let s = w.mind.size[k]
+                let p = w.mind.at[k]
+                w.people.say(U_BATTLE, k.to_i32(), s, p, vec3(0.0), 1.0) } } }
+    w.forest.peace = 1.0 - 0.75 * h
+    w.people.crowd = Crowd { standing: n.standing, fear: n.fear, stir: sat(0.12 + h * 0.9 + n.running * 0.008 + w.mind.surge * 0.5), running: n.running, middle: n.middle, wide: n.wide, level: 0.9 * (1.0 + w.mind.surge) }
+    // whoever is held goes on about it
+    w.mind.again -= TICK_T
+    if w.mind.again <= 0.0 { w.mind.again = w.mind.d.span(0.9, 1.7)
+        for k in 0usize..100usize { if w.mind.doing[k] == S_HELD { let s = w.mind.size[k]
+                let p = w.mind.at[k]
+                w.people.say(U_HELD, k.to_i32(), s, p, vec3(0.0), 1.0) } } }
+    if w.mind.won > 0.0 { w.mind.won -= TICK_T
+        if w.mind.won <= 0.0 && n.over == 1 { cry(mut w, C_ROAR, 1.0) } }
+    // those who brought him down
+    if w.mind.joy > 0.0 { w.mind.joy -= TICK_T
+        w.mind.cheer -= TICK_T
+        if w.mind.cheer <= 0.0 && n.over == 2 { w.mind.cheer = w.mind.d.span(0.06, 0.34)
+            let k = w.mind.d.below(100).to_usize()
+            if w.mind.doing[k] != S_OUT && w.mind.doing[k] != S_DOWN { let s = w.mind.size[k]
+                let p = w.mind.at[k]
+                w.people.say(U_CHEER, k.to_i32(), s, p, vec3(0.0), 1.0) } } }
+    // when it is nearly over with him, his heart is all he hears
+    if n.health < 0.28 && n.over == 0 && n.screen == 1 { w.mind.heart -= TICK_T
+        if w.mind.heart <= 0.0 { w.mind.heart = 0.52 + 1.2 * n.health
+            w.bank.brush(n.ape + vec3(0.0, 1.5, 0.0), 30.0, 0.0, 0.75 - 1.5 * n.health)
+            w.bank.boom(0.0, 74.0, 48.0, 0.03, 0.17, 0.3, 0.7)
+            w.bank.boom(0.17, 66.0, 42.0, 0.03, 0.20, 0.3, 0.5) } }
+    w.mind.worn -= w.mind.worn * TICK_T * (if w.mind.wild { 0.0 } else { 0.10 })
+    // left to himself
+    w.mind.idle -= TICK_T
+    if w.beast.on || n.doing == G_FALL || n.over == 2 { return }
+    // hoot after hoot, faster and faster, which ends in a slap on the chest or a run at somebody
+    if w.mind.hoots > 0 && n.doing == G_MOVE { w.mind.gap -= TICK_T
+        if w.mind.gap <= 0.0 { w.mind.hoots -= 1
+            w.mind.gap = 0.03 + 0.030 * w.mind.hoots.to_f32()
+            w.beast.cry(C_HOOT, 0.85 - 0.05 * w.mind.hoots.to_f32())
+            w.mind.idle = 2.5 }
+        return }
+    let short = max(n.breath, w.mind.worn)
+    if short > 0.45 && n.doing == G_MOVE && w.mind.idle > 0.0 { w.beast.cry(C_PANT, 0.3 + 0.6 * short)
+        return }
+    if w.mind.idle <= 0.0 && n.doing == G_MOVE { let u = w.mind.d.unit()
+        w.mind.idle = w.mind.d.span(3.5, 9.0) * (1.2 - 0.6 * h)
+        if n.standing > 0.5 && n.over == 0 && h < 0.3 && w.mind.d.luck(0.4) { w.mind.hoots = 6 + w.mind.d.below(5)
+            return }
+        if h > 0.25 { w.beast.cry(if u < 0.7 { C_GROWL } else { C_SNORT }, 0.5 + 0.4 * h) } else { w.beast.cry(if u < 0.65 { C_RUMBLE } else { C_SNORT }, 0.5) } } }

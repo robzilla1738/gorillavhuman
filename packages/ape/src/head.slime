@@ -1,0 +1,110 @@
+//! The head, sculpted with the jaw hanging open, so that lips and cheeks have a true inside; `unbend` in weave.slime brings it up again.
+//! Places of the lower jaw are written down as they are with the mouth shut and then hung (`hung`).
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+
+/// How far the jaw hangs while it is sculpted.
+pub const AJAR: f32 = 0.34
+fn hung(p: vec3, much: f32) -> vec3 { let o = a_rest(A_JAW)
+    o + qrot(turn(vec3(1.0, 0.0, 0.0), AJAR * much), p - o) }
+fn hung4(x: f32, y: f32, z: f32, r: f32) -> vec4 { let q = hung(vec3(x, y, z), 1.0)
+    vec4(q.x, q.y, q.z, r) }
+
+/// Where the surface is, seen from the front at `x`, `y`; `low` for the hanging jaw.
+fn front(c: Clay, x: f32, y: f32, low: bool) -> Touch {
+    if low { c.touch(hung(vec3(x, y, 1.2), 1.0), hung(vec3(0.0, 0.0, -1.0), 1.0) - hung(vec3(0.0), 1.0)) } else { c.touch(vec3(x, y, 1.2), vec3(0.0, 0.0, -1.0)) } }
+/// A fold of skin: a groove `deep` metres deep and about twice as wide as `r` along points of the face seen from the front.
+fn fold(mut c: Clay, line: [vec2], r: f32, deep: f32, low: bool) {
+    let mut nodes: Vec<vec4> = Vec.new()
+    for i in 0usize..line.len() { let t = front(c, line[i].x, line[i].y, low)
+        let end = if i == 0usize || i + 1usize == line.len() { 0.25 } else { 1.0 }
+        let p = t.at + t.n * (r - deep * end)
+        nodes.push(vec4(p.x, p.y, p.z, r)) }
+    c.cut(tube(nodes).melt(r * 0.9)) }
+/// A roll of skin lying on the face, `r` thick and standing out `high` metres.
+fn roll(mut c: Clay, line: [vec3], high: f32, look: Glaze) {
+    let mut nodes: Vec<vec4> = Vec.new()
+    for i in 0usize..line.len() { let t = front(c, line[i].x, line[i].y, false)
+        let p = t.at + t.n * (high - line[i].z)
+        nodes.push(vec4(p.x, p.y, p.z, line[i].z)) }
+    c.add(tube(nodes).melt(line[1usize].z * 1.1), look) }
+
+pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
+    let hair = fur.on(A_HEAD)
+    let bare = skin.on(A_HEAD)
+    let low = skin.on(A_JAW)
+    c.twin = false
+    // ---- the skull, its crest, the great chewing muscles that fill both sides
+    c.add(egg(vec3(0.0, 1.655, 0.560), vec3(0.132, 0.165, 0.185)).melt(0.1).grip(0.2).fine(0.35), hair)
+    c.add(tube([vec4(0.0, 1.725, 0.715, 0.055), vec4(0.0, 1.810, 0.640, 0.066), vec4(0.0, 1.856, 0.530, 0.074), vec4(0.0, 1.815, 0.390, 0.100), vec4(0.0, 1.690, 0.270, 0.140)]).melt(0.11).grip(0.2).fine(0.35), hair)
+    c.twin = true
+    c.add(egg(vec3(0.088, 1.685, 0.585), vec3(0.066, 0.130, 0.125)).turned(0.25, 0.0, 0.06).melt(0.08).fine(0.35), hair)
+    c.add(egg(vec3(0.112, 1.505, 0.590), vec3(0.055, 0.118, 0.105)).melt(0.07).fine(0.35), hair)
+    // ---- the lower jaw and the chin
+    c.add(limb(hung(vec3(0.050, 1.385, 0.765), 1.0), hung(vec3(0.110, 1.440, 0.600), 0.85), 0.044, 0.052).melt(0.06), fur.on(A_JAW))
+    c.twin = false
+    c.add(egg(hung(vec3(0.0, 1.380, 0.775), 1.0), vec3(0.078, 0.046, 0.064)).turned(AJAR, 0.0, 0.0).melt(0.04), low)
+    c.add(egg(hung(vec3(0.0, 1.400, 0.640), 0.8), vec3(0.090, 0.055, 0.115)).turned(AJAR, 0.0, 0.0).melt(0.06), fur.on(A_JAW))
+    // ---- the mask of the face, broad and flat, then the muzzle that grows out of it
+    c.add(egg(vec3(0.0, 1.560, 0.655), vec3(0.140, 0.130, 0.120)).melt(0.05), bare)
+    c.add(egg(vec3(0.0, 1.712, 0.705), vec3(0.104, 0.062, 0.080)).melt(0.06), hair)
+    c.twin = true
+    c.add(egg(vec3(0.066, 1.510, 0.725), vec3(0.058, 0.060, 0.078)).melt(0.04), bare)
+    c.add(egg(vec3(0.100, 1.558, 0.702), vec3(0.046, 0.032, 0.056)).turned(0.0, 0.5, -0.25).melt(0.035), bare)
+    c.twin = false
+    c.add(egg(vec3(0.0, 1.474, 0.742), vec3(0.110, 0.060, 0.118)).melt(0.035), bare)
+    // the inside of the mouth
+    c.carve(egg(hung(vec3(0.0, 1.428, 0.742), 0.5), vec3(0.082, 0.036, 0.094)).turned(AJAR * 0.5, 0.0, 0.0).melt(0.012), inside.on(A_HEAD))
+    // ---- the bar over the eyes
+    c.twin = true
+    c.add(tube([vec4(0.000, 1.639, 0.804, 0.0250), vec4(0.050, 1.650, 0.810, 0.0275), vec4(0.096, 1.643, 0.787, 0.0265), vec4(0.129, 1.612, 0.738, 0.0215), vec4(0.133, 1.572, 0.700, 0.0140)]).melt(0.036), bare.on(A_BROW))
+    // ---- sockets, then lids over the ball of the eye with a slit between them
+    c.cut(egg(vec3(0.060, 1.602, 0.790), vec3(0.033, 0.021, 0.040)).turned(0.0, 0.2, -0.08).melt(0.014))
+    c.twin = false
+    c.add(egg(vec3(0.0, 1.600, 0.762), vec3(0.027, 0.045, 0.040)).melt(0.018), bare)
+    c.add(egg(vec3(0.0, 1.550, 0.772), vec3(0.046, 0.050, 0.056)).melt(0.018), bare)
+    c.twin = true
+    c.add(orb(EYE, EYE_R + 0.0045).melt(0.010).fine(2.5), bare)
+    c.twin = false
+    c.add(tube([vec4(0.0, 1.645, 0.782, 0.019), vec4(0.0, 1.597, 0.800, 0.0175), vec4(0.0, 1.560, 0.825, 0.0230), vec4(0.0, 1.528, 0.846, 0.0300)]).melt(0.030), bare)
+    // ---- lips
+    c.twin = true
+    c.add(tube([vec4(0.000, 1.457, 0.853, 0.0250), vec4(0.050, 1.455, 0.833, 0.0240), vec4(0.090, 1.443, 0.778, 0.0200), vec4(0.110, 1.428, 0.725, 0.0130)]).melt(0.024), bare.on(A_LIP))
+    c.add(tube([hung4(0.000, 1.413, 0.842, 0.0205), hung4(0.048, 1.413, 0.823, 0.0195), hung4(0.086, 1.416, 0.770, 0.0165), hung4(0.107, 1.424, 0.722, 0.0115)]).melt(0.022), low)
+    // ---- the nose: two thick wings round wide nostrils, shaped like a heart
+    c.add(tube([vec4(0.006, 1.540, 0.849, 0.0150), vec4(0.037, 1.550, 0.843, 0.0165), vec4(0.066, 1.534, 0.826, 0.0180), vec4(0.071, 1.507, 0.819, 0.0165), vec4(0.054, 1.487, 0.832, 0.0130), vec4(0.026, 1.482, 0.851, 0.0105)]).melt(0.012).fine(1.3), bare)
+    c.twin = false
+    c.add(egg(vec3(0.0, 1.511, 0.856), vec3(0.016, 0.027, 0.016)).melt(0.012), bare)
+    c.twin = true
+    c.carve(egg(vec3(0.038, 1.514, 0.868), vec3(0.0215, 0.0145, 0.034)).turned(0.20, 0.30, 0.42).melt(0.007), inside.on(A_HEAD))
+    c.twin = false
+    fold(mut c, [vec2(0.0, 1.560), vec2(0.0, 1.535), vec2(0.0, 1.505), vec2(0.0, 1.475)], 0.0060, 0.0035, false)
+    c.twin = true
+    // ---- folds: round the nose, from the eye over the cheek, round the mouth, under the eye, on brow and bridge
+    fold(mut c, [vec2(0.014, 1.574), vec2(0.045, 1.573), vec2(0.082, 1.553), vec2(0.096, 1.515), vec2(0.092, 1.482)], 0.0080, 0.0065, false)
+    fold(mut c, [vec2(0.040, 1.570), vec2(0.078, 1.556), vec2(0.108, 1.520), vec2(0.118, 1.476)], 0.0070, 0.0045, false)
+    fold(mut c, [vec2(0.098, 1.500), vec2(0.116, 1.466), vec2(0.122, 1.430)], 0.0080, 0.0050, false)
+    roll(mut c, [vec3(0.030, 1.583, 0.006), vec3(0.056, 1.573, 0.007), vec3(0.086, 1.580, 0.006)], 0.0035, bare)
+    fold(mut c, [vec2(0.026, 1.580), vec2(0.056, 1.5655), vec2(0.092, 1.574)], 0.0050, 0.0035, false)
+    fold(mut c, [vec2(0.034, 1.622), vec2(0.060, 1.6245), vec2(0.090, 1.614)], 0.0050, 0.0040, false)
+    fold(mut c, [vec2(0.011, 1.668), vec2(0.014, 1.645), vec2(0.010, 1.620)], 0.0055, 0.0035, false)
+    fold(mut c, [vec2(0.045, 1.398), vec2(0.082, 1.400), vec2(0.104, 1.416)], 0.0070, 0.0040, true)
+    c.twin = false
+    fold(mut c, [vec2(-0.022, 1.612), vec2(0.0, 1.606), vec2(0.022, 1.612)], 0.0045, 0.0030, false)
+    fold(mut c, [vec2(-0.022, 1.592), vec2(0.0, 1.585), vec2(0.022, 1.592)], 0.0045, 0.0030, false)
+    fold(mut c, [vec2(-0.050, 1.394), vec2(0.0, 1.389), vec2(0.050, 1.394)], 0.0070, 0.0045, true)
+    // ---- the slit of the eye
+    c.twin = true
+    c.cut(egg(EYE + vec3(0.002, -0.0005, 0.020), vec3(0.0205, 0.0082, 0.024)).turned(0.0, 0.10, -0.16).melt(0.002).fine(2.5))
+    // ---- small ears, close to the head
+    let ear = bare.sheer(0.5)
+    c.add(egg(vec3(0.179, 1.600, 0.535), vec3(0.013, 0.037, 0.025)).turned(0.0, -0.45, 0.05).melt(0.012), ear)
+    c.add(tube([vec4(0.179, 1.577, 0.558, 0.0060), vec4(0.183, 1.612, 0.566, 0.0070), vec4(0.189, 1.640, 0.545, 0.0080), vec4(0.194, 1.622, 0.515, 0.0080), vec4(0.190, 1.585, 0.512, 0.0080), vec4(0.183, 1.562, 0.530, 0.0085)]).melt(0.006), ear)
+    c.cut(egg(vec3(0.199, 1.604, 0.541), vec3(0.014, 0.023, 0.013)).turned(0.0, -0.45, 0.0).melt(0.006))
+    c.twin = false
+}
+/// The left eye: its middle and how big it is.
+pub const EYE: vec3 = vec3(0.058, 1.598, 0.7440)
+pub const EYE_R: f32 = 0.0215

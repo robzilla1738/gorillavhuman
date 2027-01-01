@@ -1,0 +1,50 @@
+//! A player for the title and for tests. It plays like somebody who has had the game for an hour: keeps moving, strikes at what is near,
+//! shakes before it is buried, leaps into the thick of them and out of trouble, and roars when it is full of rage.
+use kit.*
+use bones.*
+use stage.*
+use crate.state.*
+use crate.touch.*
+use crate.doll.*
+use crate.king.*
+
+pub fn play_itself(g: Sim, s: Stage) -> Wish {
+    let mut w = no_wish()
+    let me = g.king.pos
+    let beat = (s.time * 6.0).trunc_i32()
+    let mood = hash1(beat / 12, g.seed)
+    let mut near_ = 0
+    let mut close = 0
+    let mut best = -1
+    let mut worth = 99.0
+    for k in 0usize..MEN { if g.man[k].gone || s.man[k].doing == S_CLING || s.man[k].doing == S_HELD { continue }
+        let m = middle(g, k)
+        let d = vec2(m.x, m.z) - me
+        let l = len2(d)
+        let up = g.man[k].form == F_LED
+        // nobody sees what is behind him, except now and then
+        if abs(wrap_angle(heading(d) - g.king.yaw)) > 1.25 && hash2(beat / 5, k.to_i32() / 25, g.seed) < 0.75 { continue }
+        if up && l < 3.2 { close += 1 }
+        if up && l < 5.0 { near_ += 1 }
+        // rather those on their feet, rather those in front, rather many together
+        let mut v = l + abs(wrap_angle(heading(d) - g.king.yaw)) * 0.9 + flag(!up) * 2.5
+        if l > 4.0 { for o in 0usize..MEN { if g.man[o].form == F_LED && dist_sq(g.man[o].pos, vec2(m.x, m.z)) < 9.0 { v -= 0.4 } } }
+        if v < worth { worth = v
+            best = k.to_i32() } }
+    if best < 0 { w.yaw = g.king.yaw + 1.2
+        // the last one is in its own fist
+        w.grab = g.king.hold >= 0 && g.king.since > 1.0
+        w.go = vec2(0.0, 1.0)
+        return w }
+    let m = middle(g, best.to_usize())
+    let d = vec2(m.x, m.z) - me
+    let l = len2(d)
+    w.yaw = heading(d)
+    w.go = vec2(0.0, 1.0)
+    w.run = l > 5.0 && g.king.weight < 0.5
+    let easy = g.king.act == G_MOVE || g.king.act == G_HOLD || g.king.act == G_CHARGE
+    // a person presses about six times a second and not at everything
+    let press = floor(s.time * 6.0) != floor((s.time - s.dt) * 6.0)
+    if !press { return w }
+    if g.king.rage >= 1.0 && near_ >= 3 { w.roar = true } else if g.king.clinging >= 3 && hash2(beat / 4, 7, g.seed) < 0.55 { w.shake = true } else if g.king.hold >= 0 { if mood < 0.5 && near_ > 1 { w.swipe = true } else { w.grab = true } } else if close >= 3 && hash2(beat / 3, 3, g.seed) < 0.4 { w.slam = true } else if (near_ >= 7 && mood > 0.7) || (l > 5.5 && l < 9.5 && mood > 0.55) { w.leap = easy } else if l < 3.4 && mood > 0.35 && mood < 0.5 { w.grab = true } else if l < 3.6 { w.swipe = true } else if near_ > 6 && g.king.hoarse <= 0.0 && mood < 0.2 { w.roar = true }
+    w }

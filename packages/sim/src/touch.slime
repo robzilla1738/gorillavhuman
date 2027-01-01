@@ -1,0 +1,288 @@
+//! Who touches what: finds the places where loose bodies meet the ground, what stands on it, each other, the gorilla and the props.
+use kit.*
+use bones.*
+use stage.*
+use crate.state.*
+
+const SKIN: f32 = 0.02             // touches are noted this much before they happen, and as far ahead as the speed asks for
+
+// ---------------------------------------------------------------- the place
+pub fn lay_place(mut g: Sim) {
+    for j in 0usize..PLOT { for i in 0usize..PLOT { g.plot[j * PLOT + i] = ground(PLOT_FROM + i.to_f32() * PLOT_STEP, PLOT_FROM + j.to_f32() * PLOT_STEP) } }
+    for i in 0..OBSTACLES { let o = obstacle(i)
+        let d = o.b - o.a
+        let long = len2(d)
+        let mid = (o.a + o.b) * 0.5
+        let base = ground(mid.x, mid.y)
+        g.wall[i.to_usize()] = Wall { kind: o.kind, a: o.a, way: if long > 0.01 { d * (1.0 / long) } else { vec2(1.0, 0.0) }, long: long, r: o.r, top: base + o.tall } } }
+/// Height of the ground (x) and how it climbs along x and z (y, z), read from the grid.
+pub fn lie(g: Sim, x: f32, z: f32) -> vec3 {
+    let u = clamp((x - PLOT_FROM) / PLOT_STEP, 0.0, 127.99)
+    let v = clamp((z - PLOT_FROM) / PLOT_STEP, 0.0, 127.99)
+    let i = u.trunc_i32().to_usize()
+    let j = v.trunc_i32().to_usize()
+    let fu = u - i.to_f32()
+    let fv = v - j.to_f32()
+    let at = j * PLOT + i
+    let a = g.plot[at]
+    let b = g.plot[at + 1usize]
+    let c = g.plot[at + PLOT]
+    let d = g.plot[at + PLOT + 1usize]
+    let near_ = a + (b - a) * fu
+    let far_ = c + (d - c) * fu
+    vec3(near_ + (far_ - near_) * fv, ((b - a) * (1.0 - fv) + (d - c) * fv) / PLOT_STEP, (far_ - near_) / PLOT_STEP) }
+/// The nearest place on the middle line of an obstacle.
+pub fn on_wall(w: Wall, p: vec2) -> vec2 { w.a + w.way * clamp(dot2(p - w.a, w.way), 0.0, w.long) }
+
+// ---------------------------------------------------------------- noting a touch
+fn ease(b: Body, r: vec3, n: vec3) -> f32 { let c = cross3(r, n)
+    b.im + dot3(c, c) * b.it + b.id * sq(dot3(b.a, c)) }
+/// `n` points from body `a` to body `b`, which meet at `p`, `gap` apart.
+fn meet(mut g: Sim, a: usize, b: usize, n: vec3, p: vec3, gap: f32, mu: f32, most: f32, tag: u32) {
+    if g.touches >= TOUCHES { return }
+    let ra = if a == EARTH { vec3(0.0) } else { p - g.body[a].x }
+    let rb = p - g.body[b].x
+    let mn = 1.0 / (ease(g.body[a], ra, n) + ease(g.body[b], rb, n) + 0.0000001)
+    let easy = g.body[a].im + g.body[b].im + (g.body[a].it + g.body[a].id) * dot3(ra, ra) + (g.body[b].it + g.body[b].id) * dot3(rb, rb) + 0.0000001
+    let v = g.body[b].v + cross3(g.body[b].w, rb) - g.body[a].v - cross3(g.body[a].w, ra)
+    let key = (a.to_u32() << 14u32) | (b.to_u32() << 3u32) | tag
+    let old = kept(g, key)
+    let i = g.touches
+    g.touch[i] = Touch { a: a, b: b, n: n, ra: ra, rb: rb, gap: gap, mu: mu, mn: mn, mt: 1.0 / easy, jn: min(old.x, most), jt: vec3(old.y, old.z, old.w) - n * (old.y * n.x + old.z * n.y + old.w * n.z), most: most, came: dot3(n, v), peak: 0.0, key: key }
+    g.touches = i + 1usize }
+fn shelf(key: u32) -> usize { ((key.wrapping_mul(2654435761u32) >> 15u32) & 8191u32).to_usize() }
+fn kept(g: Sim, key: u32) -> vec4 {
+    let mut i = shelf(key)
+    for _ in 0..12 { if g.kept[i].when != g.tick - 1 { return vec4(0.0) }
+        if g.kept[i].key == key { return vec4(g.kept[i].jn, g.kept[i].jt.x, g.kept[i].jt.y, g.kept[i].jt.z) }
+        i = (i + 1usize) & 8191usize }
+    vec4(0.0) }
+/// Keeps the pushes of this slice for the next.
+pub fn keep_touches(mut g: Sim) { for k in 0usize..g.touches { if g.touch[k].jn <= 0.0 { continue }
+        let key = g.touch[k].key
+        let mut i = shelf(key)
+        for _ in 0..12 { if g.kept[i].when != g.tick { g.kept[i] = Kept { key: key, when: g.tick, jn: g.touch[k].jn, jt: g.touch[k].jt }
+                break }
+            i = (i + 1usize) & 8191usize } } }
+
+// ---------------------------------------------------------------- shapes
+/// Where two capsules come nearest: how far along each from its middle.
+pub fn nearest(a: Body, b: Body) -> vec2 {
+    let r = a.x - b.x
+    let k = dot3(a.a, b.a)
+    let d = dot3(a.a, r)
+    let e = dot3(b.a, r)
+    let den = 1.0 - k * k
+    let s = if den > 0.002 { clamp((k * e - d) / den, 0.0 - a.half, a.half) } else { 0.0 }
+    let t = clamp(k * s + e, 0.0 - b.half, b.half)
+    vec2(clamp(k * t - d, 0.0 - a.half, a.half), t) }
+fn two_capsules(mut g: Sim, i: usize, j: usize, mu: f32, most: f32, dt: f32) {
+    let st = nearest(g.body[i], g.body[j])
+    let p = g.body[i].x + g.body[i].a * st.x
+    let q = g.body[j].x + g.body[j].a * st.y
+    let d = q - p
+    let r = g.body[i].r + g.body[j].r
+    let l2 = dot3(d, d)
+    let dv = g.body[j].v - g.body[i].v
+    let ahead = SKIN + (abs(dv.x) + abs(dv.y) + abs(dv.z)) * dt
+    if l2 > sq(r + ahead) { return }
+    let l = sqrt(l2)
+    let n = if l < 0.0005 { vec3(0.0, 1.0, 0.0) } else { d * (1.0 / l) }
+    let at = p + n * (g.body[i].r + (l - r) * 0.5)
+    meet(mut g, i, j, n, at, l - r, mu, most, 0u32) }
+/// A ball of body `b` against the ground.
+fn on_ground(mut g: Sim, b: usize, p: vec3, r: f32, mu: f32, ahead: f32, tag: u32) {
+    let h = lie(g, p.x, p.z)
+    let up = 1.0 / sqrt(1.0 + h.y * h.y + h.z * h.z)
+    let gap = (p.y - h.x) * up - r
+    if gap > ahead { return }
+    let n = vec3(0.0 - h.y * up, up, 0.0 - h.z * up)
+    meet(mut g, EARTH, b, n, p - n * (r + gap * 0.5), gap, mu, 1000000.0, tag) }
+/// A ball of body `b` against something that stands.
+fn on_standing(mut g: Sim, w: usize, b: usize, p: vec3, r: f32, ahead: f32, tag: u32) {
+    let o = g.wall[w]
+    let c = on_wall(o, vec2(p.x, p.z))
+    let d = vec2(p.x - c.x, p.z - c.y)
+    let l = len2(d)
+    if l > o.r + r + ahead { return }
+    if o.kind == O_LOG || o.kind == O_ROCK {
+        // round: the middle of the trunk or of the stone
+        let y = o.top - o.r
+        let v = vec3(d.x, p.y - y, d.y)
+        let m = sqrt(dot3(v, v))
+        let gap = m - o.r - r
+        if gap > ahead || m < 0.001 { return }
+        let n = v * (1.0 / m)
+        meet(mut g, EARTH, b, n, p - n * (r + gap * 0.5), gap, 0.7, 1000000.0, tag)
+        return }
+    let gap = l - o.r - r
+    let over = p.y - r - o.top
+    if over > ahead { return }
+    if over > gap && over > -0.35 && l < o.r { meet(mut g, EARTH, b, vec3(0.0, 1.0, 0.0), p - vec3(0.0, r, 0.0), over, 0.7, 1000000.0, tag)
+        return }
+    if over > 0.0 { return }
+    let n = if l < 0.001 { vec3(0.0 - o.way.y, 0.0, o.way.x) } else { vec3(d.x / l, 0.0, d.y / l) }
+    meet(mut g, EARTH, b, n, p - n * (r + gap * 0.5), gap, 0.45, 1000000.0, tag) }
+/// A capsule against a prop's box.
+fn on_box(mut g: Sim, prop: usize, half: vec3, b: usize, mu: f32, most: f32, dt: f32) {
+    let c = PROP0 + prop
+    let away = g.body[b].x - g.body[c].x
+    let reach = sqrt(dot3(half, half)) + g.body[b].half + g.body[b].r + 0.1
+    if dot3(away, away) > reach * reach { return }
+    let q = qinv(g.body[c].q)
+    let mid = qrot(q, away)
+    let way = qrot(q, g.body[b].a)
+    let dv = g.body[b].v - g.body[c].v
+    let ahead = SKIN + (abs(dv.x) + abs(dv.y) + abs(dv.z)) * dt
+    for k in 0..3 { let s = (k - 1).to_f32() * g.body[b].half
+        let p = mid + way * s
+        let on = vec3(clamp(p.x, 0.0 - half.x, half.x), clamp(p.y, 0.0 - half.y, half.y), clamp(p.z, 0.0 - half.z, half.z))
+        let d = p - on
+        let l2 = dot3(d, d)
+        let r = g.body[b].r
+        if l2 > sq(r + ahead) { continue }
+        let mut n = vec3(0.0, 1.0, 0.0)
+        let mut gap = 0.0
+        if l2 > 0.000001 { let l = sqrt(l2)
+            n = d * (1.0 / l)
+            gap = l - r } else {
+            // the middle line is inside: out by the shortest way
+            let ex = half.x - abs(p.x)
+            let ey = half.y - abs(p.y)
+            let ez = half.z - abs(p.z)
+            if ex < ey && ex < ez { n = vec3(if p.x > 0.0 { 1.0 } else { -1.0 }, 0.0, 0.0)
+                gap = 0.0 - ex - r } else if ez < ey { n = vec3(0.0, 0.0, if p.z > 0.0 { 1.0 } else { -1.0 })
+                gap = 0.0 - ez - r } else { n = vec3(0.0, if p.y > 0.0 { 1.0 } else { -1.0 }, 0.0)
+                gap = 0.0 - ey - r } }
+        let world = qrot(g.body[c].q, n)
+        let at = g.body[c].x + qrot(g.body[c].q, p) - world * (r + gap * 0.5)
+        meet(mut g, c, b, world, at, gap, mu, most, k.to_u32()) } }
+
+// ---------------------------------------------------------------- everything that touches in this slice
+fn overlap(alo: vec3, ahi: vec3, blo: vec3, bhi: vec3) -> bool { alo.x < bhi.x && blo.x < ahi.x && alo.z < bhi.z && blo.z < ahi.z && alo.y < bhi.y && blo.y < ahi.y }
+/// The box around each man, and where his parts point.
+pub fn bound(mut g: Sim, dt: f32) {
+    for k in 0usize..MEN { if g.man[k].form == F_ASLEEP { continue }
+        let mut lo = vec3(1000.0)
+        let mut hi = vec3(-1000.0)
+        let mut most = 0.0
+        for i in k * PARTS..(k + 1usize) * PARTS {
+            g.body[i].a = qrot(g.body[i].q, g.body[i].axis)
+            let x = g.body[i].x
+            let r = g.body[i].r + g.body[i].half
+            lo = vec3(min(lo.x, x.x - r), min(lo.y, x.y - r), min(lo.z, x.z - r))
+            hi = vec3(max(hi.x, x.x + r), max(hi.y, x.y + r), max(hi.z, x.z + r))
+            let v = g.body[i].v
+            most = max(most, dot3(v, v)) }
+        let ahead = vec3(SKIN + sqrt(most) * dt)
+        g.man[k].lo = lo - ahead
+        g.man[k].hi = hi + ahead }
+    for k in 0usize..THINGS { let i = PROP0 + k
+        g.body[i].a = qrot(g.body[i].q, g.body[i].axis)
+        let r = vec3(g.body[i].half + g.body[i].r + 0.06 + len3(g.body[i].v) * dt)
+        g.prop[k].lo = g.body[i].x - r
+        g.prop[k].hi = g.body[i].x + r }
+    for i in APE0..APE0 + LIMBS { g.body[i].a = qrot(g.body[i].q, g.body[i].axis) } }
+pub fn len3(v: vec3) -> f32 { sqrt(dot3(v, v)) }
+
+pub fn find_touches(mut g: Sim, s: Stage, dt: f32) {
+    g.touches = 0usize
+    let king = g.king.pos
+    for k in 0usize..MEN { if g.man[k].form != F_LOOSE { continue }
+        let first = k * PARTS
+        let lo = g.man[k].lo
+        let hi = g.man[k].hi
+        let c = vec2((lo.x + hi.x) * 0.5, (lo.z + hi.z) * 0.5)
+        let wide = max(hi.x - lo.x, hi.z - lo.z) * 0.72
+        let size = s.man[k].size
+        // the ground
+        let low = lie(g, c.x, c.y).x
+        if lo.y < low + 0.4 { for p in 0usize..PARTS { let i = first + p
+                let b = g.body[i]
+                if b.x.y - b.half - b.r > low + 0.5 { continue }
+                let ahead = SKIN + max(0.0 - b.v.y, 0.0) * dt
+                if p < Q_SHIN { on_ground(mut g, i, b.x - b.a * b.half, b.r, 0.75, ahead, 0u32)
+                    on_ground(mut g, i, b.x + b.a * b.half, b.r, 0.75, ahead, 1u32) } else {
+                    // the knee, the heel and the toes
+                    let mirror = if p == Q_SHIN { 1.0 } else { -1.0 }
+                    on_ground(mut g, i, b.x - b.a * b.half, b.r, 0.75, ahead, 0u32)
+                    on_ground(mut g, i, b.x + qrot(b.q, (vec3(0.11 * mirror, 0.035, -0.05) - vec3(0.1075 * mirror, 0.2975, -0.005)) * size), 0.035, 0.85, ahead, 1u32)
+                    on_ground(mut g, i, b.x + qrot(b.q, (vec3(0.125 * mirror, 0.03, 0.15) - vec3(0.1075 * mirror, 0.2975, -0.005)) * size), 0.03, 0.85, ahead, 2u32) } } }
+        // what stands
+        for w in 0usize..31usize { let o = g.wall[w]
+            if dist_sq(on_wall(o, c), c) > sq(o.r + wide) || lo.y > o.top + 0.1 { continue }
+            for p in 0usize..PARTS { let i = first + p
+                let b = g.body[i]
+                let ahead = SKIN + len3(b.v) * dt
+                if b.half < 0.05 { on_standing(mut g, w, i, b.x, b.r + b.half * 0.5, ahead, 0u32)
+                    continue }
+                on_standing(mut g, w, i, b.x - b.a * b.half, b.r, ahead, 0u32)
+                on_standing(mut g, w, i, b.x + b.a * b.half, b.r, ahead, 1u32)
+                // across a narrow thing the middle may hit alone
+                if o.r < 0.6 { on_standing(mut g, w, i, b.x, b.r, ahead, 2u32) } } }
+        // the edge of the meadow is thick with undergrowth
+        if len2(c) + wide > MEADOW { for p in 0usize..3usize { let i = first + p
+                let x = g.body[i].x
+                let r = sqrt(x.x * x.x + x.z * x.z)
+                if r > MEADOW - 0.5 { meet(mut g, EARTH, i, vec3(0.0 - x.x / r, 0.0, 0.0 - x.z / r), x, MEADOW - r, 0.5, 1000000.0, 3u32) } } }
+        // his own limbs
+        own(mut g, first, Q_FORE, Q_CHEST, dt)
+        own(mut g, first, Q_FORE + 1usize, Q_CHEST, dt)
+        own(mut g, first, Q_FORE, Q_HIPS, dt)
+        own(mut g, first, Q_FORE + 1usize, Q_HIPS, dt)
+        own(mut g, first, Q_FORE, Q_HEAD, dt)
+        own(mut g, first, Q_FORE + 1usize, Q_HEAD, dt)
+        own(mut g, first, Q_THIGH, Q_THIGH + 1usize, dt)
+        own(mut g, first, Q_SHIN, Q_SHIN + 1usize, dt)
+        // other men: each pair once
+        for m in 0usize..MEN { if m == k || (m < k && g.man[m].form == F_LOOSE) || !overlap(lo, hi, g.man[m].lo, g.man[m].hi) { continue }
+            let clinging = s.man[k].doing == S_CLING && s.man[m].doing == S_CLING
+            let most = if g.man[m].form == F_LED { 9.0 } else { 1000000.0 }
+            for p in 0usize..PARTS { let i = first + p
+                let b = g.body[i]
+                let reach = b.half + b.r + SKIN
+                let x = b.x
+                let mlo = g.man[m].lo
+                let mhi = g.man[m].hi
+                if x.x + reach < mlo.x || x.x - reach > mhi.x || x.z + reach < mlo.z || x.z - reach > mhi.z || x.y + reach < mlo.y || x.y - reach > mhi.y { continue }
+                for q in 0usize..PARTS { let j = m * PARTS + q
+                    // in a heap on the gorilla only trunks keep each other out
+                    if clinging && (p > Q_HEAD || q > Q_HEAD) { continue }
+                    let d = g.body[j].x - x
+                    if dot3(d, d) > sq(reach + g.body[j].half + g.body[j].r + len3(b.v) * dt) { continue }
+                    two_capsules(mut g, i, j, 0.5, most, dt) } } }
+        // the gorilla: strong, but it does not press anybody through the ground
+        if dist_sq(c, king) < sq(wide + 3.2) { let most = if s.man[k].doing == S_CLING || s.man[k].doing == S_HELD { 12.0 } else { 26.0 }
+            for p in 0usize..PARTS { for l in APE0..APE0 + LIMBS {
+                    if g.man[k].seat >= 0 && p >= Q_ARM && p < Q_THIGH { continue }
+                    if s.man[k].doing == S_HELD && l >= APE0 + 4usize { continue }
+                    let d = g.body[l].x - g.body[first + p].x
+                    if dot3(d, d) > sq(g.body[l].half + g.body[l].r + g.body[first + p].half + g.body[first + p].r + 0.25) { continue }
+                    two_capsules(mut g, l, first + p, 0.55, most, dt) } } }
+        for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || !overlap(lo, hi, g.prop[t].lo, g.prop[t].hi) { continue }
+            let half = prop_half(s.prop[t].kind) * s.prop[t].size
+            for p in 0usize..PARTS { on_box(mut g, t, half, first + p, 0.5, 1000000.0, dt) } } }
+    for t in 0usize..THINGS { if g.prop[t].form == F_LOOSE && s.prop[t].kind != P_NONE { prop_touches(mut g, s, t, dt) } } }
+fn own(mut g: Sim, first: usize, a: usize, b: usize, dt: f32) { two_capsules(mut g, first + a, first + b, 0.3, 30.0, dt) }
+
+fn prop_touches(mut g: Sim, s: Stage, t: usize, dt: f32) {
+    let i = PROP0 + t
+    let half = prop_half(s.prop[t].kind) * s.prop[t].size
+    let round_ = s.prop[t].kind == P_BOULDER
+    let b = g.body[i]
+    let ahead = SKIN + len3(b.v) * dt
+    if round_ { on_ground(mut g, i, b.x, half.y, 0.8, ahead, 0u32) } else {
+        for c in 0..8 { let p = b.x + qrot(b.q, vec3(half.x * (if (c & 1) == 0 { 1.0 } else { -1.0 }), half.y * (if (c & 2) == 0 { 1.0 } else { -1.0 }), half.z * (if (c & 4) == 0 { 1.0 } else { -1.0 })))
+            corner(mut g, i, p, ahead, c) } }
+    for w in 0usize..31usize { let o = g.wall[w]
+        if dist_sq(on_wall(o, vec2(b.x.x, b.x.z)), vec2(b.x.x, b.x.z)) > sq(o.r + b.half + b.r + ahead) { continue }
+        on_standing(mut g, w, i, b.x - b.a * b.half, b.r, ahead, 0u32)
+        on_standing(mut g, w, i, b.x + b.a * b.half, b.r, ahead, 1u32)
+        on_standing(mut g, w, i, b.x, b.r, ahead, 2u32) }
+    let r = sqrt(b.x.x * b.x.x + b.x.z * b.x.z)
+    if r > MEADOW - 1.0 { meet(mut g, EARTH, i, vec3(0.0 - b.x.x / r, 0.0, 0.0 - b.x.z / r), b.x, MEADOW - 0.5 - r, 0.5, 1000000.0, 3u32) }
+    for u in 0usize..THINGS { if u == t || (u < t && g.prop[u].form == F_LOOSE) || s.prop[u].kind == P_NONE || !overlap(g.prop[t].lo, g.prop[t].hi, g.prop[u].lo, g.prop[u].hi) { continue }
+        two_capsules(mut g, i, PROP0 + u, 0.5, 1000000.0, dt) }
+    if g.king.hold != (MEN + t).to_i32() { for l in APE0..APE0 + LIMBS { on_box(mut g, t, half, l, 0.5, 60.0, dt) } } }
+
+fn corner(mut g: Sim, i: usize, p: vec3, ahead: f32, c: i32) { on_ground(mut g, i, p, 0.0, 0.7, ahead, c.to_u32()) }

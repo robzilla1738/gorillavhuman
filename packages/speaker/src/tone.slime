@@ -1,0 +1,151 @@
+//! The smallest parts every sound is made of: waves, hiss, filters, curves. Everything runs at 48 000 samples a second and in ticks of 64;
+//! `reel` bends that to whatever the machine plays at.
+use kit.{sat}
+
+pub const RATE: f32 = 48000.0
+pub const PERIOD: f32 = 0.000020833334
+pub const TICK: usize = 64usize
+pub const TICK_T: f32 = 0.0013333334
+pub const PART: f32 = 0.015625         // 1 / TICK
+
+// ---------------------------------------------------------------- waves
+/// A sine; `p` counts turns.
+@no_alloc
+pub fn wave(p: f32) -> f32 {
+    let x = p - floor(p + 0.5)
+    let y = x * (8.0 - 16.0 * abs(x))
+    y * (0.775 + 0.225 * abs(y))
+}
+/// What has to be added to a step from 0 to 1 at `t` = 0, `t` counted in samples, so that it does not fold back as false notes.
+@no_alloc
+pub fn soft_step(t: f32) -> f32 { if t >= 0.0 { if t < 1.0 { let u = 1.0 - t
+            u * u * -0.5 } else { 0.0 } } else if t > -1.0 { let u = 1.0 + t
+        u * u * 0.5 } else { 0.0 } }
+/// A falling saw from 1 to -1, `p` in 0..1 and `d` its step.
+@no_alloc
+pub fn saw(p: f32, d: f32) -> f32 {
+    let x = 1.0 - 2.0 * p
+    if p < d { x + 2.0 * soft_step(p / d) } else if p > 1.0 - d { x + 2.0 * soft_step((p - 1.0) / d) } else { x } }
+/// White noise from -1 to 1. The seed must not be zero.
+@no_alloc
+pub fn white(mut n: u32) -> f32 {
+    n = n ^ (n << 13u32)
+    n = n ^ (n >> 17u32)
+    n = n ^ (n << 5u32)
+    (n >> 8u32).to_f32() * 0.00000011920929 - 1.0
+}
+/// The pitch of a key; 69 is 440.
+@no_alloc
+pub fn hz(key: f32) -> f32 { 440.0 * exp((key - 69.0) * 0.057762265) }
+/// What to multiply by, sample after sample, to be 60 decibels down after `t` seconds.
+@no_alloc
+pub fn fade(t: f32) -> f32 { exp(-6.907755 / (max(t, 0.0004) * RATE)) }
+/// The share of the way to go each sample to follow within `t` seconds.
+@no_alloc
+pub fn follow(t: f32) -> f32 { 1.0 - exp(-1.0 / (max(t, 0.00003) * RATE)) }
+/// The same for once a tick.
+@no_alloc
+pub fn tick_follow(t: f32) -> f32 { 1.0 - exp(0.0 - TICK_T / max(t, 0.0002)) }
+/// The share for a filter of one memory that lets through what is below `f`.
+@no_alloc
+pub fn below(f: f32) -> f32 { 1.0 - exp(-6.2831853 * min(f, 20000.0) * PERIOD) }
+/// Bends peaks round like a hot valve. Quiet sound passes unchanged, loud sound never passes 1.
+@no_alloc
+pub fn bend(x: f32) -> f32 {
+    let z = clamp(x, -3.0, 3.0)
+    let y = z * z
+    z * (27.0 + y) / (27.0 + 9.0 * y)
+}
+@no_alloc
+pub fn smooth(x: f32) -> f32 { let t = sat(x)
+    t * t * (3.0 - 2.0 * t) }
+
+// ---------------------------------------------------------------- filters
+pub const LOW: i32 = 0
+pub const MID: i32 = 1
+/// A filter with two memories that can be moved while it runs.
+@copy
+pub struct Sieve { pub a: f32, pub b: f32 }
+pub fn sieve() -> Sieve { Sieve { a: 0.0, b: 0.0 } }
+/// How a sieve is set, worked out once for several samples.
+@copy
+pub struct Knob { pub g: f32, pub k: f32, pub h: f32 }
+/// `f` in turns a second, `q` how narrow.
+@no_alloc
+pub fn knob(f: f32, q: f32) -> Knob {
+    let x = min(max(f * PERIOD, 0.00002), 0.46) * 3.1415927
+    // close enough to the tangent for a filter, and far quicker
+    let y = x * x
+    let g = x * (1.0 - y * (0.15117 - y * 0.00198)) / (1.0 - y * (0.48449 - y * 0.032))
+    let k = 1.0 / q
+    Knob { g: g, k: k, h: 1.0 / (1.0 + g * (g + k)) }
+}
+@no_alloc
+pub fn low(mut f: Sieve, x: f32, n: Knob) -> f32 {
+    let v1 = n.g * (x - (n.g + n.k) * f.a - f.b) * n.h
+    let m = v1 + f.a
+    f.a = m + v1
+    let v2 = n.g * m
+    let l = v2 + f.b
+    f.b = l + v2
+    l
+}
+/// The middle band, with a peak of 1.
+@no_alloc
+pub fn mid(mut f: Sieve, x: f32, n: Knob) -> f32 {
+    let v1 = n.g * (x - (n.g + n.k) * f.a - f.b) * n.h
+    let m = v1 + f.a
+    f.a = m + v1
+    f.b = f.b + n.g * m * 2.0
+    m * n.k
+}
+/// How much white noise has to be raised so that a sieve at `f` lets as much of it through as any other.
+@no_alloc
+pub fn evened(f: f32, q: f32, kind: i32) -> f32 {
+    let band = if kind == LOW { f * (1.0 + 0.3 * q) } else { f * 1.57 / q }
+    1.73 * sqrt(24000.0 / clamp(band, 18.0, 24000.0))
+}
+/// A hollow that rings at `f` and lets everything below pass as it is: one formant of a throat. `wide` is how wide the peak is, in turns a second.
+@copy
+pub struct Hollow { pub a: f32, pub b: f32, pub c: f32 }
+@no_alloc
+pub fn hollow(f: f32, wide: f32) -> Hollow {
+    let r = exp(-3.1415927 * wide * PERIOD)
+    let c = 0.0 - r * r
+    let b = 2.0 * r * wave(min(f, 21000.0) * PERIOD + 0.25)
+    Hollow { a: 1.0 - b - c, b: b, c: c } }
+@no_alloc
+pub fn through(mut f: Sieve, x: f32, n: Hollow) -> f32 { let y = n.a * x + n.b * f.a + n.c * f.b
+    f.b = f.a
+    f.a = y
+    y }
+
+/// Something that never quite stands still: about -1 to 1, drifting `speed` times a second when asked once a tick.
+@copy
+pub struct Sway { pub a: f32, pub b: f32 }
+impl Sway {
+    @no_alloc
+    pub fn next(mut self, speed: f32, z: f32) -> f32 {
+        let k = min(6.2831853 * speed * TICK_T, 0.9)
+        self.a += (z - self.a) * k
+        self.b += (self.a - self.b) * k
+        clamp(self.b * 2.2 * sqrt((2.0 - k) / k), -1.6, 1.6)
+    }
+}
+/// Keeps memories from dwindling into numbers too small to be quick, and from ever growing past repair.
+@no_alloc
+pub fn tidy(x: f32) -> f32 { if x == x && abs(x) < 1000.0 && abs(x) > 0.000000000001 { x } else { 0.0 } }
+
+test "the quick tangent is close" {
+    for i in 1..45 { let f = i.to_f32() * 0.01
+        let k = knob(f * RATE, 1.0)
+        let t = tan(f * 3.1415927)
+        assert abs(k.g - t) < t * 0.02 + 0.001 }
+}
+test "a hollow leaves the lowest as it is" {
+    let n = hollow(500.0, 80.0)
+    let mut s = sieve()
+    let mut y = 0.0
+    for _ in 0..20000 { y = through(mut s, 1.0, n) }
+    assert abs(y - 1.0) < 0.01
+}

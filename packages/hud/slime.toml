@@ -10,3 +10,4 @@ path = "src/lib.slime"
 kit = { path = "../kit" }
 glass = { path = "../glass" }
 stage = { path = "../stage" }
+bones = { path = "../bones" }

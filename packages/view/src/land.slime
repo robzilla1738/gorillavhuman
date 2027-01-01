@@ -1,14 +1,60 @@
 //! The clearing: ground, grass, stones, trees and the mountains behind.
+//! making: the pictures everything here is made of, painted once, with leaves: the sheet all foliage is cut from. floor: the ground and what the
+//! fight leaves in it. grass: blades around the eye. grove: where trees, plants and stones stand, and how finely each is drawn.
 use kit.*
 use glass.*
 use bones.*
 use stage.*
 use crate.ids.*
 use crate.frame.{Frame, Lights, in_sight, in_shade, knobs}
+mod numbers
+mod heap
+mod leaves
+mod making
+mod floor
+mod grass
+mod grove
+use numbers.*
+use heap.*
+use making.*
+use floor.*
+use grass.*
+use grove.*
 
-pub struct LandLook { begun: bool }
-pub fn open_land(mut g: LandLook, mut l: Link, mut d: Device, pack: [u32]) { d.pipe(mut l, pack, PIPE_FLOOR, "solid.floor_corner", "solid.flesh", P_WRITE) }
+pub struct LandLook { made: bool, heap: Heap, floor: Floor, grass: Grass, grove: Grove }
+pub fn open_land(mut g: LandLook, mut l: Link, mut d: Device, pack: [u32]) {
+    open_making(mut l, mut d, pack)
+    open_floor(mut l, mut d, pack)
+    open_grass(mut l, mut d, pack)
+    open_grove(mut g.grove, mut l, mut d, pack)
+}
 /// Before the first pass: may draw into its own targets (ground map, trample map) and fill its streams. Leaves slots 7 and 8 set.
-pub fn gather_land(mut g: LandLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights) { g.begun = true }
+pub fn gather_land(mut g: LandLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
+    if !g.made { g.made = true
+        make_land(mut l, mut d, mut g.heap) }
+    tread(mut g.floor, mut l, mut d, s)
+    g.heap.count = 0
+    gather_floor(mut g.floor, mut g.heap, f)
+    gather_grass(mut g.grass, mut g.heap, f, quality)
+    gather_grove(mut g.grove, mut g.heap, f, w, quality)
+    g.heap.send(mut l, mut d, STREAM_LAND)
+    d.tap(mut l, 7, TEX_MAP)
+    d.tap(mut l, 8, TEX_TROD)
+    d.tap(mut l, 18, TEX_SPRAY_A)
+}
 /// In passes 0..3 what throws shadows, in PASS_MAIN all of it.
-pub fn draw_land(g: LandLook, mut l: Link, mut d: Device, f: Frame, pass: i32) { if pass == PASS_MAIN { d.sprites(mut l, PIPE_FLOOR, 6, -1, 0, 1) } }
+pub fn draw_land(g: LandLook, mut l: Link, mut d: Device, f: Frame, pass: i32) {
+    if pass != PASS_MAIN { draw_grove(g.grove, mut l, mut d, pass, false)
+        return }
+    d.tap(mut l, 16, TEX_STUFF_A)
+    d.tap(mut l, 17, TEX_STUFF_B)
+    d.tap(mut l, 18, TEX_SPRAY_A)
+    d.tap(mut l, 19, TEX_SPRAY_B)
+    d.tap(mut l, 20, TEX_FAR_A)
+    d.tap(mut l, 21, TEX_FAR_B)
+    d.tap(mut l, 22, TEX_GRIT)
+    draw_grove(g.grove, mut l, mut d, pass, false)
+    draw_grass(g.grass, mut l, mut d)
+    draw_floor(g.floor, mut l, mut d)
+    draw_grove(g.grove, mut l, mut d, pass, true)
+}

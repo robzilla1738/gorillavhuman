@@ -1,0 +1,133 @@
+//! What can be proved about movement by numbers: feet that stand do not slide, nothing ever jumps, joints bend the right way, and no wish makes nonsense.
+use kit.*
+use bones.*
+use stage.*
+use crate.ape.*
+use crate.man.*
+
+fn far(a: vec3, b: vec3) -> f32 { let d = a - b
+    sqrt(dot3(d, d)) }
+fn angle(a: vec4, b: vec4) -> f32 { let d = qmul(qinv(a), b)
+    2.0 * atan2(sqrt(d.x * d.x + d.y * d.y + d.z * d.z), abs(d.w)) }
+fn sound(q: vec4, p: vec3) -> bool { let l = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
+    abs(l - 1.0) < 0.01 && p.x == p.x && p.y == p.y && p.z == p.z && abs(p.x) + abs(p.y) + abs(p.z) < 1000.0 }
+fn ape_wish(doing: i32, since: f32, at: vec3, yaw: f32, vel: vec3) -> ApeWant { let f = vec3(sine(yaw), 0.0, cosine(yaw))
+    ApeWant { doing: doing, since: since, variant: 0, at: at, yaw: yaw, vel: vel, up: 0.0, up_vel: 0.0, look: at + f * 8.0 + vec3(0.0, 1.4, 0.0), aim: at + f * 1.7 + vec3(0.0, 1.0, 0.0), weight: 0.0, rage: 0.0, breath: 0.0, jolt: vec3(0.0) } }
+
+/// For the gorilla on the move: the farthest a hand or foot slides while it stands, the quickest any bone turns (radians a second), and the
+/// farthest a standing hand or foot is off the ground.
+fn ape_run(speed: f32, spin: f32, doing: i32) -> vec3 {
+    let mut w = no_ape_walk()
+    let mut t = [no_turn(); 32]
+    let mut at = [vec3(0.0); 32]
+    let mut pos = vec3(0.0)
+    let mut yaw = 0.0
+    let mut stood = [vec3(0.0); 4]
+    let mut down = [false; 4]
+    let mut worst = vec3(0.0)
+    let mut last = [no_turn(); 32]
+    for i in 0..240 { let dt = 1.0 / 60.0
+        yaw += spin * dt
+        let v = vec3(sine(yaw), 0.0, cosine(yaw)) * speed
+        pos = pos + v * dt
+        pos.y = ground(pos.x, pos.z)
+        let mut news = no_ape_news()
+        ape_hold(mut w, ape_wish(doing, i.to_f32() * dt, pos, yaw, v), dt, mut t, mut at, mut news)
+        for k in 0..4 { let tip = (if k < 2 { A_TIPS + k } else { A_TOES + k - 2 }).to_usize()
+            let j = k.to_usize()
+            let stands = ape_stands(w, k)
+            if stands && down[j] { worst.x = max(worst.x, far(vec3(at[tip].x, 0.0, at[tip].z), stood[j])) } else { stood[j] = vec3(at[tip].x, 0.0, at[tip].z) }
+            if stands { worst.z = max(worst.z, abs(at[tip].y - ground(at[tip].x, at[tip].z) - 0.045)) }
+            down[j] = stands }
+        for b in 0usize..32usize { assert sound(t[b], at[b])
+            if i > 2 { worst.y = max(worst.y, angle(last[b], t[b]) / dt) }
+            last[b] = t[b] } }
+    worst }
+test "the gorilla's hands and feet stand still" {
+    for v in [0.0, 0.6, 1.4, 2.5, 4.6, 7.0, 10.2] { let r = ape_run(v, 0.0, if v > 6.0 { G_CHARGE } else { G_MOVE })
+        assert r.x < 0.07 && r.z < 0.11 && r.y < 40.0 }
+    let r = ape_run(4.0, 1.5, G_MOVE)
+    assert r.x < 0.07 && r.z < 0.08 && r.y < 40.0
+}
+/// The same for a man and the balls of his feet.
+fn man_run(doing: i32, speed: f32, side: f32, spin: f32, seed: f32) -> vec3 {
+    let mut w = no_man_walk()
+    let mut t = [no_turn(); 24]
+    let mut at = [vec3(0.0); 24]
+    let mut pos = vec3(3.0, 0.0, 2.0)
+    let mut yaw = 0.0
+    let mut stood = [vec3(0.0); 2]
+    let mut down = [false; 2]
+    let mut last = [no_turn(); 24]
+    let mut worst = vec3(0.0)
+    for i in 0..240 { let dt = 1.0 / 60.0
+        yaw += spin * dt
+        let v = vec3(sine(yaw), 0.0, cosine(yaw)) * speed + vec3(cosine(yaw), 0.0, 0.0 - sine(yaw)) * side
+        pos = pos + v * dt
+        pos.y = ground(pos.x, pos.z)
+        let mut local = [no_turn(); 24]
+        let hips = man_move(mut w, ManWant { doing: doing, since: i.to_f32() * dt, variant: 3, yaw: yaw, vel: v, look: vec3(0.0, 1.5, 30.0), at: pos, size: 1.0, seed: seed, fear: 0.0, tired: 0.0 }, dt, mut local)
+        human_stance(hips, local, 1.0, mut t, mut at)
+        for k in 0..2 { let toe = at[(H_TOES + k).to_usize()]
+            let j = k.to_usize()
+            let stands = man_stands(w, k)
+            if stands && down[j] { worst.x = max(worst.x, far(vec3(toe.x, 0.0, toe.z), stood[j])) } else { stood[j] = vec3(toe.x, 0.0, toe.z) }
+            if stands { worst.z = max(worst.z, abs(toe.y - ground(toe.x, toe.z) - 0.025)) }
+            down[j] = stands }
+        for b in 0usize..24usize { assert sound(t[b], at[b])
+            if i > 2 { worst.y = max(worst.y, angle(last[b], t[b]) / dt) }
+            last[b] = t[b] } }
+    worst }
+test "people's feet stand still" {
+    for v in [vec3(0.0), vec3(0.7, 0.0, 0.0), vec3(1.5, 0.0, 0.0), vec3(3.0, 0.0, 0.0), vec3(6.0, 0.0, 0.0), vec3(-1.5, 0.0, 0.0), vec3(0.0, 1.4, 0.0), vec3(2.5, 0.0, 1.2)] { let speed = abs(v.x) + abs(v.y)
+        let r = man_run(if speed > 2.7 { S_RUN } else if speed > 0.3 { S_WALK } else { S_STAND }, v.x, v.y, v.z, 0.4)
+        assert r.x < 0.06 && r.z < 0.09 && r.y < 45.0 }
+}
+test "no wish makes nonsense, and elbows and knees bend one way" {
+    let mut d = dice(5u32)
+    let mut w = no_ape_walk()
+    let mut t = [no_turn(); 32]
+    let mut at = [vec3(0.0); 32]
+    for i in 0..4000 { let mut a = ape_wish(d.below(13) - 1, d.span(-1.0, 4.0), vec3(d.span(-40.0, 40.0), 0.0, d.span(-40.0, 40.0)) * (if d.luck(0.02) { 1.0 } else { 0.001 }), d.span(-9.0, 9.0), vec3(d.span(-14.0, 14.0), 0.0, d.span(-14.0, 14.0)))
+        a.variant = d.below(9) - 2
+        a.up = if d.luck(0.2) { d.span(0.0, 4.0) } else { 0.0 }
+        a.up_vel = d.span(-12.0, 12.0)
+        a.look = vec3(d.span(-9.0, 9.0), d.span(-3.0, 6.0), d.span(-9.0, 9.0))
+        a.aim = if d.luck(0.1) { a.at } else { a.look }
+        a.jolt = vec3(d.span(-20.0, 20.0), d.span(-20.0, 20.0), d.span(-20.0, 20.0))
+        a.weight = d.unit()
+        a.rage = d.unit()
+        a.breath = d.unit()
+        let mut news = no_ape_news()
+        ape_hold(mut w, a, if d.luck(0.1) { 0.0 } else { d.span(0.001, 0.2) }, mut t, mut at, mut news)
+        for b in 0usize..32usize { assert sound(t[b], at[b]) }
+        for k in 0usize..2usize { assert bent(t[A_ARM.to_usize() + k], t[A_FOREARM.to_usize() + k], a_rest(A_ARM), a_rest(A_FOREARM), a_rest(A_HAND), if k == 0usize { 1.0 } else { -1.0 })
+            assert bent(t[A_THIGH.to_usize() + k], t[A_SHIN.to_usize() + k], a_rest(A_THIGH), a_rest(A_SHIN), a_rest(A_FOOT), if k == 0usize { 1.0 } else { -1.0 }) } }
+    let mut m = no_man_walk()
+    for i in 0..8000 { let mut local = [no_turn(); 24]
+        let hips = man_move(mut m, ManWant { doing: d.below(12), since: d.span(-0.5, 3.0), variant: d.below(20) - 3, yaw: d.span(-9.0, 9.0), vel: vec3(d.span(-9.0, 9.0), 0.0, d.span(-9.0, 9.0)) * (if d.luck(0.3) { 0.0 } else { 1.0 }), look: vec3(d.span(-3.0, 3.0), d.span(-3.0, 3.0), d.span(-3.0, 3.0)),
+            at: vec3(d.span(-1.0, 1.0), 0.0, d.span(-1.0, 1.0)), size: d.span(0.85, 1.15), seed: d.unit(), fear: d.span(-1.0, 1.5), tired: d.unit() }, if d.luck(0.1) { 0.0 } else { d.span(0.001, 0.2) }, mut local)
+        for b in 0usize..24usize { assert sound(local[b], hips) }
+        let knee = local[H_SHIN.to_usize()]
+        assert knee.x * knee.w > -0.02 }
+}
+/// Does the second bone of a limb bend against the first the way it does at rest?
+fn bent(up: vec4, low: vec4, a: vec3, b: vec3, c: vec3, side: f32) -> bool { let u = vec3((b.x - a.x) * side, b.y - a.y, b.z - a.z)
+    let v = vec3((c.x - b.x) * side, c.y - b.y, c.z - b.z)
+    dot3(cross3(qrot(up, u), qrot(low, v)), qrot(up, cross3(u, v))) > -0.001 }
+test "nothing jumps when one act follows another" {
+    let acts = [G_MOVE, G_SWIPE, G_MOVE, G_ROAR, G_SWIPE, G_SLAM, G_MOVE, G_GRAB, G_HOLD, G_THROW, G_HURT, G_SHAKE, G_MOVE, G_CHARGE, G_HURT, G_FALL]
+    let mut w = no_ape_walk()
+    let mut t = [no_turn(); 32]
+    let mut at = [vec3(0.0); 32]
+    let mut last = [vec3(0.0); 32]
+    let mut worst = 0.0
+    for i in 0..16 * 24 { let dt = 1.0 / 60.0
+        let act = acts[(i / 24).to_usize()]
+        let mut news = no_ape_news()
+        ape_hold(mut w, ape_wish(act, (i % 24).to_f32() * dt, vec3(0.0), 0.0, vec3(0.0)), dt, mut t, mut at, mut news)
+        for b in 0usize..32usize { let d = far(last[b], at[b]) / dt
+            if i > 0 { worst = max(worst, d) }
+            last[b] = at[b] } }
+    assert worst < 32.0
+}

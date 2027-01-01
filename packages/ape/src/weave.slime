@@ -1,0 +1,176 @@
+//! What happens to the mesh after firing: bones share their joints more widely, parts that were sculpted bent go to where they rest, faces that
+//! nobody can see go away. Works on places: corners that lie on the same spot count as one.
+use kit.*
+use sculpt.*
+use bones.*
+
+pub struct Net { pub spot: Vec<i32>, pub at: Vec<vec3>, pairs: Vec<i32>, step: Vec<f32> }
+/// Finds which corners share a place and which places are neighbours.
+pub fn net(s: Shape) -> Net { let mut n = Net { spot: Vec.new(), at: Vec.new(), pairs: Vec.new(), step: Vec.new() }
+    let mut head: Vec<i32> = Vec.new()
+    for _ in 0..65536 { head.push(-1) }
+    let mut next: Vec<i32> = Vec.new()
+    for i in 0..s.count() { let p = s.at(i)
+        let h = ((p.x.to_bits().wrapping_mul(2654435761u32) ^ p.y.to_bits().wrapping_mul(2246822519u32) ^ p.z.to_bits().wrapping_mul(3266489917u32)) >> 16u32).to_usize()
+        let mut k = head[h]
+        while k >= 0 { let q = n.at[k.to_usize()]
+            if q.x == p.x && q.y == p.y && q.z == p.z { break }
+            k = next[k.to_usize()] }
+        if k < 0 { k = n.at.len().to_i32()
+            n.at.push(p)
+            next.push(head[h])
+            head[h] = k }
+        n.spot.push(k) }
+    for f in 0usize..s.indices.len() / 3usize { for k in 0usize..3usize {
+            n.pairs.push(n.spot[s.indices[f * 3usize + k].to_usize()])
+            n.pairs.push(n.spot[s.indices[f * 3usize + (k + 1usize) % 3usize].to_usize()]) } }
+    // the mean square of the way to a neighbour
+    let mut sum: Vec<f32> = Vec.new()
+    for _ in 0usize..n.at.len() { sum.push(0.0)
+        n.step.push(0.0) }
+    for e in 0usize..n.pairs.len() / 2usize { let a = n.pairs[e * 2usize].to_usize()
+        let b = n.pairs[e * 2usize + 1usize].to_usize()
+        let d = n.at[a] - n.at[b]
+        let l = dot3(d, d)
+        n.step[a] += l
+        n.step[b] += l
+        sum[a] += 1.0
+        sum[b] += 1.0 }
+    for i in 0usize..n.at.len() { n.step[i] = n.step[i] / max(sum[i], 1.0) }
+    n }
+impl Net {
+    /// Takes the places from where the corners are now.
+    pub fn follow(mut self, s: Shape) { for i in 0usize..self.spot.len() { self.at[self.spot[i].to_usize()] = s.at(i.to_i32()) } }
+    /// Makes neighbours of two parts that meet at the plane through `cut` facing `up`: of the corners from `a` to `b` and those from `b` to `c`.
+    pub fn sew(mut self, s: Shape, a: i32, b: i32, c: i32, cut: vec3, up: vec3) {
+        let mut edge: Vec<i32> = Vec.new()
+        for i in b..c { if abs(dot3(s.at(i) - cut, up)) < 0.020 { edge.push(i) } }
+        for i in a..b { let p = s.at(i)
+            if abs(dot3(p - cut, up)) > 0.020 { continue }
+            let mut best = 0.030
+            let mut who = -1
+            for k in 0usize..edge.len() { let w = s.at(edge[k]) - p
+                let d = sqrt(dot3(w, w))
+                if d < best { best = d
+                    who = edge[k] } }
+            if who >= 0 { for _ in 0..3 { self.pairs.push(self.spot[i.to_usize()])
+                    self.pairs.push(self.spot[who.to_usize()]) } } } }
+    /// Lets `wide` numbers of every place run into their neighbours' over about `reach(place)` metres.
+    pub fn blur(self, mut v: Vec<f32>, wide: usize, rounds: i32, reach: fn(vec3) -> f32) {
+        let n = self.at.len()
+        let mut k: Vec<f32> = Vec.with_capacity(n)
+        let mut total: Vec<f32> = Vec.with_capacity(n)
+        let mut sum: Vec<f32> = Vec.with_capacity(n * wide)
+        for i in 0usize..n { let r = reach(self.at[i])
+            k.push(min(r * r * 2.0 / (rounds.to_f32() * max(self.step[i], 0.00000001)), 0.9))
+            total.push(0.0)
+            for _ in 0usize..wide { sum.push(0.0) } }
+        for _ in 0..rounds {
+            for i in 0usize..n { total[i] = 0.0 }
+            for i in 0usize..n * wide { sum[i] = 0.0 }
+            for e in 0usize..self.pairs.len() / 2usize { let a = self.pairs[e * 2usize].to_usize()
+                let b = self.pairs[e * 2usize + 1usize].to_usize()
+                let d = self.at[a] - self.at[b]
+                let w = 1.0 / sqrt(dot3(d, d) + 0.00000001)
+                total[a] += w
+                total[b] += w
+                for j in 0usize..wide { sum[a * wide + j] += v[b * wide + j] * w
+                    sum[b * wide + j] += v[a * wide + j] * w } }
+            for i in 0usize..n { if total[i] <= 0.0 { continue }
+                for j in 0usize..wide { let q = i * wide + j
+                    v[q] += (sum[q] / total[i] - v[q]) * k[i] } } } }
+}
+/// Bones share a place with those of its neighbours within `reach`.
+pub fn share_more(mut s: Shape, n: Net, rounds: i32, reach: fn(vec3) -> f32) {
+    let wide = A_BONES.to_usize()
+    let mut v: Vec<f32> = Vec.with_capacity(n.at.len() * wide)
+    for _ in 0usize..n.at.len() * wide { v.push(0.0) }
+    for i in 0usize..n.spot.len() { let k = i * 9usize
+        let q = n.spot[i].to_usize() * wide
+        for j in 0usize..wide { v[q + j] = 0.0 }
+        let w = split4(s.corners[k + 7usize])
+        let b = s.corners[k + 6usize]
+        let all = [w.x, w.y, w.z, w.w]
+        for j in 0u32..4u32 { v[q + ((b >> (j * 8u32)) & 31u32).to_usize()] += all[j.to_usize()] } }
+    n.blur(mut v, wide, rounds, reach)
+    for i in 0usize..n.spot.len() { let k = i * 9usize
+        let q = n.spot[i].to_usize() * wide
+        // the four that carry most
+        let mut who = [0usize; 4]
+        let mut much = [0.0; 4]
+        for j in 0usize..wide { let mut b = j
+            let mut w = v[q + j]
+            for m in 0usize..4usize { if w > much[m] { let tb = who[m]
+                    let tw = much[m]
+                    who[m] = b
+                    much[m] = w
+                    b = tb
+                    w = tw } } }
+        let all = much[0] + much[1] + much[2] + much[3]
+        for m in 1usize..4usize { if much[m] < all * 0.012 { much[m] = 0.0
+                who[m] = 0usize } }
+        s.corners[k + 6usize] = who[0].to_u32() | (who[1].to_u32() << 8u32) | (who[2].to_u32() << 16u32) | (who[3].to_u32() << 24u32)
+        s.corners[k + 7usize] = pack_shares(vec4(much[0], much[1], much[2], much[3])) } }
+/// Takes back a turn of `angle` about x at the joint of `bone` (and of its twin), as if the bones had carried the corners there.
+pub fn unbend(mut s: Shape, from: i32, bone: i32, angle: f32) {
+    let o = a_rest(bone)
+    for i in from..s.count() { let k = (i * 9).to_usize()
+        let b = s.corners[k + 6usize]
+        let w = split4(s.corners[k + 7usize])
+        let all = [w.x, w.y, w.z, w.w]
+        let mut much = 0.0
+        for j in 0u32..4u32 { let c = ((b >> (j * 8u32)) & 255u32).to_i32()
+            if c == bone || bone >= A_PAIRS && c == bone + 1 { much += all[j.to_usize()] } }
+        if much <= 0.0 { continue }
+        let c = 1.0 - much + much * cosine(angle)
+        let e = much * sine(angle)
+        let d = 1.0 / (c * c + e * e)
+        let y = f32.from_bits(s.corners[k + 1usize]) - o.y
+        let z = f32.from_bits(s.corners[k + 2usize]) - o.z
+        s.corners[k + 1usize] = (o.y + (c * y + e * z) * d).to_bits()
+        s.corners[k + 2usize] = (o.z + (c * z - e * y) * d).to_bits()
+        let n = s.way(i)
+        s.corners[k + 3usize] = pack_normal(dir3(vec3(n.x, c * n.y + e * n.z, c * n.z - e * n.y))) } }
+/// Turns what was added to the clay since form `from` and point `dot` by `angle` outward about the left shoulder: arms are sculpted held away from the
+/// body, or they would grow together with it. Mirrored forms follow. For eggs, balls and tubes.
+pub fn lift(mut c: Clay, from: usize, dot: usize, angle: f32) {
+    let o = a_rest(A_ARM)
+    let q = turn(vec3(0.0, 0.0, 1.0), angle)
+    for i in from..c.lumps.len() { let f = c.lumps[i].f
+        c.lumps[i].f.at = o + qrot(q, f.at - o)
+        c.lumps[i].f.mid = o + qrot(q, f.mid - o)
+        c.lumps[i].f.turn = qmul(q, f.turn)
+        c.lumps[i].f.up = qrot(q, f.up) }
+    for i in dot..c.pts.len() { let p = c.pts[i]
+        let w = o + qrot(q, p.xyz - o)
+        c.pts[i] = vec4(w.x, w.y, w.z, p.w) } }
+/// Lays both lifted arms down again, for the corners before `to`.
+pub fn lower(mut s: Shape, to: i32, angle: f32) {
+    let o = a_rest(A_ARM)
+    for i in 0..to { let k = (i * 9).to_usize()
+        let b = s.corners[k + 6usize]
+        let w = split4(s.corners[k + 7usize])
+        let all = [w.x, w.y, w.z, w.w]
+        let mut much = 0.0
+        for j in 0u32..4u32 { let c = ((b >> (j * 8u32)) & 255u32).to_i32()
+            if c >= A_ARM && c < A_THIGH { much += all[j.to_usize()] } }
+        if much <= 0.0 { continue }
+        let flip = if f32.from_bits(s.corners[k]) < 0.0 { -1.0 } else { 1.0 }
+        let c = 1.0 - much + much * cosine(angle)
+        let e = much * sine(angle)
+        let d = 1.0 / (c * c + e * e)
+        let x = f32.from_bits(s.corners[k]) * flip - o.x
+        let y = f32.from_bits(s.corners[k + 1usize]) - o.y
+        s.corners[k] = ((o.x + (c * x + e * y) * d) * flip).to_bits()
+        s.corners[k + 1usize] = (o.y + (c * y - e * x) * d).to_bits()
+        let n = s.way(i)
+        s.corners[k + 3usize] = pack_normal(dir3(vec3((c * n.x * flip + e * n.y) * flip, c * n.y - e * n.x * flip, n.z))) } }
+/// Removes the faces since index `from` that lie in the plane through `at` facing `up`: where one part was cut from the next.
+pub fn uncap(mut s: Shape, from: usize, at: vec3, up: vec3, slack: f32) {
+    let u = dir3(up)
+    let mut keep: Vec<u32> = Vec.new()
+    for f in from / 3usize..s.indices.len() / 3usize { let mut flat = true
+        for k in 0usize..3usize { if abs(dot3(s.at(s.indices[f * 3usize + k].to_i32()) - at, u)) > slack { flat = false } }
+        if !flat { for k in 0usize..3usize { keep.push(s.indices[f * 3usize + k]) } } }
+    s.indices.truncate(from)
+    for i in 0usize..keep.len() { s.indices.push(keep[i]) } }

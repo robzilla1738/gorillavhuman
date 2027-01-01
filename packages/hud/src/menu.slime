@@ -1,0 +1,40 @@
+//! What can be chosen on a screen, and where it lies.
+use kit.*
+use crate.board.*
+use crate.ink.*
+
+pub struct Menu { spots: [Spot; 40], count: i32, glow: [f32; 32] }
+/// The lines of a screen from top to bottom, for keys and pads; C_NONE after the last.
+pub fn menu_line(screen: i32, i: i32) -> i32 { match screen {
+    0 => match i { 0 => C_BEGIN, 1 => C_TUNING, _ => C_NONE },
+    2 => match i { 0 => C_RESUME, 1 => C_AGAIN, 2 => C_TUNING, 3 => C_LEAVE, _ => C_NONE },
+    3 => match i { 0 => C_AGAIN, 1 => C_LEAVE, _ => C_NONE },
+    4 => match i { 0 => C_LOOK, 1 => C_INVERT, 2 => C_SHAKE, 3 => C_LOUD, 4 => C_PICTURE, 5 => C_WORDS, 6 => C_BACK, _ => C_NONE },
+    _ => C_NONE } }
+impl Menu {
+    pub fn clear(mut self) { self.count = 0 }
+    pub fn place(mut self, what: i32, x0: f32, y0: f32, x1: f32, y1: f32) { if self.count < 40 { self.spots[self.count.to_usize()] = Spot { what: what, x0: x0, y0: y0, x1: x1, y1: y1 }
+            self.count += 1 } }
+    /// What lies at this place of the canvas; what was placed last lies on top.
+    pub fn under(self, x: f32, y: f32) -> i32 { let mut i = self.count - 1
+        while i >= 0 { let s = self.spots[i.to_usize()]
+            if x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1 { return s.what }
+            i -= 1 }
+        C_NONE }
+    /// As if `what` had been chosen for a while.
+    pub fn settle(mut self, what: i32) { self.glow[(what & 31).to_usize()] = 1.0 }
+    /// How much line `what` glows: grows while it is chosen.
+    pub fn warm(mut self, what: i32, on: bool, dt: f32) -> f32 { let i = (what & 31).to_usize()
+        self.glow[i] += ((if on { 1.0 } else { 0.0 }) - self.glow[i]) * chase(16.0, dt)
+        self.glow[i] }
+    /// One line of a menu, held at its left end.
+    pub fn line(mut self, mut k: Ink, b: Board, p: Plan, what: i32, s: str, x: f32, y: f32, wide: f32, high: f32, alpha: f32) { let u = p.u
+        let warm = self.warm(what, b.chosen == what, b.dt)
+        let mut t = loud(21.0 * u, blend3(bone(), amber(), warm), 0.0)
+        t.air = 5.0
+        t.fat = -1.2
+        t.alpha = alpha * (0.78 + 0.22 * warm)
+        k.slab_at(x + 2.5 * u, y, 5.0 * u, 22.0 * u * warm, 0.0, 0.0, 0.25, amber(), alpha * warm)
+        let _ = k.text(s, x + 16.0 * u * warm, y, t)
+        self.place(what, x - 16.0 * u, y - high * 0.5, x + wide, y + high * 0.5) }
+}

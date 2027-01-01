@@ -1,4 +1,6 @@
-//! The gorilla's model. Made once, when the game is built.
+//! The gorilla's model. Made once, when the game is built. It comes in four pieces that hang on the same bones: the skin of the whole animal; the
+//! faces that carry short hair and those that carry long hair, both coarser, which packages/view draws again and again as shells; and the wet
+//! parts: eyes, gums, teeth, tongue.
 use kit.*
 use sculpt.*
 use bones.*
@@ -6,55 +8,78 @@ use stage.*
 mod body
 mod head
 mod ends
+mod mouth
 mod weave
+mod coat
 use body.*
 use head.*
 use ends.*
+use mouth.*
 use weave.*
+use coat.*
 
 /// How many models this package makes, what they are called, and how much each coarser level may differ (metres; 0 ends the list).
-pub fn ape_many() -> i32 { 1 }
-pub fn ape_name(k: i32) -> str { "ape" }
-pub fn ape_levels(k: i32) -> [f32; 3] { [0.006, 0.02, 0.0] }
+pub fn ape_many() -> i32 { 4 }
+pub fn ape_name(k: i32) -> str { match k { 0 => "ape", 1 => "ape_coat", 2 => "ape_mane", _ => "ape_wet" } }
+pub fn ape_levels(k: i32) -> [f32; 3] { match k { 0 => [0.005, 0.014, 0.0], 3 => [0.0, 0.0, 0.0], _ => [0.012, 0.03, 0.0] } }
 
 // where the head and the four ends are cut from the trunk, to be fired finer
 const NAPE: vec3 = vec3(0.0, 1.42, 0.45)
 const NAPE_UP: vec3 = vec3(0.0, 0.5, 0.866)
+const OVER: f32 = 0.006             // the trunk reaches this far under both
 const CUFF: vec3 = vec3(0.0, 0.33, 0.0)
 const UP: vec3 = vec3(0.0, 1.0, 0.0)
+/// Faces whose hair is nowhere longer than this go into the coat, the others into the mane.
+const SHORT: f32 = 0.060
 
 fn all_of_it(cell: f32) -> Clay {
-    let skin = glaze(0x2a2624u32, M_HIDE, 0)
+    let skin = glaze(0x242021u32, M_HIDE, 0).glossy(0.5)
     let fur = glaze(0x1d1a19u32, M_PELT, A_CHEST).furred(0.6)
+    let nail = glaze(0x2b2624u32, M_NAIL, A_TIPS).glossy(0.7)
     let mut c = clay(cell, A_PAIRS)
     body(mut c, fur, skin)
-    head(mut c, fur, skin, skin)
-    hands(mut c, fur, skin, skin.of(M_NAIL))
-    feet(mut c, fur, skin, skin.of(M_NAIL))
+    head(mut c, fur, skin, glaze(0x2c1a1au32, M_MOUTH, A_HEAD).glossy(0.6))
+    hands(mut c, fur, skin.inked(0x2a2526u32), nail)
+    feet(mut c, fur, skin.inked(0x2a2526u32), nail)
     c }
-pub fn ape_make(k: i32, mut s: Shape) {
+/// The whole animal, `rough` times as coarse as its skin should be.
+fn figure(mut s: Shape, rough: f32, faces: [i32; 4]) {
     let mut trunk = all_of_it(0.016)
-    trunk.keep(half(NAPE, NAPE_UP))
-    trunk.keep(half(CUFF, UP * -1.0))
-    trunk.fire(mut s, 12000)
-    uncap(mut s, 0usize, NAPE, NAPE_UP, 0.0015)
-    uncap(mut s, 0usize, CUFF, UP, 0.0015)
+    trunk.keep(half(NAPE + NAPE_UP * OVER, NAPE_UP))
+    trunk.keep(half(CUFF - UP * OVER, UP * -1.0))
+    trunk.fire(mut s, faces[0])
+    uncap(mut s, 0usize, NAPE + NAPE_UP * OVER, NAPE_UP, 0.0015)
+    uncap(mut s, 0usize, CUFF - UP * OVER, UP, 0.0015)
     let a = s.indices.len()
-    let mut skull = all_of_it(0.006)
+    let mut skull = all_of_it(0.0045 * rough)
     skull.keep(half(NAPE, NAPE_UP * -1.0))
+    skull.keep(orb(vec3(0.0, 1.62, 0.58), 0.45))
     skull.hush = 0.12
-    skull.fire(mut s, 16000)
+    skull.fire(mut s, faces[1])
     uncap(mut s, a, NAPE, NAPE_UP, 0.0015)
     let b = s.indices.len()
-    let mut ends = all_of_it(0.007)
-    ends.keep(half(CUFF, UP))
-    ends.hush = 0.12
-    ends.fire(mut s, 12000)
+    let one = s.mark()
+    let mut hand = all_of_it(0.0045 * rough)
+    hand.keep(half(CUFF, UP))
+    hand.keep(orb(vec3(0.36, 0.11, 0.38), 0.28))
+    hand.hush = 0.10
+    hand.fire(mut s, faces[2])
+    let mut foot = all_of_it(0.0055 * rough)
+    foot.keep(half(CUFF, UP))
+    foot.keep(orb(vec3(0.23, 0.18, -0.24), 0.34))
+    foot.hush = 0.12
+    foot.fire(mut s, faces[3])
     uncap(mut s, b, CUFF, UP, 0.0015)
+    s.mirror(one, A_PAIRS)
     let n = net(s)
     share_more(mut s, n, 24, |p| if p.y < 0.33 { 0.008 } else if dot3(p - NAPE, NAPE_UP) > 0.0 { 0.014 } else { 0.05 })
     unbend(mut s, 0, A_JAW, AJAR)
     unbend(mut s, 0, A_TIPS, UNFOLD)
-    let m = Mark { corner: 0, index: 0 }
-    s.brush(m, |d| Dab { comb: dir3(vec3(d.n.x * 0.2, -0.8, -0.6)) * 0.7, ..d })
+    coat(mut s, n) }
+pub fn ape_make(k: i32, mut s: Shape) {
+    if k == 0 { figure(mut s, 1.0, [9000, 17000, 4500, 3000]) }
+    else if k == 3 { mouth(mut s)
+        eyes(mut s) }
+    else { figure(mut s, 1.8, [7000, 5000, 1200, 1000])
+        shear(mut s, if k == 1 { 0.003 } else { SHORT }, if k == 1 { SHORT } else { 1.0 }) }
 }

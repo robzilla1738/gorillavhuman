@@ -1,0 +1,120 @@
+//! Hair and paint: how long and how dense hair grows at every place, which way it lies, where it has gone silver, and the colours of skin and hair.
+//! In a corner of the pelt `fur` is the length (1 is `HAIR_LONG` metres), `gloss` how dense it stands and `thin` the share of silver hairs.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+use crate.weave.*
+
+/// The longest hair, in metres. The shells in packages/view and shaders/fur count with it too.
+pub const HAIR_LONG: f32 = 0.16
+
+fn is_of(bone: i32, kind: i32) -> bool { bone == kind || kind >= A_PAIRS && bone == kind + 1 }
+/// How long hair is at a place of the left side that faces `n` and hangs on `bone`, in metres.
+fn grown(bone: i32, p: vec3, n: vec3) -> f32 {
+    let back = sat(0.5 - 0.5 * n.z)
+    let out = sat(0.5 + 0.5 * n.x)
+    if bone == A_PELVIS { return 0.050 }
+    if bone == A_WAIST { return blend(0.036, 0.050, ramp(-0.6, 0.2, n.y)) }
+    if bone == A_CHEST { return blend(0.026, 0.052, ramp(-0.5, 0.3, n.y - n.z * 0.3)) }
+    if is_of(bone, A_CLAV) { return 0.056 }
+    if bone == A_NECK { return blend(0.030, 0.052, ramp(-0.2, 0.5, n.y)) }
+    if bone == A_HEAD || bone == A_BROW || bone == A_LIP { let crown = ramp(1.70, 1.82, p.y)
+        let side = blend(0.030, 0.044, ramp(1.62, 1.45, p.y))
+        return blend(side, 0.046, crown) * ramp(0.016, 0.060, sqrt(dot3(p - vec3(0.182, 1.600, 0.545), p - vec3(0.182, 1.600, 0.545)))) * ramp(0.79, 0.66, p.z - ramp(1.64, 1.74, p.y) * 0.05) }
+    if bone == A_JAW { return 0.040 * ramp(0.76, 0.62, p.z) + 0.006 }
+    if is_of(bone, A_ARM) { return (0.066 + 0.026 * ramp(1.10, 0.78, p.y)) * (0.62 + 0.45 * back + 0.25 * out) }
+    if is_of(bone, A_FOREARM) { return blend(0.034, 0.108, ramp(0.33, 0.66, p.y)) * (0.45 + 0.60 * back + 0.25 * out) }
+    if is_of(bone, A_HAND) { return 0.026 * ramp(0.12, 0.30, p.y) * ramp(-0.3, 0.3, n.z + n.x * 0.4) }
+    if is_of(bone, A_THIGH) { return 0.066 * (0.60 + 0.45 * out) }
+    if is_of(bone, A_SHIN) { return blend(0.034, 0.066, ramp(0.16, 0.44, p.y)) * (0.75 + 0.45 * back) }
+    if is_of(bone, A_FOOT) { return 0.030 * ramp(0.07, 0.15, p.y) * ramp(-0.24, -0.34, p.z) }
+    0.0
+}
+/// Which way it lies there.
+fn combed(bone: i32, p: vec3, n: vec3) -> vec3 {
+    if bone == A_PELVIS || bone == A_WAIST { return dir3(vec3(0.10 + 0.25 * sat(n.x), -0.30 - 0.9 * sat(1.0 - n.y), -0.80)) }
+    if bone == A_CHEST { return dir3(vec3(0.22 * sat(n.x) + 0.10, -0.25 - 0.9 * sat(1.0 - n.y), -0.75)) }
+    if is_of(bone, A_CLAV) { return dir3(vec3(0.55, -0.55, -0.60)) }
+    if bone == A_NECK { return dir3(vec3(0.20, -0.45, -0.85)) }
+    if bone == A_HEAD || bone == A_BROW || bone == A_LIP { let crown = ramp(1.62, 1.78, p.y)
+        let rear = ramp(0.62, 0.44, p.z)
+        return dir3(blend3(vec3(0.22, -0.55, -0.80), vec3(0.10, blend(0.55, -0.45, rear), -0.85), crown)) }
+    if bone == A_JAW { return dir3(vec3(0.20, -0.75, -0.65)) }
+    if is_of(bone, A_ARM) { return dir3(vec3(0.10 + 0.15 * n.x, -1.0, -0.30)) }
+    if is_of(bone, A_FOREARM) { return dir3(vec3(0.12, 0.10, -1.0)) }
+    if is_of(bone, A_HAND) { return dir3(vec3(0.55, 0.35, -0.50)) }
+    if is_of(bone, A_THIGH) { return dir3(vec3(0.10, -0.85, -0.50)) }
+    if is_of(bone, A_SHIN) { return dir3(vec3(0.05, -0.90, -0.40)) }
+    dir3(vec3(0.10, -0.60, 0.50))
+}
+/// The silver saddle: from behind the shoulders over the back to the hips, thinning down flanks and thighs.
+fn silver_at(p: vec3, arm: f32) -> f32 {
+    let rough = noise3(p * 7.0, 31u32) * 0.10 + noise3(p * 19.0, 32u32) * 0.05 - 0.075
+    let low = blend(1.02, 0.70, ramp(0.05, -0.48, p.z))
+    let s = ramp(0.24, -0.06, p.z + rough) * ramp(low - 0.10, low + 0.20, p.y + rough * 1.3)
+    s * (1.0 - arm) * (1.0 - 0.35 * ramp(-0.58, -0.76, p.z)) }
+
+/// Paints all corners. What the clay made bare stays bare; hair gets shorter toward it.
+pub fn coat(mut s: Shape, n: Net) {
+    let many = n.at.len()
+    let mut v: Vec<f32> = Vec.with_capacity(many * 3usize)
+    let mut lie: Vec<f32> = Vec.with_capacity(many * 3usize)
+    for _ in 0usize..many * 3usize { v.push(0.0)
+        lie.push(0.0) }
+    for i in 0usize..n.spot.len() { let at = n.spot[i].to_usize() * 3usize
+        let p = s.at(i.to_i32())
+        let w = s.way(i.to_i32())
+        let flip = if p.x < 0.0 { -1.0 } else { 1.0 }
+        let q = vec3(p.x * flip, p.y, p.z)
+        let m = vec3(w.x * flip, w.y, w.z)
+        let k = i * 9usize
+        let much = split4(s.corners[k + 7usize])
+        let all = [much.x, much.y, much.z, much.w]
+        let mut long = 0.0
+        let mut way = vec3(0.0)
+        let mut arm = 0.0
+        for j in 0u32..4u32 { let b = ((s.corners[k + 6usize] >> (j * 8u32)) & 255u32).to_i32()
+            let u = all[j.to_usize()]
+            if u <= 0.0 { continue }
+            long += grown(b, q, m) * u
+            way = way + combed(b, q, m) * u
+            if is_of(b, A_ARM) || is_of(b, A_FOREARM) { arm += u }
+            if is_of(b, A_CLAV) { arm += u * 0.5 } }
+        let bare = (s.corners[k + 5usize] & 255u32).to_i32() != M_PELT
+        v[at] = if bare { 0.0 } else { long / HAIR_LONG }
+        v[at + 1usize] = if bare { 0.0 } else { blend(0.55, 1.0, ramp(-0.5, 0.0, m.y - m.z * 0.4 + 0.25 * m.x)) }
+        v[at + 2usize] = silver_at(q, sat(arm * 1.4))
+        lie[at] = way.x * flip
+        lie[at + 1usize] = way.y
+        lie[at + 2usize] = way.z }
+    n.blur(mut v, 3usize, 16, |p| if dot3(p - vec3(0.0, 1.42, 0.45), vec3(0.0, 0.5, 0.866)) > 0.0 || p.y < 0.33 { 0.012 } else { 0.030 })
+    n.blur(mut lie, 3usize, 24, |p| if p.y < 0.33 { 0.02 } else { 0.06 })
+    for i in 0usize..n.spot.len() { let at = n.spot[i].to_usize() * 3usize
+        let p = s.at(i.to_i32())
+        let w = s.way(i.to_i32())
+        let k = i * 9usize
+        let c = split4(s.corners[k + 4usize])
+        let m = split4(s.corners[k + 5usize])
+        let mat = (s.corners[k + 5usize] & 255u32).to_i32()
+        let way = vec3(lie[at], lie[at + 1usize], lie[at + 2usize])
+        let flat = dir3(way - w * dot3(way, w))
+        let along = flat * 0.82
+        let blot = noise3(p * 9.0, 41u32) * 0.6 + noise3(p * 31.0, 42u32) * 0.4
+        if mat == M_PELT { let crown = ramp(1.70, 1.80, p.y + blot * 0.06 - 0.03) * ramp(0.30, 0.44, p.z)
+            let nape = ramp(1.30, 1.55, p.y) * (1.0 - crown)
+            let ink = blend3(blend3(ink3(0x221e1cu32), ink3(0x2d231cu32), nape * 0.8), ink3(0x6b3c22u32), crown) * (0.80 + 0.40 * blot)
+            s.corners[k + 4usize] = pack4(ink.x, ink.y, ink.z, c.w)
+            s.corners[k + 5usize] = M_PELT.to_u32() | (byte(v[at]) << 8u32) | (byte(v[at + 1usize]) << 16u32) | (byte(v[at + 2usize]) << 24u32) }
+        else { let ink = c.xyz * (0.82 + 0.36 * blot)
+            s.corners[k + 4usize] = pack4(ink.x, ink.y, ink.z, c.w)
+            s.corners[k + 5usize] = mat.to_u32() | (byte(v[at]) << 8u32) | (byte(m.z) << 16u32) | (byte(m.w) << 24u32) }
+        s.corners[k + 8usize] = pack_comb(along, 0.0) } }
+/// Leaves only the faces that carry hair, and of those only the ones whose longest lies between `from` and `to` metres.
+pub fn shear(mut s: Shape, from: f32, to: f32) {
+    let mut keep: Vec<u32> = Vec.new()
+    for f in 0usize..s.indices.len() / 3usize { let mut most = 0.0
+        for k in 0usize..3usize { most = max(most, split4(s.corners[s.indices[f * 3usize + k].to_usize() * 9usize + 5usize]).y * HAIR_LONG) }
+        if most >= from && most < to { for k in 0usize..3usize { keep.push(s.indices[f * 3usize + k]) } } }
+    s.indices.clear()
+    for i in 0usize..keep.len() { s.indices.push(keep[i]) } }

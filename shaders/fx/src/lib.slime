@@ -225,7 +225,7 @@ pub fn puff(v: Puff, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
 
 @copy
 pub struct Blot { @builtin(position) pub clip: vec4, @location(0) pub uv: vec2, @location(1) @interpolate(flat) pub own: vec2 }
-/// A thick cloud throws a shadow: a card across the sun's way, full of holes that differ in every frame.
+/// A thick cloud throws a shadow: a card across the sun's way, whole where it is thick and full of holes at its rim. As it thins the rim moves inward.
 @gpu(vertex)
 pub fn puff_shadow(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs) -> Blot {
     if b.y < 0.14 || a.w < 0.25 { return Blot { clip: GONE, uv: vec2(0.0), own: vec2(0.0) } }
@@ -242,7 +242,7 @@ pub fn puff_shadow(@builtin(vertex_index) i: u32, @location(7) a: vec4, @locatio
 @gpu(fragment)
 pub fn puff_dark(v: Blot, @binding(0, 0) @uniform f: Frame, @binding(0, 11) six_a: texture2d<f32>, @binding(0, 5) soft: sampler) -> @location(0) vec4 {
     let a = six_a.sample(soft, v.uv).w
-    if a * ramp(0.0, 0.5, a - v.own.y) * v.own.x < grain(v.clip.xy, f.jitter.z) { discard() }
+    if a * ramp(0.0, 0.5, a - v.own.y) * v.own.x < 0.28 + 0.30 * grain(v.clip.xy, f.jitter.z) { discard() }
     vec4(0.0) }
 
 // ---------------------------------------------------------------- specks: a burst of them is one instance, its card knows where each is

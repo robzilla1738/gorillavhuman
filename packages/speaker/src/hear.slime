@@ -8,6 +8,7 @@
 //! - 106, what some of them are at together: 0 or 1, what (W_*), how far it is, x y z, for how long
 //! - 103, how loud everything is to be, 0..1
 //! - 104, another line of a menu is chosen: which
+//! - 107, music level relative to the rest of the mix, 0..1
 use kit.*
 use stage.*
 use crate.tone.*
@@ -27,13 +28,14 @@ pub struct Mind { pub now: Now, pub told: bool, pub luck: u32, again: f32, idle:
     /// His hands on his chest: 1 just now; how many in this row, and how long since the last. And 0..1 how deep he is under those who hang on him.
     pub drum: f32, row: i32, rest: f32, pub buried: f32,
     /// How hot the fight is, 0..1; whether he rages; how loud everything is to be; seconds until he roars that he has won.
-    pub heat: f32, pub wild: bool, pub loud: f32, won: f32, joy: f32, cheer: f32,
+    pub heat: f32, pub wild: bool, pub loud: f32, pub music: f32, won: f32, joy: f32, cheer: f32,
     /// How much he has just done, 0..1, and when his heart beats next.
     worn: f32, heart: f32,
     /// How many usually run, what is left of the cry with which they all went at him, and when they can do it again.
     usual: f32, pub surge: f32, hoarse: f32, d: Dice }
 pub fn open_mind(mut m: Mind, seed: u32) { m.d = dice(seed ^ 0x3c1u32)
     m.loud = 1.0
+    m.music = 0.7
     m.now = Now { eye: vec3(0.0, 2.0, -7.0), yaw: 0.0, ape: vec3(0.0), doing: 0, speed: 0.0, rage: 0.0, breath: 0.0, health: 1.0, clinging: 0.0, standing: 0.0, fear: 0.0, near_: 0.0, running: 0.0, middle: vec3(0.0), wide: 12.0, combo: 0.0, slow: 0.0, screen: 0, over: 0 }
     m.idle = 4.0 }
 
@@ -54,7 +56,7 @@ fn shuffle(mut w: World, luck: u32) { w.mind.luck = luck | 1u32
 @no_alloc
 pub fn listen(mut w: World, m: [f32]) { let mut i = 0usize
     while i < m.len() { let kind = m[i].trunc_i32()
-        let n = match kind { 100 => NOW, 101 => 7usize, 102 => 10usize, 103 | 104 => 1usize, 105 | 106 => 7usize, _ => 10usize }
+        let n = match kind { 100 => NOW, 101 => 7usize, 102 => 10usize, 103 | 104 | 107 => 1usize, 105 | 106 => 7usize, _ => 10usize }
         let a = i + 1usize
         if a + n > m.len() { return }
         match kind {
@@ -73,6 +75,7 @@ pub fn listen(mut w: World, m: [f32]) { let mut i = 0usize
             102 => { begins(mut w, m[a].trunc_i32(), m[a + 1usize].trunc_i32(), sane(m[a + 2usize]), three(m, a + 3usize), three(m, a + 6usize), sane(m[a + 9usize])) },
             103 => { w.mind.loud = sat(sane(m[a])) },
             104 => { w.mind.tap = true },
+            107 => { w.mind.music = sat(sane(m[a])) },
             105 => w.gear.told(m[a].trunc_i32(), m[a + 1usize].trunc_i32(), three(m, a + 2usize), sane(m[a + 5usize]), sane(m[a + 6usize])),
             106 => { let i = m[a].trunc_i32()
                 if i == 0 || i == 1 { w.arena.works(i.to_usize(), m[a + 1usize].trunc_i32(), m[a + 2usize].trunc_i32(), three(m, a + 3usize), sane(m[a + 6usize])) } },
@@ -92,6 +95,8 @@ fn changed(mut w: World, doing: i32) { w.arena.he_begins(doing, w.mind.now)
 /// Something happened.
 @no_alloc
 fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, size: f32, on: i32) {
+    // Falls and glances already have a collision sound. Only a scoring blow gets a crack.
+    if kind == E_HIT && power < 0.25 { return }
     w.arena.sees(mut w.people, kind, at, power, who, w.mind.now)
     match kind {
         E_STEP => step(mut w.bank, at, power, who),
@@ -100,18 +105,21 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
             let u = w.mind.d.unit()
             let wild = w.mind.wild
             // not every blow costs him a cry: a throat that never rests is not heard any more
-            if u < 0.62 || power > 0.9 { cry(mut w, if wild && u < 0.13 { C_SCREAM } else if power > 0.9 || wild && u < 0.4 { C_BARK } else { C_GRUNT }, 0.45 + 0.6 * u) } },
+            if u < 0.45 || power > 0.9 { cry(mut w, if wild && u < 0.13 { C_SCREAM } else if power > 0.9 || wild && u < 0.4 { C_BARK } else { C_GRUNT }, 0.45 + 0.6 * u) } },
         E_HIT => { // of several who are swept away together the first is the blow
-            let g = 1.0 / (1.0 + 0.7 * w.mind.hits)
-            w.mind.hits = min(w.mind.hits + 1.0, 5.0)
-            w.mind.thump = max(w.mind.thump, 0.4 + 0.6 * power)
-            w.mind.storm += 0.25 + 0.5 * power
-            hit(mut w.bank, at, power, g / sqrt(1.0 + 0.10 * w.mind.storm), 1.0 + 0.4 * w.mind.storm)
+            let weight = ramp(0.25, 0.75, power)
+            let g = 1.0 / (1.0 + 1.25 * w.mind.hits)
+            w.mind.hits = min(w.mind.hits + 0.3 + 0.7 * weight, 5.0)
+            w.mind.thump = max(w.mind.thump, power * g)
+            w.mind.storm += power
+            if weight < 0.2 || g < 0.35 {
+                if g > 0.25 { crash(mut w.bank, at, power, g * 1.5) }
+            } else { hit(mut w.bank, at, power, g / sqrt(1.0 + 0.10 * w.mind.storm), 1.0 + 0.4 * w.mind.storm) }
             if on >= 0 { against(mut w.bank, at, power, on) }
             if who >= 0 && who < 100 { let fast = len3(way) > 0.1 && power > 0.45
                 let u = w.mind.d.unit()
                 if fast && u < 0.4 && w.mind.flying < 3.0 { w.mind.flying += 1.0
-                    w.people.say(U_FLY, who, size, at, way * (7.0 + 9.0 * power) + vec3(0.0, 3.0, 0.0), power) } else if g > 0.4 { w.people.say(U_OOF, who, size, at, way * 4.0, power) } } },
+                    w.people.say(U_FLY, who, size, at, way * (7.0 + 9.0 * power) + vec3(0.0, 3.0, 0.0), power) } else if g > 0.55 && power > 0.36 { w.people.say(U_OOF, who, size, at, way * 4.0, power) } } },
         E_SLAM => { w.mind.thump = 1.0
             slam(mut w.bank, at, power)
             cry(mut w, C_BARK, 0.9)
@@ -159,7 +167,9 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
             w.people.say(if power < 0.25 { if u < 0.7 { U_BATTLE } else { U_TAUNT } } else if power < 0.6 { U_WARN } else { U_PANIC }, who, size, at, vec3(0.0), sat(0.5 + way.y * 0.5)) },
         E_OUT => {},
         E_CHARGE => { w.mind.hoots = 0
-            cry(mut w, C_BARK, 1.0) },
+            rush(mut w.bank, at, power)
+            let call = if w.mind.d.luck(0.55) { C_SNORT } else { C_BARK }
+            cry(mut w, call, 0.82) },
         E_BREAK => shatter(mut w.bank, at, power, who),
         E_KNOCK => { knock(mut w.bank, at, power, who)
             if on >= 0 { against(mut w.bank, at, power * 0.7, on) } },
@@ -208,8 +218,8 @@ fn begins(mut w: World, who: i32, what: i32, size: f32, at: vec3, vel: vec3, fea
     w.arena.at[k] = at
     let u = w.mind.d.unit()
     match what {
-        S_FLEE => { if u < 0.5 { w.people.say(U_PANIC, who, size, at, vel, fear) } else if u < 0.66 { w.people.say(U_QUIT, who, size, at, vel, 0.7) } },
-        S_ATTACK => { if u < 0.35 { w.people.say(U_EFFORT, who, size, at, vel, 0.8) } else if u < 0.45 { w.people.say(U_BATTLE, who, size, at, vel, 0.8) } },
+        S_FLEE => { if u < 0.16 { w.people.say(U_PANIC, who, size, at, vel, fear) } else if u < 0.22 { w.people.say(U_QUIT, who, size, at, vel, 0.7) } },
+        S_ATTACK => { if u < 0.18 { w.people.say(U_EFFORT, who, size, at, vel, 0.8) } else if u < 0.22 { w.people.say(U_BATTLE, who, size, at, vel, 0.8) } },
         S_HELD => w.people.say(U_HELD, who, size, at, vel, 1.0),
         S_DOWN => { if u < 0.3 && was == S_FLY { w.people.say(U_GROAN, who, size, at, vel, 0.5) } },
         S_RISE => { if u < 0.4 { w.people.say(U_GROAN, who, size, at, vel, 0.3) } },

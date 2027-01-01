@@ -234,3 +234,37 @@ test "a fight begins on its feet" {
     assert s.standing == 100
     assert s.over == 0
     assert g.log.mended == 0 }
+
+test "ground attacks keep a run moving and release back into the charge" {
+    let mut g = no_sim()
+    let mut s = no_stage()
+    begin_fight(mut g, mut s, 7u32)
+    for act in [G_SWIPE, G_GRAB, G_THROW, G_SLAM, G_ROAR, G_SHAKE] {
+        g.king = new_king()
+        g.king.vel = vec2(0.0, 10.0)
+        begin(mut g, G_CHARGE, 0)
+        if act == G_THROW { g.king.hold = 0 }
+        let mut w = no_wish()
+        w.go = vec2(0.0, 1.0)
+        w.run = true
+        w.swipe = act == G_SWIPE
+        w.grab = act == G_GRAB || act == G_THROW
+        w.slam = act == G_SLAM
+        w.roar = act == G_ROAR
+        w.shake = act == G_SHAKE
+        listen_to(mut g, w)
+        rule_king(mut g, mut s, w, 0.016)
+        assert g.king.act == act
+        for _ in 0..7 { rule_king(mut g, mut s, w, 0.05) }
+        assert g.king.pos.y > 2.4 && g.king.vel.y > 6.0
+        if act == G_SLAM {
+            for _ in 0..4 { rule_king(mut g, mut s, w, 0.05) }
+            assert g.king.told && g.king.vel.y > 3.0
+            let hit = g.king.slam_at
+            rule_king(mut g, mut s, w, 0.05)
+            assert hit.z == g.king.slam_at.z }
+        g.king.since = ape_act(act, 0).long
+        for _ in 0..4 { rule_king(mut g, mut s, w, 0.05) }
+        assert g.king.act == G_CHARGE || g.king.act == G_HOLD
+        assert g.king.vel.y > 7.0 }
+}

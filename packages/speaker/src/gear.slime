@@ -14,12 +14,12 @@ const WALTZ: [i32; 100] = [69, 2, 72, 2, 77, 2, 76, 1, 77, 1, 76, 1, 74, 1, 72, 
 /// Bass and the two notes on the second and third beat, for each bar.
 const UMPA: [i32; 48] = [41, 57, 60, 36, 57, 60, 36, 58, 64, 43, 58, 64, 36, 58, 64, 43, 58, 64, 41, 57, 60, 36, 57, 60, 41, 57, 60, 36, 57, 60, 46, 58, 62, 41, 58, 62, 41, 57, 60, 36, 58, 64, 41, 57, 60, 41, 57, 60]
 @copy struct Pipe5 { f: f32, p: f32, q: f32, now: f32, want: f32 }
-struct Organ { pipe: [Pipe5; 5], i: usize, left: f32, beat: i32, t: f32, speed: f32, seat: Seat, wind: Sway, s: Sieve, push: f32 }
+struct Organ { pipe: [Pipe5; 5], i: usize, left: f32, beat: i32, t: f32, speed: f32, seat: Seat, wind: Sway, s: Sieve, push: f32, level: f32 }
 // ---------------------------------------------------------------- the truck
 struct Truck { speed: f32, step: i32, old: f32, at: vec3, vel: vec3, turn: f32, p: f32, fire: i32, s: [Sieve; 5], rev: f32, loud: f32, now: f32, bent: f32, seat: Seat, honk: f32, press: i32, since: f32, hp: [f32; 2], horn_now: f32, h: [Sieve; 2], strong: f32, shake: Sway, hub: f32, hubs: i32 }
 pub struct Gear { organ: Organ, truck: Truck, x: [f32; 64], z: u32, creak: f32, lean: f32, lean_old: f32, lean_at: vec3 }
 pub fn open_gear(mut g: Gear, seed: u32) { g.z = (seed ^ 0x3a7u32) | 1u32
-    g.organ.seat = seat(vec3(19.5, 3.0, 28.8), 13.0, 0.7)
+    g.organ.seat = seat(vec3(19.5, 3.0, 28.8), 7.0, 0.42)
     g.truck.seat = seat(vec3(0.0), 15.0, 0.6)
     g.truck.old = 9.0
     g.lean_old = 9.0 }
@@ -55,7 +55,8 @@ impl Gear {
         self.truck.strong = power }
 
     @no_alloc
-    pub fn tick(mut self, e: Ears, mut b: Bank, mut bus: Bus) {
+    pub fn tick(mut self, e: Ears, mut b: Bank, mut bus: Bus, music: f32) {
+        self.organ.level += (music - self.organ.level) * tick_follow(0.04)
         self.play_organ(e, mut bus)
         self.drive(e, mut b, mut bus)
         // a tower that leans is never quite silent
@@ -79,7 +80,7 @@ impl Gear {
             self.next_eighth() }
         let high = exp(0.34 * log(max(pace, 0.1)))
         let wander = self.organ.wind.next(3.0, white(mut self.z))
-        let air = sat(r * 2.5)
+        let air = sat(r * 2.5) * self.organ.level * 0.38
         for i in 0usize..TICK { self.x[i] = 0.0 }
         for k in 0usize..5usize { let v = self.organ.pipe[k]
             // no two pipes agree, and the wind shakes them all
@@ -88,7 +89,7 @@ impl Gear {
             let mut q = v.q
             let g = v.now
             let to = g + (v.want - g) * tick_follow(if v.want > g { 0.012 } else { 0.035 })
-            let (reed, octave, loud) = if k < 2usize { (0.30, 0.28, 0.20) } else { (0.10, 0.35, if k == 2usize { 0.24 } else { 0.11 }) }
+            let (reed, octave, loud) = if k < 2usize { (0.22, 0.16, 0.15) } else { (0.10, 0.35, if k == 2usize { 0.24 } else { 0.11 }) }
             for i in 0usize..TICK { let n = (g + (to - g) * i.to_f32() * PART) * loud * air
                 p += d
                 if p >= 1.0 { p -= 1.0 }

@@ -30,12 +30,14 @@ pub const C_LOUD: i32 = 13
 pub const C_PICTURE: i32 = 14
 pub const C_WORDS: i32 = 15
 pub const C_FULL: i32 = 16       // fill the screen: the page itself does it
+pub const C_MUSIC: i32 = 17
 pub const C_LESS: i32 = 100      // added to one of the settings: its arrow to the left
 pub const C_MORE: i32 = 200
+pub const C_LEVEL: i32 = 300     // tap on a meter: add 100 for each step, plus the setting
 
 /// What the player has set, kept between visits.
-@copy pub struct Tuning { pub look: i32, pub invert: bool, pub shake: i32, pub loud: i32, pub picture: i32, pub words: bool }   // look 1..10, shake 0 none 1 gentle 2 full, loud 0..10, picture -1 by itself, 0..3
-pub fn first_tuning() -> Tuning { Tuning { look: 5, invert: false, shake: 2, loud: 8, picture: -1, words: false } }
+@copy pub struct Tuning { pub look: i32, pub invert: bool, pub shake: i32, pub loud: i32, pub music: i32, pub picture: i32, pub words: bool }   // look 1..10, shake 0 none 1 gentle 2 full, loud and music 0..10, picture -1 by itself, 0..3
+pub fn first_tuning() -> Tuning { Tuning { look: 5, invert: false, shake: 2, loud: 8, music: 7, picture: -1, words: false } }
 
 /// 0 D, 1 C, 2 B, 3 A, 4 S
 pub fn grade(t: Tally) -> i32 { if !t.won { return if t.out >= 80 { 1 } else { 0 } }

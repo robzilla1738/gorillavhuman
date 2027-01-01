@@ -254,6 +254,10 @@ fn go_to(mut g: Game, screen: i32) { g.board.screen = screen
     g.board.chosen = menu_line(screen, 0, g.board.full) }
 
 // ---------------------------------------------------------------- what was chosen
+/// Tapping a meter sets it directly. Keys and arrows change it by one step.
+fn adjusted(what: i32, value: i32, least: i32) -> i32 {
+    let level = if what >= C_LEVEL { (what - C_LEVEL) / 100 } else if what >= C_LESS && what < C_MORE { value - 1 } else { value + 1 }
+    clamp(level, least, 10) }
 fn choose(mut g: Game, mut l: Link, what: i32) {
     if what == C_NONE || g.pending != C_NONE && g.pending != C_DREAM { return }
     let mut t = g.board.tuning
@@ -275,10 +279,11 @@ fn choose(mut g: Game, mut l: Link, what: i32) {
                 go_to(mut g, SCREEN_FIGHT) } else { g.pending = what } },
         C_AGAIN => { g.pending = what },
         C_LEAVE => { g.pending = what },
-        C_LOOK => { t.look = clamp(t.look + (if more == 0 { 1 } else { more }), 1, 10) },
+        C_LOOK => { t.look = adjusted(what, t.look, 1) },
         C_INVERT => { t.invert = !t.invert },
         C_SHAKE => { t.shake = wrap_i(t.shake + (if more == 0 { 1 } else { more }), 3) },
-        C_LOUD => { t.loud = clamp(t.loud + (if more == 0 { 1 } else { more }), 0, 10) },
+        C_LOUD => { t.loud = adjusted(what, t.loud, 0) },
+        C_MUSIC => { t.music = adjusted(what, t.music, 0) },
         C_PICTURE => { t.picture = wrap_i(t.picture + 1 + (if more == 0 { 1 } else { more }), 5) - 1 },
         C_WORDS => { t.words = !t.words },
         _ => {},
@@ -317,6 +322,8 @@ fn menus(mut g: Game, mut l: Link) {
     if g.hands.no || g.hands.pause && screen != SCREEN_END { match screen { 2 => choose(mut g, mut l, C_RESUME), 4 => choose(mut g, mut l, C_BACK), 3 => choose(mut g, mut l, C_LEAVE), _ => {} } } }
 /// What a press of Enter or of the mouse would do right now, for what the browser allows only in that moment.
 fn about_to(g: Game) -> i32 { if g.hands.hand == HAND_PAD { return ARM_NONE }
+    // A finger has no hover. A tap on the previous menu must not arm full screen here.
+    if g.hands.hand == HAND_TOUCH && g.board.chosen != C_FULL { return ARM_NONE }
     if g.board.screen == SCREEN_FIGHT { return if g.hands.locked || g.hands.hand != HAND_KEYS { ARM_NONE } else { ARM_HOLD } }
     let what = if g.hands.by_mouse { let scale = g.board.wide / max(g.wide, 1).to_f32()
         under(g.card.hud, g.hands.pointer.x * scale, g.hands.pointer.y * scale) % 100 } else { g.board.chosen }
@@ -365,7 +372,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
         g.camera.turn(turned_, g.board)
         if aiming(g.hands) { g.camera.still = 0.0 } }
     let p = plan(g.board)
-    let w = if g.board.screen == SCREEN_TITLE && !q.go { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else if g.board.screen == SCREEN_FIGHT && g.stage.over == 0 { wish(g.hands, p, g.camera.yaw, g.camera.pitch, g.stage.ape.yaw) } else { no_wish() }
+    let w = if g.board.screen == SCREEN_TITLE && !q.go { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else if g.board.screen == SCREEN_FIGHT && g.stage.over == 0 { wish(g.hands, p, g.camera.yaw, g.camera.pitch, g.stage.ape) } else { no_wish() }
     play_on(mut g, w, dt)
     if q.hold > 0 || g.board.screen == q.screen { hold_trial(q, mut g.stage) }
     pose(q, mut g.stage, mut g.poses, mut g.men)
@@ -384,7 +391,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
         let on = if stands(g) { 0.0 } else { dt }
         look(mut g, w, on) }
     shake_pad(mut g, mut l, dt)
-    ear_level(mut g.ear, if g.board.mute { 0.0 } else { g.board.tuning.loud.to_f32() * 0.1 })
+    ear_level(mut g.ear, if g.board.mute { 0.0 } else { g.board.tuning.loud.to_f32() * 0.1 }, g.board.tuning.music.to_f32() * 0.1)
     ear_line(mut g.ear, g.board.chosen)
     hear_stage(mut g.ear, mut l, g.stage, g.eye, g.board.screen, dt)
     let m = mood(g.camera, g.stage)
@@ -427,7 +434,8 @@ fn play_on(mut g: Game, w: Wish, dt: f32) {
             v.go = w.go
             v.yaw = w.yaw
             v.pitch = w.pitch
-            v.run = w.run }
+            v.run = w.run
+            v.brake = w.brake }
         fight(mut g.sim, mut g.stage, v, h)
         watch(mut g.board.count, g.stage, h)
         sum += g.stage.dt
@@ -473,7 +481,7 @@ fn write_board(mut g: Game, dt: f32) {
     g.board.known = learnt(mut g.card.hud, g.board.known)
     g.board.full = g.hands.full
     g.board.caps = g.hands.caps
-    g.board.stick = g.hands.stick
+    g.board.stick = g.hands.stick * (g.board.wide / max(g.hands.wide, 1.0))
     g.board.stick_on = g.hands.stick_on
     g.board.charging = g.hands.charging
     g.board.holding = g.sim.king.hold >= 0

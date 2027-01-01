@@ -27,8 +27,10 @@ pub fn draw_pause(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     k.fade = 1.0
 }
 
-/// Where the first line of the settings begins, and how high each is: they move together where the window is low, so that the last one is still on it.
-fn tuning_rows(p: Plan, full: i32) -> vec2 { let count = if full >= 0 { 8.15 } else { 7.15 }
+/// On a sideways phone put the audio and display options beside the controls.
+fn split(p: Plan) -> bool { p.low && p.w >= 680.0 * p.u }
+fn rows(p: Plan, full: i32) -> f32 { if split(p) { 5.15 } else if full >= 0 { 9.15 } else { 8.15 } }
+fn tuning_rows(p: Plan, full: i32) -> vec2 { let count = rows(p, full)
     let head = (if p.low { 52.0 } else { 92.0 }) * p.u
     let n = min(row(p), (p.h - head - 30.0 * p.u) / count)
     vec2((p.h + head - n * count) * 0.5, n) }
@@ -41,18 +43,24 @@ pub fn draw_tuning(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     let y = r.x
     let n = r.y
     let _ = k.text("SETTINGS", x, y - (if p.low { 34.0 } else { 62.0 }) * u, loud((if p.low { 34.0 } else { 58.0 }) * u, bone(), 0.0))
-    let far = if p.narrow { p.w - 2.0 * x } else { 470.0 * u }
-    for i in 0..8 { let what = menu_line(SCREEN_TUNING, i, b.full)
+    let two = split(p)
+    let half = p.w * 0.5
+    let gap = 24.0 * u
+    let far = if two { half - x - gap } else if p.narrow { p.w - 2.0 * x } else { min(470.0 * u, p.w - 2.0 * x) }
+    for i in 0..9 { let what = menu_line(SCREEN_TUNING, i, b.full)
         if what == C_NONE { break }
-        let at = y + n * (i.to_f32() + 0.35) + (if what == C_BACK { n * 0.3 } else { 0.0 })
+        let right = two && i >= 4 && what != C_BACK
+        let x = if right { half + gap } else { x }
+        let line = if two && what == C_BACK { 4 } else if right { i - 4 } else { i }
+        let at = y + n * (line.to_f32() + 0.35) + (if what == C_BACK { n * 0.3 } else { 0.0 })
         if what == C_BACK { m.line(mut k, b, p, what, "DONE", x, at, 320.0 * u, n, 1.0)
             continue }
         let warm = m.warm(what, b.chosen == what, b.dt)
         m.place(what, x - 16.0 * u, at - n * 0.5, x + far, at + n * 0.5)
         k.slab_at(x + 2.5 * u, at, 5.0 * u, 18.0 * u * warm, 0.0, 0.0, 0.25, amber(), warm)
-        let mut c = calm(13.5 * u, blend3(ash(), bone(), warm), 0.0)
+        let mut c = calm((if far < 280.0 * u { 12.0 } else { 13.5 }) * u, blend3(ash(), bone(), warm), 0.0)
         c.air = 12.0
-        let _ = k.text(match what { 10 => "LOOK SPEED", 11 => "INVERT LOOK", 12 => "CAMERA SHAKE", 13 => "VOLUME", 14 => "QUALITY", 15 => "CAPTIONS", _ => "FULL SCREEN" }, x + 14.0 * u * warm, at, c)
+        let _ = k.text(match what { 10 => "LOOK SPEED", 11 => "INVERT LOOK", 12 => "CAMERA SHAKE", C_LOUD => if far < 310.0 * u { "MASTER" } else { "MASTER VOLUME" }, C_MUSIC => "MUSIC", 14 => "QUALITY", 15 => "CAPTIONS", _ => "FULL SCREEN" }, x + 14.0 * u * warm, at, c)
         setting(mut m, mut k, b, p, what, x + far, at, n, warm) }
     k.fade = 1.0
 }
@@ -60,18 +68,20 @@ pub fn draw_tuning(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
 fn setting(mut m: Menu, mut k: Ink, b: Board, p: Plan, what: i32, x: f32, y: f32, n: f32, warm: f32) {
     let u = p.u
     let t = b.tuning
-    let wide = (if p.narrow { 124.0 } else { 150.0 }) * u
+    let wide = (if p.narrow || p.low { 124.0 } else { 150.0 }) * u
     let mid = x - wide * 0.5 - 14.0 * u
     let ink = blend3(ash(), amber(), warm)
-    if what == C_LOOK || what == C_LOUD { let v = if what == C_LOOK { t.look } else { t.loud }
+    let meter = what == C_LOOK || what == C_LOUD || what == C_MUSIC
+    if meter { let v = match what { C_LOOK => t.look, C_MUSIC => t.music, _ => t.loud }
         for i in 0..10 { k.slab_at(mid + (i.to_f32() - 4.5) * 9.5 * u, y, 5.0 * u, 15.0 * u, 0.0, 0.0, 0.25, if i < v { ink } else { ash() }, if i < v { 1.0 } else { 0.22 }) } } else {
         let mut c = calm(13.5 * u, blend3(bone(), amber(), warm), 0.5)
         c.air = 12.0
         let _ = k.text(match what { 11 => if t.invert { "ON" } else { "OFF" }, 12 => match t.shake { 0 => "NONE", 1 => "GENTLE", _ => "FULL" }, 14 => match t.picture { 0 => "LOW", 1 => "MEDIUM", 2 => "HIGH", 3 => "ULTRA", _ => "AUTO" }, 15 => if t.words { "ON" } else { "OFF" }, _ => if b.full > 0 { "ON" } else { "OFF" } }, mid, y, c) }
     for i in 0..2 { let side = if i == 0 { -1.0 } else { 1.0 }
         let ax = mid + side * (wide * 0.5 + 4.0 * u)
-        k.sign(SG_MARK, ax, y, 12.0 * u, side * 1.5707964, ink, 0.35 + 0.65 * warm, 0.0)
+        k.sign(SG_MARK, ax, y, 14.0 * u, side * 1.5707964, ink, 0.70 + 0.30 * warm, 0.0)
         m.place(what + (if i == 0 { C_LESS } else { C_MORE }), ax - 22.0 * u, y - n * 0.5, ax + 22.0 * u, y + n * 0.5) }
+    if meter { m.place(what + C_LEVEL, mid - 47.5 * u, y - n * 0.5, mid + 47.5 * u, y + n * 0.5) }
 }
 
 // ---------------------------------------------------------------- the end
@@ -180,12 +190,12 @@ fn say_next(mut k: Ink, t: Tally, best: Tally, touch: bool) {
     k.add(match t.out % 4 { 0 => "SHAKE THEM OFF BEFORE THEY PILE UP", 1 => if touch { "ROAR WHEN THE AMBER BAR IS FULL" } else { "ROAR AS SOON AS THE BAR IS FULL" }, 2 => "LEAP WHERE THEY STAND THICKEST", _ => "THE WATCH TOWER FALLS ON MANY" }) }
 
 test "the settings fit into every window, in rows a finger can hit" {
-    for s in [vec3(1280.0, 720.0, 1.0), vec3(1920.0, 1080.0, 1.0), vec3(2560.0, 1080.0, 1.0), vec3(1688.0, 780.0, 2.0), vec3(780.0, 1688.0, 2.0), vec3(768.0, 1024.0, 1.0), vec3(667.0, 375.0, 1.0)] {
+    for s in [vec3(1280.0, 720.0, 1.0), vec3(1920.0, 1080.0, 1.0), vec3(2560.0, 1080.0, 1.0), vec3(1688.0, 780.0, 2.0), vec3(780.0, 1688.0, 2.0), vec3(768.0, 1024.0, 1.0), vec3(667.0, 375.0, 1.0), vec3(568.0, 320.0, 1.0), vec3(320.0, 568.0, 1.0)] {
         for k in 0..4 { let full = k % 2 - 1
             let p = plan_for(s.x, s.y, s.z, k >= 2)
             let r = tuning_rows(p, full)
             let top = r.x - (if p.low { 34.0 + 17.0 } else { 62.0 + 29.0 }) * p.u
-            let foot = r.x + r.y * (if full >= 0 { 8.15 } else { 7.15 })
+            let foot = r.x + r.y * rows(p, full)
             assert top > 0.0 && foot < s.y
             assert !p.thumbs || r.y / s.z > 36.0 } }
 }

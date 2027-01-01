@@ -30,7 +30,8 @@ const EDGE: f32 = 2.10             // the edge is so far from the middle
 pub fn listen_to(mut g: Sim, w: Wish) {
     let k = if w.roar { G_ROAR } else if w.slam { G_SLAM } else if w.leap { G_LEAP } else if w.grab { G_GRAB } else if w.shake { G_SHAKE } else if w.swipe { G_SWIPE } else { 0 }
     if k != 0 { g.king.want = k
-        g.king.want_t = PATIENCE } }
+        // A second tap during a running combo can arrive before the arm comes back.
+        g.king.want_t = if w.run && g.king.act == G_SWIPE { 0.48 } else { PATIENCE } } }
 
 /// Back to walking about.
 fn settle(mut g: Sim) { let act = if g.king.hold >= 0 { G_HOLD } else { G_MOVE }
@@ -79,8 +80,9 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let easy = g.king.act == G_MOVE || g.king.act == G_HOLD || g.king.act == G_CHARGE
     // the third blow of a chain swings so wide that it takes a moment to come back from it
     let wide = if g.king.act == G_SWIPE && g.king.chain == 2 { 0.28 } else { 0.15 }
-    // up there it need not finish beating its chest
-    let free = easy || g.king.deck > 0.0 && g.king.act == G_ROAR && g.king.since > 0.55 || (g.king.act != G_LEAP && g.king.act != G_FALL && g.king.act != G_CLIMB && g.king.since >= (act.free + wide) * quick)
+    // A running roar can flow into the next move once it has sounded.
+    let done_roaring = (g.king.deck > 0.0 || w.run) && g.king.act == G_ROAR && g.king.since > 0.55
+    let free = easy || done_roaring || (g.king.act != G_LEAP && g.king.act != G_FALL && g.king.act != G_CLIMB && g.king.since >= (act.free + wide) * quick)
     if g.king.spin > 0.0 && g.king.want_t > 0.0 { whirl_on(mut g, w) }
     if g.rule.over == 0 && free && g.king.want_t > 0.0 && g.king.want != 0 { answer(mut g, mut s, w) }
     // the last of them lies, and it lets the whole valley know
@@ -92,6 +94,8 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     if g.king.act != G_MOVE && g.king.act != G_HOLD && g.king.act != G_CHARGE && g.king.act != G_LEAP && g.king.act != G_FALL && g.king.act != G_CLIMB && g.king.since >= act.long { settle(mut g) }
     move_king(mut g, mut s, w, dt)
     strike(mut g, mut s, w, dt)
+    // Keep a beat of impact without hanging in place for every body in a crowd.
+    if w.run && len2(w.go) > 0.4 && g.rule.over == 0 && g.king.act != G_HURT && !g.king.dive { g.king.freeze = min(g.king.freeze, 0.045) }
     face_about(mut g, s, w) }
 
 /// The heading the player pushes toward. To the right in the picture is the smaller heading.
@@ -244,6 +248,24 @@ fn climb_tower(mut g: Sim, mut s: Stage, dt: f32) {
     g.king.yaw = heading(g.king.pos * -1.0 - c * 0.2)
     roar_out(mut g, mut s, false) }
 
+/// How much stride an action leaves. A running slam plants the hands briefly
+/// at impact and regains speed through the recovery.
+fn stride_share(act: i32, since: f32, run: bool) -> f32 {
+    match act {
+        G_MOVE | G_CHARGE => 1.0,
+        G_HOLD => 0.92,
+        G_SWIPE => if run { 0.96 } else { 0.42 },
+        G_GRAB => if run { 0.86 } else { 0.45 },
+        G_THROW => if run { 0.82 } else { 0.30 },
+        G_SHAKE => if run { 0.78 } else { 0.35 },
+        G_ROAR => if run { 0.72 } else { 0.0 },
+        G_SLAM => if run {
+            let hit = ape_act(G_SLAM, 0).hit_from
+            0.86 - 0.44 * ramp(hit - 0.19, hit, since) * ramp(hit + 0.26, hit, since)
+        } else { 0.0 },
+        G_HURT => 0.25,
+        _ => 0.0 } }
+
 fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let act = g.king.act
     if act == G_CLIMB { climb_tower(mut g, mut s, dt)
@@ -279,14 +301,14 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let go = w.go * min(1.0, 1.0 / max(len2(w.go), 0.001))
     let ease_ = len2(go)
     let way = wished(w)
-    let running = w.run && ease_ > 0.4 && (act == G_MOVE || act == G_CHARGE || act == G_HOLD)
-    // how much of its legs each act leaves it
-    let legs = match act { G_MOVE => 1.0, G_CHARGE => 1.0, G_HOLD => 0.92, G_SWIPE => 0.42, G_GRAB => 0.45, G_THROW => 0.3, G_SHAKE => 0.35, G_HURT => 0.25, _ => 0.0 }
     let high = g.king.deck > 0.0
-    let legs = if g.king.spin > 0.0 { 1.0 } else { legs }
+    let running = w.run && ease_ > 0.4 && !high && act != G_HURT && g.rule.over == 0
+    let legs = if g.king.spin > 0.0 { 1.0 } else { stride_share(act, g.king.since, running) }
     let top = (if high { 2.4 } else if running { RUN - 1.4 * g.king.winded } else { WALK }) * strong * legs * ease_
     let speed = len2(g.king.vel)
-    let charging = act == G_CHARGE
+    // Turning out of a run frees the heading immediately.
+    let braking = w.brake && !high && act != G_HURT && act != G_FALL && g.rule.over == 0
+    let charging = act == G_CHARGE && !braking
     if g.king.spin > 0.0 { if g.king.since > 0.24 { let more = min(TAU / ROUND * dt, g.king.spin)
             g.king.yaw = wrap_angle(g.king.yaw - more)
             g.king.spin -= more
@@ -298,23 +320,26 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
                 let at = floor_of(g) + vec3(0.0, 1.2, 0.0)
                 if g.king.felled > 2 { s.tell(E_FOILED, at, vec3(0.0, 1.0, 0.0), g.king.felled.to_f32(), W_ROUND) } } } }
     else if act == G_THROW { // it winds up toward where it will throw
-        if g.king.since < ape_act(G_THROW, 0).hit_from { g.king.yaw = turn_to(g.king.yaw, g.king.throw_yaw, 15.0 * dt) } }
+        let aim = if g.king.since < ape_act(G_THROW, 0).hit_from { g.king.throw_yaw } else if running { way } else { g.king.yaw }
+        g.king.yaw = turn_to(g.king.yaw, aim, 15.0 * dt) }
     else if g.king.about > 0.0 && ease_ < 0.15 && act == G_MOVE { let left = abs(wrap_angle(g.rule.front - g.king.yaw))
         g.king.yaw = turn_to(g.king.yaw, g.rule.front, (1.2 + 2.6 * ramp(0.0, 0.9, left)) * dt) }
     else if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
         // it turns on the spot in an instant and leans into a charge
-        let rate = if charging { 3.4 } else if act == G_SWIPE || act == G_GRAB { 2.5 } else { 11.0 - min(speed, 6.0) * 0.8 }
+        let rate = if braking { 13.0 } else if charging { 3.4 } else if running { 9.0 } else if act == G_SWIPE || act == G_GRAB { 2.5 } else { 11.0 - min(speed, 6.0) * 0.8 }
         let was = g.king.yaw
         g.king.yaw = turn_to(was, way, rate * dt) }
     let head_ = if charging { from_heading(g.king.yaw) } else { from_heading(way) }
     let goal = if ease_ > 0.15 && g.rule.over == 0 { head_ * top } else { vec2(0.0) }
     // sets off briskly, gathers the last of its speed like a lorry
-    let pull = if charging && speed > 5.5 { 9.0 } else if len2(goal) > 0.1 { 26.0 } else { 20.0 }
+    let reversing = dot2(g.king.vel, goal) < 0.0
+    let pull = if braking && (speed > top || reversing) || running && reversing && !charging { 46.0 }
+        else if charging && speed > 5.5 { 9.0 } else if len2(goal) > 0.1 { 26.0 } else { 20.0 }
     let d = goal - g.king.vel
     let l = len2(d)
     g.king.vel = if l > pull * dt { g.king.vel + d * (pull * dt / l) } else { goal }
-    // a step toward the one it means
-    if (act == G_SWIPE || act == G_GRAB || act == G_SLAM) && g.king.target >= 0 && g.king.spin <= 0.0 { let times = ape_act(act, g.king.variant)
+    // Close a gap from a standstill. While running the stick owns the route.
+    if !running && (act == G_SWIPE || act == G_GRAB || act == G_SLAM) && g.king.target >= 0 && g.king.spin <= 0.0 { let times = ape_act(act, g.king.variant)
         if g.king.since < times.hit_to { let to = place_of(g, g.king.target.to_usize()) - g.king.pos
             let far_ = len2(to)
             g.king.yaw = turn_to(g.king.yaw, heading(to), 15.0 * dt)
@@ -326,10 +351,12 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
         let l = len2(d)
         if l > 0.95 { g.king.pos = g.place[0].at + d * (0.95 / l) } }
     if act == G_MOVE && running && now > 6.3 { begin(mut g, G_CHARGE, 0)
-        let at = floor_of(g)
-        s.tell(E_CHARGE, at, ahead(g), 0.7, 0) }
-    if charging { g.king.winded = min(g.king.winded + dt * 0.09, 1.0)
-        if !running || now < 4.4 { settle(mut g) } } else { g.king.winded = max(g.king.winded - dt * 0.09, 0.0) }
+        // Resuming a charge at speed after a swing is still the same run.
+        if speed <= 6.3 { let at = floor_of(g)
+            s.tell(E_CHARGE, at, ahead(g), 0.7, 0) } }
+    if running && now > 6.3 { g.king.winded = min(g.king.winded + dt * 0.09, 1.0) }
+    else { g.king.winded = max(g.king.winded - dt * 0.09, 0.0) }
+    if act == G_CHARGE && (!running || now < 4.4) { settle(mut g) }
     keep_out(mut g, mut s) }
 
 /// Nothing that stands lets it through, unless it is high enough above.

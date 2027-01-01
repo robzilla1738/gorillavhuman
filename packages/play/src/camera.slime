@@ -71,7 +71,10 @@ impl Camera {
 pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     let aspect = b.wide / max(b.tall, 1.0)
     feel(mut c, s, b, dt)
-    if b.screen == SCREEN_FIGHT { steer(mut c, s, go, dt, b.hand == HAND_TOUCH) }
+    if b.screen == SCREEN_FIGHT {
+        // A moving roar keeps the normal view and the player's controls.
+        if len2(go) > 0.15 { c.hero = 0.0 }
+        steer(mut c, s, go, dt, b.hand == HAND_TOUCH) }
     ride(mut c, s, b, aspect, dt)
     if b.screen != SCREEN_TITLE { c.open += dt }
     with_him(mut c, s, dt)
@@ -286,16 +289,22 @@ fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
 // ---------------------------------------------------------------- what shakes it
 fn feel(mut c: Camera, s: Stage, b: Board, dt: f32) {
     let force = match b.tuning.shake { 0 => 0.0, 1 => 0.35, _ => 1.0 }
+    let touch = b.hand == HAND_TOUCH
+    let mut zoom = 0.0
     for i in 0..s.event_count { let e = s.events[i.to_usize()]
         let d = e.at - b.at
         let near_ = 1.0 / (1.0 + sq(sqrt(dot3(d, d)) / 13.0))
         let (shock, dip) = match e.kind { E_SLAM => (0.72, 3.8), E_LAND => (0.82, 4.6), E_MADE => (if e.who == W_RAM { 0.95 } else { 0.45 }, 3.0), E_FOILED => (0.30, 0.0), E_ROAR => (0.30 + 0.30 * e.power, 0.0), E_HIT => (0.10 + 0.13 * e.power, 0.0), E_CRASH => (0.04 * e.power, 0.0), E_BREAK => (0.22, 0.0), E_KNOCK => (0.20 * e.power, 0.0),
             E_BEAT => (0.11, 0.5), E_PUNCH => (0.12 + 0.10 * e.power, 0.0), E_STEP => (if s.ape.doing == G_CHARGE { 0.045 } else { 0.0 }, 0.0), E_THUD => (0.02 * e.power, 0.0),
             E_BOMB => (1.0, 6.5), E_CRUSH => (0.95, 5.0), E_TOPPLE => (0.25, 0.0), E_CREAK => (0.12 * e.power, 0.0), E_BURST => (0.42 * e.power, 1.0), E_ROLL => (0.45 * e.power, 0.8), E_RUNDOWN => (0.75, 2.0), E_CLIMB => (0.07, 0.4), E_TOP => (0.24, 1.5), E_SPIN => (0.20, 0.0), E_TEAR => (0.24 * e.power, 0.0), _ => (0.0, 0.0) }
-        c.shock = min(c.shock + shock * near_ * force, 1.0)
+        // A sweep can strike many at once. On touch follow the strongest impact
+        // so the camera stays steady enough to aim through a crowd.
+        if touch && e.kind == E_HIT && e.power < 0.25 { continue }
+        let kick = shock * near_ * force
+        c.shock = if touch { max(c.shock, kick) } else { min(c.shock + kick, 1.0) }
         c.dip.y -= dip * near_ * force
-        // a heavy blow pulls the eye in for an instant
-        c.fov.y -= max(shock - 0.05, 0.0) * near_ * force * 0.9
+        let pull = max(shock - 0.05, 0.0) * near_ * force * 0.9
+        zoom = if touch { max(zoom, pull) } else { zoom + pull }
         if e.kind == E_PUNCH { c.hurt = min(c.hurt + 0.20 + 0.25 * e.power, 1.0) }
         if e.kind == E_RUNDOWN { c.hurt = 1.0 }
         if e.kind == E_BOMB { c.flash = 0.16 }
@@ -304,6 +313,7 @@ fn feel(mut c: Camera, s: Stage, b: Board, dt: f32) {
         if e.kind == E_ROAR && (e.power > 0.95 || !c.roared) { c.hero = 2.0
             c.roared = true
             c.hero_side = clear_side(s) } }
+    c.fov.y -= zoom
     c.shock = max(c.shock - dt * 1.25, 0.0)
     c.hurt = max(c.hurt - dt * 2.6, 0.0)
     c.flash = max(c.flash - dt * 0.9, 0.0)

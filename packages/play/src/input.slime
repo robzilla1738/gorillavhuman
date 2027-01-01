@@ -203,10 +203,12 @@ fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool, can_shake: boo
     h.hand = HAND_TOUCH
     h.edge = vec2(0.0)
     h.touched = true
+    // Track fingers in CSS pixels. The canvas can change resolution during a drag.
     let scale = p.w / max(h.wide, 1.0)
+    let reach = stick_reach(p) / scale
     for i in 0usize..5usize { h.fingers[i].seen = false }
     for n in 0..min(l.number(e, 0).trunc_i32(), 5) { let id = l.number(e, 1 + n * 3).trunc_i32()
-        let at = vec2(l.number(e, 2 + n * 3), l.number(e, 3 + n * 3)) * scale
+        let at = vec2(l.number(e, 2 + n * 3), l.number(e, 3 + n * 3))
         let mut k = -1
         for i in 0..5 { if h.fingers[i.to_usize()].on && h.fingers[i.to_usize()].id == id { k = i } }
         if k >= 0 { let j = k.to_usize()
@@ -214,22 +216,22 @@ fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool, can_shake: boo
             let delta = at - f.from
             if f.role == -2 {
                 // Carry the centre along so even a long drag takes only one radius to stop.
-                h.fingers[j].from = stick_centre(f.from, at, stick_reach(p))
+                h.fingers[j].from = stick_centre(f.from, at, reach)
             } else if f.role == -1 || f.role == B_SWIPE {
                 // Aim while holding the claw. Other buttons never pull the camera.
-                let slop = (if f.role == B_SWIPE { 12.0 } else { 3.0 }) * scale
+                let slop = if f.role == B_SWIPE { 12.0 } else { 3.0 }
                 if f.looking || len2(delta) > slop {
                     let d = if f.looking { at - f.at } else { delta - dir2(delta) * slop }
-                    h.look = h.look + vec2(d.x * 4.0, d.y * 1.45) * (1.0 / scale)
+                    h.look = h.look + vec2(d.x * 4.0, d.y * 1.45)
                     h.fingers[j].looking = true } }
             h.fingers[j].at = at
             h.fingers[j].seen = true } else { for i in 0usize..5usize { if h.fingers[i].on { continue }
-                h.fingers[i] = Finger { id: id, role: if fights { role(p, at, h.stick_on, can_shake) } else { -3 }, from: at, at: at, looking: false, on: true, seen: true }
+                h.fingers[i] = Finger { id: id, role: if fights { role(p, at * scale, h.stick_on, can_shake) } else { -3 }, from: at, at: at, looking: false, on: true, seen: true }
                 let r = h.fingers[i].role
                 if r == -2 { h.stick_on = true }
                 if r == B_PAUSE { h.pause = true } else if r >= 0 { want(mut h, r) }
                 if r == -3 { h.by_mouse = true
-                    h.pointer = vec2(l.number(e, 2 + n * 3), l.number(e, 3 + n * 3))
+                    h.pointer = at
                     h.clicked = true }
                 break } } }
     h.stick_on = false
@@ -240,7 +242,7 @@ fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool, can_shake: boo
         if f.role >= 0 { h.pressed = h.pressed | (1 << f.role.to_u32()) }
         if f.role == -2 { h.stick_on = true
             h.stick = vec4(f.from.x, f.from.y, f.at.x, f.at.y)
-            h.charging = charge(dist(f.at, f.from) / stick_reach(p), h.charging) } }
+            h.charging = charge(dist(f.at, f.from) / reach, h.charging) } }
     if !h.stick_on { h.charging = false }
 }
 fn stick_centre(from: vec2, at: vec2, reach: f32) -> vec2 {
@@ -341,7 +343,7 @@ pub fn turned(h: Hands, t: Tuning, dt: f32) -> vec2 { let speed = 0.25 + t.look.
     let d = h.look * (0.0023 * speed) + (quick + h.edge * 2.6) * (speed * dt)
     vec2(d.x, if t.invert { d.y } else { 0.0 - d.y }) }
 /// What the player wants in this step.
-pub fn wish(h: Hands, p: Plan, yaw: f32, pitch: f32, facing: f32) -> Wish { let mut w = no_wish()
+pub fn wish(h: Hands, p: Plan, yaw: f32, pitch: f32, ape: Ape) -> Wish { let mut w = no_wish()
     w.yaw = yaw
     w.pitch = pitch
     let d = h.down
@@ -351,10 +353,13 @@ pub fn wish(h: Hands, p: Plan, yaw: f32, pitch: f32, facing: f32) -> Wish { let 
     if len2(s) > len2(go) { go = vec2(s.x, 0.0 - s.y) }
     if h.button[6] > 0.35 || h.button[10] > 0.5 { w.run = true }
     if h.stick_on {
-        let v = vec2(h.stick.z - h.stick.x, h.stick.y - h.stick.w) * (1.0 / stick_reach(p))
-        go = stick(v.x, v.y, 0.09)
-        // Brake on a sharp reversal instead of charging through a wide U-turn.
-        w.run = h.charging && abs(wrap_angle(yaw - heading(go) - facing)) < 1.15 }
+        let v = vec2(h.stick.z - h.stick.x, h.stick.y - h.stick.w) * (p.w / max(h.wide, 1.0) / stick_reach(p))
+        go = stick(v.x, v.y, 0.05)
+        // Only a charge follows the chest. A running attack follows the stick
+        // even while a throw or spinning swipe faces another way.
+        let free = ape.doing == G_MOVE || ape.doing == G_HOLD || ape.doing == G_CHARGE
+        w.run = h.charging && (!free || abs(wrap_angle(yaw - heading(go) - ape.yaw)) < 1.15) }
+    w.brake = h.hand == HAND_TOUCH && !w.run
     let m = len2(go)
     w.go = if m > 1.0 { go * (1.0 / m) } else { go }
     w.swipe = h.wants[B_SWIPE.to_usize()]

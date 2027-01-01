@@ -167,9 +167,10 @@ impl Stage {
     pub go: vec2,             // on the ground, seen from the camera's yaw: x right, y ahead, up to 1 long
     pub yaw: f32,             // which way the camera looks (a heading: 0 looks along +z)
     pub pitch: f32,
+    pub brake: bool,  // stop or turn sharply under direct control
     pub run: bool, pub swipe: bool, pub slam: bool, pub grab: bool, pub leap: bool, pub roar: bool, pub shake: bool,   // true in the step they are pressed; `run` while held
 }
-pub fn no_wish() -> Wish { Wish { go: vec2(0.0), yaw: 0.0, pitch: 0.0, run: false, swipe: false, slam: false, grab: false, leap: false, roar: false, shake: false } }
+pub fn no_wish() -> Wish { Wish { go: vec2(0.0), yaw: 0.0, pitch: 0.0, brake: false, run: false, swipe: false, slam: false, grab: false, leap: false, roar: false, shake: false } }
 
 /// Height of the ground, and which way it faces. One function for everybody, also for the shaders (shaders/common/src/ground.slime).
 pub fn ground(x: f32, z: f32) -> f32 { ground_height(vec2(x, z)) }

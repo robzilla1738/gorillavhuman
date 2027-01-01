@@ -21,9 +21,9 @@ Nobody bleeds and nobody dies: people get knocked out.
 | Shake them off | Q | left shoulder | shake |
 | Pause, sound off | Esc or P, M | start | the two bars |
 
-Keys count by where they are, not by what is printed on them. The settings hold look speed, inverted look, camera shake, volume, quality, captions and full screen.
+Keys count by where they are, not by what is printed on them. The settings hold look speed, inverted look, camera shake, master volume, music, quality, captions and full screen. Set Music to zero to keep just the sounds of the fight and the forest.
 
-On a phone, drag anywhere on the lower left to move. Push until the stick turns amber to charge. The stick follows long drags, so pull back a thumb’s width to stop or a little farther to reverse. Drag on the right to look around. You can also hold **Swipe** and drag to turn while attacking. **Shake** appears when someone hangs on.
+On a phone, drag anywhere on the lower left to move. Push until the stick turns amber to charge. Keep it there to run while swiping, grabbing, throwing, slamming, roaring or shaking people off. The stick follows long drags, so lift or pull back a thumb’s width to stop or a little farther to reverse. Drag on the right to look around. You can also hold **Swipe** and drag to turn while attacking. **Shake** appears when someone hangs on.
 
 ## How to play
 

@@ -46,12 +46,22 @@ registerProcessor('desk', class extends AudioWorkletProcessor {
     const alloc = n => x.__slime_bump_alloc(n, 16)
     this.voice = alloc(ROOM_VOICE); this.note = alloc(4096); this.pcm = alloc(1024)
     x.open(this.voice, sampleRate, seed)
-    this.port.onmessage = ({data}) => { new Float32Array(x.memory.buffer, this.note, data.length).set(data); x.tell(this.voice, this.note, data.length) }
+    // All three buffers have their final addresses. Keep the audio callback allocation-free.
+    const message = new Float32Array(x.memory.buffer, this.note, 1024)
+    this.left = new Float32Array(x.memory.buffer, this.pcm, 128)
+    this.right = new Float32Array(x.memory.buffer, this.pcm + 512, 128)
+    this.ready = false
+    this.port.onmessage = ({data}) => {
+      message.set(data)
+      x.tell(this.voice, this.note, data.length)
+      this.ready = true
+    }
   }
-  process(_, [[l, r]]) {
+  process(_, outputs) {
+    if (!this.ready) return true
     this.x.render(this.voice, this.pcm)
-    const out = new Float32Array(this.x.memory.buffer, this.pcm, 256)
-    l.set(out.subarray(0, 128)); (r || l).set(out.subarray(128, 256))
+    outputs[0][0].set(this.left)
+    outputs[0][1].set(this.right)
     return true
   }
 })

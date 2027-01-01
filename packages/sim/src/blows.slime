@@ -42,6 +42,7 @@ pub fn strike(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
                 g.king.swept = max(u, 0.0001) } },
         G_SLAM => { if now >= t.hit_from && !g.king.told { g.king.told = true
                 let at = before_king(g, SLAM_AT)
+                g.king.slam_at = at
                 s.tell(E_SLAM, at, vec3(0.0, 1.0, 0.0), if g.king.rampage > 0.0 { 1.0 } else { 0.85 }, 0)
                 g.king.freeze = max(g.king.freeze, 0.10)
                 g.king.winded = min(g.king.winded + 0.24, 1.0)
@@ -52,7 +53,8 @@ pub fn strike(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
                 jar(mut g, mut s, at.xz, far_, 0.6, way)
                 break_near(mut g, mut s, at, 1.9) }
             if g.king.told { let r = (now - t.hit_from + dt) * SHOCK_SPEED
-                let at = before_king(g, SLAM_AT)
+                // The ring stays where the fists struck even if he runs on.
+                let at = g.king.slam_at
                 let from = g.king.swept
                 let far_ = SHOCK * (if g.king.rampage > 0.0 { 1.25 } else { 1.0 })
                 let force = might(g)
@@ -67,7 +69,11 @@ pub fn strike(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
         G_SHAKE => { if now >= t.hit_from { shake_off(mut g, mut s, sat((now - t.hit_from) / (t.hit_to - t.hit_from))) } },
         _ => {},
     }
-    if g.king.act == G_MOVE || g.king.act == G_HOLD || g.king.act == G_SWIPE || g.king.act == G_GRAB { shoulder(mut g, mut s) }
+    let moving = match g.king.act {
+        G_MOVE | G_HOLD | G_SWIPE | G_GRAB => true,
+        G_THROW | G_ROAR | G_SHAKE | G_SLAM => w.run,
+        _ => false }
+    if moving { shoulder(mut g, mut s) }
     carry_held(mut g, mut s, dt) }
 
 
@@ -249,7 +255,9 @@ fn shoulder(mut g: Sim, mut s: Stage) {
         if l > BESIDE || l < 0.001 { continue }
         let n = d * (1.0 / l)
         let into = dot2(g.king.vel - g.man[k].vel, n)
-        if into > 5.0 && g.king.act != G_GRAB { let m = middle(g, k)
+        // Keep people in reach while a strike winds up. A shoulder check would
+        // mark them as hit before the hand or the shockwave could reach them.
+        if into > 5.0 && (g.king.act == G_MOVE || g.king.act == G_HOLD) { let m = middle(g, k)
             let f = vec3(n.x, 0.0, n.y)
             blow(mut g, mut s, k, m - f * 0.2, f * (into * 1.15) + vec3(0.0, 1.6, 0.0), 0.05, C_BARGE) } else { g.man[k].pos = g.king.pos + n * BESIDE
             if into > 0.0 { g.man[k].shove = g.man[k].shove + n * (into * 0.9) } } } }

@@ -43,7 +43,7 @@ pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     wake_forest(mut v.world.forest, s)
     open_arena(mut v.world.arena, s)
     open_gear(mut v.world.gear, s)
-    plant(mut v.grove, 1.9, 1.0)
+    plant(mut v.grove, 1.35, 0.8)
     seat_band(mut v.band, s)
     v.disc.at = 1.0
     stand_guard(mut v.guard)
@@ -52,7 +52,7 @@ pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     v.veil = 1.0
     v.hush = 1.0
     v.dream = 1.0
-    v.level = 1.0 }
+    v.level = 0.0 }
 /// A message from the game: see `hear`.
 @export("tell")
 pub fn tell(mut v: Voice, m: [f32]) { listen(mut v.world, m) }
@@ -63,7 +63,7 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     let t = 128.0 / v.rate
     // time runs slower: everything in the world sinks and grows dull
     let was = v.speed
-    v.speed += (1.0 - 0.56 * n.slow - v.speed) * (1.0 - exp(0.0 - t / 0.07))
+    v.speed += (1.0 - 0.38 * n.slow - v.speed) * (1.0 - exp(0.0 - t / 0.07))
     let k = RATE / v.rate
     while v.tape.hungry(max(was, v.speed) * k) { world_tick(mut v) }
     v.tape.run(was * k, v.speed * k)
@@ -72,8 +72,8 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
         v.disc.feed(v.band.bus.l, v.band.bus.r) }
     v.disc.run(k, k)
     // and under a heap of men it is dark in the ears
-    v.veil += ((if n.screen == 2 { 0.05 } else { (1.0 - 0.86 * sat(n.slow * 1.2)) * (1.0 - 0.88 * v.world.mind.buried) }) - v.veil) * (1.0 - exp(0.0 - t / 0.08))
-    v.up = min(v.up + t / 1.5, 1.0)
+    v.veil += ((if n.screen == 2 { 0.05 } else { (1.0 - 0.70 * sat(n.slow * 1.2)) * (1.0 - 0.68 * v.world.mind.buried) }) - v.veil) * (1.0 - exp(0.0 - t / 0.08))
+    v.up = min(v.up + t / 0.32, 1.0)
     let to = v.world.mind.loud * v.world.mind.loud * smooth(v.up) * (if n.screen == 2 { 0.35 } else { 1.0 })
     let from = v.level
     v.level += (to - from) * (1.0 - exp(0.0 - t / 0.05))
@@ -81,13 +81,13 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     // while the title waits the fight is only a dream behind the music
     v.dream += ((if n.screen == 0 { 0.5 } else { 1.0 }) - v.dream) * (1.0 - exp(0.0 - t / 0.5))
     v.hush += ((if n.screen == 2 { 0.06 } else { (1.0 - 0.45 * n.slow) * (1.0 - 0.80 * v.world.mind.buried) }) - v.hush) * (1.0 - exp(0.0 - t / 0.10))
-    let tune = (match v.band.piece { PIECE_FIGHT => 0.38, PIECE_TITLE => 0.66, PIECE_WIN => 0.74, _ => 0.84 }) * (1.0 - 0.80 * sat(1.4 * v.world.beast.heat)) * (1.0 - 0.45 * v.world.mind.thump) * (1.0 - 0.75 * v.world.arena.still) * (1.0 - 0.45 * v.world.mind.buried)
+    let tune = v.world.mind.music * (match v.band.piece { PIECE_FIGHT => 0.44, PIECE_TITLE => 0.90, PIECE_WIN => 1.0, _ => 1.08 }) * (1.0 - 0.80 * sat(1.4 * v.world.beast.heat)) * (1.0 - 0.45 * v.world.mind.thump) * (1.0 - 0.75 * v.world.arena.still) * (1.0 - 0.45 * v.world.mind.buried)
     let tune0 = v.tune
     v.tune += (tune - v.tune) * (1.0 - exp(0.0 - t / 0.03))
     // what is above 2600 Hz comes a little forward, so that a blow stays crisp in all the din
     let sharp = 1.0 - exp(-16300.0 / v.rate)
     for i in 0usize..128usize { let u = i.to_f32() * 0.0078125
-        let g = (from + (v.level - from) * u) * 0.82
+        let g = (from + (v.level - from) * u) * 0.88
         let h = tune0 + (v.tune - tune0) * u
         v.dark[0] += (v.tape.l_now[i] - v.dark[0]) * w
         v.dark[1] += (v.dark[0] - v.dark[1]) * w
@@ -99,14 +99,14 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
         let r = (v.dark[3] * v.dream + v.dark[5] * h) * g
         v.clear[0] += (l - v.clear[0]) * sharp
         v.clear[1] += (r - v.clear[1]) * sharp
-        v.l[i] = l + (l - v.clear[0]) * 0.45
-        v.r[i] = r + (r - v.clear[1]) * 0.45 }
+        v.l[i] = l + (l - v.clear[0]) * 0.14
+        v.r[i] = r + (r - v.clear[1]) * 0.14 }
     // the menu is of wood: a light tap for another line, a deeper one for another screen
     if v.world.mind.tap { v.world.mind.tap = false
-        v.tap = 0.16
+        v.tap = 0.08
         v.tap_f = 940.0 }
     if n.screen != v.screen { v.screen = n.screen
-        v.tap = 0.24
+        v.tap = 0.10
         v.tap_f = 560.0 }
     if v.tap > 0.0002 { for i in 0usize..128usize { v.tap_p += v.tap_f / v.rate
             v.tap *= 1.0 - 62.0 / v.rate
@@ -162,8 +162,9 @@ fn world_tick(mut v: Voice) {
     let heat = sat(1.4 * v.world.beast.heat)
     fade_bus(mut v.bus, 1.0 - 0.55 * v.world.mind.heat)
     v.world.people.tick(e, mut v.bus)
-    fade_bus(mut v.bus, (1.0 - 0.10 * v.world.mind.heat) * (1.0 - 0.66 * v.world.mind.thump) * (1.0 - 0.66 * heat))
-    v.world.gear.tick(e, mut v.world.bank, mut v.bus)
+    fade_bus(mut v.bus, (0.86 - 0.16 * v.world.mind.heat) * (1.0 - 0.66 * v.world.mind.thump) * (1.0 - 0.66 * heat))
+    let music = v.world.mind.music * (1.0 - 0.60 * v.world.mind.thump)
+    v.world.gear.tick(e, mut v.world.bank, mut v.bus, music)
     v.world.bank.tick(e, mut v.bus)
     // but not his own hands on his chest
     fade_bus(mut v.bus, 1.0 - 0.74 * heat * (1.0 - 0.8 * v.world.mind.drum))

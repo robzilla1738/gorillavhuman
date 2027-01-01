@@ -13,7 +13,7 @@ use crate.lumps.*
 use crate.cling.*
 
 const REACH: f32 = 2.80 * A_SIZE
-const EDGE: f32 = 0.45             // the last bit of it only makes people stagger
+const EDGE: f32 = 0.70             // the last bit of it only makes people stagger
 const FIST: f32 = 11.0             // metres a second a blow gives
 const SHOCK: f32 = 6.2             // how far a slam lifts people
 const SHOCK_SPEED: f32 = 24.0
@@ -105,7 +105,7 @@ fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
         let at = vec3(m.x - out.x * 0.2 - side.x * 0.2, if low { m.y } else { base.y + height }, m.z - out.y * 0.2 - side.y * 0.2)
         // the first in its way takes the most
         let share = max(1.0 - 0.07 * g.king.struck.to_f32(), 0.65)
-        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 1.15 } else { 0.80 }) + flag(club >= 0) * 0.35 + flag(wild) * 0.45) * share, if club >= 0 { C_CLUB } else { C_FIST })
+        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 1.00 } else { 0.55 }) + flag(club >= 0) * 0.35 + flag(wild) * 0.20) * share, if club >= 0 { C_CLUB } else { C_FIST })
         if club >= 0 { wear_club(mut g, mut s, club, 0.10) } }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
         let p = g.body[PROP0 + t].x
@@ -237,7 +237,7 @@ fn roar(mut g: Sim, mut s: Stage) { if g.rule.over != 0 { return }
             // the breath of a rampage alone knocks them over
             let out = d * (1.0 / max(l, 0.3))
             let m = middle(g, k)
-            blow(mut g, mut s, k, m, vec3(out.x * (12.5 - l), 4.0, out.y * (12.5 - l)), 0.60, C_SLAM) } } }
+            blow(mut g, mut s, k, m, vec3(out.x * (12.5 - l), 4.0, out.y * (12.5 - l)), 0.45, C_SLAM) } } }
 pub fn place2(g: Sim, k: usize) -> vec2 { let m = middle(g, k)
     vec2(m.x, m.z) }
 

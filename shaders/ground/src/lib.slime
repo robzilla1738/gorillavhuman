@@ -117,10 +117,11 @@ fn wood_in_water(f: Frame, at: vec3, ray: vec3, grit: texture2d<f32>, sky: textu
     let full = ramp(6.0, 1.5, high) * 0.30 + ramp(9.0, 17.0, high) * 0.13 - ramp(26.0, 46.0, high) * 0.42 - 0.035
     let green = ramp(0.45, 0.58, crowns.x * 0.50 + leaves.w * 0.30 + leaves.x * 0.20 + full)
     let top = sky.sample_level(soft, sky_uv(ray), 0.5).xyz
-    let mist = haze_ink(f, ray) * (0.28 + 0.46 * crowns.w)
+    // however bright the valley is, water gives back less than half of it
+    let mist = haze_ink(f, ray) * ((0.28 + 0.46 * crowns.w) * (1.0 - 0.55 * open))
     let dark = around(f, vec3(0.0, 1.0, 0.0))
     let leaf = (dark * vec3(0.045, 0.062, 0.026) + f.sun_ink.xyz * vec3(0.010, 0.012, 0.004) * sat(0.35 - dot(way, unit(vec3(f.sun.x, 0.0, f.sun.z)).xz))) * (0.25 + 1.5 * leaves.y)
-    let between = mix3(mist, top * (1.0 / (1.0 + 0.22 * luma(top))), ramp(13.0, 30.0, high))
+    let between = mix3(mist, top * ((1.0 - 0.45 * open) / (1.0 + 0.22 * luma(top))), ramp(13.0, 30.0, high))
     let deep = mix3(mix3(between, dark * vec3(0.050, 0.052, 0.044) + mist * 0.28, behind), leaf + mist * 0.10, green)
     mix3(deep, dark * vec3(0.022, 0.021, 0.017) + mist * 0.05, trunk * (1.0 - 0.6 * green * ramp(12.0, 20.0, high))) }
 /// Single leaves afloat on a puddle: x y which way one is curled, z how much of it is here (below 0 just beside it), w a chance of its own.
@@ -297,8 +298,9 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let l = lit(f, m, v.at, eye, sun, sky, soft)
     // crumbled earth does not glare against a low sun, only where it is wet
     let dull = ink * f.sun_ink.xyz * (sat(dot(n, f.sun.xyz)) * 0.318309886 * sun)
-    let mut direct = mix3(dull, l.direct, 0.08 + 0.42 * sq(damp) * (1.0 - w.z) * (0.3 + 1.4 * crumb.y))
-    let mut all = l.soft
+    let mut direct = mix3(dull, l.direct, (0.08 + 0.42 * sq(damp) * (1.0 - w.z) * (0.3 + 1.4 * crumb.y)) * (1.0 - 0.9 * shore))
+    // and mud is no mirror: at the rim of a puddle only its own colour is left of the bright sky
+    let mut all = mix3(l.soft, around(f, n) * ink * open, 0.85 * shore)
     let mut face = n
     if pool > 0.0 { let time = f.eye.w
         // the wind comes in breaths: where one passes the water is rough in small broken waves, between them and under the trees it lies still

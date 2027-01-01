@@ -219,6 +219,11 @@ catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
 
 **The first picture is a safe one.** `Force` reads the card's name (`packages/glass/src/force.slime`) and sets where the pace begins and how many pixels the canvas may have; while the title stands the pace goes
 to the step that fits, in the fight it only ever moves by one step up. It aims at frames that come evenly, in step with the screen, and leaves the card an eighth of its time.
+Where the browser does not tell how long the card was busy, a late picture is put down to the card: it goes down after less than half a second, and by as many steps as `COST` says it needs. Back up it goes one
+step at a time and with patience, and a step up that proved too much is taken back once. Every change makes the targets anew, so there are four at most in the first ten seconds, whatever card it is.
+
+**Water on the ground** is drawn by the ground itself (`meadow` in `shaders/ground`). It shows the wood upside down, reckoned and not looked up (`wood_in_water`: two rows of trunks, leaves, sky in the gaps, lower toward the valley), and his
+dark shape (`him_in_water`). Looked at from above it is brown and clear, and its rim is black mud. Prints of shoes, pebbles and small shadows lie near the eye only, from quality 1 on.
 
 **Nothing is done for the first time in a fight.** What everything is made of is painted behind the veil, one piece in each frame (`make_ready`), so that the bar moves and no browser takes the card for hung. Then one
 small frame with everything in it is drawn that nobody sees, and `Device.rehearse` draws nothing once with each program and each mesh that was not in it: a browser builds its pipelines only at the first draw.

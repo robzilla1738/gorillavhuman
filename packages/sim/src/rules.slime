@@ -7,8 +7,8 @@ use crate.touch.*
 use crate.doll.*
 
 pub const RAMPAGE: f32 = 10.0
-pub const HARM_PUNCH: f32 = 0.0110
-pub const HARM_CLING: f32 = 0.0072 // a second, the first of them
+pub const HARM_PUNCH: f32 = 0.0120
+pub const HARM_CLING: f32 = 0.0080 // a second, the first of them
 
 // what hurt somebody
 pub const C_FIST: i32 = 0

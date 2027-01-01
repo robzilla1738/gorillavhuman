@@ -11,8 +11,8 @@ fn arch(u: f32, y: f32, wide: f32, front: f32) -> vec3 { let a = u * 1.5707964
     vec3(wide * sine(a) * (1.0 - 0.06 * k), y, front - 0.052 * (1.0 - cosine(a)) - 0.060 * k) }
 
 pub fn mouth(mut s: Shape) {
-    let gum = glaze(0x7c4040u32, M_MOUTH, A_HEAD).glossy(0.8)
-    let tooth = glaze(0xe0d5b4u32, M_TEETH, A_HEAD).glossy(0.75).fade(0x8d6f3eu32, 0.75, 0.0)
+    let gum = glaze(0x74383au32, M_MOUTH, A_HEAD).glossy(0.95)
+    let tooth = glaze(0xd6c69du32, M_TEETH, A_HEAD).glossy(0.75).fade(0x8d6f3eu32, 0.75, 0.0)
     // ---- upper gums and palate, lower gums
     for side in 0..2 { let down = side == 1
         let bone = if down { A_JAW } else { A_HEAD }
@@ -51,7 +51,7 @@ pub fn mouth(mut s: Shape) {
     let t = s.mark()
     s.sweep([vec4(0.0, 1.400, 0.655, 0.024), vec4(0.0, 1.424, 0.700, 0.038), vec4(0.0, 1.430, 0.745, 0.040), vec4(0.0, 1.425, 0.780, 0.033), vec4(0.0, 1.419, 0.800, 0.017)], vec3(0.0, 1.0, 0.0),
         [vec2(1.0, 0.0), vec2(0.82, 0.24), vec2(0.45, 0.34), vec2(0.0, 0.22), vec2(-0.45, 0.34), vec2(-0.82, 0.24), vec2(-1.0, 0.0), vec2(-0.6, -0.26), vec2(0.0, -0.32), vec2(0.6, -0.26)], false, 0.0,
-        glaze(0x8c4a4cu32, M_MOUTH, A_JAW).glossy(0.7), 12)
+        glaze(0x823c40u32, M_MOUTH, A_JAW).glossy(0.95), 12)
     s.brush(t, |d| Dab { shade: 0.9, ..d })
 }
 /// Two eyes. The shader finds the iris by where a place on the ball faces at rest: straight ahead is its middle.

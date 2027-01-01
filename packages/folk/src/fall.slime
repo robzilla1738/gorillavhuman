@@ -4,7 +4,6 @@ use kit.*
 use sculpt.*
 use crate.mend.*
 use crate.ends.*
-use crate.fold.*
 
 /// What is special about the cloth at one place: how much too long it is along `way` and round it, how free it is to move (0 held, below 0: it only
 /// follows its neighbours), how close it may come to the body, below what height it cannot fall, and how much

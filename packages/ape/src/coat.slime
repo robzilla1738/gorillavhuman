@@ -95,11 +95,12 @@ pub fn coat(mut s: Shape, n: Net, pelt: bool) {
         // over the plates of the breast it is so thin that the skin shows, thinnest in the middle of each
         let plate = sq((q.x - 0.165) / 0.235) + sq((q.y - 1.115) / 0.215) + 0.5 * (noise3(p * 13.0, 43u32) - 0.5)
         let breast = q.z > 0.26 && m.z > 0.1 && plate < 1.0
-        let bare = !breast && (s.corners[k + 5usize] & 255u32).to_i32() != M_PELT
-        // short hair creeps in over the edges of the face
-        let brim = bare && q.y > 1.40 && q.x < 0.16 && (q.y > 1.672 || sq(q.x / 0.126) + sq((q.y - 1.575) / 0.125) > 1.0 && q.z < 0.80)
-        v[at] = if brim { 0.022 / HAIR_LONG } else if bare { 0.0 } else if breast { blend(0.008, 0.016, sat(plate)) / HAIR_LONG } else { long / HAIR_LONG }
-        v[at + 1usize] = if brim { 0.75 } else if bare { 0.0 } else if breast { blend(0.16, 0.62, sat(plate)) } else { blend(0.72, 1.0, ramp(-0.5, 0.0, m.y - m.z * 0.4 + 0.25 * m.x)) }
+        let made = (s.corners[k + 5usize] & 255u32).to_i32()
+        let bare = !breast && made != M_PELT
+        // short hair creeps in over the edges of the face, but not into the mouth
+        let brim = bare && made != M_MOUTH && q.y > 1.40 && q.x < 0.16 && (q.y > 1.672 || sq(q.x / 0.126) + sq((q.y - 1.575) / 0.125) > 1.0 && q.z < 0.80)
+        v[at] = if brim { 0.022 / HAIR_LONG } else if bare { 0.0 } else if breast { blend(0.006, 0.016, sat(plate)) / HAIR_LONG } else { max(long, if q.y > 1.66 { 0.014 } else { 0.0 }) / HAIR_LONG }
+        v[at + 1usize] = if brim { 0.75 } else if bare { 0.0 } else if breast { blend(0.05, 0.62, sat(plate)) } else { blend(0.72, 1.0, ramp(-0.5, 0.0, m.y - m.z * 0.4 + 0.25 * m.x)) }
         v[at + 2usize] = silver_at(q, sat(arm * 1.4))
         lie[at] = way.x * flip
         lie[at + 1usize] = way.y
@@ -118,7 +119,7 @@ pub fn coat(mut s: Shape, n: Net, pelt: bool) {
         let blot = noise3(p * 9.0, 41u32) * 0.6 + noise3(p * 31.0, 42u32) * 0.4
         if mat == M_PELT || mat == M_HIDE { let crown = ramp(1.70, 1.80, p.y + blot * 0.06 - 0.03) * ramp(0.30, 0.44, p.z)
             let nape = ramp(1.36, 1.56, p.y) * (1.0 - crown)
-            let fur = blend3(blend3(ink3(0x1a191au32), ink3(0x221c1cu32), nape * 0.7), ink3(0x2c1f19u32), crown) * (0.80 + 0.40 * blot)
+            let fur = blend3(blend3(ink3(0x1a191au32), ink3(0x221c1cu32), nape * 0.7), ink3(0x281e19u32), crown) * (0.80 + 0.40 * blot)
             let ink = if pelt { fur } else { c.xyz * (0.84 + 0.32 * blot) }
             s.corners[k + 4usize] = pack4(ink.x, ink.y, ink.z, c.w)
             s.corners[k + 5usize] = (if pelt { M_PELT } else { M_HIDE }).to_u32() | (byte(v[at]) << 8u32) | (byte(v[at + 1usize]) << 16u32) | (byte(if pelt { v[at + 2usize] } else { upright(p) }) << 24u32) }

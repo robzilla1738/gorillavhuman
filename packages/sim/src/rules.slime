@@ -54,7 +54,7 @@ pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, 
     if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
     g.man[k].stun = max(g.man[k].stun, 1.8 + harm * 2.2 + g.dice.span(0.0, 3.0))
     if g.man[k].gone { return }
-    let cost = min(harm * g.dice.span(0.9, 1.1) / g.man[k].tough, s.man[k].health)
+    let cost = min(harm * g.dice.span(0.9, 1.1) / g.man[k].tough, if spared(g) { s.man[k].health - 0.05 } else { s.man[k].health })
     s.man[k].health -= cost
     g.man[k].fear = min(g.man[k].fear + 0.10 + harm * 0.15, 1.4)
     if counts {
@@ -103,7 +103,7 @@ pub fn spared(g: Sim) -> bool { g.rule.standing == 1 && g.rule.last == 0 && g.ru
 pub fn wound(mut g: Sim, mut s: Stage, full: f32) {
     if g.rule.over != 0 { return }
     // the first half minute forgives; the fewer are left, the better they know how to hit
-    let harm = full * ramp(-4.0, 22.0, g.rule.since) * (1.29 - 0.003 * s.standing.to_f32())
+    let harm = full * ramp(-4.0, 22.0, g.rule.since) * (1.32 - 0.003 * s.standing.to_f32())
     g.king.health -= harm
     g.king.sore += harm
     if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + harm * 0.9, 1.0) }

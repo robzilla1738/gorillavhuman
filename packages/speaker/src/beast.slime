@@ -137,6 +137,7 @@ impl Beast {
         let purr = (24.0 + 5.0 * wander) * PERIOD
         let drive = 0.50 + 0.50 * loud * self.power
         let bright = 0.9 + 3.9 * loud * jaw
+        let chest = 0.9 + 2.0 * loud * jaw
         let gain = (if about(self.what).y > 0.8 { 1.15 - 0.20 * self.power } else { 0.90 }) * (1.0 - self.give * (1.0 - sat(self.heat * 1.5))) * weight(self.what) * (0.35 + 0.65 * self.power) * (1.0 - self.part)
         let from = self.loud
         let to = loud
@@ -173,7 +174,7 @@ impl Beast {
             let torn = mid(mut self.gruff, w, rasp) * hiss * l * gust * (0.5 + 0.5 * self.size) * (0.4 + 0.9 * jaw)
             let deep = mid(mut self.ribs[0], folds * l, rib0) * 1.0 + mid(mut self.ribs[1], folds * l, rib1) * 0.8 + wave(self.p) * l * voice * 0.08
             self.top += (y - self.top) * 0.10
-            self.x[i] = bend((y * 0.30 + (y - self.top) * bright + torn * 2.1 + deep * 0.9) * drive) * gain }
+            self.x[i] = bend((y * 0.30 + (y - self.top) * bright + torn * 2.1 + deep * chest) * drive) * gain }
         self.loud = loud
         // a second and a third copy, smeared, one to each side: as wide as he is
         let g = carried(bearing(e, self.seat.at).z, self.seat.reach) * 0.42

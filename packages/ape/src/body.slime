@@ -45,6 +45,8 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     c.twin = false
     // ---- neck: no more than a slope from the back of the skull
     c.add(tube([vec4(0.0, 1.320, 0.060, 0.225), vec4(0.0, 1.470, 0.220, 0.215), vec4(0.0, 1.610, 0.390, 0.170)]).melt(0.11).grip(0.25), fur.on(A_CHEST).chained(3, 1))
+    // and a pad of fat on it, so that it does not fold when he lifts his head
+    c.add(egg(vec3(0.0, 1.450, 0.190), vec3(0.155, 0.155, 0.140)).melt(0.09).grip(0.25), fur.on(A_NECK))
     c.twin = true
     c.add(tube([vec4(0.050, 1.660, 0.410, 0.110), vec4(0.165, 1.525, 0.285, 0.125), vec4(0.370, 1.440, 0.190, 0.115)]).melt(0.08).grip(0.25), fur.on(A_NECK))
     // ---- two ropes of muscle along the spine with a deep groove between them, which runs from between the blades to the rump
@@ -53,6 +55,8 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     // rump: two hills
     c.add(egg(vec3(0.110, 0.885, -0.440), vec3(0.108, 0.150, 0.140)).turned(0.5, 0.0, 0.0).melt(0.07).grip(0.24), fur.on(A_PELVIS))
     c.twin = false
+    // and what closes the gap below them, or the rump would end like a skirt
+    c.add(egg(vec3(0.0, 0.775, -0.375), vec3(0.120, 0.165, 0.125)).melt(0.09).grip(0.2), fur.on(A_PELVIS))
     // its ends are thin, or they would be pits
     let groove = strap(c, [vec4(0.0, 1.95, 0.06, 0.012), vec4(0.0, 1.88, -0.14, 0.055), vec4(0.0, 1.78, -0.32, 0.056), vec4(0.0, 1.62, -0.50, 0.052), vec4(0.0, 1.40, -0.74, 0.012)], down, 0.040)
     c.cut(groove.melt(0.085))

@@ -104,7 +104,7 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     fold(mut c, [vec2(-0.050, 1.394), vec2(0.0, 1.389), vec2(0.050, 1.394)], 0.0070, 0.0045, true)
     // ---- the slit of the eye
     c.twin = true
-    c.cut(egg(EYE + vec3(0.002, -0.0005, 0.020), vec3(0.0205, 0.0082, 0.024)).turned(0.0, 0.10, -0.16).melt(0.002).fine(2.5))
+    c.cut(egg(EYE + vec3(0.002, -0.0005, 0.020), vec3(0.0210, 0.0102, 0.024)).turned(0.0, 0.10, -0.16).melt(0.002).fine(2.5))
     // ---- small ears, close to the head
     let ear = bare.sheer(0.5)
     c.add(egg(vec3(0.179, 1.600, 0.535), vec3(0.013, 0.037, 0.025)).turned(0.0, -0.45, 0.05).melt(0.012), ear)

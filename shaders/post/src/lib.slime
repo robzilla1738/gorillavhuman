@@ -203,7 +203,8 @@ pub fn joined(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unifo
         sum = sum + air.load(j, 0) * w
         all = all + w }
     let a = sum * (1.0 / all)
-    vec4(ink * a.w + a.xyz, z)
+    // a number that is none would never leave the picture again
+    vec4(max(ink * a.w + a.xyz, vec3(0.0)), z)
 }
 
 // ---------------------------------------------------------------- smoothed over time
@@ -242,13 +243,15 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     // a weak card looks at the four next to it only
     let nine = f.field.w > 1.5
     let count = if nine { 1.0 / 9.0 } else { 0.2 }
+    // how near each column and each row of them is
+    let o = b + vec2(0.5) - s
+    let ex = exp(vec3(sq(o.x - 1.0), sq(o.x), sq(o.x + 1.0)) * -2.3)
+    let ey = exp(vec3(sq(o.y - 1.0), sq(o.y), sq(o.y + 1.0)) * -2.3)
     for y in -1..2 { for x in -1..2 { if !nine && x != 0 && y != 0 { continue }
-            let q = clamp(b + vec2(x.to_f32(), y.to_f32()), vec2(0.0), edge)
-            let j = vec2i(q.x.trunc_i32(), q.y.trunc_i32())
-            let read = now.load(j, 0)
-            let c = to_ycc(tamed(max(read.xyz, vec3(0.0)), e))
-            let o = b + vec2(x.to_f32() + 0.5, y.to_f32() + 0.5) - s
-            let w = exp(-2.3 * dot(o, o))
+            let q = b + vec2(x.to_f32(), y.to_f32())
+            let read = now.sample_level(near, (q + vec2(0.5)) * f.size.zw, 0.0)
+            let c = to_ycc(tamed(read.xyz, e))
+            let w = (if x < 0 { ex.x } else if x == 0 { ex.y } else { ex.z }) * (if y < 0 { ey.x } else if y == 0 { ey.y } else { ey.z })
             sure = max(sure, w)
             mid = mid + c * w
             all = all + w
@@ -262,6 +265,7 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     mid = mid * (1.0 / all)
     let mean = wide * count
     let dev = sqrt(max(wide2 * count - mean * mean, vec3(0.0)))
+    at = clamp(at, vec2(0.0), edge)
     let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
     let mine = way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0)
     // dust hides this pixel (`Veil` in shaders/fx): nothing of the last frame is to be carried along in it, or its flow would comb it into streaks

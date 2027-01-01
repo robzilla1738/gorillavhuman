@@ -158,6 +158,8 @@ impl People {
     @no_alloc
     pub fn all(mut self, what: i32, loud: f32, apart: f32) {
         self.held = 0.0
+        // who cries with all he has is loud enough by himself
+        let loud = if what == U_WAR || what == U_PANIC { 0.66 * loud } else { loud }
         self.rush = loud
         self.rush_f = match what { U_WAR | U_PANIC | U_CHEER => 820.0, U_PITY | U_AWE | U_STEP => 520.0, U_GASP => 1500.0, _ => 420.0 }
         let c = self.crowd
@@ -294,22 +296,30 @@ impl People {
         let n1 = knob(1180.0 + 350.0 * c.fear + 160.0 * b, 1.4)
         let gl = roar * (1.0 + 0.45 * a) * (1.0 - 0.3 * w.x)
         let gr = roar * (1.0 + 0.45 * b) * (1.0 + 0.3 * w.x)
-        for i in 0usize..TICK { let k = self.at & 65535usize
-            self.back_l[k] = self.bed.l[i] + 0.0000000001
-            self.back_r[k] = self.bed.r[i] + 0.0000000001
-            let mut l = self.bed.l[i] * 0.6
-            let mut r = self.bed.r[i] * 0.6
-            for t in 0usize..12usize { let d = far[t] - run[t / 2usize] * (63usize - i).to_f32()
+        let at = self.at & 65535usize
+        for i in 0usize..TICK { self.back_l[at + i] = self.bed.l[i] + 0.0000000001
+            self.back_r[at + i] = self.bed.r[i] + 0.0000000001
+            self.bed.l[i] *= 0.6
+            self.bed.r[i] *= 0.6 }
+        for t in 0usize..12usize { if part[t] < 0.03 { continue }
+            let k = (t / 2usize) * 4usize
+            let gl = PLACES[k + 1usize] * 1.5 * part[t]
+            let gr = PLACES[k + 2usize] * 1.5 * part[t]
+            let fast = run[t / 2usize]
+            // those on even places stand on the other side
+            let other = (t & 2usize) != 0usize
+            let mut d = far[t] - fast * 64.0
+            for i in 0usize..TICK { d += fast
                 let whole = d.trunc_i32()
                 let over = d - whole.to_f32()
-                let p = (self.at + AGAIN - whole.to_usize()) & 65535usize
+                let p = (at + i + AGAIN - whole.to_usize()) & 65535usize
                 let q = (p + 65535usize) & 65535usize
-                // those on even places stand on the other side
-                let y = (if (t & 2usize) == 0usize { self.back_l[p] + (self.back_l[q] - self.back_l[p]) * over } else { self.back_r[p] + (self.back_r[q] - self.back_r[p]) * over }) * part[t]
-                l += y * PLACES[(t / 2usize) * 4usize + 1usize] * 1.5
-                r += y * PLACES[(t / 2usize) * 4usize + 2usize] * 1.5 }
-            self.dark_l += (l - self.dark_l) * 0.5
-            self.dark_r += (r - self.dark_r) * 0.5
+                let y = if other { self.back_r[p] + (self.back_r[q] - self.back_r[p]) * over } else { self.back_l[p] + (self.back_l[q] - self.back_l[p]) * over }
+                self.bed.l[i] += y * gl
+                self.bed.r[i] += y * gr } }
+        self.at = (at + TICK) & 65535usize
+        for i in 0usize..TICK { self.dark_l += (self.bed.l[i] - self.dark_l) * 0.5
+            self.dark_r += (self.bed.r[i] - self.dark_r) * 0.5
             let u = white(mut self.z)
             let v = white(mut self.z)
             let ml = (mid(mut self.mass[0], u, n0) * 4.0 + mid(mut self.mass[1], u, n1) * 2.2) * gl
@@ -319,8 +329,7 @@ impl People {
             bus.l[i] += yl
             bus.r[i] += yr
             bus.out_l[i] += yl * 0.5
-            bus.out_r[i] += yr * 0.5
-            self.at = (self.at + 1usize) & 65535usize } }
+            bus.out_r[i] += yr * 0.5 } }
     /// Running feet, all together: soft blows without number, and what they stir up.
     @no_alloc
     fn trample(mut self, e: Ears, mut bus: Bus) {

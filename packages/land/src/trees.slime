@@ -109,7 +109,7 @@ fn gnarled(fine: bool, mut s: Shape) {
             for h in 0..(if fine { 4 } else { 1 }) { let b = d.span(0.0, TAU)
                 let w = vec3(sine(b), 0.0, cosine(b))
                 let long = d.span(0.9, 1.9) * (if fine { 1.0 } else { 1.5 })
-                card(mut s, beard(), p + vec3(d.span(-1.3, 1.3), -0.45, d.span(-1.3, 1.3)), vec3(0.0, 1.0, 0.0) * -1.0, w, long, long * 0.62, 2, Bend { sway: vec2(0.2, 1.0), shade: vec2(0.6, 0.85), heart: heart, round: 0.5, droop: 0.0, fold: 0.0 }, glaze(0xf0f0e0u32, M_LEAF, 0).glossy(0.0).sheer(0.9)) } } }
+                card(mut s, beard(), p + vec3(d.span(-1.3, 1.3), -0.45, d.span(-1.3, 1.3)), vec3(0.0, 1.0, 0.0) * -1.0, w, long, long * 0.62, 2, Bend { sway: vec2(0.2, 1.0), shade: vec2(0.6, 0.85), heart: heart, round: 0.5, droop: 0.0, fold: 0.0 }, glaze(0xb4baa8u32, M_LEAF, 0).glossy(0.0).sheer(0.3)) } } }
 }
 /// A young tree of the edge, leaves almost to the ground, 9 m. It closes the forest's wall.
 fn young(fine: bool, mut s: Shape) {

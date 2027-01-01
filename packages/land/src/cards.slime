@@ -68,5 +68,6 @@ pub fn cloud(mut s: Shape, q: Pane, at: vec3, r: vec3, n: i32, size: f32, heart:
         let t = own * 0.45 + d.unit() * 0.55
         let ink = if t < 0.45 { inks[0] } else if t < 0.80 { inks[1] } else { inks[2] }
         let b = Bend { droop: d.span(0.10, 0.34), fold: d.span(0.10, 0.30), heart: blend3(at, heart, 0.45), round: 0.6, sway: vec2(0.35, d.span(0.6, 1.0)), shade: vec2(open * 0.72, open) }
-        card(mut s, q, p - way * (long * 0.45), way, face, long, long * 0.95, 2, b, glaze(ink, M_LEAF, 0).glossy(d.span(0.55, 0.9)).sheer(0.85)) }
+        // the large cards of coarse trees stay flatter
+        card(mut s, q, p - way * (long * 0.45), way, face, long, long * 0.95, if size > 1.75 { 1 } else { 2 }, b, glaze(ink, M_LEAF, 0).glossy(d.span(0.55, 0.9)).sheer(0.85)) }
 }

@@ -232,7 +232,7 @@ fn ram(mut g: Sim, mut s: Stage, p: usize, dt: f32) {
             shout_all(mut g, mut s, p, 1.0) }
         return }
     // struck out of their hands, or taken
-    if g.prop[t].form != F_LED || g.king.hold == FOLK + q.prop || q.many < 3 { burst(mut g, mut s, p, 6.0, 0.55)
+    if g.prop[t].form != F_LED || g.king.hold == FOLK + q.prop || q.many < 3 { burst(mut g, mut s, p, 6.0, 1.75)
         foil(mut g, mut s, p)
         return }
     let mut at = q.at
@@ -270,7 +270,7 @@ fn rammed(mut g: Sim, mut s: Stage, p: usize) {
     if g.king.rampage > 0.0 || (g.king.act == G_CHARGE && dot2(g.king.vel, f) < -2.0) { g.king.freeze = max(g.king.freeze, 0.16)
         free_prop(mut g, t)
         wear_prop(mut g, mut s, t, 2.0)
-        burst(mut g, mut s, p, 9.5, 0.85)
+        burst(mut g, mut s, p, 9.5, 4.6)
         foil(mut g, mut s, p)
         return }
     knock_back(mut g, f * 8.5)
@@ -296,7 +296,7 @@ fn tower(mut g: Sim, mut s: Stage, p: usize, dt: f32) {
             shout_all(mut g, mut s, p, 0.5) }
         return }
     if base < 3 || q.many < 4 { // one of those below is gone: all of it comes down
-        burst(mut g, mut s, p, 3.5, 0.75)
+        burst(mut g, mut s, p, 3.5, 4.6)
         foil(mut g, mut s, p)
         return }
     g.plot[p].high = if q.step == READY { 1.6 } else { 3.6 }

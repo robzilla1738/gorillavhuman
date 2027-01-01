@@ -17,9 +17,9 @@ use crate.places.*
 const P_ONE: i32 = 0               // the waves of a round; after the storm a small one
 const P_TWO: i32 = 1
 const P_STORM: i32 = 2
-const WAVE_ROOM: i32 = 11          // so many may be at it at once in the beginning
-const WAVE_SIZE: f32 = 5.5
-const WAVE_TIME: f32 = 9.0
+const WAVE_ROOM: i32 = 17          // so many may be at it at once in the beginning
+const WAVE_SIZE: f32 = 8.5
+const WAVE_TIME: f32 = 6.5
 const ELBOW: f32 = 0.62            // how near two of them stand
 
 const COMING: f32 = 11.8           // so far off stand the first of them when it begins,
@@ -41,9 +41,9 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
     for k in 0usize..MEN { let r = d.unit()
         let role = if k % 12usize == 3usize { R_LEADER } else if r < 0.24 { R_BRAWLER } else if r < 0.44 { R_TACKLER } else if r < 0.68 { R_JUMPER } else if r < 0.92 { R_MOB } else { R_COWARD }
         let bulk = d.span(0.86, 1.18)
-        // nearly half of them stay down after one great blow, a few get up again and again
+        // a third of them stay down after one good blow, the others get up again, once, twice or many times
         let u = d.unit()
-        let hard = if u < 0.44 { d.span(1.10, 1.70) } else if u < 0.80 { d.span(3.3, 4.6) } else { d.span(6.5, 9.5) }
+        let hard = if u < 0.24 { d.span(1.10, 1.70) } else if u < 0.62 { d.span(9.0, 13.0) } else { d.span(18.0, 26.0) }
         s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: kin(k.to_i32()).size, seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
         // they begin as one great horseshoe before it
         let place = horseshoe(k.to_i32(), FOLK, WALL)
@@ -52,7 +52,7 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
         let spot = g.king.pos + from_heading(a) * far_
         g.man[k] = Soul { form: F_LED, pos: spot, vel: vec2(0.0), shove: vec2(0.0), yaw: a + PI, role: role, nerve: (match role { R_LEADER => 1.15, R_BRAWLER => 0.95, R_COWARD => 0.45, _ => 0.75 }) + d.span(-0.15, 0.15), force: bulk * d.span(0.85, 1.15), tough: hard, pace: d.span(5.2, 6.7), bulk: bulk, size: s.man[k].size,
             plan: A_WATCH, plan_t: 0.0, wait: d.span(0.0, 3.0), ring: far_, slot: place.x, variant: d.below(4), done: false, shout_t: d.span(2.0, 9.0), wave: 0, seat: -1, grip: 0.0,
-            tone: 0.3, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: if d.luck(0.5) { 1.0 } else { -1.0 }, lo: vec3(0.0), hi: vec3(0.0), away: far_, fear: 0.0, gone: false, state_t: 0.0, side: 0.0, push: vec2(0.0), crew: -1, post: 0, lift: 0.0, load: -1 }
+            tone: 0.3, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: if d.luck(0.5) { 1.0 } else { -1.0 }, lo: vec3(0.0), hi: vec3(0.0), away: far_, fear: 0.0, gone: false, state_t: 0.0, side: 0.0, push: vec2(0.0), from: spot, low: 1.0, hurled: false, crew: -1, post: 0, lift: 0.0, load: -1 }
         g.walk[k] = no_man_walk()
         embody(mut g, s, k) } }
 
@@ -101,11 +101,14 @@ fn lessons(mut g: Sim, mut s: Stage, busy: i32) {
     if g.rule.since < due && !(g.rule.since > due - 2.5 && busy == 0 && n > 1) { return }
     g.rule.lesson = n + 1
     match n { 0 => { send_from(mut g, mut s, 3, front)
-            // the first of them go down at the first good blow
-            for k in 0usize..MEN { if g.man[k].plan == A_RUSH { g.man[k].tough = 0.4 } } }, 1 => { for i in 0..4 { send_from(mut g, mut s, 2, front - 0.9 + i.to_f32() * 0.6) } },
+            hotheads(mut g, 1.0) }, 1 => { for i in 0..4 { send_from(mut g, mut s, 2, front - 0.9 + i.to_f32() * 0.6) }
+            hotheads(mut g, 0.75) },
         2 => { send_from(mut g, mut s, 4, front + 0.4)
-            send_from(mut g, mut s, 4, front + PI) }, 3 => { for i in 0..8 { send_from(mut g, mut s, 1, front + i.to_f32() * TAU / 8.0) } }, _ => { g.rule.wave_t = 0.5
+            send_from(mut g, mut s, 4, front + PI)
+            hotheads(mut g, 0.5) }, 3 => { for i in 0..8 { send_from(mut g, mut s, 1, front + i.to_f32() * TAU / 8.0) } }, _ => { g.rule.wave_t = 0.5
             g.rule.plot_t = 2.5 } } }
+/// Those who run up first have more courage than sense: so many of them go down at the first good blow.
+fn hotheads(mut g: Sim, share: f32) { for k in 0usize..MEN { if g.man[k].plan == A_RUSH && g.dice.luck(share) { g.man[k].tough = min(g.man[k].tough, 1.0) } } }
 /// Wave after wave. Four of them make a round: from one side, from two, from everywhere, and a small one to breathe.
 fn waves(mut g: Sim, mut s: Stage, busy: i32, near_: i32) {
     let gone = 1.0 - g.rule.standing.to_f32() * 0.01
@@ -238,7 +241,7 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     if g.king.act == G_SWIPE && g.king.since < 0.12 && g.man[k].struck != 0 - g.king.serial && l < 4.3 && me.plan != A_STRIKE { g.man[k].struck = 0 - g.king.serial
         if abs(wrap_angle(heading(n * -1.0) - g.king.yaw)) < 1.3 && g.dice.luck(0.62 * me.nerve) { g.man[k].shove = g.man[k].shove - n * 5.2 } }
     // its shadow comes down on them: whoever sees it in time gets out from under
-    if g.king.act == G_LEAP && g.king.since > 0.22 && me.plan != A_STRIKE && hash2(k.to_i32(), g.king.serial, 6u32) < 0.35 + 0.35 * me.nerve { let d = me.pos - g.king.leap_to
+    if g.king.act == G_LEAP && g.king.since > 0.22 && me.plan != A_STRIKE && hash2(k.to_i32(), g.king.serial, 6u32) < 0.50 + 0.35 * me.nerve { let d = me.pos - g.king.leap_to
         if dot2(d, d) < 9.0 { return dir2(d + vec2(0.001, 0.0)) * (me.pace * 1.15) } }
     match me.plan {
         A_FLEE => { if g.man[k].wait < 0.0 && (me.fear < me.nerve * 0.65 || me.plan_t > 6.0) { plan(mut g, k, A_WATCH)
@@ -261,10 +264,11 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     if coming > 1.5 && l < 6.6 && me.plan != A_RUSH { let side = vec2(n.y, 0.0 - n.x) * (if cross2(g.king.vel, me.pos - g.king.pos) > 0.0 { -1.0 } else { 1.0 })
         // out of its way, to the side
         return (side * 0.9 - n * 0.7) * (me.pace * 0.95) }
-    if l < 5.4 { if me.nerve > 0.6 && g.king.since > 0.15 && g.dice.luck(dt * 0.6) { let wave = g.rule.wave
+    // nobody waits for it: as it comes nearer the wall gives way
+    if l < 6.3 { if me.nerve > 0.6 && g.king.since > 0.15 && g.dice.luck(dt * 0.45) { let wave = g.rule.wave
             call(mut g, k, wave)
             return n * 3.0 }
-        return n * (if l < 3.6 { -4.8 } else { -3.4 }) }
+        return n * (if l < 5.2 { 0.0 - min(me.pace, 5.9) } else { -3.6 }) }
     if me.wait < 0.0 { g.man[k].wait = g.dice.span(1.4, 4.5)
         let r = g.dice.unit()
         if r < 0.16 && l < 9.0 { plan(mut g, k, A_FEINT)
@@ -287,7 +291,7 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
 fn rush(mut g: Sim, mut s: Stage, k: usize, to: vec2, l: f32, n: vec2) -> vec2 {
     let me = g.man[k]
     let storm = g.rule.phase == P_STORM || g.rule.last_rush || g.king.idle > 1.2
-    let grabby = me.role == R_JUMPER || me.role == R_TACKLER || hash2(k.to_i32(), me.wave, 9u32) < (if storm { 0.65 } else { 0.30 })
+    let grabby = me.role == R_JUMPER || me.role == R_TACKLER || hash2(k.to_i32(), me.wave, 9u32) < (if storm { 0.70 } else { 0.45 })
     let low = me.role == R_TACKLER || (me.role != R_JUMPER && hash2(k.to_i32(), me.wave, 4u32) < 0.40)
     let busy = g.king.clinging >= (if storm { 20 } else { 12 })
     if grabby && !busy && g.king.act != G_LEAP && l < (if low { 3.2 } else { 3.8 }) && l > 1.3 { let seat = free_seat(g, k, !low)
@@ -342,7 +346,7 @@ pub fn place_rings(mut g: Sim, s: Stage, dt: f32) {
         let at = horseshoe(rank, max(g.rule.standing, 1), wide)
         rank += 1
         g.man[k].slot = at.x
-        g.man[k].ring = max(first + at.y + (0.8 - g.man[k].nerve) * 1.2, 6.4) } }
+        g.man[k].ring = max(first + at.y + (0.8 - g.man[k].nerve) * 1.2, 7.0) } }
 /// The heading nearest to where the player looks that leaves room for a crowd.
 fn open_side(g: Sim) -> f32 { let mut best = g.king.eye
     let mut worth = 99.0

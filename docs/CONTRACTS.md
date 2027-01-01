@@ -34,7 +34,7 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 
 ## The fight
 
-Blows are counted in shares of a man: each has a `tough` of 1 to 7, half of them below 1.6, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
+Blows are counted in shares of a man: each has a `tough` of 1 to 8, nearly half of them below 1.7, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
 slam, of a landing or of a full turn with something in its fist is out, while a quick swipe mostly knocks over. The words of praise, and the small number beside the great one, count only who is out (`run` in `packages/hud/src/count.slime`).
 
 `packages/sim/src/minds.slime` sets the rhythm. All of them wait as one horseshoe before the gorilla, up to four deep: everybody has his `slot`, an angle off `rule.front`, and his `ring`, how far off; the front turns slowly to where the
@@ -56,6 +56,7 @@ others: the first `ABOUT` of `PROPS` stand about from the start, each of the res
 
 - The gorilla goes up the tower if it leaps at it or keeps walking against it (`G_CLIMB`, `E_CLIMB`, 1.5 s, `E_TOP`), stands `DECK` high, and leaps down with a leap (`E_DIVE`, then `E_BOMB` in place of `E_LAND`).
 - The tower falls after that leap, after a charge or a slam at its legs, or the third swipe: `E_CREAK`, `E_TOPPLE`, two seconds later `E_CRUSH`. Who sees it coming runs out of its shadow.
+- The cage: `at` is where its bars have been bent last, `turn` which way, `speed` 0..1 how far; the vertex shader of the zoo bends them.
 - `E_BURST` tells of the booth and the arch, `E_SPIN` and `E_FLUNG` of the merry-go-round, `E_TEAR` of iron. The truck comes when 52 are left: `E_HORN`, `E_SKID`, `E_RUNDOWN` if it hits, `E_ROLL` each time it comes down on its side or roof.
 
 ## Corners and instances

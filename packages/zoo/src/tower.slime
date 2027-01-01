@@ -7,7 +7,7 @@ use crate.parts.*
 
 /// How far a leg is from the middle at a height.
 fn out_at(y: f32) -> f32 { blend(LEG_LOW, LEG_HIGH, y / DECK) }
-fn grey(i: i32, n: u32) -> Glaze { wood(if hash1(i, n + 50u32) > 0.5 { 0x857c6eu32 } else { 0x766c60u32 }, 0.22, hash1(i, n)) }
+fn grey(i: i32, n: u32) -> Glaze { wood(if hash1(i, n + 50u32) > 0.5 { 0x746b5eu32 } else { 0x645b50u32 }, 0.22, hash1(i, n)) }
 
 /// Four legs, what ties them together, and the ladder.
 pub fn tower_legs(mut s: Shape) {

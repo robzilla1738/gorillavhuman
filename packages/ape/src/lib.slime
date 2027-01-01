@@ -26,32 +26,48 @@ pub fn ape_levels(k: i32) -> [f32; 3] { match k { 0 => [0.005, 0.014, 0.0], 3 =>
 // where the head and the four ends are cut from the trunk, to be fired finer
 const NAPE: vec3 = vec3(0.0, 1.42, 0.45)
 const NAPE_UP: vec3 = vec3(0.0, 0.5, 0.866)
-const OVER: f32 = 0.006             // the trunk reaches this far under both
+const OVER: f32 = 0.010             // the trunk reaches this far under both
 const CUFF: vec3 = vec3(0.0, 0.33, 0.0)
 const UP: vec3 = vec3(0.0, 1.0, 0.0)
 /// Faces whose hair is nowhere longer than this go into the coat, the others into the mane.
 const SHORT: f32 = 0.060
 
-fn all_of_it(cell: f32) -> Clay {
+/// How far the arms are held out from the body while it is sculpted.
+const ASIDE: f32 = 0.60
+
+fn all_of_it(cell: f32, aside: f32) -> Clay {
     let skin = glaze(0x242021u32, M_HIDE, 0).glossy(0.5)
     let fur = glaze(0x1d1a19u32, M_PELT, A_CHEST).furred(0.6)
     let nail = glaze(0x2b2624u32, M_NAIL, A_TIPS).glossy(0.7)
     let mut c = clay(cell, A_PAIRS)
-    body(mut c, fur, skin)
+    body(mut c, fur, skin, aside)
     head(mut c, fur, skin, glaze(0x1c1110u32, M_MOUTH, A_HEAD).glossy(0.0))
+    let hand = c.lumps.len()
+    let dot = c.pts.len()
     hands(mut c, fur, skin.inked(0x2a2526u32), nail)
+    lift(mut c, hand, dot, aside)
     feet(mut c, fur, skin.inked(0x2a2526u32), nail)
     c }
 /// The whole animal, `rough` times as coarse as its skin should be.
 fn figure(mut s: Shape, rough: f32, faces: [i32; 4], pelt: bool) {
-    let mut trunk = all_of_it(0.016)
+    let mut trunk = all_of_it(0.016, ASIDE)
+    // the wrist, where the held out arm has it
+    let o = a_rest(A_ARM)
+    let along = qrot(turn(vec3(0.0, 0.0, 1.0), ASIDE), UP)
+    let wrist = o + qrot(turn(vec3(0.0, 0.0, 1.0), ASIDE), vec3(0.387, CUFF.y - OVER, 0.325) - o)
+    trunk.twin = true
+    trunk.cut(half(wrist, along))
+    trunk.twin = false
     trunk.keep(half(NAPE + NAPE_UP * OVER, NAPE_UP))
     trunk.keep(half(CUFF - UP * OVER, UP * -1.0))
     trunk.fire(mut s, faces[0])
     uncap(mut s, 0usize, NAPE + NAPE_UP * OVER, NAPE_UP, 0.0015)
     uncap(mut s, 0usize, CUFF - UP * OVER, UP, 0.0015)
+    uncap(mut s, 0usize, wrist, along, 0.0015)
+    uncap(mut s, 0usize, vec3(0.0 - wrist.x, wrist.y, wrist.z), vec3(0.0 - along.x, along.y, along.z), 0.0015)
     let a = s.indices.len()
-    let mut skull = all_of_it(0.0045 * rough)
+    let face = s.count()
+    let mut skull = all_of_it(0.0045 * rough, ASIDE)
     skull.keep(half(NAPE, NAPE_UP * -1.0))
     skull.keep(orb(vec3(0.0, 1.62, 0.58), 0.45))
     skull.hush = 0.12
@@ -59,20 +75,28 @@ fn figure(mut s: Shape, rough: f32, faces: [i32; 4], pelt: bool) {
     uncap(mut s, a, NAPE, NAPE_UP, 0.0015)
     let b = s.indices.len()
     let one = s.mark()
-    let mut hand = all_of_it(0.0045 * rough)
+    let arms = s.count()
+    let mut hand = all_of_it(0.0045 * rough, 0.0)
     hand.keep(half(CUFF, UP))
     hand.keep(orb(vec3(0.36, 0.11, 0.38), 0.28))
     hand.hush = 0.10
     hand.fire(mut s, faces[2])
-    let mut foot = all_of_it(0.0055 * rough)
+    let mut foot = all_of_it(0.0055 * rough, 0.0)
     foot.keep(half(CUFF, UP))
     foot.keep(orb(vec3(0.23, 0.18, -0.24), 0.34))
     foot.hush = 0.12
     foot.fire(mut s, faces[3])
     uncap(mut s, b, CUFF, UP, 0.0015)
     s.mirror(one, A_PAIRS)
-    let n = net(s)
-    share_more(mut s, n, 24, |p| if p.y < 0.33 { 0.008 } else if dot3(p - NAPE, NAPE_UP) > 0.0 { 0.014 } else { 0.05 })
+    let mut n = net(s)
+    // both sides of a cut hang on the same bones, or it would gape
+    n.sew(s, 0, face, arms, NAPE, NAPE_UP)
+    share_more(mut s, n, 24, |p| if p.y < 0.33 { 0.008 } else if dot3(p - NAPE, NAPE_UP) > 0.06 { 0.014 } else { 0.05 })
+    lower(mut s, arms, ASIDE)
+    n.follow(s)
+    let all = s.count()
+    n.sew(s, 0, arms, all, CUFF, UP)
+    share_more(mut s, n, 16, |p| if abs(p.y - CUFF.y) < 0.03 { 0.030 } else { 0.0 })
     unbend(mut s, 0, A_JAW, AJAR)
     unbend(mut s, 0, A_TIPS, UNFOLD)
     coat(mut s, n, pelt) }

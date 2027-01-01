@@ -247,10 +247,12 @@ pub fn laid(p: vec2) -> vec4 {
     way = min(way, line_to(q, vec2(-12.0, -4.0), vec2(-27.0, 5.0)) - 0.7)
     way = min(way, abs(sqrt(dot(q, q)) - 29.0) - 0.7 + 1.6 * ramp(0.35, 0.60, patch))
     let worn = ramp(1.1, -0.9, way + (fine - 0.5) * 2.2)
-    let arena = ramp(15.0, 3.0, r) * ramp(0.44, 0.62, patch * 0.55 + fine * 0.5)
+    let arena = ramp(14.0, 3.0, r) * ramp(0.46, 0.60, patch * 0.42 + fine * 0.62)
     let bare = sat(max(worn, arena * 0.85))
     let wood = ramp(36.0, 50.0, r + (wave - 0.5) * 14.0)
-    let leaves = sat(wood * 0.95 + ramp(0.60, 0.72, wave) * 0.35 * ramp(10.0, 30.0, r)) * (1.0 - 0.55 * bare)
+    // wind drives some leaves into the open
+    let blown = ramp(0.56, 0.68, layers2(p * 0.31 + vec2(7.0, 63.0), 4)) * 0.34
+    let leaves = sat(wood * 0.95 * (1.0 - 0.55 * bare) + blown)
     let lush = sat(ramp(12.0, 40.0, r + (patch - 0.5) * 34.0) * (0.35 + 0.9 * ramp(0.36, 0.62, wave))) * (1.0 - bare) * (1.0 - 0.6 * ramp(54.0, 66.0, r))
     let open = 1.0 - 0.66 * ramp(40.0, 60.0, r + (wave - 0.5) * 6.0) * (1.0 - valley(p, r))
     vec4(bare, leaves, lush, 1.0 - open) }

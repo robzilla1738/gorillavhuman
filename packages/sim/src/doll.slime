@@ -61,6 +61,8 @@ pub fn aim_muscles(mut g: Sim, k: usize, turn: [vec4; 24], local: [vec4; 24]) {
 fn keep_ends(mut g: Sim, k: usize, local: [vec4; 24]) { for e in 0usize..8usize { g.ends[k * 8usize + e] = local[end_bone(e)] } }
 fn end_bone(e: usize) -> usize { if e < 4usize { H_HAND.to_usize() + e } else { H_FOOT.to_usize() + e - 4usize } }
 
+/// Seconds it takes a man who gets up to go from how he lay into the pose.
+pub const RISING: f32 = 0.42
 /// Puts a walking man's pose on the stage and lets his parts follow it, so that whoever meets them meets them at their true speed.
 pub fn lead(mut g: Sim, mut s: Stage, k: usize, want: ManWant, dt: f32) {
     let mut local = [no_turn(); 24]
@@ -68,14 +70,17 @@ pub fn lead(mut g: Sim, mut s: Stage, k: usize, want: ManWant, dt: f32) {
     let mut turn = [no_turn(); 24]
     let mut at = [vec3(0.0); 24]
     human_stance(hips, local, want.size, mut turn, mut at)
-    // getting up: out of the way he lay, into the pose
+    // getting up: out of the way he lay, into the pose. Joint by joint, and in every step a share of what is still missing, so that no limb flips
+    let first = k * 24usize
     let t = g.man[k].rise
-    if t > 0.0 { let m = ease(1.0 - t)
-        for b in 0usize..24usize { turn[b] = qmix(g.lay_turn[k * 24usize + b], turn[b], m) }
-        at[0] = blend3(g.lay_at[k], at[0], m)
+    if t > 0.0 { let was = ease(1.0 - min(t + dt / RISING, 1.0))
+        let m = (ease(1.0 - t) - was) / (1.0 - was)
+        for b in 0..H_BONES { let p = h_parent(b)
+            let i = b.to_usize()
+            turn[i] = if p < 0 { qmix(s.man_turn[first], turn[0], m) } else { qmul(turn[p.to_usize()], qmix(qmul(qinv(s.man_turn[first + p.to_usize()]), s.man_turn[first + i]), local[i], m)) } }
+        at[0] = blend3(s.man_at[first], at[0], m)
         string(turn, mut at, want.size) }
     aim_muscles(mut g, k, turn, local)
-    let first = k * 24usize
     for b in 0usize..24usize { s.man_turn[first + b] = turn[b]
         s.man_at[first + b] = at[b] }
     let per = 1.0 / dt
@@ -123,11 +128,9 @@ pub fn show_doll(g: Sim, mut s: Stage, k: usize) {
         if b == H_PELVIS { s.man_at[first] = root } else if b == H_CHEST { s.man_at[first + 2usize] = top } else { let p = h_parent(b)
             s.man_at[first + i] = s.man_at[first + p.to_usize()] + qrot(turn[p.to_usize()], h_rest(b) - h_rest(p)) * z } } }
 
-/// A lying man begins to get up: remembers how he lay and turns his walking self the way the pose needs it.
+/// A lying man begins to get up: turns his walking self the way the pose needs it.
 pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     let first = k * 24usize
-    for b in 0usize..24usize { g.lay_turn[first + b] = s.man_turn[first + b] }
-    g.lay_at[k] = s.man_at[first]
     let b0 = k * PARTS
     let front = qrot(g.body[b0 + 1usize].q, vec3(0.0, 0.0, 1.0))
     g.man[k].belly = if front.y < 0.0 { 1 } else { 0 }

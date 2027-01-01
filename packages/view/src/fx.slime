@@ -25,7 +25,7 @@ const COVER: [f32; 4] = [1.5, 2.5, 4.0, 6.0]
 /// A blow whose pressed air is still running.
 @copy struct Blast { at: vec3, age: f32, power: f32 }
 pub struct FxLook { bits: Bits, soft: Soft, living: Living, blast: [Blast; 2], chance: Dice, blown: f32,
-    was: [vec3; 100], went: [f32; 100], king_was: vec3, king_went: f32, breath_t: f32, roar_t: f32, heat_t: f32, warm: bool, painted: i32, wide: i32, tall: i32 }
+    was: [vec3; 100], went: [f32; 100], king_was: vec3, king_went: f32, breath_t: f32, roar_t: f32, heat_t: f32, busy: f32, warm: bool, painted: i32, wide: i32, tall: i32 }
 
 pub fn open_fx(mut g: FxLook, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_GREEN, "fx.lay_green", "fx.green", P_WRITE)
@@ -54,6 +54,7 @@ pub fn live_fx(mut g: FxLook, s: Stage, dt: f32) {
     for i in 0..s.event_count { heard(mut g, s, s.events[i.to_usize()], ahead) }
     if dt <= 0.0 { return }
     g.blown += dt * 1.4
+    g.busy = g.busy * (1.0 - chase(5.0, dt))
     let air = gust(vec2(king.x, king.z), g.blown, vec2(0.8, 0.6), 0.5) * 1.5
     himself(mut g, s, king, ahead, dt)
     people(mut g, s, king, dt)
@@ -88,8 +89,9 @@ fn heard(mut g: FxLook, s: Stage, e: Event, ahead: vec3) { match e.kind {
     E_STEP => { if e.who >= 0 { let b = (if e.who < 2 { A_KNUCKLES + (e.who & 1) } else { A_FOOT + (e.who & 1) }).to_usize()
             let q = s.ape_at[b]
             step(mut g.bits, mut g.soft, vec3(q.x, ground(q.x, q.z), q.z), e.power, ahead, s.ape.speed, mut g.chance) } },
-    E_HIT => { hit(mut g.bits, mut g.soft, e.at, e.way, sat(e.power), true, mut g.chance) },
-    E_CRASH => { hit(mut g.bits, mut g.soft, e.at, e.way, sat(e.power) * 0.7, false, mut g.chance) },
+    E_HIT => { hit(mut g.bits, mut g.soft, e.at, e.way, sat(e.power), true, 1.0 / (1.0 + 0.55 * g.busy), mut g.chance)
+        g.busy += 1.0 },
+    E_CRASH => { hit(mut g.bits, mut g.soft, e.at, e.way, sat(e.power) * 0.7, false, 1.0 / (1.0 + 0.55 * g.busy), mut g.chance) },
     E_THUD => { let v = vec3(e.way.x, 0.0, e.way.z)
         thud(mut g.bits, mut g.soft, vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z), sat(e.power), v, mut g.chance) },
     E_LEAP => { let p = vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z)
@@ -114,10 +116,11 @@ fn heard(mut g: FxLook, s: Stage, e: Event, ahead: vec3) { match e.kind {
             g.soft.add_puff(c) }
         let o = g.chance.unit()
         g.soft.add_spray(3, e.at, ahead * 1.6 + vec3(0.0, 0.5, 0.0), 1.2, 0.18, 0.004, 1.3, shade3(vec3(0.72, 0.64, 0.50)), 0.7, o) },
-    E_PUNCH | E_CLING | E_GRAB | E_SHAKE => { let mut c = puff(e.at, e.way * -0.8, 0.08, 0.24, 0.6, 0.26, shade3(vec3(0.66, 0.58, 0.47)), mut g.chance)
-        c.pass = 1.4
+    E_PUNCH | E_CLING | E_GRAB | E_SHAKE => { let mut c = puff(e.at, e.way * -0.8, 0.06, 0.20, 0.45, 0.17, shade3(vec3(0.62, 0.56, 0.48)), mut g.chance)
+        c.cell = TORN + g.chance.below(2)
+        c.high = 1.5
         g.soft.add_puff(c)
-        if e.kind == E_SHAKE { hit(mut g.bits, mut g.soft, e.at, e.way, 0.4, true, mut g.chance) } },
+        if e.kind == E_SHAKE { hit(mut g.bits, mut g.soft, e.at, e.way, 0.4, true, 0.6, mut g.chance) } },
     E_KNOCK => { wreck(mut g.bits, mut g.soft, e.who, e.at, e.way * (2.0 + 3.0 * e.power), sat(e.power), false, mut g.chance)
         if e.at.y - ground(e.at.x, e.at.z) < 0.5 { thud(mut g.bits, mut g.soft, e.at, sat(e.power) * 0.7, vec3(0.0), mut g.chance) } },
     E_BREAK => { wreck(mut g.bits, mut g.soft, e.who, e.at, e.way, 1.0, true, mut g.chance) },
@@ -160,13 +163,15 @@ fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
         let o = vec3(sine(a), 0.0, cosine(a))
         let p = king + o * g.chance.span(0.5, 1.3)
         let soil = soil_at(p)
-        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.15, p.z), vec3(o.z, 0.45, 0.0 - o.x) * 1.8, 0.16, 0.65, 1.3, 0.26 * hot, soil.dust, mut g.chance)
-        c.rise = 0.8
+        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.15, p.z), vec3(o.z, 0.45, 0.0 - o.x) * 1.8, 0.18, 0.75, 1.2, 0.17 * hot, soil.dust, mut g.chance)
+        c.rise = 0.45
         g.soft.add_puff(c)
         // steam off his back
         let b = s.ape_at[A_WAIST.to_usize()] + vec3(g.chance.span(-0.35, 0.35), 0.42, g.chance.span(-0.35, 0.35)) * A_SIZE
-        let mut e = puff(b, vec3(0.0, 0.8, 0.0), 0.12, 0.45, 1.1, 0.13 * hot, shade3(vec3(0.86, 0.84, 0.82)), mut g.chance)
+        let mut e = puff(b, vec3(0.0, 0.8, 0.0), 0.12, 0.50, 1.1, 0.09 * hot, shade3(vec3(0.86, 0.84, 0.82)), mut g.chance)
         e.rise = 0.9
+        e.cell = TORN + g.chance.below(2)
+        e.high = 1.6
         e.pass = 1.6
         g.soft.add_puff(e)
         if g.chance.luck(0.4) { g.soft.add_lens(2, b + vec3(0.0, 0.75, 0.0), 1.1, 0.0045 * hot, 0.9) } } }

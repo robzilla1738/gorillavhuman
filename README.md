@@ -5,7 +5,7 @@ Nobody bleeds and nobody dies: people get knocked out.
 
 ![Fourteen seconds into a fight](dist/picture.jpg)
 
-**To play**, open [`dist/index.html`](dist/index.html) in a browser of 2023 or later with WebGL 2. It is one file and needs no network.
+**To play**, open [`dist/index.html`](dist/index.html): a double click on the file is enough. It is one file, needs no server and no network, and asks for a browser of 2023 or later with WebGL 2.
 
 ## Controls
 
@@ -22,6 +22,18 @@ Nobody bleeds and nobody dies: people get knocked out.
 | Pause, sound off | Esc or P, M | start | the two bars |
 
 Keys count by where they are, not by what is printed on them. The settings hold look speed, inverted look, camera shake, volume, quality, captions and full screen.
+
+## How to play
+
+You are the gorilla. Put all hundred out before they wear you down. What you have not tried yet is told over the bar of your strength, when it is just the right thing.
+
+- Swipe at whoever runs up: one good blow puts the reckless ones out. Three in a row end in a wide one.
+- Slam or leap where they stand thickest. Both take breath: after two or three, wait a moment.
+- They jump on you and hold on, and that is what wears you down most. Shake them off, or pull one off with a grab. Whom you hold you can swing round and round, and throw.
+- Blows fill the amber bar. When it is full, roar: for eight seconds you are quicker and nothing tires you.
+- What they begin together has one best answer, which is told when it begins: charge the battering ram, knock the feet of the pyramid away, swipe back what they throw.
+- The old zoo helps. Leap at the watch tower, jump down from it, and it falls on them. The ticket booth, the merry-go-round, the iron cage, the gate and the keepers' truck are worth a visit too.
+- The end gives a grade from D to S: for time, strength left, the longest row of blows and the biggest hit.
 
 ## What it is made of
 

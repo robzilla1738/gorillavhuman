@@ -46,7 +46,8 @@ pub fn green(v: Sheet, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: d
     let ink = v.ink * (1.0 - 0.25 * v.uv.z * sat(abs(v.uv.x) - 0.4) + 0.35 * rib)
     let sun = sunlit_once(f, v.at + f.sun.xyz * 0.03, shade, tap)
     let fresh = ramp(0.0, 0.25, 1.0 - max(v.ink.x, v.ink.z) / max(v.ink.y, 0.001))
-    let through = mix3(ink * vec3(1.25, 0.95, 0.6), ink * vec3(1.9, 1.55, 0.42), fresh)
+    // a dead leaf lets little light through, only a green one glows
+    let through = mix3(ink * vec3(0.62, 0.42, 0.24), ink * vec3(1.9, 1.55, 0.42), fresh)
     let l = lit_leaf(f, ink, through, n, 0.5, 0.035, 1.0, v.at, eye, sun, sky, soft)
     paint(l.direct, l.soft, n, v.now, v.was) }
 @gpu(vertex)

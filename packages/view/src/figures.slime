@@ -253,6 +253,18 @@ fn mesh_at(d: Device, part: i32, m: i32) -> i32 { let k = m / LEVELS
         want -= 1 }
     match part { 0 => level(d, MESH_BODY + k * 3, want), 1 => level(d, MESH_HEAD + k * 3, want), _ => if k < 16 { level(d, MESH_HAIR + k * 3, want) } else { MESH_MORE[((k - 16) * 3 + want).to_usize()] } } }
 
+/// How much is left of man `k` while the picture is of the gorilla's face alone: nobody stands before it then, and no hand of those who hang on him lies over it.
+fn off_his_face(s: Stage, f: Frame, k: i32) -> f32 { if !f.alone { return 1.0 }
+    let mut left = 1.0
+    for b in [H_HEAD, H_CHEST, H_WAIST, H_HAND, H_HAND + 1] { let d = s.man_at[(k * H_BONES + b).to_usize()] - f.eye
+        let deep = dot3(d, f.front)
+        if deep < -0.3 || deep > f.focus + 0.35 { continue }
+        let side = d - f.front * deep
+        // who is nearer to the eye than to him would stand large in it
+        let room = if deep < f.focus * 0.7 { 0.30 + 0.5 * max(deep, 0.0) } else { 0.36 }
+        left = min(left, ramp(room, room + 0.12, sqrt(dot3(side, side)))) }
+    left }
+
 /// Could his shadow be seen? It lies somewhere between him and the ground, along the light. `r` is wider for maps that are not drawn in every frame.
 fn shades_sight(f: Frame, w: Lights, at: vec3, r: f32) -> bool { let long = clamp((at.y + 1.5) / max(w.sun.y, 0.1), 2.0, 16.0)
     for i in 0..5 { if in_sight(f, at - w.sun * (long * i.to_f32() * 0.25), r) { return true } }
@@ -320,7 +332,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
             if !(if main_ { in_sight(f, at, 1.2) } else { in_shade_once(f, w, pass, at, 1.2) && shades_sight(f, w, at, if pass == 2 { 5.0 } else { 2.0 }) }) { continue }
             let e = want[i]
             who[n] = k
-            let left = if main_ { in_the_way(f, at, 0.25, at.y + 0.85) } else { 1.0 }
+            let left = if main_ { min(in_the_way(f, at, 0.25, at.y + 0.85), off_his_face(s, f, k)) } else { 1.0 }
             if left <= 0.0 { continue }
             if left < 1.0 { share[n] = left
                 lod[n] = e.level

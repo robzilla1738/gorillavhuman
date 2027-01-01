@@ -64,7 +64,8 @@ pub fn draw_hud(mut h: Hud, mut l: Link, mut d: Device, s: Stage, b: Board, dept
     match b.screen {
         0 => draw_title(mut h.menu, mut h.ink, b, p, 1.0),
         1 => { draw_bout(mut h.bout, mut h.ink, s, b, p, ramp(0.5, 1.4, b.since))
-            if p.thumbs { draw_thumbs(mut h.thumbs, mut h.ink, s, b, p, ramp(0.3, 1.0, b.since)) } },
+            if p.thumbs { let meant = hinted_button(h.bout)
+                draw_thumbs(mut h.thumbs, mut h.ink, s, b, p, meant, ramp(0.3, 1.0, b.since)) } },
         2 => draw_pause(mut h.menu, mut h.ink, b, p, come),
         3 => draw_end(mut h.menu, mut h.ink, b, p, 1.0),
         _ => draw_tuning(mut h.menu, mut h.ink, b, p, come),

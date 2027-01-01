@@ -6,6 +6,7 @@ use crate.ink.*
 use crate.board.*
 use crate.signs.*
 use crate.menu.*
+use crate.count.*
 
 fn margin(p: Plan) -> f32 { if p.narrow { p.edge + 8.0 * p.u } else { max(p.w * 0.085, p.edge) } }
 fn row(p: Plan) -> f32 { (if p.thumbs { 54.0 } else if p.low { 36.0 } else { 44.0 }) * p.u }
@@ -141,14 +142,42 @@ pub fn draw_end(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
         let _ = k.text(match grade(t) { 4 => "S", 3 => "A", 2 => "B", 1 => "C", _ => "D" }, gx, gy, g)
         let r = big * 0.92
         k.ring_at(gx, gy, r, 3.0 * u, -2.2, 6.2831855 * 0.86 * ease_out((s - 0.1) / 0.6), if grade(t) >= 3 { amber() } else { bone() }, 0.8 * ramp(0.1, 0.3, s)) }
-    // ---- and now
-    y += (if p.low { 12.0 } else { 26.0 }) * u
+    // ---- what would be better next time, and now once more
     let on = ramp(1.5, 2.0, q)
-    let high = row(p)
-    m.line(mut k, b, p, C_AGAIN, "FIGHT AGAIN", x, y, 260.0 * u, high, on)
-    m.line(mut k, b, p, C_LEAVE, "QUIT", if p.narrow || p.low { x + 210.0 * u } else { x }, if p.narrow || p.low { y } else { y + high }, if p.narrow { 120.0 * u } else { 260.0 * u }, high, on)
+    let mut next = calm((if p.low { 11.5 } else { 13.0 }) * u, bone(), 0.0)
+    next.air = 9.0
+    next.alpha = on
+    y += (if p.low { 1.0 } else { 6.0 }) * u
+    k.begin()
+    say_next(mut k, t, b.best, b.hand == HAND_TOUCH)
+    let long = k.width(next)
+    if p.narrow && long > far { next.size *= far / long }
+    let _ = k.say(x, y, next)
+    let high = (if p.low { 40.0 } else { 52.0 }) * u
+    y += (if p.low { 14.0 } else { 24.0 }) * u + high * 0.5
+    let wide = m.plate(mut k, b, p, C_AGAIN, "FIGHT AGAIN", x, y, high, on)
+    if p.narrow || p.low { m.line(mut k, b, p, C_LEAVE, "QUIT", x + wide + 34.0 * u, y, 110.0 * u, high, on) } else { m.line(mut k, b, p, C_LEAVE, "QUIT", x, y + high * 0.5 + 26.0 * u, 260.0 * u, row(p), on) }
     k.fade = 1.0
 }
+
+/// What the next fight could be about: how near he came, what the next grade wants, or a move that turns a lost fight.
+fn say_next(mut k: Ink, t: Tally, best: Tally, touch: bool) {
+    if t.won { if grade(t) == 4 { k.add("NO GRADE IS HIGHER. QUICKER THAN ")
+            k.add_time(min(t.time, best.time))
+            k.add("?")
+            return }
+        k.add(if grade(t) == 3 { "FOR AN S: " } else { "FOR AN A: " })
+        // of all that counts for the grade, what has most room left
+        let slow = (1.0 - ramp(300.0, 140.0, t.time)) * 0.45
+        let hurt = (1.0 - sat(t.health)) * 0.25
+        let short = (1.0 - sat(t.combo.to_f32() / 90.0)) * 0.20
+        if slow >= hurt && slow >= short { k.add("WIN SOONER THAN ")
+            k.add_time(max(t.time - 30.0, 140.0)) } else if hurt >= short { k.add("SHAKE THEM OFF SOONER") } else { k.add("KEEP THE COMBO GOING") }
+        return }
+    if t.out >= 60 { k.add("ONLY ")
+        k.add_number(100 - t.out)
+        k.add(" WERE LEFT. ") }
+    k.add(match t.out % 4 { 0 => "SHAKE THEM OFF BEFORE THEY PILE UP", 1 => if touch { "ROAR WHEN THE AMBER BAR IS FULL" } else { "ROAR AS SOON AS THE BAR IS FULL" }, 2 => "LEAP WHERE THEY STAND THICKEST", _ => "THE WATCH TOWER FALLS ON MANY" }) }
 
 test "the settings fit into every window, in rows a finger can hit" {
     for s in [vec3(1280.0, 720.0, 1.0), vec3(1920.0, 1080.0, 1.0), vec3(2560.0, 1080.0, 1.0), vec3(1688.0, 780.0, 2.0), vec3(780.0, 1688.0, 2.0), vec3(768.0, 1024.0, 1.0), vec3(667.0, 375.0, 1.0)] {

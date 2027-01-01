@@ -156,9 +156,16 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let clump = ramp(0.03, 0.09, v.how.y)
     let close = 1.0 - (0.15 + 0.50 * clump) * part
     let wide = 0.0017 + 0.0007 * clump
-    let x = k.across / (wide * close) + k.own * 91.0
-    let own = floor(x)
-    let piece = floor(k.along * 19.0 + hash21(vec2(own, k.own * 57.0)) * 9.0)
+    let broad = v.state.w * f.up.w * 2.0 * f.size.w / (wide * close * A_SIZE)
+    // close to the eye hair is not combed quite straight, and every strand falls into finer ones, one after the other as he comes nearer
+    let near_by = ramp(0.85, 0.50, broad)
+    let x = (k.across + near_by * 0.0012 * sin(k.along * 63.0 + k.own * 40.0)) / (wide * close) + k.own * 91.0
+    let whole = floor(x)
+    let many = floor(clamp(0.95 / broad, 1.0, 4.5) + 0.999 * hash21(vec2(whole, k.own * 131.0)))
+    let split = (x - whole) * many
+    let own = whole + floor(split) * 37.0
+    let run = k.along * (19.0 + 5.0 * near_by) + hash21(vec2(own, k.own * 57.0)) * 9.0
+    let piece = floor(run)
     let r = hash22(vec2(own + piece * 17.0, k.own * 311.0 + piece))
     let inner = sat(k.inner + (r.y - 0.45) * 0.8)
     // a few single hairs stand out over all others
@@ -180,9 +187,12 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     if gone3 { return no_paint() }
     // ---- a strand is thick at the root and runs to a point; seen from afar it is a share of the pixel
     let z = part / top
-    let half_ = 0.52 * sqrt(1.0 - z * z)
-    let pixel = v.state.w * f.up.w * 2.0 * f.size.w / (wide * close * A_SIZE)
-    let off = abs(x - own - 0.5)
+    let u = run - piece
+    // and seen from near it begins thin and ends in a point, but for its foot, which hides the hide
+    let point = mix(1.0, sqrt(sat((1.0 - u) * 2.2)) * sat(u * 7.0 + 0.2), sat(z * 1.8 - 0.25))
+    let half_ = 0.52 * sqrt(1.0 - z * z) * mix(1.0, point, near_by)
+    let pixel = broad * many
+    let off = abs(fract(split) - 0.5)
     let there = mix(sat((half_ - off) / max(pixel, 0.06) + 0.5), half_ * 2.0, ramp(0.5, 1.6, pixel))
     let gone4 = there < grain(v.clip.xy, f.jitter.z + floor(v.how.x * 2000.0))
     if gone4 { discard() }
@@ -196,12 +206,14 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     ink = mix3(ink, vec3(0.118, 0.121, 0.128) * (0.30 + 1.30 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     if v.state.x > 0.0 { let soil = muddy(v.root, v.state.x) * (0.55 + 0.45 * r.y) * mix(0.6, 1.0, k.own)
         ink = mix3(ink, MUD * (0.6 + 0.8 * r.x), soil)
-        // leaves and straw that stuck to him
-        let leaf = sq(g.along * 42.0) + sq((g.across + g.along * 0.25) * 105.0)
-        if leaf < 1.0 && fract(g.own * 17.3) < v.state.x * 0.16 && part > top * 0.35 {
-            ink = mix3(vec3(0.105, 0.055, 0.022), vec3(0.085, 0.078, 0.022), fract(g.own * 41.7)) * (0.75 + 0.5 * sat(leaf)) } }
+        // now and then a wet leaf or a straw that stuck to him, each lying its own way
+        let lies = g.own * 43.0
+        let long = g.along * cos(lies) + g.across * sin(lies)
+        let leaf = sq(long * 46.0) + sq((g.across * cos(lies) - g.along * sin(lies)) * (95.0 + 260.0 * fract(g.own * 71.3)))
+        if leaf < 1.0 && fract(g.own * 17.3) < v.state.x * 0.045 && part > top * 0.35 {
+            ink = mix3(vec3(0.040, 0.024, 0.012), vec3(0.036, 0.034, 0.013), fract(g.own * 41.7)) * (0.7 + 0.5 * leaf) } }
     // wet round the mouth
-    let wet = ramp(0.60, 0.72, v.root.z) * ramp(1.54, 1.44, v.root.y)
+    let wet = ramp(0.68, 0.78, v.root.z) * ramp(1.54, 1.44, v.root.y)
     ink = ink * (1.0 - 0.45 * wet)
     // ---- light
     let skin = unit(v.n)
@@ -215,17 +227,19 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let tl = dot(t, l)
     let th = dot(t, h)
     let nl = dot(n, l)
-    let slip = (g.own - 0.5) * 0.16 + (k.own - 0.5) * 0.10
-    let glint = pow(sqrt(max(1.0 - sq(th + 0.10 + slip), 0.0)), 90.0) * (0.0125 * (1.0 - 0.45 * fine) + 0.020 * wet)
+    let slip = (g.own - 0.5) * 0.16 + (k.own - 0.5) * 0.10 + (r.y - 0.5) * 0.14 * near_by
+    // no two hairs beside each other shine alike
+    let vary = mix(1.0, 0.25 + 1.5 * fract(r.x * 23.7 + r.y * 3.1), near_by)
+    let glint = pow(sqrt(max(1.0 - sq(th + 0.10 + slip), 0.0)), 90.0) * ((0.0125 * (1.0 - 0.45 * fine) + 0.012 * wet) * vary)
     let glow = pow(sqrt(max(1.0 - sq(th - 0.16 + slip), 0.0)), 26.0)
     let front = ramp(-0.35, 0.65, nl)
     let edge = 1.0 - sat(dot(skin, eye))
     let through = pow(sat((0.25 - dot(eye, l)) * 0.8), 2.5) * edge * edge
     // the deeper between hairs, the less light comes down; lower where the sun stands low over the skin
-    let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.30, 1.0, tuft)
+    let deep = mix(0.10 + 0.08 * near_by, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.30, 1.0, tuft)
     // what shades it is what stands off it, not the swellings of the back itself: those shade by how they face
     let sunny = sun_on(f, v.at + l * (0.030 + v.how.y * 0.80) + skin * (0.018 + v.how.y * 0.20), side, v.clip.xy, shade, tap)
-    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * (0.20 - 0.04 * white) * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0014)) * glow * 0.19) * (front * deep)
+    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * (0.20 - 0.04 * white) * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0014)) * (glow * 0.19 * vary)) * (front * deep)
         + (ink * 1.3 + vec3(0.0105, 0.0078, 0.0054)) * (through * 3.4 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
     // from all around: what goes into the hair, and the cool sheen of the sky on its back
     let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.40, 1.0, tuft)
@@ -268,7 +282,7 @@ fn creased(p: vec3, upright: f32, far_: f32) -> vec4 {
     let b = crease(q * vec3(118.0, 24.0, 48.0), 6.0) * (wide * upright)
     let c = crease(q * 215.0, 4.5) * fine
     let pore = hills3(p * 560.0) * (1.0 - ramp(0.9, 2.6, far_))
-    vec4(a.xyz * vec3(0.23, 1.0, 0.36) * 0.13 + b.xyz * vec3(1.0, 0.20, 0.41) * 0.13 + c.xyz * 0.050 + pore.yzw * 0.10, 1.0 - 0.60 * (a.w + b.w) - 0.35 * c.w)
+    vec4(a.xyz * vec3(0.23, 1.0, 0.36) * 0.16 + b.xyz * vec3(1.0, 0.20, 0.41) * 0.16 + c.xyz * 0.115 + pore.yzw * 0.20, sat(1.0 - 0.60 * (a.w + b.w) - 0.45 * c.w - 0.35 * pore.x))
 }
 @gpu(fragment)
 pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler,
@@ -283,35 +297,62 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let mut coat = 0.0
     let mut wet = 0.0
     let mut lift = 1.0
-    if class > 19.5 { // the more hair stands over it, the darker
-        let under = sat(v.mat.y * LONG * 150.0) * v.mat.z
+    // light comes into the mouth only between the lips: it lies on the front teeth and dies away toward the throat
+    let inner = max(0.846 - v.rest.z, 0.0)
+    let mut hollow = 1.0
+    if class > 10.5 { // the more hair stands over it, the darker
+        let under = sat(v.mat.y * LONG * 150.0) * ramp(0.0, 0.62, v.mat.z)
         let b = creased(v.rest, v.mat.w, far_)
-        // the face is greasy and shines; the breast is smoother than all else
+        // the face is a little greasy; the breast is smoother than all else
         let face = ramp(1.36, 1.42, v.rest.y) * ramp(0.62, 0.70, v.rest.z) * (1.0 - under)
         let breast = ramp(1.36, 1.30, v.rest.y) * ramp(0.30, 0.36, v.rest.z) * ramp(0.85, 0.95, v.rest.y)
-        n = unit(n - (b.xyz - n * dot(b.xyz, n)) * (0.55 - 0.42 * breast))
+        n = unit(n - (b.xyz - n * dot(b.xyz, n)) * (0.80 - 0.50 * breast))
         m.n = n
-        m.ink = v.ink.xyz * (0.72 - 0.30 * breast - 0.08 * face) * (mix(0.70, 1.10, mix(b.w, 1.0, breast * 0.6)) * mix(1.0, 0.18, under))
+        m.ink = v.ink.xyz * (0.72 - 0.20 * breast - 0.08 * face) * (mix(0.50, 1.15, mix(b.w, 1.0, breast * 0.5)) * mix(1.0, 0.12, under))
         m.ink = mix3(m.ink, vec3(0.046, 0.029, 0.026), scarred(v.rest) * 0.8)
         m.ink = mix3(m.ink, vec3(0.150, 0.052, 0.045), scratched(v.rest, ramp(0.85, 0.25, v.look.w)) * (0.6 * (1.0 - 0.7 * under)))
         if v.look.x > 0.0 { m.ink = mix3(m.ink, MUD, muddy(v.rest, v.look.x) * mix(1.0, 0.6, b.w)) }
-        m.rough = mix(0.68, 0.55, b.w) + 0.3 * under - 0.17 * face
-        m.shine = 0.024 + 0.010 * face - 0.012 * breast
-        m.open = v.ink.w * mix(0.50, 1.0, b.w) * mix(1.0, 0.25, under)
+        // black leather: what little it mirrors lies in small glints on the tops between its creases
+        m.rough = mix(0.76, 0.60, b.w) + 0.2 * under - 0.08 * face
+        m.shine = 0.012 + 0.003 * face - 0.004 * breast
+        m.open = v.ink.w * mix(0.16, 0.62, b.w) * mix(1.0, 0.20, under)
         m.wrap = vec3(0.16, 0.12, 0.10)
-        coat = (0.28 + 0.10 * face - 0.16 * breast) * (1.0 - under)
-        wet = 0.10 * face
+        coat = (0.26 + 0.14 * face - 0.14 * breast) * (1.0 - under) * b.w
+        wet = 0.05 * face * sq(b.w)
+        // the nostrils are holes
+        let nose = ramp(1.15, 0.65, sq((abs(v.rest.x) - 0.038) * 46.0) + sq((v.rest.y - 1.514) * 64.0)) * ramp(0.868, 0.850, v.rest.z) * face
+        m.open = m.open * (1.0 - 0.94 * nose)
+        hollow = 1.0 - 0.9 * nose
         // what the grass throws back into his face, so that it is never a black hole
-        lift = 1.0 + 0.45 * face } else if class > 9.5 { m.rough = 0.30
-        m.shine = 0.05 } else if class > 8.5 { m.rough = mix(0.80, 0.22, v.mat.z)
-        m.open = (0.30 + 0.70 * v.ink.w) * mix(0.55, 1.0, v.mat.z)
-        m.shine = 0.045
-        m.wrap = vec3(0.35, 0.15, 0.12)
-        coat = 0.9 * v.mat.z
-        wet = 0.55 * v.mat.z } else if class > 7.5 { m.rough = 0.20
-        coat = 1.0
-        wet = 0.70
-        m.shine = 0.05
+        lift = 1.0 + 0.45 * face } else if class > 9.5 { m.rough = 0.42
+        m.shine = 0.030
+        m.open = 0.65 * v.ink.w } else if class > 8.5 {
+        // the nose is lined with the same flesh, but there it is only dark
+        let flesh = ramp(0.20, 0.50, v.mat.z)
+        let spots = value3(v.rest * 47.0) * 0.65 + value3(v.rest * 121.0) * 0.35
+        // black spots on gums and palate, fewer on the tongue, and all black toward the lips
+        let brim = ramp(0.66, 0.98, sq(v.rest.x * 10.87) + sq((v.rest.z - 0.735) * 11.63)) * ramp(0.90, 0.75, v.mat.z)
+        let black = max(ramp(0.44, 0.66, spots + 0.02 - 0.16 * v.mat.w) * 0.72, brim)
+        let b = hills3(v.rest * mix(190.0, 480.0, v.mat.w)).yzw
+        n = unit(n - (b - n * dot(b, n)) * 0.17)
+        m.n = n
+        m.ink = mix3(v.ink.xyz * (0.70 + 0.60 * spots), vec3(0.013, 0.009, 0.010), black) * mix(0.15, 1.0, flesh)
+        hollow = exp(0.0 - sq(inner * 7.8)) * mix(0.10, 1.0, flesh)
+        m.rough = mix(0.80, 0.30, flesh)
+        m.open = v.ink.w * hollow
+        m.shine = 0.042
+        m.wrap = vec3(0.24, 0.15, 0.13) * flesh
+        coat = 0.9 * flesh * hollow
+        wet = 0.45 * flesh * hollow } else if class > 7.5 {
+        // old ivory: streaks that run to the tip, brown at the gums
+        let old = value3(v.rest * vec3(760.0, 70.0, 760.0)) * 0.5 + value3(v.rest * 170.0) * 0.5
+        m.ink = v.ink.xyz * mix3(vec3(0.55, 0.46, 0.35), vec3(1.05, 1.03, 1.00), ramp(0.25, 0.75, old))
+        hollow = exp(0.0 - sq(inner * 7.8))
+        m.open = v.ink.w * hollow
+        m.rough = 0.36
+        coat = 0.7 * hollow
+        wet = 0.22 * hollow
+        m.shine = 0.042
         m.wrap = vec3(0.3, 0.25, 0.18) } else { // the eye: iris round the middle of its rest direction
         let s = v.side.z
         let r = sqrt(max(1.0 - s * s, 0.0))
@@ -326,7 +367,7 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let spin = grain(v.clip.xy, f.jitter.z)
     let sun = sunlit(f, v.at, unit(v.n), spin, shade, tap)
     let r = lit(f, m, v.at, eye, sun, sky, soft)
-    let mut direct = r.direct
+    let mut direct = r.direct * mix(0.25, 1.0, hollow)
     // a second, sharper lobe: grease and sweat on the tops of the creases
     if coat > 0.0 { let h = unit(f.sun.xyz + eye)
         direct = direct + f.sun_ink.xyz * (sun * coat * 0.10 * pow(sat(dot(n, h)), 90.0) * sat(dot(n, f.sun.xyz) * 4.0)) }
@@ -337,8 +378,8 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     if class < 7.5 { glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, over)), 50.0) * 3.2) }
     // and on spit, teeth and the grease of his face
     if wet > 0.0 { glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, unit(over + vec3(0.0, 0.25, 0.0)))), 36.0) * wet * v.ink.w) }
-    // light that has gone through lips and gums fills the mouth, and dies away toward the throat
-    if class > 8.5 && class < 9.5 { glow = glow + m.ink * (around(f, vec3(0.0, 1.0, 0.0)) * 0.22 + f.sun_ink.xyz * 0.010) * (sq(ramp(0.64, 0.84, v.rest.z)) * v.ink.w) }
-    direct = direct + lamp_on(f, m.ink * (if class > 19.5 { 0.60 } else { 0.85 }), n, eye, if class < 7.5 { 0.008 } else { m.shine * 0.55 }) * m.open
+    // light that has gone through lips and gums
+    if class > 8.5 && class < 9.5 { glow = glow + m.ink * ((around(f, vec3(0.0, 1.0, 0.0)) * 0.10 + f.sun_ink.xyz * 0.005) * sq(hollow)) }
+    direct = direct + lamp_on(f, m.ink * (if class > 10.5 { 0.50 } else { 0.70 }), n, eye, if class < 7.5 { 0.008 } else { m.shine * 0.40 }) * m.open
     paint(direct, (if class > 9.5 { paled(r.soft, 0.55) * lift } else { r.soft }) + glow, n, v.now, v.was)
 }

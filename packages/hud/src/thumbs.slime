@@ -6,7 +6,8 @@ use crate.ink.*
 use crate.board.*
 
 pub struct Thumbs { warm: [f32; 8], stick: f32 }
-pub fn draw_thumbs(mut t: Thumbs, mut k: Ink, s: Stage, b: Board, p: Plan, fade: f32) {
+/// `meant`: the button that a hint is about just now, -1 for none.
+pub fn draw_thumbs(mut t: Thumbs, mut k: Ink, s: Stage, b: Board, p: Plan, meant: i32, fade: f32) {
     let u = p.u / 0.8
     k.fade = fade
     t.stick += ((if b.stick_on { 1.0 } else { 0.0 }) - t.stick) * chase(14.0, b.dt)
@@ -29,7 +30,7 @@ pub fn draw_thumbs(mut t: Thumbs, mut k: Ink, s: Stage, b: Board, p: Plan, fade:
         t.warm[j] += ((if down { 1.0 } else { 0.0 }) - t.warm[j]) * (if down { 1.0 } else { chase(9.0, b.dt) })
         let w = t.warm[j]
         // the last two that matter only sometimes
-        let now = match i { 4 => s.ape.rage >= 0.995, 5 => s.ape.clinging >= 1, _ => false }
+        let now = match i { 4 => s.ape.rage >= 0.995, 5 => s.ape.clinging >= 1, _ => i == meant }
         if i == B_SHAKE && !now && w < 0.02 { continue }
         let beat = if now { 0.5 + 0.5 * sine(b.time * 9.0) } else { 0.0 }
         let r = q.z * (1.0 + 0.10 * w + 0.07 * beat)

@@ -2,6 +2,7 @@
 use kit.*
 use crate.board.*
 use crate.ink.*
+use crate.signs.*
 
 pub struct Menu { spots: [Spot; 40], count: i32, glow: [f32; 32] }
 /// The lines of a screen from top to bottom, for keys and pads; C_NONE after the last. `full`: as in `Board`.
@@ -37,4 +38,25 @@ impl Menu {
         k.slab_at(x + 2.5 * u, y, 5.0 * u, 22.0 * u * warm, 0.0, 0.0, 0.25, amber(), alpha * warm)
         let _ = k.text(s, x + 16.0 * u * warm, y, t)
         self.place(what, x - 16.0 * u, y - high * 0.5, x + wide, y + high * 0.5) }
+    /// The one thing a screen wants: a bright plate with dark letters, and behind it the key that does it. Held at its left end; returns how wide all of it is.
+    pub fn plate(mut self, mut k: Ink, b: Board, p: Plan, what: i32, s: str, x: f32, y: f32, high: f32, alpha: f32) -> f32 { let u = p.u
+        let warm = self.warm(what, b.chosen == what, b.dt)
+        let beat = 0.5 + 0.5 * sine(b.time * 3.2)
+        let mut t = loud(high * 0.46, night(), 0.5)
+        t.air = 5.0
+        t.fat = -1.0
+        t.rim = 0.0
+        t.shine = 0.0
+        t.alpha = alpha
+        k.begin()
+        k.add(s)
+        let wide = k.width(t) + high * 1.1
+        let grow = 1.0 + 0.018 * beat * warm
+        k.glow(x + wide * 0.5, y, wide * 1.5, high * 2.6, amber(), 0.16 * alpha * warm * (0.5 + 0.5 * beat))
+        k.slab_at(x + wide * 0.5, y, wide * grow, high * grow, 3.0 * u, 0.0, 0.14, blend3(ash(), amber(), warm), alpha * (0.80 + 0.20 * warm))
+        let _ = k.text(s, x + wide * 0.5, y, t)
+        self.place(what, x - 8.0 * u, y - high * 0.5, x + wide + 8.0 * u, y + high * 0.5)
+        if b.hand == HAND_TOUCH || warm < 0.05 { return wide }
+        let key = x + wide + 16.0 * u
+        wide + 16.0 * u + (if b.hand == HAND_PAD { press_sign(mut k, b, B_LEAP, key, y, high * 0.62, alpha * warm) } else { key_sign(mut k, "ENTER", key, y, high * 0.62, alpha * warm) }) }
 }

@@ -139,7 +139,7 @@ fn flowers_of(mut g: Grove, kind: i32) {
             let thick = ramp(0.63, 0.73, drift + (d.unit() - 0.5) * 0.06) * ramp(7.0, 20.0, r)
             if d.unit() > thick * 0.92 { continue }
             let k = (noise2(p.x * 0.05 + 30.0, p.y * 0.05, 16u32) * 5.0 + d.span(-0.3, 0.3)).trunc_i32() % FLOWERS
-            if k == kind { plant(mut g, TREES + PLANTS + k, p, d.span(0.85, 1.25), mut d, 0.0) } } } }
+            if k == kind { plant(mut g, TREES + PLANTS + k, p, d.span(0.62, 0.98), mut d, 0.0) } } } }
 pub fn open_grove(mut g: Grove, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_LEAF, "leaf.grow", "leaf.leaf", P_WRITE)
     d.pipe(mut l, pack, PIPE_BARK, "leaf.grow", "leaf.hard", P_WRITE | P_BACK)

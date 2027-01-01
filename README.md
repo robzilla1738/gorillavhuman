@@ -13,9 +13,9 @@ Nobody bleeds and nobody dies: people get knocked out.
 |---|---|---|---|
 | Move, look | W A S D, mouse | left stick, right stick | left thumb, right thumb |
 | Charge | Shift | left trigger | push the stick to its rim |
-| Swipe | left button | left face button | claw |
-| Grab, then throw | right button or E | top face button | hand |
-| Slam the ground | F | right face button | fists |
+| Swipe (hold to go on) | left button | left face button or right trigger | claw |
+| Grab, then throw | right button or E | right face button | hand |
+| Slam the ground | F or middle button | top face button | fists |
 | Leap | Space | bottom face button | leap |
 | Roar, when the amber bar is full | R | right shoulder | roar |
 | Shake them off | Q | left shoulder | shake |

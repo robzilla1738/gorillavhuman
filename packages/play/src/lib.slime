@@ -46,8 +46,8 @@ const FENCE: i32 = 24
 /// Behind the title: only the fight there begins anew.
 const C_DREAM: i32 = 50
 /// So long people only gather round him behind the title, in seconds of the fight; then it breaks out.
-const GATHERING: f32 = 16.0
-const DREAM: f32 = 95.0
+const GATHERING: f32 = 22.0
+const DREAM: f32 = 66.0
 /// So long the picture stays with the last one, in seconds of the clock.
 const LAST_FLIGHT: f32 = 1.9
 /// The fight goes on in pieces no longer than this.

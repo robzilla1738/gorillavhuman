@@ -244,14 +244,15 @@ fn end_shot(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) -> Orbit {
 /// Four slow flights, one after the other, all into his face, with the low sun on it and the hundred coming up behind his back. He is always low in the picture, so that his head reaches into the foot of the title.
 fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     c.shot_t += dt
-    if c.shot < 0 || c.shot_t > 11.0 { c.shot = (c.shot + 1) % 4
+    if c.shot < 0 || c.shot_t > 11.0 { c.shot = if c.shot < 3 { c.shot + 1 } else { 2 }
         c.shot_t = 0.0 }
     // he may turn about as he likes, the flight does not follow him round
     let fresh = c.shot_t <= dt
     if fresh { c.facing = s.ape.yaw }
     let t = c.shot_t / 11.0
-    // from where: angle off his face, distance, height of the eye, both in his own measure; then the height of the view
-    let (a, b2, d0, d1, h0, h1, fov) = match c.shot { 0 => (0.42, 0.16, 6.9, 5.6, 0.75, 0.95, 0.60), 1 => (0.55, 0.20, 15.0, 10.5, 4.9, 3.6, 0.46), 2 => (-0.62, -0.34, 5.2, 4.6, 0.95, 1.1, 0.60), _ => (-0.20, 0.10, 13.5, 11.8, 1.7, 1.5, 0.32) }
+    // two from near while he sits there and they gather, then from farther off by turns, as he fights.
+    // From where: angle off his face, distance, height of the eye, both in his own measure; then the height of the view
+    let (a, b2, d0, d1, h0, h1, fov) = match c.shot { 0 => (0.42, 0.16, 6.9, 5.6, 0.75, 0.95, 0.60), 1 => (-0.62, -0.34, 5.2, 4.6, 0.95, 1.1, 0.60), 2 => (0.55, 0.20, 15.0, 10.5, 4.9, 3.6, 0.46), _ => (-0.20, 0.10, 13.5, 11.8, 1.7, 1.5, 0.32) }
     let dist = blend(d0, d1, t) * A_SIZE
     let f = fit(fov, fov * 0.66, aspect)
     let half_ = dist * sine(f * 0.5) / cosine(f * 0.5)

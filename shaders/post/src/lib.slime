@@ -372,7 +372,7 @@ pub fn measured(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
             let w = exp(-3.0 * dot(o, o))
             sum = sum + log2(luma(img.sample_level(soft, u, 0.0).xyz) + 0.002) * w
             all = all + w } }
-    let want = clamp(exp2((log2(0.80) - sum / all) * 0.52), 0.70, 3.40) * f.jitter.w
+    let want = clamp(exp2((log2(0.80) - sum / all) * 0.52), 0.58, 3.40) * f.jitter.w
     let was = last.load(vec2i(0, 0), 0).x
     vec4(was + (want - was) * k.a.x, 0.0, 0.0, 1.0)
 }

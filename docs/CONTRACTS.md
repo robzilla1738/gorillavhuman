@@ -34,7 +34,7 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 
 ## The fight
 
-Blows are counted in shares of a man: each has a `tough` of 1 to 6, half of them below 1.45, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
+Blows are counted in shares of a man: each has a `tough` of 1 to 7, half of them below 1.6, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
 slam, of a landing or of a full turn with something in its fist is out, while a quick swipe mostly knocks over. The words of praise, and the small number beside the great one, count only who is out (`run` in `packages/hud/src/count.slime`).
 
 `packages/sim/src/minds.slime` sets the rhythm. All of them wait as one horseshoe before the gorilla, up to four deep: everybody has his `slot`, an angle off `rule.front`, and his `ring`, how far off; the front turns slowly to where the
@@ -90,6 +90,7 @@ Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)
 Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. Dust also leaves a mark in `TEX_WAY` (`Veil` in `shaders/fx`): where it hides the picture nothing is carried over from the last frame, or its own flow would comb it into streaks. The far shadow map stands still over the clearing and is drawn every
 fourth frame, when the middle one rests, or every sixth on weaker cards, which draw the middle one in every other frame: `Frame.due` says whose turn it is, and nothing is gathered for a map that rests. What casts a shadow asks
 `in_shade_once`: it is left out of a wide map if a finer one shows all of its shadow; shadows take the plainest model. What smears in the last pass is the lesser of two movements, that on the screen and that in the clearing (`TEX_PAST`, z and w): so neither the wood smears when the camera turns nor he when it follows him.
+`dapple` is what the high crowns let through of the sun: patches that wander, the same for the ground, for people, for fur and for the haze, so shafts end in the patches they make.
 Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
 
@@ -108,9 +109,10 @@ middle of the clearing.
 (grass and leaves, clods, splinters of four models, wings) and soft things (clouds sorted from far to near, bursts of specks, bent air, mist, gnats). What each event throws up is in `packages/view/src/fx/blows.slime`.
 - **Pressed air** runs over the ground as a ring: `Frame.blast`, two of them, each where it began (x, z), how far it has come, how strong. `blasted` turns it into a push that grass and leaves add to the wind.
 - **Clouds** are cards that look into one of eight small clouds, worked out on the card in the first three frames with the light that reaches them from six sides (`shaders/fx/src/cloud.slime`); so they can be turned
-  and lit from wherever the sun stands. Three looks into the shadow map along their depth let shafts of sun fall through them. They thin out where they come near to a surface, and close to the eye.
+  and lit from wherever the sun stands. Three looks into the shadow map along their depth let shafts of sun fall through them. They thin out where they come near to a surface, close to the eye and
+  between the eye and him, settle where a puddle lies, and throw shadows of their own into the nearest map (`fx.puff_shadow`).
 - **Specks** are never sent one by one: an instance is a burst of 96, and the card works out where each is from the time that has gone by. Pollen needs no stream at all.
-- Together clouds cover the picture at most 1, 1.8, 3 or 4.5 times over, by quality; the farthest are left out first.
+- Together clouds cover the picture at most 2, 4, 7.5 or 12 times over, by quality; the farthest fade first.
 
 ## How loud things are to each other
 

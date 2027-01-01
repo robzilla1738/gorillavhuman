@@ -72,7 +72,8 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
     d.sprites(mut l, PIPE_PRESS, 6, STREAM_LAND, 0, OBSTACLES * 2 + 2)
     d.mips(mut l, TEX_MAP)
     // ---- nothing has happened yet
-    d.texture(mut l, TEX_TROD, F_RGBA16F, 2048, 2048, 1, T_LINEAR)
+    let wide = if d.lean { 1024 } else { 2048 }
+    d.texture(mut l, TEX_TROD, F_RGBA16F, wide, wide, 1, T_LINEAR)
     d.target(mut l, TARGET_TROD, [TEX_TROD, -1, -1, -1], -1)
     d.pass(mut l, TARGET_TROD, WIPE_COLOR, none)
     // ---- leaves, and how deep each lies under the others
@@ -109,6 +110,7 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
     for k in 0..4 { d.draw(mut l, PIPE_SIT, MESH_TREE + k, STREAM_ONCE, k * 4, 4) }
     d.mips(mut l, TEX_FAR_A)
     d.mips(mut l, TEX_FAR_B)
+    for id in [TEX_STUFF_A, TEX_STUFF_B, TEX_SPRAY_A, TEX_SPRAY_B, TEX_FAR_A, TEX_FAR_B] { d.halve(mut l, id) }
     // what only the making needed goes
     d.texture(mut l, TEX_DEEP, F_DEPTH, 1, 1, 1, 0)
     d.texture(mut l, TEX_ROUGH, F_R8, 1, 1, 1, 0)

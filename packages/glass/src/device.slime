@@ -10,6 +10,7 @@ use crate.larder.*
 pub const GL: i32 = 8
 const SCRATCH: i32 = 9
 const SCRATCH2: i32 = 10
+const FROM: i32 = 15
 const CONSOLE: i32 = 11
 const PARALLEL: i32 = 12
 const CRISP: i32 = 13
@@ -78,6 +79,7 @@ pub const WIPE_FORGET: i32 = 4  // what was there is not needed: cheaper on tile
 /// Fill with zeros before use; that is a device nobody has opened yet.
 pub struct Device {
     pub wide: i32, pub tall: i32,
+    pub lean: bool,           // a card with little room, as in a phone: see `halve`
     pub opened: i32,          // 0 not yet, 1 waiting for facts, 2 open, -1 this browser cannot, -2 this card cannot
     pub crisp: i32, pub parallel: i32, pub floats: i32, pub half_floats: i32,
     pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 256],
@@ -338,6 +340,33 @@ impl Device {
     pub fn mips(mut self, mut l: Link, id: i32) { self.hold(mut l, id)
         l.call(GL, N_GENERATE_MIPMAP, 1)
         l.i(TEXTURE_2D) }
+    /// On a card with little room a picture that has been painted stays only at half its size, which takes a quarter of the room. Call it after `mips`.
+    pub fn halve(mut self, mut l: Link, id: i32) { let t = self.textures[id.to_usize()]
+        if !self.lean || t.w < 512 || t.levels < 2 { return }
+        // `Object(x)` is `x`: so the whole picture gets a second name, and the half one takes its first
+        l.call_to(WINDOW, N_OBJECT, SCRATCH, 1)
+        l.h(TEX + id)
+        l.call_to(GL, N_CREATE_FRAMEBUFFER, FROM, 0)
+        l.call(GL, N_BIND_FRAMEBUFFER, 2)
+        l.i(FRAMEBUFFER)
+        l.h(FROM)
+        l.call(GL, N_FRAMEBUFFER_TEXTURE2_D, 5)
+        l.i(FRAMEBUFFER)
+        l.i(36064)
+        l.i(TEXTURE_2D)
+        l.h(SCRATCH)
+        l.i(1)
+        self.textures[id.to_usize()].w = 0
+        self.texture(mut l, id, t.format, t.w / 2, t.h / 2, t.levels - 1, t.traits)
+        self.hold(mut l, id)
+        l.call(GL, N_COPY_TEX_SUB_IMAGE2_D, 8)
+        for v in [TEXTURE_2D, 0, 0, 0, 0, 0, t.w / 2, t.h / 2] { l.i(v) }
+        self.mips(mut l, id)
+        l.call(GL, N_DELETE_TEXTURE, 1)
+        l.h(SCRATCH)
+        l.call(GL, N_DELETE_FRAMEBUFFER, 1)
+        l.h(FROM)
+        for k in 0usize..31usize { if self.taps[k] == id { self.taps[k] = -1 } } }
     /// Only levels `from..=to` can be read, so another one can be drawn into meanwhile. Undo with 0, 1000.
     pub fn levels(mut self, mut l: Link, id: i32, from: i32, to: i32) { self.hold(mut l, id)
         self.trait_of(mut l, 33084, from)

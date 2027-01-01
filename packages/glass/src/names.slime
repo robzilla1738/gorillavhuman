@@ -179,7 +179,8 @@ pub const N_LOCK: i32 = 174
 pub const N_ORIENTATION: i32 = 175
 pub const N_FENCE_SYNC: i32 = 176
 pub const N_GET_SYNC_PARAMETER: i32 = 177
-pub const NAMES: i32 = 178
+pub const N_COPY_TEX_SUB_IMAGE2_D: i32 = 178
+pub const NAMES: i32 = 179
 pub fn name_of(i: i32) -> str { match i {
     0 => "activeTexture",
     1 => "attachShader",
@@ -359,5 +360,6 @@ pub fn name_of(i: i32) -> str { match i {
     175 => "orientation",
     176 => "fenceSync",
     177 => "getSyncParameter",
+    178 => "copyTexSubImage2D",
     _ => "",
 } }

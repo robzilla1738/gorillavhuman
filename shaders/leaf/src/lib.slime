@@ -62,7 +62,9 @@ struct Coat { a: vec4, b: vec4 }
 fn coat(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, cell: vec2, uv: vec2, ux: vec2, uy: vec2) -> Coat {
     let g = vec2(0.5, 0.333333333) * (1.0 - 2.0 * MARGIN)
     let at = (cell + vec2(MARGIN)) * vec2(0.5, 0.333333333) + fract(uv) * g
-    Coat { a: ta.sample_grad(soft, at, ux * g, uy * g), b: tb.sample_grad(soft, at, ux * g, uy * g) } }
+    // a little sharper than it ought to be: the eye follows a trunk, and the frames before smooth it
+    let k = g * 0.7
+    Coat { a: ta.sample_grad(soft, at, ux * k, uy * k), b: tb.sample_grad(soft, at, ux * k, uy * k) } }
 /// The surface at `p` (metres, in the thing's own space) that faces `side` there and `n` in the world. `mat.x` is its class, `mat.y` above a half:
 /// its grain runs along x and not up. `wet`: how mossy it is.
 fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4, wet: f32, turn: vec4, px: vec3, py: vec3, away: f32,
@@ -113,9 +115,15 @@ fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4,
     rough = rough * share
     open = open * share
     let mut body = a.xyz * ink.xyz * (if stone { 2.2 } else { 1.6 })
-    // ---- moss
     let broad = grit.sample_level(soft, vec2(at.x + at.z * 0.6, at.y * 0.8 + at.z * 0.3) * 0.13, 0.0)
     let close_ = grit.sample_level(soft, vec2(at.x + at.z * 0.7, at.y + at.z * 0.2) * 0.61, 0.0)
+    // ---- what rain has washed down a trunk in dark streaks, deep furrows that show from afar, and pale crusts of lichen
+    if !stone { let run = grit.sample_level(soft, vec2((q.x + q.z) * 0.95, q.y * 0.13), 0.0)
+        let furrow = ramp(0.60, 0.36, run.x * 0.65 + run.y * 0.35)
+        body = mix3(vec3(dot(body, vec3(0.3, 0.55, 0.15))), body, 0.72) * ((0.70 + 0.60 * run.z) * (1.0 - 0.62 * furrow))
+        open = open * (1.0 - 0.35 * furrow)
+        body = mix3(body, vec3(0.100, 0.108, 0.086) * (0.55 + 0.9 * a.w), ramp(0.55, 0.64, close_.y * 0.55 + broad.z * 0.45) * (1.0 - furrow) * 0.55) }
+    // ---- moss
     let low = ramp(7.0, 0.0, at.y - ground_height(at.xz))
     let shady = 0.5 - 0.5 * dot(n, unit(vec3(f.sun.x, 0.0, f.sun.z)))
     let want = wet * (0.30 + 0.45 * sat(n.y) + 0.25 * shady + 0.38 * low) + (broad.x - 0.5) * 1.1 + (close_.x - 0.5) * 0.5 - (a.w - 0.5) * 0.25

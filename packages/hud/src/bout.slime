@@ -10,6 +10,8 @@ use crate.count.*
 use crate.signs.*
 
 const BLOWS: i32 = 5
+/// On an upright window he stands large where such words are otherwise: there they go under his strength, high above him.
+const UNDER_BAR: f32 = 224.0
 pub struct Bout {
     shown: i32, next: f32, jump: f32, fell: [f32; 100],       // how many the strip shows standing, and since when the others lie
     health: f32, lost: f32, rage: f32, hot: f32, name: f32,
@@ -291,7 +293,7 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let a = ramp(0.0, 0.15, t) * (if want == B_GRAB { ramp(3.0, 2.4, t) } else { 1.0 })
     if a <= 0.0 { return }
     let high = 34.0 * u
-    let y = if p.narrow { p.h * 0.655 } else if p.low { p.h - 74.0 * u } else { p.h - 128.0 * u }
+    let y = if p.narrow { UNDER_BAR * u } else if p.low { p.h - 74.0 * u } else { p.h - 128.0 * u }
     let urgent = want == B_SHAKE
     let pulse_ = 0.5 + 0.5 * sine(b.time * (if urgent { 16.0 } else { 7.0 }))
     let mut w = loud(25.0 * u, if urgent { bone() } else { amber() }, 0.0)
@@ -329,7 +331,7 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let u = p.u
     let a = ramp(0.0, 0.3, t) * ramp(3.8, 3.3, t)
     let high = 27.0 * u
-    let y = if p.narrow { p.h * 0.655 } else if p.low { p.h - 70.0 * u } else { p.h - 122.0 * u }
+    let y = if p.narrow { UNDER_BAR * u } else if p.low { p.h - 70.0 * u } else { p.h - 122.0 * u }
     let mut c = calm(15.0 * u, bone(), 0.0)
     c.alpha = a
     c.air = 14.0
@@ -359,4 +361,4 @@ fn captions(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     if o.told == 0 || o.told_since > 2.2 { return }
     let mut c = calm(10.5 * p.u, ash(), 0.5)
     c.alpha = ramp(0.0, 0.12, o.told_since) * ramp(2.2, 1.8, o.told_since)
-    let _ = k.text(match o.told { 1 => "THE SILVERBACK ROARS", 2 => "A BATTLE CRY", 3 => "SCREAMS", _ => "WOOD SPLINTERS" }, p.w * 0.5, if p.narrow { p.h * 0.70 } else { p.h - 86.0 * p.u }, c) }
+    let _ = k.text(match o.told { 1 => "THE SILVERBACK ROARS", 2 => "A BATTLE CRY", 3 => "SCREAMS", _ => "WOOD SPLINTERS" }, p.w * 0.5, if p.narrow { (UNDER_BAR + 30.0) * p.u } else { p.h - 86.0 * p.u }, c) }

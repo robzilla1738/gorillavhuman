@@ -118,7 +118,9 @@ fn scheme(mut g: Sim, mut s: Stage, dt: f32) {
     let first = (hash1(1, g.seed) * 3.99).trunc_i32()
     // where one cannot be done, the next one is
     for i in 0..4 { let kind = if n % 4 == 3 && i == 0 { W_LINE } else { match (first + n - n / 4 + i) % 4 { 0 => W_RAM, 1 => W_TOWER, 2 => W_THROW, _ => W_CALLER } }
+        if kind == g.rule.plot_last { continue }
         if plot(mut g, mut s, kind) { g.rule.plot_n += 1
+            g.rule.plot_last = kind
             g.rule.plot_t = 8.0
             return } }
     g.rule.plot_t = 1.0 }

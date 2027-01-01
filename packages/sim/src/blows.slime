@@ -65,7 +65,10 @@ fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
     let b = arm_at(v, to)
     let club = g.king.hold
     let wild = g.king.rampage > 0.0
-    let reach = REACH + (if club >= 0 { 0.95 } else { 0.0 }) + (if wild { 0.35 } else { 0.0 })
+    // a thing reaches as far as it is long
+    let more = if club >= FOLK { let b = g.body[PROP0 + (club - FOLK).to_usize()]
+        max((b.half + b.r) * 2.0 - 0.9, 0.3) } else if club >= 0 { 0.95 } else { 0.0 }
+    let reach = REACH + more + (if wild { 0.35 } else { 0.0 })
     let base = floor_of(g)
     for k in 0usize..MEN { let doing = s.man[k].doing
         if g.man[k].struck == g.king.serial || doing == S_HELD || (doing == S_CLING && g.man[k].seat < SIDE_SEATS) { continue }
@@ -86,7 +89,7 @@ fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
         let side = if v == 0 { vec2(out.y, 0.0 - out.x) } else if v == 1 { vec2(0.0 - out.y, out.x) } else if v == 2 { vec2(0.0) } else { vec2(0.0 - out.y, out.x) }
         let third = v == 2 || g.king.chain == 2
         let way = dir2(out * 0.85 + side * 0.62)
-        let power = (FIST + flag(third) * 3.0 + flag(club >= 0) * 2.0 + flag(wild) * 2.6) * g.dice.span(0.86, 1.14) * (1.0 - 0.16 * max(l - 1.9, 0.0)) * (if low { 0.72 } else { 1.0 })
+        let power = (FIST + flag(third) * 3.0 + flag(club >= 0) * 2.0 + flag(wild) * 2.6) * g.dice.span(0.86, 1.14) * (1.0 - 0.16 * max(l - 1.9 - more, 0.0)) * (if low { 0.72 } else { 1.0 })
         let up = (if low { 3.6 } else { 3.2 }) + power * g.dice.span(0.20, 0.36)
         let height = g.dice.span(0.9, 1.5)
         let at = vec3(m.x - out.x * 0.2 - side.x * 0.2, if low { m.y } else { base.y + height }, m.z - out.y * 0.2 - side.y * 0.2)
@@ -180,7 +183,7 @@ fn shoulder(mut g: Sim, mut s: Stage) {
             if into > 0.0 { g.man[k].shove = g.man[k].shove + n * (into * 0.5) } } } }
 
 // ---------------------------------------------------------------- its voice
-fn roar(mut g: Sim, mut s: Stage) {
+fn roar(mut g: Sim, mut s: Stage) { if g.rule.over != 0 { return }
     let wild = g.king.variant == 1
     let fresh = 1.0 - 0.75 * sat(g.king.hoarse / 9.0)
     if wild { g.king.rampage = RAMPAGE

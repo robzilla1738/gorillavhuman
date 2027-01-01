@@ -6,7 +6,7 @@ use crate.state.*
 
 const FALL: f32 = 9.81
 const DRAG: f32 = 0.012            // of the air, for each metre a second
-const FASTEST: f32 = 38.0
+const FASTEST: f32 = 26.0
 const WILDEST: f32 = 32.0          // radians a second
 
 // ---------------------------------------------------------------- springs as constraints
@@ -280,7 +280,7 @@ pub fn solve(mut g: Sim, dt: f32, parts: i32) {
         for k in 0usize..MEN { if g.man[k].form == F_ASLEEP { continue }
             let loose = g.man[k].form == F_LOOSE
             for i in k * PARTS..(k + 1usize) * PARTS { drift(mut g, i, h, loose) } }
-        for k in 0usize..THINGS { if g.prop[k].form == F_LOOSE { drift(mut g, PROP0 + k, h, true) } }
+        for k in 0usize..THINGS { if g.prop[k].form != F_ASLEEP { drift(mut g, PROP0 + k, h, true) } }
         for i in APE0..APE0 + LIMBS { drift(mut g, i, h, true) }
         for k in 0usize..MEN { if g.man[k].form == F_LOOSE { let z = g.man[k].size
                 solve_joints(mut g, k, z, h, bone, bone, false) } }

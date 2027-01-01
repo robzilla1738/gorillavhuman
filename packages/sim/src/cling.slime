@@ -119,8 +119,7 @@ pub fn hang(mut g: Sim, mut s: Stage, dt: f32) {
     let mut n = 0
     for k in 0usize..MEN { if g.man[k].seat < 0 { continue }
         let seat = g.man[k].seat.to_usize()
-        g.man[k].state_t += dt
-        if s.man[k].doing == S_ATTACK { let to = seat_at(g, seat)
+        if s.man[k].doing == S_ATTACK { g.man[k].plan_t += dt let to = seat_at(g, seat)
             let b = k * PARTS
             let l = g.body[b + Q_FORE].x + g.body[b + Q_FORE].a * g.body[b + Q_FORE].half - to
             let r = g.body[b + Q_FORE + 1usize].x + g.body[b + Q_FORE + 1usize].a * g.body[b + Q_FORE + 1usize].half - to

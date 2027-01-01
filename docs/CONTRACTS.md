@@ -161,7 +161,9 @@ before it, a slam or a landing 12 to 22, a full roar 3 to 10 dB out of the secon
 Counted, not timed. A browser that counts sums (one addition, multiplication or the like on one number) and looks into textures drew one frame in the thick of a fight, the gorilla large in the
 picture; the counts are turned into 1920x1080 at full scale. Each cell: millions of sums / millions of looks / millions of pixels worked on, those of leaves that are then cut out included. Quality 1 and 2
 were counted in the middle of the third round and then corrected by reckoning for what changed after it (far trees cut to their shape, a few programs longer or shorter); quality 3 was counted at its start.
-Quality 0 was never counted at full size.
+Quality 0 was first counted in the fifth round, in another view: in high grass beside a wall, the gorilla filling a fifth of the height. There quality 0 to 3 cost 12 900, 15 700, 17 600 and 22 100 million sums and 168, 203, 242 and 288
+million looks, at full scale. What is drawn at the size of the canvas (smoothing, last pass, board, glow) is 3 200 of that at quality 0 and stays when the picture is drawn smaller: at step 0 it is half of everything. So whoever wants
+to help the weakest cards must look there first, or make the canvas smaller (`Pace.poor`).
 
 | Pass | Quality 1 | 2 | 3 |
 |---|---|---|---|
@@ -184,6 +186,8 @@ Quality 0 was never counted at full size.
 | all | 12346 / 187 / 36.9 | 14285 / 227 / 49.8 | 19187 / 304 / 87.3 |
 
 210, 240 and 290 draws; 0.7, 1.0 and 1.8 million triangles; 330 to 380 KB go to the card in each frame.
+In the fifth round, everything of a whole frame, the mean and the dearest of twelve: quality 0 to 3 in the opening 197 to 218, 196 to 214, 172 to 175 and 153 to 159 draws, 0.81, 0.92, 0.92 and 1.01 million triangles at most; in the
+thick of a fight 249 to 271, 283 to 302, 299 to 320 and 390 to 393 draws, 0.96, 1.13, 1.31 and 2.03 million at most.
 
 Memory for each pixel of the scene: light 8 bytes, way 8, depth 4, the picture after `post_light` 8, and 5 more in pictures of half and quarter size. For each pixel of the canvas: 32 in the two pairs that are
 carried from frame to frame, 5 for glow and smear. The sheet of shadows: 2 bytes a place, 8 MB, and 32 MB from quality 2 on.
@@ -198,7 +202,7 @@ What that would take, in milliseconds of the card for each step of the pace, if 
 | a card of its own, middling: 9 million million, 300 GB/s | 2.07 | 4 | 4 | 5 | 5 | 6 | 7 | 9 | 10 |
 | the same | 3.69 (1440p) | 6 | 7 | 9 | 9 | 11 | 13 | 15 | 17 |
 
-`COST` in `packages/view/src/pace.slime` is the third row against its last step (steps 0 and 1 are guessed from it). Whoever makes a pass much dearer should put a new number there. The dearest views are those through
+`COST` in `packages/view/src/pace.slime` is the third row against its last step (steps 0 and 1 are guessed from it; the count of the fifth round says 0.27 and 0.33). Whoever makes a pass much dearer should put a new number there. The dearest views are those through
 leaves close to the eye: near trees then take several times what they take above.
 
 Textures in a fight, counted from what the page asks for: 90 MB on a phone, 150 on a card nobody knows, 155 to 200 on one built in today, 370 on a card of its own.

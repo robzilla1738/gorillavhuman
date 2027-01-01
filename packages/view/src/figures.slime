@@ -260,11 +260,11 @@ fn off_his_face(s: Stage, f: Frame, k: i32) -> f32 { if !f.alone { return 1.0 }
     let mut left = 1.0
     for b in [H_HEAD, H_CHEST, H_WAIST, H_HAND, H_HAND + 1] { let d = s.man_at[(k * H_BONES + b).to_usize()] - f.eye
         let deep = dot3(d, f.front)
-        if deep < -0.3 || deep > f.focus + 0.35 { continue }
+        if deep < -0.3 || deep > f.focus + 0.25 { continue }
         let side = d - f.front * deep
         // who is nearer to the eye than to him would stand large in it
         let room = if deep < f.focus * 0.7 { 0.30 + 0.5 * max(deep, 0.0) } else { 0.36 }
-        left = min(left, ramp(room, room + 0.12, sqrt(dot3(side, side)))) }
+        left = min(left, ramp(room, room + 0.05, sqrt(dot3(side, side)))) }
     left }
 
 /// Could his shadow be seen? It lies somewhere between him and the ground, along the light. `r` is wider for maps that are not drawn in every frame.

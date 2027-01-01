@@ -88,19 +88,22 @@ pub fn hold_trial(q: Asked, mut s: Stage) { if q.screen < 0 { return }
     if q.row > 0 { s.combo = q.row
         s.combo_left = 0.7 }
     if q.cling > 0 { s.ape.clinging = q.cling }
-    if q.screen == SCREEN_END { s.over = if q.out >= FOLK || q.out == 0 { 1 } else { 2 } } }
+    if q.screen == SCREEN_END { s.over = if q.go && s.over != 0 { s.over } else if q.out >= FOLK || q.out == 0 { 1 } else { 2 } } }
 /// Puts the stage and the board into the state that was asked for. Before the first picture.
 pub fn set_trial(q: Asked, mut s: Stage, mut b: Board) {
+    // a fight that was played to its end has figures of its own
+    let played = q.go && s.over != 0
     hold_trial(q, mut s)
+    let own = b.count.tally
     set_count(mut b.count, s)
     b.count.feat = q.feat.x.trunc_i32()
     b.count.many = q.feat.y.trunc_i32()
     b.count.far = q.feat.y
     b.count.since = q.feat.z
     if q.screen == SCREEN_END { let won = q.out >= FOLK || q.out == 0
-        b.tally = Tally { time: 161.0, out: if won { FOLK } else { q.out }, throw_: 23.4, combo: 31, hit: 11, won: won, health: 0.44 }
+        b.tally = if played { own } else { Tally { time: 161.0, out: if won { FOLK } else { q.out }, throw_: 23.4, combo: 211, hit: 38, won: won, health: 0.44 } }
         b.fresh = 4 }
-    b.best = Tally { time: 187.0, out: 100, throw_: 19.2, combo: 33, hit: 12, won: true, health: 0.3 } }
+    b.best = Tally { time: 187.0, out: 100, throw_: 19.2, combo: 226, hit: 41, won: true, health: 0.3 } }
 
 /// The camera that the words behind the address ask for.
 pub fn watched(q: Asked, s: Stage) -> Eye {

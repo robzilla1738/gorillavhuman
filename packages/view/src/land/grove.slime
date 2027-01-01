@@ -238,11 +238,11 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
     let strewn = h.count
     let ex = floor(f.eye.x * 0.5).trunc_i32()
     let ez = floor(f.eye.z * 0.5).trunc_i32()
-    for j in -7..8 { for i in -7..8 { let p = vec2((ex + i).to_f32() * 2.0 + 1.0, (ez + j).to_f32() * 2.0 + 1.0)
+    for j in -6..7 { for i in -6..7 { let p = vec2((ex + i).to_f32() * 2.0 + 1.0, (ez + j).to_f32() * 2.0 + 1.0)
             let d = dist(p, vec2(f.eye.x, f.eye.z))
-            if d > 14.0 * good || !littered(p) || !in_sight(f, vec3(p.x, ground(p.x, p.y), p.y), 1.5) { continue }
+            if d > 12.0 * good || !littered(p) || !in_sight(f, vec3(p.x, ground(p.x, p.y), p.y), 1.5) { continue }
             let own = hash2(ex + i, ez + j, 77u32)
-            send_one(mut h, Plant { at: vec3(p.x, ground(p.x, p.y), p.y), size: 1.0, turn: facing_up(own * TAU, 0.0, 0.0), tint: vec3(0.85 + 0.3 * own), own: own }, 0.25, 1.0 - ramp(9.0 * good, 14.0 * good, d), 0.0) } }
+            send_one(mut h, Plant { at: vec3(p.x, ground(p.x, p.y), p.y), size: 1.0, turn: facing_up(own * TAU, 0.0, 0.0), tint: vec3(0.85 + 0.3 * own), own: own }, 0.25, 1.0 - ramp(7.5 * good, 12.0 * good, d), 0.0) } }
     g.note(h, PASS_MAIN, PIPE_LEAF, MESH_LEAVES, strewn)
     // ---- the forest: whole, coarse, and as pictures
     let n0 = 27.0 * good
@@ -302,7 +302,7 @@ fn shadows(mut g: Grove, mut h: Heap, f: Frame, w: Lights, pass: i32, good: f32)
     if pass == 3 { return }
     for k in TREES..TREES + PLANTS { let small = k - TREES
         let tall = TALL[k.to_usize()]
-        if wide_ && tall < 3.0 { continue }
+        if wide_ && tall < 5.0 { continue }
         let first = h.count
         for i in g.from[k.to_usize()]..g.from[(k + 1).to_usize()] { let p = g.plants[i.to_usize()]
             if away(f, p.at) < (9.0 + 10.0 * tall) * good && casts(f, w, pass, p.at + vec3(0.0, tall * 0.5, 0.0), tall * 0.7 + 0.3) { send_one(mut h, p, 0.0, if tall < 2.0 { 5.0 } else { 1.0 }, SWAY[k.to_usize()]) } }

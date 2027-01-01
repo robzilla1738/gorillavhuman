@@ -4,7 +4,6 @@ use kit.*
 use crate.tone.*
 use crate.place.*
 
-const WORDS: usize = 40usize
 /// One sound of speech: where the first three hollows sit, how much voice, breath and hiss it has, where and how narrow the hiss is, and how long it lasts.
 @copy struct Phone { a: f32, b: f32, c: f32, voice: f32, breath: f32, hiss: f32, at: f32, q: f32, long: f32 }
 fn vowel(a: f32, b: f32, c: f32, long: f32) -> Phone { Phone { a: a, b: b, c: c, voice: 1.0, breath: 0.0, hiss: 0.0, at: 4000.0, q: 1.0, long: long } }

@@ -49,8 +49,6 @@ pub fn tick_follow(t: f32) -> f32 { 1.0 - exp(0.0 - TICK_T / max(t, 0.0002)) }
 /// The share for a filter of one memory that lets through what is below `f`.
 @no_alloc
 pub fn below(f: f32) -> f32 { 1.0 - exp(-6.2831853 * min(f, 20000.0) * PERIOD) }
-@no_alloc
-pub fn db(x: f32) -> f32 { exp(x * 0.11512925) }
 /// Bends peaks round like a hot valve. Quiet sound passes unchanged, loud sound never passes 1.
 @no_alloc
 pub fn bend(x: f32) -> f32 {
@@ -65,7 +63,6 @@ pub fn smooth(x: f32) -> f32 { let t = sat(x)
 // ---------------------------------------------------------------- filters
 pub const LOW: i32 = 0
 pub const MID: i32 = 1
-pub const HIGH: i32 = 2
 /// A filter with two memories that can be moved while it runs.
 @copy
 pub struct Sieve { pub a: f32, pub b: f32 }
@@ -102,19 +99,10 @@ pub fn mid(mut f: Sieve, x: f32, n: Knob) -> f32 {
     f.b = f.b + n.g * m * 2.0
     m * n.k
 }
-@no_alloc
-pub fn high(mut f: Sieve, x: f32, n: Knob) -> f32 {
-    let h = (x - (n.g + n.k) * f.a - f.b) * n.h
-    let v1 = n.g * h
-    let m = v1 + f.a
-    f.a = m + v1
-    f.b = f.b + n.g * m * 2.0
-    h
-}
 /// How much white noise has to be raised so that a sieve at `f` lets as much of it through as any other.
 @no_alloc
 pub fn evened(f: f32, q: f32, kind: i32) -> f32 {
-    let band = if kind == LOW { f * (1.0 + 0.3 * q) } else if kind == MID { f * 1.57 / q } else { max(24000.0 - f, 1500.0) }
+    let band = if kind == LOW { f * (1.0 + 0.3 * q) } else { f * 1.57 / q }
     1.73 * sqrt(24000.0 / clamp(band, 18.0, 24000.0))
 }
 /// A hollow that rings at `f` and lets everything below pass as it is: one formant of a throat. `wide` is how wide the peak is, in turns a second.

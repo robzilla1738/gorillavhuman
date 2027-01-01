@@ -61,10 +61,11 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     g.king.want_t -= dt
     g.king.chain_t -= dt
     g.king.hoarse = max(g.king.hoarse - dt, 0.0)
+    g.king.steady = max(g.king.steady - dt, 0.0)
     g.king.jolt = g.king.jolt * (1.0 - chase(9.0, dt))
     g.king.flash = max(g.king.flash - dt * 4.0, 0.0)
     g.king.dirt = max(g.king.dirt - dt * 0.002, 0.0)
-    g.king.sore = max(g.king.sore - dt * 0.05, 0.0)
+    g.king.sore = max(g.king.sore - dt * 0.025, 0.0)
     if g.king.rampage > 0.0 { g.king.rampage -= dt
         g.king.rage = max(g.king.rampage / RAMPAGE, 0.0) }
     let act = ape_act(g.king.act, g.king.variant)
@@ -213,6 +214,13 @@ fn bump(mut g: Sim, mut s: Stage, c: vec2, n: vec2, speed: f32) {
     let at = vec3(c.x, floor_of(g).y + 1.0, c.y)
     s.tell(E_KNOCK, at, vec3(n.x, 0.0, n.y), min(speed / 12.0, 1.0), P_BOULDER)
     if g.king.act == G_CHARGE { begin(mut g, G_HURT, 1) } }
+
+/// A blow that went home makes it stagger, if it was not about something and has stood firm for a while.
+pub fn flinch(mut g: Sim) { if g.king.steady > 0.0 || g.king.rampage > 0.0 || g.king.sore < 0.030 || g.rule.over != 0 { return }
+    if g.king.act == G_MOVE || g.king.act == G_HOLD || (g.king.act == G_SWIPE && g.king.since > 0.36) { begin(mut g, G_HURT, 0)
+        g.rule.combo_t = 0.0
+        g.king.steady = 2.6
+        g.king.sore = 0.0 } }
 
 /// Where it looks and what its hands go for.
 fn face_about(mut g: Sim, s: Stage, w: Wish) {

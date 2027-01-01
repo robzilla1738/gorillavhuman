@@ -93,7 +93,7 @@ pub struct Sim {
 /// The gorilla's own mind: what it is at, and what the player pressed a moment ago.
 @copy pub struct King {
     pub act: i32, pub since: f32, pub variant: i32, pub serial: i32, pub struck: i32, pub told: bool, pub done: bool,
-    pub pos: vec2, pub vel: vec2, pub yaw: f32, pub turning: f32, pub up: f32, pub up_vel: f32, pub air: f32, pub leap_to: vec2, pub jolt: vec3,
+    pub pos: vec2, pub vel: vec2, pub yaw: f32, pub up: f32, pub up_vel: f32, pub steady: f32, pub leap_to: vec2, pub jolt: vec3,
     pub aim: vec3, pub look: vec3, pub target: i32, pub chain: i32, pub chain_t: f32, pub want: i32, pub want_t: f32, pub swept: f32,
     pub hold: i32, pub hold_t: f32, pub throw_yaw: f32, pub throw_pitch: f32, pub winded: f32, pub rampage: f32, pub hoarse: f32, pub health: f32, pub rage: f32, pub weight: f32, pub clinging: i32,
     pub freeze: f32, pub slow: f32, pub slow_t: f32, pub sore: f32, pub flash: f32, pub dirt: f32, pub mouth: f32, pub alone: f32,
@@ -106,5 +106,5 @@ pub struct Sim {
 /// What tests want to know afterwards.
 @copy pub struct Log {
     pub beats: i32, pub near_sum: f32, pub rushing_sum: f32, pub clung_sum: f32, pub most_clung: i32, pub blows: i32, pub throws: i32, pub punches: i32, pub rushes: i32, pub slams: i32, pub bowled: i32, pub walls: i32, pub broken: i32,
-    pub worst_speed: f32, pub worst_sink: f32, pub mended: i32, pub most_touches: i32, pub most_loose: i32, pub best_combo: i32, pub harm_blows: f32, pub harm_cling: f32, pub healed: f32, pub longest_quiet: f32, pub quiet: f32, pub springs: i32, pub holds: i32, pub acts: [i32; 12], pub by: [i32; 12],
+    pub worst_speed: f32, pub worst_sink: f32, pub mended: i32, pub most_touches: i32, pub most_loose: i32, pub best_combo: i32, pub harm_blows: f32, pub harm_cling: f32, pub healed: f32, pub longest_quiet: f32, pub quiet: f32, pub springs: i32, pub holds: i32, pub acts: [i32; 12], pub by: [i32; 12], pub cost: [f32; 12], pub ends: [i32; 4],
 }

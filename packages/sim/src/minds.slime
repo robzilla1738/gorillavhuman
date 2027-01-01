@@ -156,6 +156,9 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     // a swipe is coming: some are quick enough to jump back
     if g.king.act == G_SWIPE && g.king.since < 0.12 && g.man[k].struck != 0 - g.king.serial && l < 3.9 && me.plan != A_STRIKE { g.man[k].struck = 0 - g.king.serial
         if abs(wrap_angle(heading(n * -1.0) - g.king.yaw)) < 1.3 && g.dice.luck(0.42 * me.nerve) { g.man[k].shove = g.man[k].shove - n * 5.2 } }
+    // its shadow comes down on them: whoever sees it in time gets out from under
+    if g.king.act == G_LEAP && g.king.since > 0.22 && me.plan != A_STRIKE && hash2(k.to_i32(), g.king.serial, 6u32) < 0.35 + 0.35 * me.nerve { let d = me.pos - g.king.leap_to
+        if dot2(d, d) < 9.0 { return dir2(d + vec2(0.001, 0.0)) * (me.pace * 1.15) } }
     match me.plan {
         A_FLEE => { if g.man[k].wait < 0.0 && (me.fear < me.nerve * 0.65 || me.plan_t > 6.0) { plan(mut g, k, A_WATCH)
                 g.man[k].wait = g.dice.span(0.5, 2.5) }

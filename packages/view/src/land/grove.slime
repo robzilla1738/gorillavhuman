@@ -22,6 +22,7 @@ const SWAY: [f32; 17] = [0.16, 0.20, 0.12, 0.12, 0.22, 0.13, 0.20, 0.16, 0.32, 0
 @copy struct Plant { at: vec3, size: f32, turn: vec4, tint: vec3, own: f32 }
 const MOST: i32 = 6400
 pub struct Grove { plants: [Plant; 6400], from: [i32; 18], solid: [Plant; 16], solids: i32, batch: [Batch; 360], batches: i32 }
+@copy struct Far { kind: i32, tree: i32, ring: usize, share: f32 }
 @copy struct Batch { pass: i32, pipe: i32, mesh: i32, first: i32, count: i32 }
 
 // ---------------------------------------------------------------- where they stand
@@ -276,12 +277,29 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
                 send_one(mut h, p, 0.7, if lod == 0 { if k == 4 { s1 } else { s } } else if s > 0.0 { s - 1.0 } else { s1 }, SWAY[k.to_usize()]) }
             g.note(h, PASS_MAIN, PIPE_LEAF, if lod == 0 { MESH_TREE + k } else { MESH_TREE_FAR + k }, first) } }
     let first = h.count
+    let mut far = [Far { kind: 0, tree: 0, ring: 0usize, share: 0.0 }; 1600]
+    let mut many = [0; 101]
+    let mut order = [0; 1600]
+    let mut n = 0
     for k in 0..4 { let size = FAR_SIZE[k.to_usize()]
         for i in g.from[k.to_usize()]..g.from[(k + 1).to_usize()] { let p = g.plants[i.to_usize()]
             let d = away(f, p.at)
             if d < n1 * 0.94 || !in_sight(f, p.at + vec3(0.0, size.y * 0.5 * p.size, 0.0), size.y * 0.62 * p.size) { continue }
             let s = 1.0 - ramp(n1 * 0.94, n1 * 1.06, d)
-            h.add(vec4(k.to_f32(), p.own * TAU, p.own, if s > 0.0 { s - 1.0 } else { 1.0 }), vec4(p.at, p.size), vec4(size.x, size.y, 0.0, 0.0), vec4(p.tint, 0.0)) } }
+            if n >= 1600 { continue }
+            // sorted into rings of two metres, so that the nearest are drawn first and hide the rest before it costs anything
+            let ring = min((d * 0.5).trunc_i32(), 99).to_usize()
+            far[n.to_usize()] = Far { kind: k, tree: i, ring: ring, share: if s > 0.0 { s - 1.0 } else { 1.0 } }
+            many[ring + 1usize] += 1
+            n += 1 } }
+    for i in 0usize..100usize { many[i + 1usize] += many[i] }
+    for i in 0..n { let e = far[i.to_usize()]
+        order[many[e.ring].to_usize()] = i
+        many[e.ring] += 1 }
+    for i in 0..n { let e = far[order[i.to_usize()].to_usize()]
+        let p = g.plants[e.tree.to_usize()]
+        let size = FAR_SIZE[e.kind.to_usize()]
+        h.add(vec4(e.kind.to_f32(), p.own * TAU, p.own, e.share), vec4(p.at, p.size), vec4(size.x, size.y, 0.0, 0.0), vec4(p.tint, 0.0)) }
     g.note(h, PASS_MAIN, PIPE_FAR, -1, first)
     let here = h.count
     h.add(vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0))

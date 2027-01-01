@@ -34,21 +34,28 @@ pub fn sunlit(f: Frame, p: vec3, n: vec3, spin: f32, depth: depth_texture2d, tap
     let u = vec2(cos(a), sin(a))
     let v = vec2(0.0 - u.y, u.x)
     let deep = f.deep[k]
-    // how far away is what stands in the light? Four rays within the sun's disc, each asking only for things beyond some distance
+    // how far away is what stands in the light? Rays within the sun's disc, each asking only for things beyond some distance. Two a frame look at all
+    // distances by turns, and the TAA puts them together; a strong card asks four
+    let many = f.field.w > 2.5
+    let more = fract(spin * 5.17)
     let mut away = 0.0
-    let mut b = 0.9
-    for i in 0..4 { let t = i.to_f32() * 2.3999632 + 0.7
+    let mut b = if many { 0.9 } else { 0.9 * exp2(more * 1.7225) }
+    for i in 0..4 { if i > 1 && !many { break }
+        let t = i.to_f32() * 2.3999632 + 0.7
         let r = b * 0.0095 * metre
         away = max(away, (1.0 - depth.compare(tap, c.xy + u * (cos(t) * r) + v * (sin(t) * r), c.z - deep * b)) * b)
-        b = b * 3.3 }
+        b = b * (if many { 3.3 } else { 10.89 }) }
     let wide = max(away * 0.019 * metre, f.sun.w * 1.1)
-    let n_taps = if f.field.w > 1.5 { 8 } else { 5 }
-    let each = 1.0 / n_taps.to_f32()
+    // three taps round the rim of the spot; where they agree the spot is all in the light or all in the dark, and the rest would say the same
     let mut sum = 0.0
-    for i in 0..n_taps { let r = sqrt((i.to_f32() + 0.5) * each) * wide
-        let t = i.to_f32() * 2.3999632
+    for i in 0..3 { let t = i.to_f32() * 2.0943951
+        sum = sum + depth.compare(tap, c.xy + (u * cos(t) + v * sin(t)) * (wide * 0.86), c.z) }
+    if sum < 0.01 || sum > 2.99 || away <= 0.0 { return sum * 0.33333333 }
+    let n_taps = if many { 5 } else { 2 }
+    for i in 0..n_taps { let r = sqrt((i.to_f32() + 0.5) / n_taps.to_f32()) * wide * 0.72
+        let t = i.to_f32() * 2.3999632 + 1.0
         sum = sum + depth.compare(tap, c.xy + u * (cos(t) * r) + v * (sin(t) * r), c.z) }
-    sum * each
+    sum / (n_taps.to_f32() + 3.0)
 }
 /// The same with one hard tap, for haze and grass.
 pub fn sunlit_once(f: Frame, p: vec3, depth: depth_texture2d, tap: comparison_sampler) -> f32 {
@@ -56,6 +63,18 @@ pub fn sunlit_once(f: Frame, p: vec3, depth: depth_texture2d, tap: comparison_sa
     if k < 0 { return sun_beyond(p) }
     let c = (f.shade[k] * vec4(p, 1.0)).xyz
     depth.compare(tap, c.xy, c.z - f.deep[k] * f.ball[k].w * 0.004) }
+/// Two hard taps to either side of `p`, `u` away: leaves and hair, which are many and lie over each other. A weak card gets one.
+pub fn sunlit_twice(f: Frame, p: vec3, u: vec3, depth: depth_texture2d, tap: comparison_sampler) -> f32 {
+    let k = map_for(f, p, 0.5)
+    if k < 0 { return sun_beyond(p) }
+    let m = f.shade[k]
+    let z = f.deep[k] * f.ball[k].w * 0.004
+    let c = (m * vec4(p + u, 1.0)).xyz
+    let one = depth.compare(tap, c.xy, c.z - z)
+    if f.field.w < 1.5 { return one }
+    let e = (m * vec4(p - u, 1.0)).xyz
+    let two = depth.compare(tap, e.xy, e.z - z)
+    (one + two) * 0.5 }
 /// Where a point lies on tile `k` of the sheet of shadow maps, as clip space of that tile: for the vertex shaders of the shadow passes.
 /// What is nearer to the sun than the map reaches still throws its shadow.
 pub fn on_tile(f: Frame, k: i32, p: vec3) -> vec4 { let c = f.shade[k] * vec4(p, 1.0)

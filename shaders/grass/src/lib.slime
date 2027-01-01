@@ -198,7 +198,8 @@ pub fn sward(v: Tuft, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let dy = dpdy(v.uv) * vec2(2048.0, 4096.0)
     let k = ramp(0.5, 2.5, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)))
     let spin = fract(grain(v.clip.xy, f.jitter.z) * 7.13 + 0.37)
-    if c.w * (1.0 + 0.25 * k) + k * (0.40 - 0.80 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6) < 0.5 { discard() }
+    if c.w * (1.0 + 0.25 * k) + k * (0.40 - 0.80 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6) < 0.5 { discard()
+        return no_paint() }
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
     let n = unit(v.n)

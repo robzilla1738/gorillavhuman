@@ -30,11 +30,12 @@ use fx.*
 pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: ApeLook, land: LandLook, zoo: ZooLook, sky: SkyLook, post: PostLook, fx: FxLook,
     pub scale: f32, pub quality: i32,       // how wide the picture is drawn against the canvas; 0 plain .. 3 everything
     pub pace: f32,                          // how long the last frame really took, in seconds: whoever calls `show` sets it. While it is 0 nothing is adapted to it
+    pub calm: bool,                         // nobody is playing: now the picture may change for the better
     pub asked: vec2,                        // a quality plus 1 and a scale to keep to; 0 leaves them to the time frames take
     steps: Pace, far_shade: i32 }
 
-/// Before the first picture: this card may be a weak one, so it begins small and plain.
-pub fn begin_plain(mut v: View) { v.steps.low() }
+/// Before the first picture: how finely to begin on a card that seems to be this strong (FORCE_). `small`: a phone.
+pub fn begin_with(mut v: View, force: i32, small: bool) { v.steps.begin(force, small) }
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
     light_up(mut v.lights, 0.42, 2.46, 0.25)
@@ -52,15 +53,16 @@ pub fn let_by(mut v: View, s: Stage, dt: f32) { live_fx(mut v.fx, s, dt) }
 pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, wide: i32, tall: i32, dt: f32) {
     d.frame()
     d.size(mut l, wide, tall)
+    d.clock_on(mut l)
     live_fx(mut v.fx, s, dt)
     v.frame.blast = blasts(v.fx)
-    let choice = v.steps.choose(v.pace, v.asked, wide, tall)
+    let choice = v.steps.choose(v.pace, d.took, v.calm, v.asked, wide, tall)
     v.quality = choice.x.trunc_i32()
     v.scale = choice.y
     let sheet = if v.quality > 1 { 4096 } else { 2048 }
     if v.frame.sheet != sheet { v.frame.sheet = sheet
         v.far_shade = 0
-        d.texture(mut l, TEX_SHADE, F_DEPTH, sheet, sheet, 1, T_LINEAR | T_COMPARE)
+        d.texture(mut l, TEX_SHADE, F_SHALLOW, sheet, sheet, 1, T_LINEAR | T_COMPARE)
         d.target(mut l, TARGET_SHADE, [-1, -1, -1, -1], TEX_SHADE) }
     let w = max((wide.to_f32() * v.scale).trunc_i32(), 16)
     let h = max((tall.to_f32() * v.scale).trunc_i32(), 16)

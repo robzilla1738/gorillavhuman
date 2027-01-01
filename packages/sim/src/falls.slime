@@ -124,6 +124,8 @@ pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
         let wild = l + len3(g.body[k * PARTS + Q_CHEST].w) * 0.12 + len3(g.body[k * PARTS + Q_SHIN].v - v) * 0.15
         g.man[k].quiet = if wild < 0.42 { g.man[k].quiet + dt } else { max(g.man[k].quiet - dt * 2.0, 0.0) }
         if s.man[k].doing == S_FLY || s.man[k].doing == S_ATTACK { g.man[k].air += dt
+            // limp from the blow at first; then arms and legs go round
+            if s.man[k].doing == S_FLY && g.man[k].air > 0.12 { g.man[k].tone = near(g.man[k].tone, 0.70, dt * 2.5) }
             // from flailing to a heap
             let end = if g.man[k].gone { S_OUT } else { S_DOWN }
             if (high < 0.55 && l < 2.0) || g.man[k].quiet > 0.4 { set_doing(mut g, mut s, k, end) } } else if high > 1.0 && l > 3.0 { set_doing(mut g, mut s, k, S_FLY) }
@@ -175,7 +177,7 @@ fn bound_one(mut g: Sim, k: usize, by: vec3) { g.man[k].lo = g.man[k].lo + by
     g.man[k].hi = g.man[k].hi + by }
 /// Who came to lie on a roof or on a wall slides down from it. False if it is only other people he lies on.
 fn slide_off(mut g: Sim, k: usize, p: vec2) -> bool {
-    for i in 0usize..31usize { let w = g.wall[i]
+    for i in 0usize..WALLS { let w = g.wall[i]
         let d = p - on_wall(w, p)
         let l = len2(d)
         if w.r <= 0.0 || l > w.r + 0.5 { continue }

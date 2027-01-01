@@ -34,25 +34,28 @@ const MARGIN: f32 = 0.03125
 fn cell_uv(cell: vec2, uv: vec2) -> vec2 { (cell + vec2(MARGIN) + fract(uv) * (1.0 - 2.0 * MARGIN)) * vec2(0.5, 0.333333333) }
 /// One material at `p`, `size` metres wide. It is laid twice, the second time turned and a little larger, and `turn` says which of both shows:
 /// so nobody sees it repeat. `lean` is how far the eye's ray runs sideways for each metre of height; `deep` its relief in metres.
-fn stuff(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, p: vec2, cell: vec2, size: f32, turn: f32, dx: vec2, dy: vec2, lean: vec2, deep: f32) -> Stuff {
+/// `fine` is how many times halved the pictures are when a metre of them is a metre wide: how they slope and how high they stand needs no slanted looks.
+fn stuff(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, p: vec2, cell: vec2, size: f32, turn: f32, dx: vec2, dy: vec2, lean: vec2, deep: f32, fine: f32) -> Stuff {
     let k = (1.0 - 2.0 * MARGIN) / size
     let g = vec2(0.5, 0.333333333) * k
     let mut one = Stuff { a: vec4(0.0), b: vec4(0.5, 0.5, 1.0, 1.0) }
     let mut two = one
-    if turn < 0.98 { let mut q = p
-        if deep > 0.0 { let h = ta.sample_grad(soft, cell_uv(cell, q / size), dx * g, dy * g).w
+    let lod = fine - log2(size)
+    // outside of this the other one shows alone, however high it stands
+    if turn < 0.78 { let mut q = p
+        if deep > 0.0 { let h = ta.sample_level(soft, cell_uv(cell, q / size), lod).w
             q = q + lean * ((h - 0.7) * deep) }
         let uv = cell_uv(cell, q / size)
-        one = Stuff { a: ta.sample_grad(soft, uv, dx * g, dy * g), b: tb.sample_grad(soft, uv, dx * g, dy * g) } }
-    if turn > 0.02 { let c = 0.7986
+        one = Stuff { a: ta.sample_grad(soft, uv, dx * g, dy * g), b: tb.sample_level(soft, uv, lod) } }
+    if turn > 0.22 { let c = 0.7986
         let s = 0.6018
         let mut q = vec2(p.x * c + p.y * s, p.y * c - p.x * s) * 0.83 + vec2(0.37, 0.71)
         let e = vec2(dx.x * c + dx.y * s, dx.y * c - dx.x * s) * 0.83 * g
         let o = vec2(dy.x * c + dy.y * s, dy.y * c - dy.x * s) * 0.83 * g
-        if deep > 0.0 { let h = ta.sample_grad(soft, cell_uv(cell, q / size), e, o).w
+        if deep > 0.0 { let h = ta.sample_level(soft, cell_uv(cell, q / size), lod).w
             q = q + vec2(lean.x * c + lean.y * s, lean.y * c - lean.x * s) * ((h - 0.7) * deep) }
         let uv = cell_uv(cell, q / size)
-        let b = tb.sample_grad(soft, uv, e, o)
+        let b = tb.sample_level(soft, uv, lod)
         let n = b.xy - vec2(0.5)
         two = Stuff { a: ta.sample_grad(soft, uv, e, o), b: vec4(n.x * c - n.y * s + 0.5, n.y * c + n.x * s + 0.5, b.z, b.w) } }
     let m = ramp(0.35, 0.65, turn + (two.a.w - one.a.w) * 0.5 * (1.0 - abs(turn * 2.0 - 1.0)))
@@ -69,7 +72,7 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let away = sqrt(dot(to, to))
     let eye = to * (1.0 / away)
     let lean = eye.xz * (-1.0 / max(eye.y, 0.18))
-    let relief = ramp(13.0, 7.0, away)
+    let relief = if f.field.w > 1.5 { ramp(13.0, 7.0, away) } else { 0.0 }
     let broad = grit.sample(soft, p * 0.031)
     let close_ = grit.sample(soft, p * 0.23 + vec2(0.3, 0.1))
     // where a tuft stands the meadow reaches into the earth (the same noise makes the blades tall there)
@@ -99,17 +102,20 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let mut s1 = none
     let mut s2 = none
     let mut s3 = none
-    if w0 > 0.02 { s0 = stuff(ta, tb, soft, p, vec2(0.0, 0.0), 1.9, turn, dx, dy, lean, deep) }
-    if w1 > 0.02 { s1 = stuff(ta, tb, soft, p, vec2(1.0, 0.0), 1.7, turn, dx, dy, lean, deep) }
-    if w2 > 0.02 { s2 = stuff(ta, tb, soft, p, vec2(0.0, 1.0), 1.6, turn, dx, dy, lean, deep * 0.8) }
-    if w3 > 0.02 { s3 = stuff(ta, tb, soft, p, vec2(1.0, 1.0), 1.1, turn, dx, dy, lean, deep * 0.8) }
+    // none that could not reach the highest is looked up at all
+    let most = max(max(w0 * 0.75, w1 * 0.9), max(w2 * 0.75, w3 * 0.9)) - 0.28
+    let fine = 0.5 * log2(max(dot(dx, dx), dot(dy, dy)) * 921600.0) - 0.7
+    if w0 * 0.75 + 0.55 * min(w0 * 5.0, 1.0) > most && w0 > 0.02 { s0 = stuff(ta, tb, soft, p, vec2(0.0, 0.0), 1.9, turn, dx, dy, lean, deep, fine) }
+    if w1 * 0.9 + 0.7 * min(w1 * 6.0, 1.0) > most && w1 > 0.02 { s1 = stuff(ta, tb, soft, p, vec2(1.0, 0.0), 1.7, turn, dx, dy, lean, deep, fine) }
+    if w2 * 0.75 + 0.75 * min(w2 * 5.0, 1.0) > most && w2 > 0.02 { s2 = stuff(ta, tb, soft, p, vec2(0.0, 1.0), 1.6, turn, dx, dy, lean, deep * 0.8, fine) }
+    if w3 * 0.9 + 0.6 * min(w3 * 6.0, 1.0) > most && w3 > 0.02 { s3 = stuff(ta, tb, soft, p, vec2(1.0, 1.0), 1.1, turn, dx, dy, lean, deep * 0.8, fine) }
     // what stands higher covers what lies deeper
     let h = vec4(w0 * 0.75 + s0.a.w * 0.55 * min(w0 * 5.0, 1.0), w1 * 0.9 + s1.a.w * 0.7 * min(w1 * 6.0, 1.0), w2 * 0.75 + s2.a.w * 0.75 * min(w2 * 5.0, 1.0), w3 * 0.9 + s3.a.w * 0.6 * min(w3 * 6.0, 1.0))
     let top = max(max(h.x, h.y), max(h.z, h.w)) - 0.28
     let k = max(h - vec4(top), vec4(0.0))
-    let w = k * (1.0 / (k.x + k.y + k.z + k.w))
-    let a = s0.a * w.x + s1.a * w.y + s2.a * w.z + s3.a * w.w
-    let b = s0.b * w.x + s1.b * w.y + s2.b * w.z + s3.b * w.w
+    let mut w = k * (1.0 / (k.x + k.y + k.z + k.w))
+    let mut a = s0.a * w.x + s1.a * w.y + s2.a * w.z + s3.a * w.w
+    let mut b = s0.b * w.x + s1.b * w.y + s2.b * w.z + s3.b * w.w
     let mut ink = a.xyz * (0.72 + 0.56 * broad.x)
     // earth dries in patches, and where many feet went it is pale and hard
     ink = ink * (1.0 + w.x * (0.55 * (close_.x - 0.5) + 0.70 * (tuft.y - 0.5)))
@@ -123,8 +129,24 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     // thin sward has more straw and earth in it than green
     ink = mix3(ink, ink * vec3(0.98, 0.88, 0.94), w.z * ramp(0.15, 0.6, bare))
 
+    // ---- the flat stones of the old path, each sunk in its own way; soil and moss creep over their edges
+    let stone = flag(p)
+    let lap = stone.x + (crumb.x - 0.5) * 0.050 + (tuft.x - 0.5) * 0.13 - 0.01
+    let paved = ramp(0.0, 0.020, lap) * (1.0 - sat(t.z * 1.4)) * (1.0 - 0.75 * leaves)
+    let mut set = vec2(0.0)
+    if paved > 0.01 { let s5 = stuff(ta, tb, soft, p + vec2(stone.y * 7.0, stone.y * 3.0), vec2(1.0, 2.0), 1.5, 0.0, dx, dy, lean, 0.0, fine)
+        let film = ramp(0.45, 0.70, close_.y * 0.5 + crumb.w * 0.3 + stone.y * 0.25) * 0.75
+        let slab = s5.a.xyz * (1.05 + 0.75 * stone.y)
+        let mud = ramp(0.075, 0.0, lap) * 0.65
+        ink = mix3(ink, mix3(mix3(slab, slab * vec3(0.50, 0.62, 0.26), film), ink, mud), paved)
+        a = mix(a, vec4(a.xyz, 0.80 + 0.12 * s5.a.w), paved)
+        b = mix(b, s5.b, paved * (1.0 - 0.5 * mud))
+        w = w * (1.0 - paved)
+        // no stone lies quite level, and feet have rounded its edge
+        set = (vec2(fract(stone.y * 5.3), fract(stone.y * 8.9)) - vec2(0.5)) * (0.22 * paved) + unit(vec3(stone.z, 0.0001, stone.w)).xz * (0.65 * ramp(0.050, 0.0, lap) * paved) }
+
     // ---- shape
-    let slope = (b.xy - vec2(0.5)) * (2.0 * ramp(60.0, 20.0, away) + 0.5)
+    let slope = (b.xy - vec2(0.5)) * (2.0 * ramp(60.0, 20.0, away) + 0.5) + set
     let mut n = v.n + vec3(slope.x, 0.0, slope.y)
     if t.x + t.y + t.z > 0.01 { let e = 0.5 / 2048.0 * 2.0
         let here = vec2(dent(trod, soft, uv + vec2(e, 0.0)) - dent(trod, soft, uv - vec2(e, 0.0)), dent(trod, soft, uv + vec2(0.0, e)) - dent(trod, soft, uv - vec2(0.0, e)))
@@ -141,9 +163,9 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let basin = hollow.x * 0.62 + close_.y * 0.26 + broad.y * 0.12
     let soaked = sat(ramp(0.45, 0.68, 1.0 - basin) * (0.35 + 0.65 * w.x) + w.x * 0.22 + place.w * 0.25 + t.y * 1.2)
     // what runs over from the pool of the gorilla house stands before it
-    let spill = (p - vec2(-17.6, -29.4)) * vec2(0.34, 0.42)
-    let over = ramp(1.0, 0.45, sqrt(dot(spill, spill)) + (close_.x - 0.5) * 0.9 + (tuft.x - 0.5) * 0.5)
-    let level_ = (crumb.x - 0.5) * 0.30 + max(ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare), over) * (1.0 - sat(t.z * 3.0))
+    let spill = p - vec2(-17.9, -29.5)
+    let over = ramp(1.06, 0.84, sqrt(sq(spill.x * 0.6 + spill.y * 0.8) * 0.155 + sq(spill.x * 0.8 - spill.y * 0.6) * 0.088) + (close_.x - 0.5) * 0.55 + (tuft.x - 0.5) * 0.35)
+    let level_ = (crumb.x - 0.5) * 0.30 + max(max(ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare), ramp(0.10, 0.62, mire(p) + (tuft.x - 0.5) * 0.55 + (close_.x - 0.5) * 0.5) * 0.92), over) * (1.0 - sat(t.z * 3.0))
     let pool = ramp(0.0, 0.10, level_ * 0.95 - a.w - 0.02)
     // round a puddle the earth is black with water
     let damp = max(soaked, ramp(-0.42, -0.02, level_ * 0.95 - a.w) * (1.0 - 0.6 * w.z))
@@ -166,7 +188,7 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
         // where the pool of the gorilla house runs over, rings come from the fall behind it
         let source = p - vec2(-17.9, -31.6)
         let way = sqrt(dot(source, source))
-        let ring = source * (over * 0.035 * sin(way * 13.0 - time * 5.0 + close_.x * 4.0) / max(way * way, 0.5))
+        let ring = source * (over * 0.035 * sin(way * 9.0 - time * 4.0 + close_.x * 4.0) / max(way * way, 0.5))
         let up = unit(vec3(wind.x + ring.x, 1.0, wind.y + ring.y))
         let r = eye * -1.0 + up * (2.0 * dot(eye, up))
         let ray = unit(vec3(r.x, max(r.y, 0.01), r.z))
@@ -182,7 +204,18 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
         let high_ = sky.sample_level(soft, sky_uv(ray), 0.5).xyz
         // and here and there a spot of sky
         let spot = ramp(0.58, 0.68, crowns.z * 0.6 + trunks.z * 0.4) * ramp(0.02, 0.14, ray.y) * 0.6
-        let back = mix3(high_, mix3(leafy, haze_ink(f, ray) * 1.7, gap) + high_ * spot, wood)
+        let back_ = mix3(high_, mix3(leafy, haze_ink(f, ray) * 1.7, gap) + high_ * spot, wood)
+        let mut back = back_
+        if over > 0.01 && dot(ray.xz, vec2(0.6, 0.8)) < -0.02 {
+            // the pond mirrors the mossy rock of the gorilla house and the water that comes down it
+            let far_ = dot(vec2(-22.1, -34.1) - p, vec2(0.6, 0.8)) / dot(ray.xz, vec2(0.6, 0.8))
+            let h = p + ray.xz * far_ - vec2(-24.0, -32.0)
+            let right = h.x * 0.8 - h.y * 0.6
+            let high = ray.y * far_
+            let crag = grit.sample_level(soft, vec2(right * 0.16, high * 0.22), 0.0)
+            let rock = ramp(0.15, -0.10, high - 2.7 - 0.8 * sin(right * 0.9 + 1.0) + (crag.x - 0.5) * 1.6) * ramp(9.5, 8.6, right) * ramp(-5.6, -4.8, right)
+            let fall = ramp(0.75, 0.35, abs(right - 3.45) + (crag.w - 0.5) * 0.4) * ramp(2.7, 2.4, high)
+            back = mix3(back, around(f, vec3(0.4, 0.5, 0.6)) * mix3(vec3(0.050, 0.062, 0.026) * (0.3 + 1.6 * crag.y), vec3(0.75), fall) + f.sun_ink.xyz * (0.018 * sq(crag.x)), max(rock, fall)) }
         let fresnel = 0.02 + 0.98 * pow(1.0 - sat(dot(eye, up)), 5.0)
         let half = unit(eye + f.sun.xyz)
         let glint = pow(sat(dot(half, up)), 1800.0) * 90.0

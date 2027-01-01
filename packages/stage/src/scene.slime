@@ -11,9 +11,12 @@ pub const O_KIOSK: i32 = 4       // the ticket booth: a wooden hut with a saggin
 pub const O_GROTTO: i32 = 5      // rockwork of the old gorilla house, with a trickle of water
 pub const O_ROCK: i32 = 6
 pub const O_LOG: i32 = 7         // a fallen trunk from a to b
+pub const O_TOWER: i32 = 8       // the watch tower, on four legs; it can be climbed, and it can fall
+pub const O_WHEEL: i32 = 9       // the merry-go-round
+pub const O_WRECK: i32 = 10      // what a fallen tower leaves, from a to b
 /// A thing that stands from `a` to `b` on the ground, `r` metres thick to each side and `tall` metres high.
 @copy pub struct Obstacle { pub kind: i32, pub a: vec2, pub b: vec2, pub r: f32, pub tall: f32 }
-pub const OBSTACLES: i32 = 31
+pub const OBSTACLES: i32 = 33
 pub fn obstacle(i: i32) -> Obstacle { match i {
     0 => spot(O_TREE, 22.0, 21.0, 1.10, 30.0), 1 => spot(O_TREE, -19.0, 25.0, 1.30, 34.0), 2 => spot(O_TREE, 35.0, 7.0, 0.90, 28.0), 3 => spot(O_TREE, -39.0, -14.0, 1.20, 32.0),
     4 => spot(O_TREE, 9.0, -37.0, 1.20, 33.0), 5 => spot(O_TREE, -11.0, -41.0, 0.95, 27.0), 6 => spot(O_TREE, 37.0, -25.0, 1.15, 31.0), 7 => spot(O_TREE, -33.0, 27.0, 1.00, 29.0),
@@ -25,15 +28,24 @@ pub fn obstacle(i: i32) -> Obstacle { match i {
     22 => spot(O_GROTTO, -24.0, -32.0, 4.60, 3.8), 23 => spot(O_GROTTO, -18.5, -35.5, 3.20, 2.6),
     24 => line(O_LOG, -13.0, 11.5, -7.5, 15.0, 0.48, 0.95), 25 => line(O_LOG, 20.0, -24.0, 15.5, -28.5, 0.42, 0.84),
     26 => spot(O_ROCK, 17.5, -4.5, 0.95, 1.0), 27 => spot(O_ROCK, 18.9, -3.4, 0.55, 0.6), 28 => spot(O_ROCK, -21.0, -9.5, 1.20, 1.2), 29 => spot(O_ROCK, -2.5, 27.5, 0.70, 0.7),
-    _ => spot(O_ROCK, 4.0, -22.0, 0.85, 0.9) } }
+    30 => spot(O_ROCK, 4.0, -22.0, 0.85, 0.9), 31 => spot(O_TOWER, -11.5, 23.5, 1.95, 11.8), _ => spot(O_WHEEL, 19.5, 28.8, 4.20, 4.6) } }
 fn spot(kind: i32, x: f32, z: f32, r: f32, tall: f32) -> Obstacle { Obstacle { kind: kind, a: vec2(x, z), b: vec2(x, z), r: r, tall: tall } }
 fn line(kind: i32, x: f32, z: f32, x2: f32, z2: f32, r: f32, tall: f32) -> Obstacle { Obstacle { kind: kind, a: vec2(x, z), b: vec2(x2, z2), r: r, tall: tall } }
 
-/// What people left beyond the edge, where nobody walks: x, z and how much room it takes. The forest keeps off.
-/// 0 a watch tower, 1 a merry-go-round, 2 the middle of the wall round a sunken enclosure, which follows the edge 48.4 m out.
-pub fn outpost(i: i32) -> vec3 { match i { 0 => vec3(-28.5, 41.5, 3.6), 1 => vec3(48.5, 15.5, 4.8), _ => vec3(7.0, -47.9, 11.0) } }
+/// The big things people left here: x, z and how much room each takes. The forest keeps off.
+/// 0 the watch tower, 1 the merry-go-round, 2 the middle of the wall round a sunken enclosure, which follows the edge 48.4 m out.
+pub fn outpost(i: i32) -> vec3 { match i { 0 => vec3(-11.5, 23.5, 3.2), 1 => vec3(19.5, 28.8, 5.0), _ => vec3(7.0, -47.9, 11.0) } }
 /// Where no grass grows though nothing stands there, x, z and how wide: 0 the pool of the grotto, 1 the floor of its cave.
 pub fn bald(i: i32) -> vec3 { if i == 0 { vec3(-20.0, -32.4, 2.6) } else { vec3(-24.3, -31.9, 3.0) } }
+
+// ---------------------------------------------------------------- what takes part in the fight: `Stage.site`
+pub const SITE_TOWER: i32 = 0    // step 0 stands, 1 leans, 2 falls, 3 lies; `turn` about its foot, `hurt` 1 and it falls
+pub const SITE_BOOTH: i32 = 1    // 0 stands, 1 is in pieces
+pub const SITE_WHEEL: i32 = 2    // the merry-go-round: 0 rests, 1 turns, lamps and music on; `speed` in radians a second, `turn` how far round
+pub const SITE_TRUCK: i32 = 3    // the keepers' truck: 0 not here yet, 1 drives with its engine on (`speed` in metres a second), 2 stands, 3 rolls over, 4 is a wreck
+pub const SITE_GATE: i32 = 4     // the iron arch with the letters: 0 hangs, 1 is down
+pub const SITE_CAGE: i32 = 5     // 0 as it was, 1 its door is torn off
+pub const SITES: i32 = 6
 
 // ---------------------------------------------------------------- what can be thrown about: `Stage.prop`
 pub const P_NONE: i32 = 0
@@ -53,7 +65,7 @@ pub fn prop_mass(kind: i32) -> f32 { match kind { 1 => 45.0, 2 => 18.0, 3 => 90.
 pub fn prop_start(i: i32) -> vec4 { match i {
     0 => vec4(1.0, -7.0, 31.0, 2.6), 1 => vec4(1.0, 7.5, 27.0, 3.6), 2 => vec4(8.0, -17.5, 1.5, 0.5), 3 => vec4(8.0, 16.0, 7.5, 2.3),
     4 => vec4(2.0, 3.2, 33.0, 0.3), 5 => vec4(2.0, -24.5, -4.0, 1.9), 6 => vec4(2.0, 20.0, -12.5, 5.0), 7 => vec4(3.0, -6.0, 24.0, 0.0),
-    8 => vec4(3.0, 11.5, 20.5, 0.0), 9 => vec4(3.0, -17.0, -19.0, 0.0), 10 => vec4(4.0, 15.3, 30.0, 0.0), 11 => vec4(4.0, -9.0, -18.0, 0.0),
+    8 => vec4(3.0, 11.5, 20.5, 0.0), 9 => vec4(3.0, -17.0, -19.0, 0.0), 10 => vec4(4.0, 9.9, 30.6, 0.0), 11 => vec4(4.0, -9.0, -18.0, 0.0),
     12 => vec4(4.0, 14.5, -13.0, 0.0), 13 => vec4(4.0, -18.0, 9.5, 0.0), 14 => vec4(5.0, 8.4, 20.0, 0.4), 15 => vec4(5.0, 9.5, 20.9, 1.1),
     16 => vec4(5.0, 27.5, -11.5, 0.2), 17 => vec4(6.0, 11.0, 4.0, 0.0), 18 => vec4(6.0, -13.5, -4.5, 1.0), 19 => vec4(6.0, -3.0, -14.5, 2.0),
     20 => vec4(6.0, 5.0, 14.5, 4.0), 21 => vec4(7.0, -4.2, 32.4, 0.0), 22 => vec4(7.0, 24.6, 0.4, 0.0), _ => vec4(6.0, -15.0, 18.0, 5.0) } }

@@ -1,0 +1,298 @@
+//! The large things of the old zoo that take part: the watch tower that groans, leans and comes down, the booth, the gate of iron and the cage, the
+//! merry-go-round with its organ, whose bellows hang on the same wheel as the horses, and the keepers' truck with its engine and horn.
+use kit.*
+use stage.*
+use crate.tone.*
+use crate.place.*
+use crate.bank.*
+use crate.blows.*
+
+// ---------------------------------------------------------------- the organ
+/// A waltz for the merry-go-round: key and how many eighths, 0 is a rest. Six eighths a bar, sixteen bars, in F.
+const WALTZ: [i32; 100] = [69, 2, 72, 2, 77, 2, 76, 1, 77, 1, 76, 1, 74, 1, 72, 2, 70, 2, 72, 2, 79, 2, 76, 2, 72, 4, 67, 2, 70, 2, 76, 2, 74, 1, 76, 1, 74, 1, 73, 1, 74, 2, 72, 2, 69, 2, 72, 2, 65, 4, 0, 2,
+    69, 2, 72, 2, 77, 2, 81, 3, 79, 1, 77, 2, 74, 2, 77, 2, 82, 2, 81, 1, 82, 1, 81, 1, 79, 1, 77, 2, 72, 2, 77, 2, 81, 2, 79, 2, 76, 2, 72, 2, 77, 4, 72, 2, 77, 2, 0, 4]
+/// Bass and the two notes on the second and third beat, for each bar.
+const UMPA: [i32; 48] = [41, 57, 60, 36, 57, 60, 36, 58, 64, 43, 58, 64, 36, 58, 64, 43, 58, 64, 41, 57, 60, 36, 57, 60, 41, 57, 60, 36, 57, 60, 46, 58, 62, 41, 58, 62, 41, 57, 60, 36, 58, 64, 41, 57, 60, 41, 57, 60]
+@copy struct Pipe5 { f: f32, p: f32, q: f32, now: f32, want: f32 }
+struct Organ { pipe: [Pipe5; 5], i: usize, left: f32, beat: i32, t: f32, speed: f32, seat: Seat, wind: Sway, s: Sieve, push: f32 }
+// ---------------------------------------------------------------- the truck
+struct Truck { speed: f32, step: i32, old: f32, at: vec3, vel: vec3, turn: f32, p: f32, fire: i32, s: [Sieve; 5], rev: f32, loud: f32, now: f32, bent: f32, seat: Seat, honk: f32, hp: [f32; 2], horn_now: f32, h: [Sieve; 2], strong: f32, shake: Sway, hub: f32, hubs: i32 }
+pub struct Gear { organ: Organ, truck: Truck, x: [f32; 64], z: u32, creak: f32, lean: f32, lean_old: f32, lean_at: vec3 }
+pub fn open_gear(mut g: Gear, seed: u32) { g.z = (seed ^ 0x3a7u32) | 1u32
+    g.organ.seat = seat(vec3(19.5, 3.0, 28.8), 13.0, 0.7)
+    g.truck.seat = seat(vec3(0.0), 15.0, 0.6)
+    g.truck.old = 9.0
+    g.lean_old = 9.0 }
+
+impl Gear {
+    /// What one of SITE_* is at just now; told in every frame as long as it is not at rest.
+    @no_alloc
+    pub fn told(mut self, which: i32, step: i32, at: vec3, speed: f32, hurt: f32) { match which {
+        SITE_WHEEL => { self.organ.seat.at = at + vec3(0.0, 2.5, 0.0)
+            self.organ.push = 0.25
+            self.organ.speed = abs(speed) },
+        SITE_TRUCK => { if self.truck.old > 0.3 { self.truck.at = at
+                self.truck.seat.sat_ = false }
+            if step == 4 && self.truck.step != 4 { self.truck.hubs = 22
+                self.truck.hub = 1.1 }
+            self.truck.step = step
+            self.truck.speed = abs(speed)
+            self.truck.vel = (at - self.truck.at) * (1.0 / max(self.truck.old, 0.004))
+            self.truck.at = at
+            self.truck.old = 0.0 },
+        SITE_TOWER => { self.lean = if step == 1 { 0.4 + 0.6 * hurt } else { 0.0 }
+            self.lean_old = 0.0
+            self.lean_at = at },
+        _ => {} } }
+    @no_alloc
+    pub fn horn(mut self, power: f32) { self.truck.honk = if power > 0.8 { 1.25 } else { 0.95 }
+        self.truck.strong = power }
+
+    @no_alloc
+    pub fn tick(mut self, e: Ears, mut b: Bank, mut bus: Bus) {
+        self.play_organ(e, mut bus)
+        self.drive(e, mut b, mut bus)
+        // a tower that leans is never quite silent
+        self.lean_old += TICK_T
+        if self.lean_old < 0.3 && self.lean > 0.0 { self.creak -= TICK_T
+            if self.creak <= 0.0 { self.creak = b.d.span(0.5, 2.6) / (0.4 + self.lean)
+                let hard = self.lean * b.d.span(0.3, 0.8)
+                creak(mut b, self.lean_at + vec3(0.0, 4.0, 0.0), hard) } } }
+
+    /// The faster it turns the faster and the higher it plays; when it runs down the tune sags with it.
+    @no_alloc
+    fn play_organ(mut self, e: Ears, mut bus: Bus) { self.organ.push -= TICK_T
+        if self.organ.push <= 0.0 { self.organ.speed = 0.0 }
+        let was = self.organ.t
+        self.organ.t += (min(self.organ.speed / 1.5, 2.4) - self.organ.t) * tick_follow(0.5)
+        let r = self.organ.t
+        if r < 0.04 && was < 0.05 { return }
+        let pace = 0.35 + 0.65 * r
+        self.organ.left -= TICK_T * pace
+        while self.organ.left <= 0.0 { self.organ.left += 0.148
+            self.next_eighth() }
+        let high = exp(0.34 * log(max(pace, 0.1)))
+        let wander = self.organ.wind.next(3.0, white(mut self.z))
+        let air = sat(r * 2.5)
+        for i in 0usize..TICK { self.x[i] = 0.0 }
+        for k in 0usize..5usize { let v = self.organ.pipe[k]
+            // no two pipes agree, and the wind shakes them all
+            let d = v.f * high * (1.0 + 0.007 * wander + 0.004 * (k.to_f32() - 2.0)) * PERIOD
+            let mut p = v.p
+            let mut q = v.q
+            let g = v.now
+            let to = g + (v.want - g) * tick_follow(if v.want > g { 0.012 } else { 0.035 })
+            let (reed, octave, loud) = if k < 2usize { (0.30, 0.28, 0.20) } else { (0.10, 0.35, if k == 2usize { 0.24 } else { 0.11 }) }
+            for i in 0usize..TICK { let n = (g + (to - g) * i.to_f32() * PART) * loud * air
+                p += d
+                if p >= 1.0 { p -= 1.0 }
+                q += d * 2.011
+                if q >= 1.0 { q -= 1.0 }
+                self.x[i] += (wave(p + reed * 0.3 * wave(p)) + octave * wave(q + 0.12 * wave(q)) + 0.14 * wave(p * 3.0)) * n }
+            self.organ.pipe[k].p = p
+            self.organ.pipe[k].q = q
+            self.organ.pipe[k].now = to
+            // a pipe speaks as long as its key is down, a little less for the chords
+            if k >= 2usize { self.organ.pipe[k].want *= 0.988 } }
+        // wind that leaks, and the axle below
+        let set = knob(2900.0, 0.7)
+        for i in 0usize..TICK { self.x[i] += mid(mut self.organ.s, white(mut self.z), set) * 0.016 * air }
+        place(mut self.organ.seat, self.x, e, mut bus) }
+    @no_alloc
+    fn next_eighth(mut self) { let n = self.organ.beat % 96
+        self.organ.beat += 1
+        if n == 0 { self.organ.i = 0usize
+            self.organ.pipe[0].now = 0.0 }
+        // whose turn is it in the tune
+        let mut at = 0
+        let mut i = 0usize
+        while at < n && i < WALTZ.len() / 2usize { at += WALTZ[i * 2usize + 1usize]
+            i += 1usize }
+        if at == n && i < WALTZ.len() / 2usize { let key = WALTZ[i * 2usize]
+            let want = if key > 0 { 1.0 } else { 0.0 }
+            if key > 0 { self.organ.pipe[0].f = hz(key.to_f32() + 12.0)
+                self.organ.pipe[1].f = hz(key.to_f32()) }
+            self.organ.pipe[0].now *= 0.3
+            self.organ.pipe[0].want = want
+            self.organ.pipe[1].want = want * 0.8 }
+        let bar = ((n / 6) * 3).to_usize()
+        match n % 6 { 0 => { self.organ.pipe[2].f = hz(UMPA[bar].to_f32())
+                self.organ.pipe[2].want = 1.0 },
+            2 | 4 => { for k in 1usize..3usize { self.organ.pipe[2usize + k].f = hz(UMPA[bar + k].to_f32())
+                    self.organ.pipe[2usize + k].want = 1.0 } },
+            _ => {} } }
+
+    /// Four cylinders, each with a stroke of its own, in a sheet of rattling tin, and a horn with two notes that do not go together.
+    @no_alloc
+    fn drive(mut self, e: Ears, mut b: Bank, mut bus: Bus) { self.truck.old += TICK_T
+        let on = self.truck.old < 0.3 && (self.truck.step == 1 || self.truck.step == 2 || self.truck.step == 3)
+        // a wheel cap runs off by itself, leans over and rings itself to rest
+        if self.truck.hubs > 0 { self.truck.hub -= TICK_T
+            if self.truck.hub <= 0.0 { let n = self.truck.hubs.to_f32()
+                self.truck.hubs -= 1
+                self.truck.hub = 0.022 + 0.0085 * n
+                b.brush(self.truck.at + vec3(2.5, 0.0, 1.5), 9.0, 0.5, 0.10 + 0.010 * n)
+                b.strike(0.0, TIN, 610.0 - 6.0 * n, 1.6, 0.8, 1.0) } }
+        let v = self.truck.speed
+        let want = if on { 1.0 } else { 0.0 }
+        self.truck.loud += (want - self.truck.loud) * tick_follow(if on { 0.15 } else { 0.5 })
+        if self.truck.loud < 0.002 && self.truck.honk <= 0.0 && self.truck.horn_now < 0.001 { return }
+        // three gears: the pitch climbs in each and drops into the next
+        let gear = if v < 4.0 { v / 4.0 } else if v < 9.0 { 0.35 + 0.65 * (v - 4.0) / 5.0 } else { 0.45 + 0.55 * min((v - 9.0) / 9.0, 1.0) }
+        // in the air its wheels find nothing to hold on to
+        let target = if self.truck.step == 3 { 118.0 } else if self.truck.step == 2 { 27.0 } else { 30.0 + 62.0 * gear }
+        self.truck.rev += ((if on { target } else { 9.0 }) - self.truck.rev) * tick_follow(0.22)
+        self.truck.seat.at = self.truck.at + vec3(0.0, 1.2, 0.0)
+        let d = self.truck.seat.at - e.at
+        let toward = 0.0 - dot3(d, self.truck.vel) / max(sqrt(dot3(d, d)), 1.0)
+        self.truck.bent += (1.0 / (1.0 - clamp(toward * 1.5, -60.0, 60.0) / 343.0) - self.truck.bent) * 0.05
+        let load = 0.35 + 0.65 * sat(gear * 1.2)
+        let step = self.truck.rev * self.truck.bent * PERIOD
+        let n0 = knob(92.0 * self.truck.bent, 2.0)
+        let n1 = knob(235.0 * self.truck.bent, 2.6)
+        let n2 = knob(640.0, 1.8)
+        let n3 = knob(1750.0 + 900.0 * load, 1.1)
+        let n4 = knob(190.0 + 24.0 * v, 0.6)
+        let g = self.truck.loud
+        let roll = sat(v * 0.12)
+        let want_h = if self.truck.honk > 0.0 { self.truck.honk -= TICK_T
+            // short, then long
+            if self.truck.strong > 0.8 && self.truck.honk < 1.02 && self.truck.honk > 0.90 { 0.0 } else { 1.0 } } else { 0.0 }
+        let h0 = self.truck.horn_now
+        self.truck.horn_now += (want_h - h0) * tick_follow(0.014)
+        let h1 = self.truck.horn_now
+        let k0 = knob(1150.0, 1.2)
+        let k1 = knob(2400.0, 1.6)
+        let f0 = 311.0 * self.truck.bent * (1.0 - 0.03 * (1.0 - h1)) * PERIOD
+        let f1 = 392.0 * self.truck.bent * (1.0 - 0.02 * (1.0 - h1)) * PERIOD
+        for i in 0usize..TICK { let w = white(mut self.z)
+            let mut y = 0.0
+            self.truck.p += step
+            if self.truck.p >= 1.0 { self.truck.p -= 1.0
+                self.truck.fire = (self.truck.fire + 1) & 3
+                // the third one is not well
+                self.truck.now = (if self.truck.fire == 2 { 0.45 } else { 1.0 }) * (1.0 + 0.25 * w) }
+            self.truck.now *= 0.9965 - 0.0012 * load
+            let bang = self.truck.now * (1.0 - 4.0 * self.truck.p * (1.0 - self.truck.p)) * 2.0
+            let knock = self.truck.now * self.truck.now * w
+            y += (mid(mut self.truck.s[0], bang, n0) * 0.9 + mid(mut self.truck.s[1], bang + 0.3 * knock, n1) * 0.55 + mid(mut self.truck.s[2], bang * 0.4 + knock * 0.5, n2) * 0.42 + mid(mut self.truck.s[3], knock, n3) * 0.34) * (0.4 + 0.6 * load)
+            y += mid(mut self.truck.s[4], w, n4) * 0.45 * roll
+            let mut x = bend(y * 1.3) * g * 0.75
+            if h1 > 0.0005 || h0 > 0.0005 { self.truck.hp[0] += f0
+                if self.truck.hp[0] >= 1.0 { self.truck.hp[0] -= 1.0 }
+                self.truck.hp[1] += f1
+                if self.truck.hp[1] >= 1.0 { self.truck.hp[1] -= 1.0 }
+                let s = saw(self.truck.hp[0], f0) + saw(self.truck.hp[1], f1)
+                x += bend(mid(mut self.truck.h[0], s, k0) * 1.1 + mid(mut self.truck.h[1], s, k1) * 0.5 + s * 0.22) * (h0 + (h1 - h0) * i.to_f32() * PART) * (0.2 + 0.25 * self.truck.strong) }
+            self.x[i] = x }
+        for k in 0usize..5usize { self.truck.s[k].a = tidy(self.truck.s[k].a)
+            self.truck.s[k].b = tidy(self.truck.s[k].b) }
+        place(mut self.truck.seat, self.x, e, mut bus) }
+}
+
+// ---------------------------------------------------------------- what happens to them
+/// Wood gives a little under a load.
+@no_alloc
+pub fn creak(mut b: Bank, at: vec3, power: f32) { b.brush(at, 13.0, 0.7, 0.35 + 0.75 * power)
+    b.pitch = b.d.span(0.8, 1.25)
+    let long = 0.35 + 0.8 * power * b.d.span(0.6, 1.4)
+    let up = b.d.luck(0.5)
+    b.groan(0.0, long, PLANK, 236.0, if up { 22.0 } else { 74.0 }, if up { 92.0 } else { 26.0 }, 0.9)
+    b.groan(0.05, long * 0.8, WOOD, 560.0, if up { 31.0 } else { 88.0 }, if up { 105.0 } else { 38.0 }, 0.35)
+    if power > 0.6 { b.strike(long * 0.7, PLANK, 330.0, 0.6, 0.9, 0.5)
+        b.air(long * 0.7, 0.0004, 0.001, 0.02, 3600.0, 2400.0, 0.7, MID, 0.3) } }
+/// A hand as large as a shovel takes hold of a beam.
+@no_alloc
+pub fn hand_over(mut b: Bank, at: vec3, power: f32) { b.brush(at, 9.0, 0.5, 0.5)
+    b.pitch = b.d.span(0.88, 1.12)
+    b.strike(0.0, PLANK, 128.0, 0.7, 0.25, 0.9)
+    b.air(0.0, 0.001, 0.005, 0.06, 900.0, 420.0, 0.8, MID, 0.4)
+    b.boom(0.0, 110.0, 62.0, 0.02, 0.14, 0.2, 0.5)
+    creak(mut b, at, 0.15 + 0.35 * power) }
+/// The tower goes over: its legs break one by one, the whole of it groans, and the air begins to sing in it.
+@no_alloc
+pub fn topple(mut b: Bank, at: vec3) { b.brush(at + vec3(0.0, 2.0, 0.0), 24.0, 0.9, 1.1)
+    for i in 0..5 { let t = 0.19 * i.to_f32() * b.d.span(0.5, 1.4)
+        let f = b.d.span(120.0, 340.0)
+        b.strike(t, PLANK, f, 1.0, 0.95, 1.0 - 0.1 * i.to_f32())
+        b.air(t, 0.0004, 0.002, 0.035, 3400.0, 1900.0, 0.6, MID, 0.7 - 0.08 * i.to_f32())
+        b.boom(t, 130.0, 56.0, 0.02, 0.18, 0.4, 0.5) }
+    b.groan(0.1, 1.7, PLANK, 148.0, 16.0, 78.0, 1.5)
+    b.groan(0.5, 1.4, WOOD, 420.0, 24.0, 120.0, 0.6)
+    b.air(0.5, 1.45, 0.0, 0.10, 190.0, 760.0, 1.0, MID, 0.42)
+    b.air(0.8, 1.15, 0.0, 0.08, 900.0, 2300.0, 0.8, MID, 0.12) }
+/// Eleven metres of timber lie down at once.
+@no_alloc
+pub fn crush(mut b: Bank, at: vec3, way: vec3) { slam(mut b, at, 1.0)
+    b.brush(at, 26.0, 1.0, 1.5)
+    b.boom(0.0, 62.0, 21.0, 0.25, 2.2, 0.5, 1.1)
+    b.boom(0.0, 210.0, 92.0, 0.05, 0.35, 0.9, 0.8)
+    b.air(0.0, 0.002, 0.10, 0.9, 950.0, 190.0, 0.6, LOW, 0.9)
+    for i in 0..9 { let u = i.to_f32() * 0.125 - 0.5
+        b.brush(at + way * (u * 9.0), 20.0, 0.9, 1.1)
+        let t = 0.02 + 0.13 * i.to_f32() * b.d.span(0.3, 1.5)
+        let f = b.d.span(110.0, 420.0)
+        b.strike(t, if (i & 1) == 0 { PLANK } else { WOOD }, f, 1.0, 0.85, 0.9 - 0.08 * i.to_f32()) }
+    b.brush(at, 22.0, 0.9, 1.0)
+    b.strike(0.06, TIN, 142.0, 2.6, 0.7, 0.7)
+    b.strike(0.42, TIN, 196.0, 2.0, 0.7, 0.35)
+    b.spray(0.05, 1.5, 160.0, 240.0, 1500.0, 0.030, 0.8)
+    b.spray(0.3, 2.2, 90.0, 700.0, 4200.0, 0.012, 0.45)
+    b.air(0.05, 0.10, 0.3, 2.4, 2300.0, 900.0, 0.5, MID, 0.16) }
+/// A thing of boards or iron flies to pieces at one blow.
+@no_alloc
+pub fn burst(mut b: Bank, at: vec3, which: i32) { match which {
+    SITE_BOOTH => { shatter(mut b, at, 1.0, P_CRATE)
+        against(mut b, at, 1.0, O_KIOSK)
+        b.brush(at, 18.0, 0.8, 0.9)
+        for i in 0..6 { let t = 0.06 + 0.16 * i.to_f32() * b.d.span(0.5, 1.3)
+            let f = b.d.span(150.0, 520.0)
+            b.strike(t, PLANK, f, 0.9, 0.9, 0.7 - 0.08 * i.to_f32()) }
+        // the bell at the counter has the last word
+        b.strike(0.22, BAR, 1480.0, 0.8, 0.6, 0.20)
+        b.strike(1.15, BAR, 1480.0, 1.0, 0.6, 0.30)
+        b.air(0.10, 0.2, 0.3, 1.2, 4200.0, 3200.0, 0.6, MID, 0.10) },
+    SITE_GATE => { for i in 0..3 { // Z, O, O
+            let t = 0.05 + 0.34 * i.to_f32()
+            b.brush(at + vec3(1.3 - 1.3 * i.to_f32(), 0.0, 0.0), 20.0, 0.9, 1.0)
+            b.strike(t, BAR, 138.0 - 21.0 * i.to_f32(), 1.1, 0.8, 0.8)
+            b.boom(t, 120.0, 52.0, 0.03, 0.25, 0.4, 0.6) }
+        b.groan(0.0, 0.5, BAR, 92.0, 30.0, 70.0, 0.7)
+        against(mut b, at, 1.0, O_CAGE) },
+    _ => { against(mut b, at, 1.0, O_CAGE)
+        tear(mut b, at, 0.8) } } }
+/// Iron is bent further than it likes.
+@no_alloc
+pub fn tear(mut b: Bank, at: vec3, power: f32) { b.brush(at, 15.0, 0.8, 0.5 + 0.5 * power)
+    b.pitch = b.d.span(0.85, 1.2)
+    b.groan(0.0, 0.7, BAR, 118.0, 44.0, 130.0, 0.8)
+    b.groan(0.04, 0.6, TIN, 310.0, 60.0, 170.0, 0.5)
+    b.strike(0.55, BAR, 152.0, 1.0, 0.85, 0.9)
+    b.strike(0.57, DRUM, 96.0, 0.8, 0.6, 0.5)
+    b.spray(0.55, 0.7, 50.0, 900.0, 3800.0, 0.09, 0.3) }
+/// The merry-go-round gets a push.
+@no_alloc
+pub fn spin(mut b: Bank, at: vec3, power: f32) { knock(mut b, at, 0.5 + 0.5 * power, P_BENCH)
+    b.brush(at, 14.0, 0.6, 0.6)
+    b.groan(0.05, 0.5 + 0.8 * power, BAR, 340.0, 8.0, 26.0, 0.35)
+    b.air(0.02, 0.3, 0.1, 0.8, 260.0, 620.0, 1.0, MID, 0.5 * power) }
+/// Four wheels slide over grass and earth.
+@no_alloc
+pub fn skid(mut b: Bank, at: vec3, power: f32) { b.brush(at, 14.0, 0.6, 0.25 + 0.3 * power)
+    b.air(0.0, 0.05, 0.45, 0.35, 520.0, 300.0, 0.7, MID, 0.9)
+    b.air(0.0, 0.03, 0.40, 0.30, 2100.0, 1200.0, 0.6, MID, 0.32)
+    b.groan(0.05, 0.7, TIN, 420.0, 90.0, 40.0, 0.25)
+    b.spray(0.05, 0.9, 420.0, 600.0, 4200.0, 0.007, 0.5) }
+/// Two tons of tin, glass and iron hit something, or the ground.
+@no_alloc
+pub fn wreck(mut b: Bank, at: vec3, power: f32) { b.brush(at, 20.0, 0.9, 0.6 + 0.9 * power)
+    b.pitch = b.d.span(0.86, 1.14)
+    b.boom(0.0, 150.0, 40.0, 0.03, 0.55, 0.8, 1.0)
+    b.air(0.0, 0.0008, 0.02, 0.22, 1500.0, 420.0, 0.6, LOW, 0.9)
+    b.strike(0.0, DRUM, 78.0, 1.3, 0.8, 1.0)
+    b.strike(0.008, TIN, 186.0, 1.8, 0.85, 0.8)
+    b.strike(0.05, TIN, 262.0, 1.4, 0.8, 0.5)
+    b.strike(0.11, BAR, 205.0, 0.5, 0.8, 0.35)
+    b.groan(0.02, 0.4, TIN, 240.0, 120.0, 60.0, 0.6)
+    if power > 0.6 { b.spray(0.01, 0.7, 380.0, 2600.0, 9000.0, 0.030, 0.55) }
+    b.spray(0.1, 0.9, 60.0, 500.0, 2600.0, 0.05, 0.4) }

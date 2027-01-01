@@ -146,7 +146,8 @@ pub fn crate_(mut s: Shape) {
         s.place(m, vec3(0.0), q, 1.0) } }
 /// A trunk of a young tree, its branches off and its ends sawn, along z. Where hands hold it the bark has come off.
 pub fn log(mut s: Shape) {
-    let bark = glaze(0x6a5a48u32, M_BARK, 0).furred(0.35).glossy(0.0).sheer(0.4)
+    let bark = glaze(0x8c7a66u32, M_BARK, 0).furred(0.45).glossy(0.0).sheer(0.4)
+    let all = s.mark()
     let bare = wood(0xb89c70u32, 0.05, 0.3)
     let mut ring: Vec<vec2> = Vec.new()
     for i in 0..14 { let a = i.to_f32() / 14.0 * TAU
@@ -158,7 +159,8 @@ pub fn log(mut s: Shape) {
     // what is left of its branches
     for b in [vec4(0.5, 0.9, -1.35, 0.030), vec4(-0.8, 0.5, -0.55, 0.026), vec4(0.9, -0.1, 0.25, 0.028), vec4(-0.2, 1.0, 0.95, 0.022), vec4(-0.9, -0.4, 1.55, 0.020)] { let d = dir3(vec3(b.x, b.y, 0.25))
         let a = vec3(d.x * 0.10, d.y * 0.10, b.z)
-        s.turned(a, d, [vec2(b.w * 1.5, 0.0), vec2(b.w, 0.045), vec2(b.w * 0.9, 0.072), vec2(0.0, 0.078)], 7, bark) } }
+        s.turned(a, d, [vec2(b.w * 1.5, 0.0), vec2(b.w, 0.045), vec2(b.w * 0.9, 0.072), vec2(0.0, 0.078)], 7, bark) }
+    grain_along(mut s, all, vec3(0.0, 0.0, 1.0)) }
 pub fn boulder(mut s: Shape) {
     let mut c = clay(0.022, -1)
     c.add(rock(vec3(0.0), vec3(0.52, 0.45, 0.49), 17, 0.035, 12u32).chipped(0.26, 0.05, 3u32), stone(0x86847cu32, 0.78, 0.3))

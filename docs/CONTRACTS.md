@@ -71,14 +71,20 @@ For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for clo
 `gather_*` of each part (fills streams, may draw into targets of its own) → four shadow maps in one sheet (near, middle, far, the gorilla's own) → main pass into light (`TEX_LIT`: rgb, share of
 light from all around in alpha), way (`TEX_WAY`: movement in uv, folded normal), depth → `post_light` → effects → `post_finish`. Numbers of pipes, textures, targets, streams and meshes: `packages/view/src/ids.slime`.
 Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)`. Things with holes `discard()`; grain that differs every frame is smoothed over time by the TAA.
-Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. The far shadow map stands still over the clearing and is drawn every
+Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. Dust also leaves a mark in `TEX_WAY` (`Veil` in `shaders/fx`): where it hides the picture nothing is carried over from the last frame, or its own flow would comb it into streaks. The far shadow map stands still over the clearing and is drawn every
 fourth frame, when the middle one rests, or every sixth on weaker cards, which draw the middle one in every other frame: `Frame.due` says whose turn it is, and nothing is gathered for a map that rests. What casts a shadow asks
-`in_shade_once`: it is left out of a wide map if a finer one shows all of its shadow; shadows take the plainest model. What smears in the last pass is movement without the camera's own (`TEX_PAST`, z and w).
+`in_shade_once`: it is left out of a wide map if a finer one shows all of its shadow; shadows take the plainest model. What smears in the last pass is the lesser of two movements, that on the screen and that in the clearing (`TEX_PAST`, z and w): so neither the wood smears when the camera turns nor he when it follows him.
 Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
 
-The meadow is one thing in three layers, which all go by `worn_down` and `grows_to` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
-as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096 high, 4 by 8 cells; `packages/view/src/land/leaves.slime` paints them and `packages/land/src/cards.slime` names them.
+The meadow is one thing in four layers, which all go by `worn_down`, `grows_to` and `flag` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
+as 50 m, single blades within 7 m, and single stalks in seed (`grass.stalk`), which stand in drifts within 30 m. A patch of any of them is strewn in an order of chance, so `Device.part` can draw only the first
+quarter, half or three quarters of it where the sward is thin. The sheet of leaves is 2048 wide and 4096 high, 4 by 8 cells; `packages/view/src/land/leaves.slime` paints them and
+`packages/land/src/cards.slime` names them; cell 18 holds the eight heads of the stalks. Leaves smaller than a pixel are cut out by chance: it changes with each frame while the picture stands, and sticks to
+the leaf (`stuck`) as soon as the picture moves on faster than the frames average out (`rushes`).
+
+The old path of flat stones is worked out, not stored: `path_x`, `off_path` and `flag` (stones and joints) in the same file, used by the ground, the grass and the plants. `mire` is where water stands in the
+middle of the clearing.
 
 ## Effects
 

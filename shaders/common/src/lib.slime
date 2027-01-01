@@ -25,7 +25,7 @@ fn keep_all(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: t
     let w = vec4(0.25)
     let s = stand(p, p, p, j, w, w, w, w, bones)
     let h = stand_here(p, j, w, w, w, w, bones)
-    let l = lit(f, matter(p, p, 0.5), p, p, sunlit(f, p, p, 0.5, shade, tap) + sunlit_once(f, p, shade, tap), sky, soft)
+    let l = lit(f, matter(p, p, 0.5), p, p, sunlit(f, p, p, 0.5, shade, tap) + sunlit_once(f, p, shade, tap) + sunlit_twice(f, p, p, shade, tap), sky, soft)
     let g = lit_leaf(f, p, p, p, 0.5, 0.04, 1.0, p, p, 1.0, sky, soft)
     let t = lit_hair(f, p, p, p, 0.5, 1.0, p, p, 1.0, sky, soft)
     vec4(s.at + h + l.direct + l.soft + g.direct + t.soft, haze_to(f, p))

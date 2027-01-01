@@ -124,16 +124,23 @@ pub fn step(mut g: Game, mut l: Link, mut pack: [u32], now: f64) {
         if !g.unpacked { g.unpacked = true
             unsieve_all(mut pack) }
         // phones, and a card that just gave up, begin with a plainer picture; it gets finer by itself if there is time for it
-        g.card.device.lean = g.hands.hand == HAND_TOUCH || g.lifted
-        if g.card.device.lean { begin_plain(mut g.card.view) }
+        let small = g.hands.hand == HAND_TOUCH
+        let force = if g.lifted { FORCE_WEAK } else { g.card.device.force }
+        g.card.device.room = if small || g.lifted { 0 } else if force == FORCE_GOOD { 2 } else { 1 }
+        begin_with(mut g.card.view, force, small)
         open_hud(mut g.card.hud, mut l, mut g.card.device, pack)
         open_view(mut g.card.view, mut l, mut g.card.device, pack) }
     if g.card.device.ready + g.card.device.broken < g.card.device.asked { g.card.device.poll(mut l, pack)
         progress(mut g, mut l)
         return }
     if g.card.device.broken * 3 > g.card.device.asked { g.card.device.opened = -2 }
+    if !make_ready(mut g.card.view, mut l, mut g.card.device) { progress(mut g, mut l)
+        return }
     if !g.lifted { lift(mut g) } else if g.card.drawn == 0 { again_there(mut g) }
-    // the first picture takes long, for the card paints all its materials in it: the veil stays until it is done
+    // one picture that nobody sees, in which everything that can be drawn is drawn once
+    if rehearsing(g.card.view) { frame(mut g, mut l, 0.0)
+        return }
+    // the first picture takes long: the veil stays until it is done
     if g.card.drawn == 1 && g.asked.hold == 0 { l.call_to(GL, N_GET_SYNC_PARAMETER, SCRATCH, 2)
         l.h(FENCE)
         l.i(37140)
@@ -174,7 +181,7 @@ fn hear_page(mut g: Game, mut l: Link, pack: [u32]) {
     l.clear_news()
 }
 /// How far the card is with its programs, on the veil of the page: the second half of the hundred comes up (46 units of the drawing for each two).
-fn progress(mut g: Game, mut l: Link) { let n = 25 + (g.card.device.ready + g.card.device.broken) * 25 / max(g.card.device.asked, 1)
+fn progress(mut g: Game, mut l: Link) { let n = 25 + (g.card.device.ready + g.card.device.broken + made_so_far(g.card.view) * 2) * 25 / max(g.card.device.asked + MAKING * 2, 1)
     if n == g.card.bars { return }
     g.card.bars = n
     l.call(BAR, N_SET_ATTRIBUTE, 2)
@@ -312,8 +319,9 @@ fn change(mut g: Game) { let what = g.pending
 fn frame(mut g: Game, mut l: Link, dt: f32) {
     let q = g.asked
     // the canvas
-    // a canvas of more than 2560 by 1440 only makes the card warm
-    let dense = min(min(max(g.dense, 1.0), 2.0), max(sqrt(3686400.0 / max(g.wide.to_f32() * g.tall.to_f32(), 1.0)), 1.0))
+    // the finished picture is never larger than the card can well fill: a weak one leaves the last step to the browser, which costs nothing
+    let most = if g.card.device.room == 0 { 1250000.0 } else { match g.card.device.force { FORCE_GOOD => 3686400.0, FORCE_FAIR => 2100000.0, _ => 1000000.0 } }
+    let dense = min(min(max(g.dense, 1.0), 2.0), sqrt(most / max(g.wide.to_f32() * g.tall.to_f32(), 1.0)))
     let wide = max(if q.wide > 0 { q.wide } else { (g.wide.to_f32() * dense).trunc_i32() }, 16)
     let tall = max(if q.tall > 0 { q.tall } else { (g.tall.to_f32() * dense).trunc_i32() }, 16)
     g.board.wide = wide.to_f32()
@@ -354,10 +362,12 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     hear_stage(mut g.ear, mut l, g.stage, g.eye, g.board.screen, dt)
     let m = mood(g.camera, g.stage)
     g.card.view.pace = if q.hold > 0 { 0.0 } else { dt }
+    g.card.view.calm = g.board.screen != SCREEN_FIGHT
     g.card.view.asked = vec2(if q.quality > 0.0 { q.quality } else { (g.board.tuning.picture + 1).to_f32() }, q.scale)
     show(mut g.card.view, mut l, mut g.card.device, g.stage, g.eye, m, wide, tall, g.stage.dt)
     write_board(mut g, dt)
     if !q.bare { draw_hud(mut g.card.hud, mut l, mut g.card.device, g.stage, g.board, TEX_DEPTH) }
+    g.card.device.clock_off(mut l)
     hands_done(mut g.hands)
 }
 /// What goes on behind the title: he stands there, and behind his back a hundred people come nearer; he beats his chest, and then all of it breaks loose.

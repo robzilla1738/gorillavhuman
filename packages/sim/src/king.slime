@@ -252,7 +252,7 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
 /// Nothing that stands lets it through, unless it is high enough above.
 fn keep_out(mut g: Sim, mut s: Stage) {
     let base = lie(g, g.king.pos.x, g.king.pos.y).x + g.king.up
-    for i in 0usize..31usize { let o = g.wall[i]
+    for i in 0usize..WALLS { let o = g.wall[i]
         if base > o.top - 0.15 { continue }
         let c = on_wall(o, g.king.pos)
         let d = g.king.pos - c

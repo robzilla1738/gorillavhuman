@@ -85,7 +85,7 @@ pub const E_LAND: i32 = 5        // the gorilla lands after a leap
 pub const E_LEAP: i32 = 6
 pub const E_ROAR: i32 = 7
 pub const E_BEAT: i32 = 8        // one beat on the chest
-pub const E_GRAB: i32 = 9
+pub const E_GRAB: i32 = 9        // `power` 1: caught out of the air
 pub const E_THROW: i32 = 10
 pub const E_THUD: i32 = 11       // a body comes down; who: the man
 pub const E_CRASH: i32 = 12      // bodies strike each other
@@ -111,6 +111,7 @@ pub const W_THROW: i32 = 3       // some who throw what lies about
 pub const W_CALLER: i32 = 4      // one on a rock who calls the others on
 pub const W_LINE: i32 = 5        // twenty side by side
 pub const W_ROUND: i32 = 6       // no deed of theirs: with somebody in its fist it goes round and round (E_FOILED only)
+pub const W_LAST: i32 = 7        // the very last of them faints (E_FOILED only)
 /// `step`: 1 they gather, 2 they make ready, 3 they come, 4 it is over; `at`: where, `since`: how long it has gone on.
 @copy pub struct Deed { pub kind: i32, pub step: i32, pub at: vec3, pub since: f32 }
 @copy pub struct Event { pub kind: i32, pub at: vec3, pub way: vec3, pub power: f32, pub who: i32 }

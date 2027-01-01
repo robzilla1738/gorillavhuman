@@ -108,7 +108,7 @@ pub fn hold_prop(mut g: Sim, s: Stage, t: usize, at: vec3, way: vec3, rate: f32,
     let per = 1.0 / dt
     let v = (x - g.body[i].x) * per
     let l = len3(v)
-    g.body[i].v = if l > 30.0 { v * (30.0 / l) } else { v }
+    g.body[i].v = if l > 70.0 { v * (70.0 / l) } else { v }
     g.body[i].w = spin_between(g.body[i].q, q, per) }
 pub fn launch_prop(mut g: Sim, t: usize, v: vec3, w: vec3) { free_prop(mut g, t)
     let i = PROP0 + t

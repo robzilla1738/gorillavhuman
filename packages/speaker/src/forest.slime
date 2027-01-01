@@ -55,7 +55,7 @@ fn song_loud(k: i32) -> f32 { match k { 0 => 0.20, 1 => 0.17, 2 => 0.20, 3 => 0.
 pub struct Forest {
     bird: [Bird; 8], cricket: [Cricket; 4], pub d: Dice, z: u32, x: [f32; 64],
     /// 0: silent with fright, 1: at peace. Drifts back to what `peace` allows.
-    pub calm: f32, pub peace: f32, pub quiet: f32, next: f32, drip: f32, storm: f32, frog: f32,
+    pub calm: f32, pub peace: f32, next: f32, drip: f32, storm: f32, frog: f32,
     leaf: [Sieve; 6], gust: [Sway; 2], cicada: [Sieve; 4], sing: [Sway; 2], rattle: [f32; 2], water: Seat, pour: [Sieve; 2], drops: [Sieve; 4], drop_b: [f32; 4], drop_c: [f32; 4], drop_i: i32,
 }
 pub fn wake_forest(mut f: Forest, seed: u32) { f.d = dice(seed ^ 0x77u32)

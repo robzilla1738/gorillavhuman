@@ -72,7 +72,7 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
         v.disc.feed(v.band.bus.l, v.band.bus.r) }
     v.disc.run(k, k)
     // and under a heap of men it is dark in the ears
-    v.veil += ((if n.screen == 2 { 0.05 } else { (1.0 - 0.86 * sat(n.slow * 1.2)) * (1.0 - 0.80 * v.world.mind.buried) }) - v.veil) * (1.0 - exp(0.0 - t / 0.08))
+    v.veil += ((if n.screen == 2 { 0.05 } else { (1.0 - 0.86 * sat(n.slow * 1.2)) * (1.0 - 0.88 * v.world.mind.buried) }) - v.veil) * (1.0 - exp(0.0 - t / 0.08))
     v.up = min(v.up + t / 1.5, 1.0)
     let to = v.world.mind.loud * v.world.mind.loud * smooth(v.up) * (if n.screen == 2 { 0.35 } else { 1.0 })
     let from = v.level
@@ -80,14 +80,14 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     let w = v.veil
     // while the title waits the fight is only a dream behind the music
     v.dream += ((if n.screen == 0 { 0.5 } else { 1.0 }) - v.dream) * (1.0 - exp(0.0 - t / 0.5))
-    v.hush += ((if n.screen == 2 { 0.06 } else { 1.0 - 0.45 * n.slow }) - v.hush) * (1.0 - exp(0.0 - t / 0.10))
-    let tune = (match v.band.piece { PIECE_FIGHT => 0.38, PIECE_TITLE => 0.74, _ => 0.92 }) * (1.0 - 0.80 * sat(1.4 * v.world.beast.heat)) * (1.0 - 0.45 * v.world.mind.thump) * (1.0 - 0.75 * v.world.arena.still)
+    v.hush += ((if n.screen == 2 { 0.06 } else { (1.0 - 0.45 * n.slow) * (1.0 - 0.80 * v.world.mind.buried) }) - v.hush) * (1.0 - exp(0.0 - t / 0.10))
+    let tune = (match v.band.piece { PIECE_FIGHT => 0.38, PIECE_TITLE => 0.66, PIECE_WIN => 0.74, _ => 0.84 }) * (1.0 - 0.80 * sat(1.4 * v.world.beast.heat)) * (1.0 - 0.45 * v.world.mind.thump) * (1.0 - 0.75 * v.world.arena.still) * (1.0 - 0.45 * v.world.mind.buried)
     let tune0 = v.tune
     v.tune += (tune - v.tune) * (1.0 - exp(0.0 - t / 0.03))
     // what is above 2600 Hz comes a little forward, so that a blow stays crisp in all the din
     let sharp = 1.0 - exp(-16300.0 / v.rate)
     for i in 0usize..128usize { let u = i.to_f32() * 0.0078125
-        let g = (from + (v.level - from) * u) * 0.62
+        let g = (from + (v.level - from) * u) * 0.87
         let h = tune0 + (v.tune - tune0) * u
         v.dark[0] += (v.tape.l_now[i] - v.dark[0]) * w
         v.dark[1] += (v.dark[0] - v.dark[1]) * w

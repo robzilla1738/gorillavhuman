@@ -64,11 +64,19 @@ pub fn nearest_to(g: Sim, s: Stage, p: vec2, far_: f32) -> i32 { let mut best = 
             best = k.to_i32() } }
     best }
 
+/// Only so many are left, for a look at what comes late in a fight: the others walk off to the trees.
+pub fn leave_only(mut g: Sim, mut s: Stage, n: i32) { for k in 0usize..MEN { if g.rule.standing <= n { return }
+        if g.man[k].gone || g.man[k].lift > 0.0 { continue }
+        g.man[k].gone = true
+        g.rule.standing -= 1
+        s.standing -= 1 } }
+
 /// Each beat.
 pub fn places(mut g: Sim, mut s: Stage, dt: f32) {
     for i in 0usize..SITES.to_usize() { g.place[i].since += dt }
     tower(mut g, mut s, dt)
     wheel(mut g, mut s, dt)
+    g.place[5].speed = near(g.place[5].speed, g.place[5].hurt, dt * 8.0)
     let hit = truck(mut g, mut s, dt)
     if hit >= 0 { // it has run into the booth or the tower itself
         let way = from_heading(g.place[3].angle)
@@ -143,8 +151,16 @@ pub fn jar(mut g: Sim, mut s: Stage, at: vec2, r: f32, by: f32, way: vec2) {
             SITE_GATE => { if g.place[k].step == 0 { g.place[k].hurt += by * 1.2
                     if g.place[k].hurt >= 0.7 { drop_arch(mut g, mut s, way) } else { let c = vec3(at.x, ground(at.x, at.y) + 3.0, at.y)
                         s.tell(E_CREAK, c, vec3(way.x, 0.0, way.y), 0.6, SITE_GATE) } } },
-            _ => { g.place[k].hurt = min(g.place[k].hurt + by * 0.6, 1.0)
-                let c = vec3(at.x, ground(at.x, at.y) + 1.4, at.y)
+            _ => { // the bars give where it has struck last
+                let mut c = on_wall(g.wall[17], at)
+                for w in 18usize..21usize { let o = on_wall(g.wall[w], at)
+                    if dist(o, at) < dist(c, at) { c = o } }
+                if dist(c, g.place[k].at) > 2.0 { g.place[k].at = c
+                    g.place[k].hurt = 0.0
+                    g.place[k].speed = 0.0 }
+                g.place[k].angle = heading(way)
+                g.place[k].hurt = min(g.place[k].hurt + 0.25 + by * 0.6, 1.0)
+                let c = vec3(c.x, ground(c.x, c.y) + 1.4, c.y)
                 s.tell(E_TEAR, c, vec3(way.x, 0.0, way.y), 0.4 + by * 0.5, SITE_CAGE) },
         } } }
 /// How far it is to the nearest part of it that can be struck.
@@ -174,6 +190,8 @@ pub fn strip_tower(mut g: Sim, mut s: Stage, way: vec2) { if g.place[0].many > 0
     g.place[0].many = 1
     g.place[0].hurt = max(g.place[0].hurt, WARY)
     let y = ground(g.place[0].at.x, g.place[0].at.y)
+    // who is up there now has room to move
+    g.wall[W_TOWER_].top = y + DECK - 0.3
     let at = vec3(g.place[0].at.x, y + 11.15, g.place[0].at.y)
     let q = turn(vec3(0.0, 1.0, 0.0), TOWER_YAW)
     spawn(mut g, mut s, ROOF, P_ROOF, at, q, vec3(way.x * 5.6, 4.0, way.y * 5.6), vec3(way.y, 0.4, 0.0 - way.x) * 2.2)
@@ -187,7 +205,7 @@ fn harm_tower(mut g: Sim, mut s: Stage, by: f32, way: vec2) { if g.place[0].step
     if g.place[0].hurt >= WARY { strip_tower(mut g, mut s, way) }
     g.place[0].speed = 0.5 * by
     g.place[0].way = way
-    if g.place[0].hurt >= 1.0 { tip(mut g, mut s, way, 0.7) } }
+    if g.place[0].hurt >= 1.0 { tip(mut g, mut s, way, 1.1) } }
 /// From now on it cannot be helped. It goes where most of them stand, `free` radians to either side of `way`.
 pub fn tip(mut g: Sim, mut s: Stage, way: vec2, free: f32) { if g.place[0].step != 0 { return }
     let p = g.place[0].at
@@ -429,7 +447,6 @@ fn drop_arch(mut g: Sim, mut s: Stage, way: vec2) { g.place[4].step = 1
 pub fn tear_door(mut g: Sim, mut s: Stage, hand: vec3) -> i32 {
     if g.place[5].step != 0 || edge(g, 20, vec2(hand.x, hand.z)) > 2.6 && edge(g, 17, vec2(hand.x, hand.z)) > 1.6 { return -1 }
     g.place[5].step = 1
-    g.place[5].hurt = max(g.place[5].hurt, 0.5)
     spawn(mut g, mut s, DOOR, P_DOOR, hand, turn(vec3(0.0, 1.0, 0.0), PI * 0.5), vec3(0.0), vec3(0.0))
     s.tell(E_TEAR, hand, vec3(0.0, 1.0, 0.0), 1.0, SITE_CAGE)
     DOOR.to_i32() }
@@ -492,13 +509,21 @@ fn scale(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec3 { let me = g.man[k
         let round_ = vec2(0.0 - d.y, d.x) * (side * sat(l - 1.5) * 0.5 / max(len2(d), 0.5))
         let v = dir2(to * (1.0 / max(l, 0.1)) + round_) * (me.pace * min(1.0, 0.3 + l * 0.5))
         return vec3(v.x, v.y, 1.0) }
-    let pace_ = 1.7 + 0.5 * me.nerve
-    g.man[k].lift = me.lift + pace_ * dt * (0.55 + 0.45 * abs(sine(me.plan_t * 5.0)))
-    g.man[k].pos = me.pos + to * chase(9.0, dt)
-    g.man[k].vel = vec2(0.0)
-    g.man[k].yaw = a + PI
-    if me.lift > DECK - 0.9 { let seat = free_seat(g, k, true)
-        g.man[k].lift = 0.0
+    let top = ground(c.x, c.y) + DECK + 0.05 - lie(g, me.pos.x, me.pos.y).x
+    if me.lift < top - 0.1 { let pace_ = 1.7 + 0.5 * me.nerve
+        g.man[k].lift = min(me.lift + pace_ * dt * (0.55 + 0.45 * abs(sine(me.plan_t * 5.0))), top)
+        g.man[k].pos = me.pos + to * chase(9.0, dt)
+        g.man[k].vel = vec2(0.0)
+        g.man[k].yaw = a + PI
+        return vec3(0.0, 0.0, 1.0) }
+    // over the edge, and at it
+    g.man[k].lift = top
+    let d = g.king.pos - me.pos
+    let l = len2(d)
+    if l < 1.75 { let seat = free_seat(g, k, true)
         if seat >= 0 { spring_at(mut g, mut s, k, seat)
-            cry(mut g, mut s, k, 0.0, 1.0) } else { g.man[k].plan = A_BACK } }
-    vec3(0.0, 0.0, 1.0) }
+            g.man[k].lift = 0.0
+            cry(mut g, mut s, k, 0.0, 1.0)
+            return vec3(0.0, 0.0, 1.0) } }
+    let v = d * ((if l > 1.5 { 2.4 } else { 0.0 }) / max(l, 0.1))
+    return vec3(v.x, v.y, 1.0) }

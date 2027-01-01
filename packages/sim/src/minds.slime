@@ -494,6 +494,8 @@ fn step(mut g: Sim, mut s: Stage, k: usize, dt: f32) {
         vec4(e.x, e.y, e.z, mood) }
     let doing = s.man[k].doing
     let variant = if doing == S_RISE { g.man[k].belly } else if doing == S_ATTACK { g.man[k].variant } else { k.to_i32() }
-    let want = ManWant { doing: doing, since: s.man[k].since, variant: variant, yaw: g.man[k].yaw, vel: vec3(v.x, 0.0, v.y), look: eyes.xyz,
+    // up a leg of the tower he clings to it as he does to the gorilla
+    let pose = if g.man[k].plan == A_SCALE && g.man[k].lift > 0.3 && doing == S_STAND { S_CLING } else { doing }
+    let want = ManWant { doing: pose, since: s.man[k].since, variant: variant, yaw: g.man[k].yaw, vel: vec3(v.x, 0.0, v.y), look: eyes.xyz,
         at: vec3(g.man[k].pos.x, y, g.man[k].pos.y), size: g.man[k].size, seed: s.man[k].seed, fear: eyes.w, tired: sat(1.0 - s.man[k].health) }
     lead(mut g, mut s, k, want, dt) }

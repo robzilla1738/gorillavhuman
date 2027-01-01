@@ -157,6 +157,8 @@ pub fn shock(mut g: Sim, mut s: Stage, at: vec3, from: f32, to: f32, far_: f32, 
     if from > far_ { return }
     for k in 0usize..MEN { let doing = s.man[k].doing
         if g.man[k].struck == g.king.serial || doing == S_HELD || doing == S_CLING { continue }
+        // who sits on the merry-go-round is in for something else
+        if g.man[k].plan == A_RIDE { continue }
         let m = middle(g, k)
         let d = vec2(m.x - at.x, m.z - at.z)
         let l = len2(d)
@@ -268,7 +270,7 @@ pub fn place2(g: Sim, k: usize) -> vec2 { let m = middle(g, k)
     vec2(m.x, m.z) }
 
 // ---------------------------------------------------------------- hands
-fn grip_spot() -> vec3 { vec3(-0.37, 0.10, 0.43) * A_SIZE }
+fn grip_spot() -> vec3 { vec3(-0.49, 0.10, 0.43) * A_SIZE }
 fn seize(mut g: Sim, mut s: Stage) {
     let mut best = -1
     let mut worth = 3.6

@@ -25,7 +25,7 @@ pub const TONGUE: i32 = 6               // two
 @copy pub struct Spray { pub at: vec3, pub age: f32, pub v: vec3, pub wild: f32, pub kind: f32, pub size: f32, pub own: f32, pub life: f32, pub ink: f32, pub wide: f32, pub cover: f32 }
 /// `kind`: 0 a ring that runs over the ground, 1 a roar, 2 heat.
 @copy pub struct Lens { pub kind: i32, pub at: vec3, pub size: f32, pub power: f32, pub age: f32, pub life: f32 }
-pub struct Soft { pub puff: [Puff; 150], pub spray: [Spray; 40], pub lens: [Lens; 6], next_puff: i32, next_spray: i32, next_lens: i32, order: [i32; 150], far: [f32; 150], first: [i32; 3], count: [i32; 3], dt: f32 }
+pub struct Soft { pub puff: [Puff; 150], pub spray: [Spray; 40], pub lens: [Lens; 6], next_puff: i32, next_spray: i32, next_lens: i32, order: [i32; 150], far: [f32; 150], shown: [f32; 150], first: [i32; 3], count: [i32; 3], dt: f32 }
 
 pub fn puff(at: vec3, v: vec3, size: f32, grow: f32, life: f32, cover: f32, ink: f32, mut d: Dice) -> Puff {
     Puff { at: at, v: v, size: size, grow: grow, drag: 3.0, rise: 0.12, age: 0.0, life: life, cover: cover, ink: ink, cell: LOOSE + d.below(2), turn: d.span(0.0, TAU), spin: d.span(-0.35, 0.35), high: 1.0, grain: 0.35, pass: 1.0 } }
@@ -68,7 +68,7 @@ pub fn move_soft(mut g: Soft, wind: vec2, dt: f32) {
     for i in 0usize..LENSES.to_usize() { if g.lens[i].age > 0.0 { g.lens[i].age += dt
             if g.lens[i].age > g.lens[i].life { g.lens[i].age = 0.0 } } } }
 fn wide_now(p: Puff) -> f32 { p.size + p.grow * (1.0 - 1.0 / (1.0 + p.age * 2.6)) * (1.0 + 0.25 * p.age / p.life) }
-/// Sorts the clouds, far ones first, and says how many instances there will be. Clouds that would together cover the picture more than `most` times over are left out, the farthest first.
+/// Sorts the clouds, far ones first, and says how many instances there will be. Where clouds together would cover the picture more than `most` times over the farthest fade and are left out.
 pub fn count_soft(mut g: Soft, f: Frame, most: f32) -> i32 {
     let mut n = 0
     for i in 0usize..PUFFS.to_usize() { let p = g.puff[i]
@@ -88,7 +88,9 @@ pub fn count_soft(mut g: Soft, f: Frame, most: f32) -> i32 {
     while k > 0 { let p = g.puff[g.order[(k - 1).to_usize()].to_usize()]
         let w = wide_now(p) / max(g.far[(k - 1).to_usize()], 0.5)
         all += min(w / f.tan_x, 1.0) * min(w * p.high / f.tan_y, 1.0)
-        if all > most { break }
+        let shown = 1.0 - ramp(0.65 * most, most, all)
+        if shown <= 0.0 { break }
+        g.shown[(k - 1).to_usize()] = shown
         k -= 1 }
     g.first[0] = k
     g.count[0] = n - k
@@ -106,7 +108,7 @@ pub fn send_soft(g: Soft, mut l: Link, f: Frame) {
         let t = p.age / p.life
         let wide = wide_now(p)
         // it comes at once and goes slowly
-        let here = sat(p.age * 22.0 + 0.15) * (1.0 - t) * (1.0 - t * 0.35)
+        let here = sat(p.age * 22.0 + 0.15) * (1.0 - ramp(0.35, 1.0, t))
         let tongue = p.cell >= TONGUE
         let mut at = p.at
         let mut high = p.high
@@ -118,7 +120,7 @@ pub fn send_soft(g: Soft, mut l: Link, f: Frame) {
         // what flies fast is drawn out along its way
         let fast = sqrt(dot3(p.v, p.v))
         let drawn = vec4(p.v * g.dt, if tongue { 0.0 } else { sqrt(clamp((fast - 1.0) * 0.03, 0.0, 0.20)) })
-        send_four(mut l, vec4(at, wide), vec4(p.ink, p.cover * here, (if tongue { 0.1 + 0.75 * t } else { t * 0.85 }), p.cell.to_f32()), vec4(turn_, high, p.grain, p.pass), drawn) }
+        send_four(mut l, vec4(at, wide), vec4(p.ink, p.cover * here * g.shown[j.to_usize()], (if tongue { 0.1 + 0.75 * t } else { t * 0.72 }), p.cell.to_f32()), vec4(turn_, high, p.grain, p.pass), drawn) }
     for i in 0usize..SPRAYS.to_usize() { let s = g.spray[i]
         if s.age > 0.0 { send_four(mut l, vec4(s.at, s.age), vec4(s.v, s.wild), vec4(s.kind, s.size, s.own, s.life), vec4(s.ink, s.wide, ground(s.at.x, s.at.z), s.cover)) } }
     for i in 0usize..LENSES.to_usize() { let s = g.lens[i]
@@ -149,7 +151,7 @@ test "a new cloud takes a free place, or that of the oldest, and all go in the e
     let mut d = dice(9u32)
     let none = Puff { at: vec3(0.0), v: vec3(0.0), size: 0.0, grow: 0.0, drag: 0.0, rise: 0.0, age: 0.0, life: 0.0, cover: 0.0, ink: 0.0, cell: 0, turn: 0.0, spin: 0.0, high: 0.0, grain: 0.0, pass: 0.0 }
     let mut g = Soft { puff: [none; 150], spray: [Spray { at: vec3(0.0), age: 0.0, v: vec3(0.0), wild: 0.0, kind: 0.0, size: 0.0, own: 0.0, life: 0.0, ink: 0.0, wide: 0.0, cover: 0.0 }; 40],
-        lens: [Lens { kind: 0, at: vec3(0.0), size: 0.0, power: 0.0, age: 0.0, life: 0.0 }; 6], next_puff: 0, next_spray: 0, next_lens: 0, order: [0; 150], far: [0.0; 150], first: [0; 3], count: [0; 3], dt: 0.0 }
+        lens: [Lens { kind: 0, at: vec3(0.0), size: 0.0, power: 0.0, age: 0.0, life: 0.0 }; 6], next_puff: 0, next_spray: 0, next_lens: 0, order: [0; 150], far: [0.0; 150], shown: [0.0; 150], first: [0; 3], count: [0; 3], dt: 0.0 }
     for i in 0..PUFFS { let mut c = puff(vec3(0.0, 1.0, 0.0), vec3(3.0, 0.0, 0.0), 0.2, 0.5, 2.0, 0.5, 0.0, mut d)
         c.age = if i == 70 { 1.5 } else { 0.1 }
         g.add_puff(c) }

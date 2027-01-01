@@ -23,7 +23,7 @@ const ALONE: i32 = 105       // one says what comes into his head
 pub struct Arena { cue: [Cue; 10], work: [Work; 2], pub at: [vec3; 100], pub size: [f32; 100], pub doing: [i32; 100],
     awe: f32, high: i32, struck: f32, left: f32, peace: f32, cough: f32, fright: f32,
     /// How still it is, 0..1: the music holds its breath too.
-    pub still: f32, still_for: f32, d: Dice }
+    pub still: f32, still_for: f32, pub d: Dice }
 pub fn open_arena(mut a: Arena, seed: u32) { a.d = dice(seed ^ 0x6a1u32)
     a.high = -1
     a.cough = 5.0

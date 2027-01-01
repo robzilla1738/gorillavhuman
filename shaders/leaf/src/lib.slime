@@ -16,13 +16,13 @@ pub struct Grown {
     @builtin(position) pub clip: vec4,
     @location(0) pub at: vec3, @location(1) pub n: vec3,
     @location(2) pub ink: vec4,       // tint in linear light, open 1 .. hidden 0
-    @location(3) pub mat: vec4,       // class, grain along x (bark), gloss, thin
+    @location(3) @interpolate(flat) pub mat: vec4,       // class, grain along x (bark), gloss, thin
     @location(4) pub uv: vec2,        // in the sheet of leaves
     @location(5) pub rest: vec3,      // the place for patterns of bark and stone, in metres
     @location(6) pub side: vec3,      // where it faced at rest
     @location(7) pub now: vec3, @location(8) pub was: vec3,
-    @location(9) pub own: vec4,       // the instance's `a`: -1, how wet or mossy, a chance, how much of it shows
-    @location(10) pub turn: vec4,     // and its `c`
+    @location(9) @interpolate(flat) pub own: vec4,       // the instance's `a`: -1, how wet or mossy, a chance, how much of it shows
+    @location(10) @interpolate(flat) pub turn: vec4,     // and its `c`
 }
 const LEAFY: f32 = 31.0
 const SPOT: f32 = 0.99609375         // corners keep their place in the sheet in 256ths
@@ -203,7 +203,7 @@ pub fn hard(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
 
 // ---------------------------------------------------------------- shadows
 @copy
-pub struct Cast { @builtin(position) pub clip: vec4, @location(0) pub uv: vec2, @location(1) pub class: f32 }
+pub struct Cast { @builtin(position) pub clip: vec4, @location(0) pub uv: vec2, @location(1) @interpolate(flat) pub class: f32 }
 @gpu(vertex)
 pub fn cast(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 8) trod: texture2d<f32>, @binding(0, 5) soft: sampler) -> Cast {
     let i = (k.a.x + 0.5).trunc_i32()
@@ -284,7 +284,7 @@ pub fn sitting(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: 
     let n = unit(v.n + vec3(b.x - 0.5, 0.2, b.y - 0.5) * 0.9)
     Two { a: vec4(c.xyz * v.ink.xyz, 1.0), b: vec4(n * 0.5 + vec3(0.5), v.ink.w * b.w) } }
 @copy
-pub struct Away { @builtin(position) pub clip: vec4, @location(0) pub at: vec3, @location(1) pub uv: vec2, @location(2) pub view: vec4, @location(3) pub own: vec4, @location(4) pub now: vec3, @location(5) pub was: vec3 }
+pub struct Away { @builtin(position) pub clip: vec4, @location(0) pub at: vec3, @location(1) pub uv: vec2, @location(2) @interpolate(flat) pub view: vec4, @location(3) @interpolate(flat) pub own: vec4, @location(4) pub now: vec3, @location(5) pub was: vec3 }
 /// The picture of a far tree, turned to the eye. `a`: which tree, its heading, a chance, how much of it shows. `b`: place and size. `c`: half its width, its height. `d`: tint.
 @gpu(vertex)
 pub fn stand_far(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame) -> Away {
@@ -350,8 +350,8 @@ pub fn wooded(v: Hill, @binding(0, 0) @uniform f: Frame, @binding(0, 22) grit: t
     let mist = (1.0 - exp(0.0 - away * 0.0016)) * (1.0 - low) * (1.0 - low)
     let air = vec3(1.0 - exp(0.0 - away * 0.00042), 1.0 - exp(0.0 - away * 0.00058), 1.0 - exp(0.0 - away * 0.00085))
     let toward = pow(sat(0.0 - dot(eye, f.sun.xyz)), 3.0)
-    let blue = around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.55, 0.68, 0.80) + f.sun_ink.xyz * (0.05 * toward)
-    let pale = around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.80, 0.84, 0.86) + f.sun_ink.xyz * (0.035 + 0.09 * toward)
+    let blue = around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.34, 0.50, 0.68) + f.sun_ink.xyz * (0.020 * toward)
+    let pale = around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.62, 0.70, 0.78) + f.sun_ink.xyz * (0.015 + 0.040 * toward)
     let d = direct * (vec3(1.0) - air) * (1.0 - mist)
     let s = mix3(all * (vec3(1.0) - air) + blue * air, pale, mist)
     paint(d, s, n, v.now, v.was) }

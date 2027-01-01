@@ -7,9 +7,8 @@ use crate.touch.*
 use crate.doll.*
 
 pub const RAMPAGE: f32 = 10.0
-pub const HARM_PUNCH: f32 = 0.014
-pub const HARM_CLING: f32 = 0.0065 // a second
-pub const COMBO_TIME: f32 = 2.4
+pub const HARM_PUNCH: f32 = 0.017
+pub const HARM_CLING: f32 = 0.0095 // a second, the first of them
 
 // what hurt somebody
 pub const C_FIST: i32 = 0
@@ -43,21 +42,25 @@ pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, 
     g.log.blows += 1
     g.log.by[cause.to_usize()] += 1
     if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
-    g.man[k].stun = max(g.man[k].stun, 0.7 + harm * 2.2 + g.dice.span(0.0, 0.9))
+    g.man[k].stun = max(g.man[k].stun, 1.6 + harm * 7.0 + g.dice.span(0.0, 2.2))
     g.man[k].last_hit = cause.to_f32()
     if g.man[k].gone { return }
-    s.man[k].health -= harm * g.dice.span(0.85, 1.15) / (0.72 + 0.28 * g.man[k].bulk * g.man[k].force)
+    let cost = min(harm * g.dice.span(0.85, 1.15) / (0.72 + 0.28 * g.man[k].bulk * g.man[k].force), s.man[k].health)
+    g.log.cost[cause.to_usize()] += cost
+    s.man[k].health -= cost
     g.man[k].fear = min(g.man[k].fear + 0.18 + harm * 0.3, 1.4)
     if cause != C_BARGE && cause != C_FALL {
         if (g.rule.kinds & (1u32 << cause.to_u32())) == 0u32 { g.rule.kinds = g.rule.kinds | (1u32 << cause.to_u32()) }
         g.rule.combo += 1
-        g.rule.combo_t = COMBO_TIME
+        // the longer a chain, the less time it leaves
+        g.rule.combo_t = combo_time(g.rule.combo)
         g.log.best_combo = max(g.log.best_combo, g.rule.combo)
         let kinds = many(g.rule.kinds)
         let base = match cause { C_WALL => 60, C_BOWL => 70, C_PROP => 80, C_THROW => 90, C_CLUB => 50, C_SLAM => 35, C_SHAKE => 25, _ => 30 }
         g.rule.score += base * min(1 + g.rule.combo / 5, 8) + kinds * 10
-        if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + 0.011 + 0.002 * kinds.to_f32(), 1.0) } }
+        if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + 0.0055 + 0.0015 * kinds.to_f32(), 1.0) } }
     if s.man[k].health <= 0.0 { put_out(mut g, mut s, k, at) } }
+pub fn combo_time(combo: i32) -> f32 { 2.6 - 1.6 * sat(combo.to_f32() / 60.0) }
 fn many(bits: u32) -> i32 { let mut n = 0
     for i in 0..12 { if (bits & (1u32 << i.to_u32())) != 0u32 { n += 1 } }
     n }
@@ -69,7 +72,7 @@ fn put_out(mut g: Sim, mut s: Stage, k: usize, at: vec3) {
     g.rule.standing -= 1
     g.rule.score += 100 * min(1 + g.rule.combo / 5, 8)
     // whoever takes it to them gets his breath back
-    let back = 0.0032 + 0.0005 * min(g.rule.combo, 16).to_f32()
+    let back = 0.0008 + 0.00008 * min(g.rule.combo, 20).to_f32()
     g.log.healed += min(back, 1.0 - g.king.health)
     g.king.health = min(g.king.health + back, 1.0)
     s.tell(E_OUT, at, vec3(0.0, 1.0, 0.0), 0.7, k.to_i32())
@@ -113,8 +116,10 @@ pub fn reckon(mut g: Sim, mut s: Stage, dt: f32) {
     if g.rule.over != 0 { g.rule.over_t += dt
         return }
     let mut near_ = 0
-    for k in 0usize..MEN { if g.man[k].form == F_LED && !g.man[k].gone && g.man[k].away < 7.5 { near_ += 1 } }
+    for k in 0usize..MEN { if g.man[k].form != F_LED { continue }
+        // who is on his feet again gets his breath back, so it takes blows that follow one another to put him out
+        if s.man[k].health < 0.9 { s.man[k].health += dt * 0.0075 }
+        if g.man[k].away < 7.5 { near_ += 1 } }
     g.king.alone = if near_ <= 2 && g.king.clinging == 0 { g.king.alone + dt } else { 0.0 }
-    if g.king.alone > 1.5 && g.king.health < 1.0 { g.king.health = min(g.king.health + dt * 0.012, 1.0)
-        g.log.healed += dt * 0.012 }
-    if g.king.rampage > 0.0 { g.king.health = min(g.king.health + dt * 0.006, 1.0) } }
+    if g.king.alone > 2.5 && g.king.health < 1.0 { g.king.health = min(g.king.health + dt * 0.004, 1.0)
+        g.log.healed += dt * 0.004 } }

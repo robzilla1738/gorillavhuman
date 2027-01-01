@@ -56,7 +56,7 @@ fn combed(bone: i32, p: vec3, n: vec3) -> vec3 {
 fn silver_at(p: vec3, arm: f32) -> f32 {
     let rough = noise3(p * 5.0, 31u32) * 0.16 + noise3(p * 15.0, 32u32) * 0.08 - 0.12
     let front = ramp(-0.12, -0.36, p.z + rough - 0.03 * sq(p.x / 0.3))
-    let low = blend(0.94, 0.74, ramp(-0.05, -0.50, p.z))
+    let low = blend(0.94, 0.87, ramp(-0.05, -0.50, p.z))
     let down = ramp(low - 0.20, low + 0.16, p.y + rough * 1.2)
     let rear = 1.0 - 0.72 * ramp(-0.40, -0.60, p.z + rough * 0.7)
     front * down * rear * (1.0 - arm) }

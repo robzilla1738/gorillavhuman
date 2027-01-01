@@ -103,7 +103,7 @@ pub fn key_time(doing: i32, variant: i32, i: i32) -> f32 { let t = match doing {
 pub fn key_pose(doing: i32, variant: i32, i: i32, a: Aim, mut p: Pose) { match doing {
     1 => { if a.club { club(i, (variant & 3) == 2, a, mut p) } else { match variant & 3 { 2 => sweep(i, a, mut p), 3 => backhand(i, a, mut p), 1 => { hook(i, Aim { at: vec3(0.0 - a.at.x, a.at.y, a.at.z), ..a }, mut p)
                 p.mirror() }, _ => hook(i, a, mut p) } } },
-    2 => slam(i, a, mut p), 5 => roar(i, a, mut p), 6 => grab(i, a, mut p), 7 => hold(mut p), 8 => throw_(i, a, mut p), 9 => shake(i, mut p), 10 => hurt(i, a, mut p), 11 => fall(i, mut p), _ => {} } }
+    2 => slam(i, a, mut p), 5 => roar(i, a, mut p), 6 => grab(i, a, mut p), 7 => hold(mut p), 8 => throw_(i, a, mut p), 9 => shake(i, mut p), 10 => if (variant & 1) == 1 { bumped(i, mut p) } else { hurt(i, a, mut p) }, 11 => fall(i, mut p), _ => {} } }
 
 /// Right hook: weight back onto the legs and the left fist, the right arm drawn back wide, then hips, shoulders and arm one after the other.
 fn hook(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.42, 0.52)
@@ -400,6 +400,25 @@ fn hurt(i: i32, a: Aim, mut p: Pose) { let k = if a.side > 0.0 { 1 } else { 0 }
             p.head(vec3(0.10, a.side * 0.1, 0.0), vec3(0.15, a.side * 0.12, a.side * 0.06), 0.6)
             p.free(k, 0.3, vec3(if k == 0 { 0.42 } else { -0.42 }, 0.40, 0.48), vec3(0.1, 0.0, 0.0), 0.6)
             p.face(0.3, 0.8, 1.0) },
+        _ => {} } }
+/// Run into a tree or a rock: head and shoulder are stopped, the rear still comes on and up, then all of it is thrown back onto its haunches.
+fn bumped(i: i32, mut p: Pose) { match i {
+        1 => { p.hips(0.04, 0.10, 0.24)
+            p.trunk(vec3(0.26, -0.16, 0.06), vec3(0.16, -0.14, 0.05), vec3(0.10, -0.18, 0.08))
+            p.head(vec3(0.35, 0.15, 0.0), vec3(0.45, 0.25, 0.10), 0.1)
+            p.shoulder(0, 0.50, -0.20)
+            p.shoulder(1, 0.45, 0.35)
+            p.free(0, 0.9, vec3(0.62, 0.72, 0.58), vec3(0.3, 0.9, 0.0), 0.3)
+            p.free(1, 0.9, vec3(-0.50, 0.86, 0.66), vec3(0.4, -0.9, 0.0), 0.4)
+            p.face(0.5, 1.0, 1.0) },
+        2 => { p.hips(-0.05, -0.20, -0.24)
+            p.trunk(vec3(-0.34, 0.10, -0.06), vec3(-0.08, 0.08, -0.05), vec3(-0.02, 0.10, -0.05))
+            p.head(vec3(0.10, -0.15, 0.0), vec3(0.20, -0.25, -0.15), 0.2)
+            p.shoulder(0, 0.25, -0.10)
+            p.shoulder(1, 0.25, 0.0)
+            p.free(0, 0.8, vec3(0.78, 0.62, 0.34), vec3(0.0, 0.6, 0.0), 0.3)
+            p.free(1, 0.8, vec3(-0.72, 0.66, 0.42), vec3(0.1, -0.6, 0.0), 0.3)
+            p.face(0.35, 0.6, 0.9) },
         _ => {} } }
 /// Beaten: staggers, sits down heavily, slides onto its right side and lies there breathing.
 fn fall(i: i32, mut p: Pose) { match i {

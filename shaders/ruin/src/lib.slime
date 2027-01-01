@@ -213,14 +213,23 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
             let k = ramp(0.035 * v.kind.w, 0.0, crack)
             r.ink = r.ink * (1.0 - 0.8 * k)
             r.open = r.open * (1.0 - 0.6 * k) } }
-    else if class == WOOD_ || class == BOARD || class == SIGN {
+    else if class == WOOD_ || class == BOARD || class == SIGN || class == BARK_ {
         let c = grained(wood_ink, wood_form, soft, t, n, v.comb, at)
         high = c.z
         lean = c.lean
         r.open = r.open * mix(0.45, 1.0, c.w)
         r.rough = 0.82
         r.ink = c.ink.xyz * (0.72 + 0.56 * fract(v.kind.y * 11.3))
-        if class == WOOD_ { r.ink = r.ink * v.ink.xyz * 2.0 } else {
+        if class == WOOD_ { r.ink = r.ink * v.ink.xyz * 2.0 }
+        else if class == BARK_ {
+            // ridges that run along it and split and join, moss and lichen over them
+            let g = v.comb * dot(v.rest, v.comb)
+            let q = (v.rest - g) * 34.0 + g * 5.0
+            let ridge = value3(q) * 0.65 + value3(q * 2.3 + vec3(7.0)) * 0.35
+            r.ink = mix3(v.ink.xyz * (0.45 + 1.1 * ridge) * (0.75 + 0.5 * m1), vec3(0.20, 0.22, 0.17) * (0.5 + ridge), ramp(0.58, 0.68, m1 * 0.6 + m2 * 0.4) * 0.6)
+            r.open = r.open * mix(0.55, 1.0, ramp(0.25, 0.55, ridge))
+            r.rough = 0.92 }
+        else {
             let left = 1.0 - v.wear.y + (m1 - 0.5) * 0.34 + (m2 - 0.5) * 0.14 + low * 0.18 + 0.25 * v.kind.w
             let on = ramp(left, left + 0.030, c.ink.w)
             let mut coat = v.ink.xyz

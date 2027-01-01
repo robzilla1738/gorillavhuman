@@ -586,19 +586,22 @@ impl Device {
     fn switch(self, mut l: Link, what: i32, on: bool) { l.call(GL, if on { N_ENABLE } else { N_DISABLE }, 1)
         l.i(what) }
     /// Draws mesh `mesh` `count` times, with instances from `stream` beginning at `first`.
-    pub fn draw(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32, first: i32, count: i32) {
+    pub fn draw(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32, first: i32, count: i32) { self.part(mut l, pipe, mesh, stream, first, count, 1.0) }
+    /// The same with only the first `share` of the mesh's triangles, for meshes of many like pieces.
+    pub fn part(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32, first: i32, count: i32, share: f32) {
         let m = self.meshes[mesh.to_usize()]
+        let indices = ((m.indices / 3).to_f32() * share + 0.5).trunc_i32() * 3
         if count <= 0 || !m.made || !self.put_on(mut l, pipe) { return }
         self.arrays(mut l, ARRAYS + mesh)
         self.instances(mut l, stream, first)
         l.call(GL, N_DRAW_ELEMENTS_INSTANCED, 5)
         l.i(4)
-        l.i(m.indices)
+        l.i(indices)
         l.i(if m.wide { 5125 } else { 5123 })
         l.i(0)
         l.i(count)
         self.draws += 1
-        self.triangles += m.indices / 3 * count
+        self.triangles += indices / 3 * count
     }
     /// Draws `corners` corners without a mesh `count` times: the shader makes them from `vertex_index`. Instances from `stream`, or -1 for none.
     pub fn sprites(mut self, mut l: Link, pipe: i32, corners: i32, stream: i32, first: i32, count: i32) { self.loose(mut l, pipe, 4, corners, stream, first, count) }

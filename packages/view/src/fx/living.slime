@@ -1,0 +1,167 @@
+//! What lives in the clearing whether anybody fights or not: butterflies, swarms of gnats, birds in the crowns, leaves that let go, and mist on the ground.
+use kit.*
+use glass.*
+use bones.*
+use stage.*
+use crate.frame.{Frame, in_sight}
+use crate.fx.numbers.*
+use crate.fx.bits.*
+use crate.fx.soft.*
+use crate.fx.blows.{shade3, shake_down}
+
+const MOTHS: i32 = 9
+const BIRDS: i32 = 34
+const MISTS: i32 = 22
+const SWARMS: i32 = 6
+/// A butterfly or a bird. `beat` how far its wings are through their stroke, `dread` how long it still flees.
+@copy struct Flier { at: vec3, v: vec3, home: vec3, beat: f32, was: f32, dread: f32, size: f32, ink: f32, own: f32, age: f32, step: vec3 }
+@copy struct Mist { at: vec3, v: vec2, size: f32, own: f32, age: f32, life: f32 }
+pub struct Living { moth: [Flier; 9], bird: [Flier; 34], mist: [Mist; 22], swarm: [vec4; 6], begun: bool, leaf_t: f32, birds_t: f32, moths: i32, birds: i32, first: i32, mists: i32, swarms: i32, from: i32 }
+
+const WINGS: [u32; 5] = [0xd98a1eu32, 0x3f74c8u32, 0xe7e2cfu32, 0xe3c33au32, 0xb5471fu32]
+fn lift_of(a: Flier, beat: f32, bird: bool) -> f32 { let s = sine(beat * TAU)
+    if bird { 0.16 + 0.62 * s } else { 0.55 + 0.80 * s } }
+fn settle_moth(mut g: Living, i: usize, near_: vec3, mut d: Dice) {
+    let a = d.span(0.0, TAU)
+    let r = d.span(4.5, 14.0)
+    let x = near_.x + sine(a) * r
+    let z = near_.z + cosine(a) * r
+    let at = vec3(x, ground(x, z) + d.span(0.5, 1.5), z)
+    g.moth[i] = Flier { at: at, v: vec3(0.0), home: at, beat: d.unit(), was: 0.0, dread: 0.0, size: d.span(0.065, 0.105), ink: WINGS[d.below(5).to_usize()].to_f32(), own: d.unit(), age: 0.0, step: vec3(0.0) } }
+/// Birds leave the crowns at the edge of the clearing, on the side `way` from `p`.
+pub fn flush(mut g: Living, p: vec3, way: vec2, mut d: Dice) {
+    if g.birds_t > 0.0 { return }
+    g.birds_t = 22.0
+    let base = heading(way)
+    for flock in 0..2 { let a = base + (if flock == 0 { d.span(-0.42, -0.10) } else { d.span(0.08, 0.45) })
+        let m = from_heading(a)
+        // where the ray from him meets the edge
+        let b = p.x * m.x + p.z * m.y
+        let far_ = sqrt(max(b * b - p.x * p.x - p.z * p.z + 49.0 * 49.0, 1.0)) - b
+        let go = from_heading(a + (if d.luck(0.5) { 1.9 } else { -1.9 }))
+        for k in 0..BIRDS / 2 { let i = (flock * (BIRDS / 2) + k).to_usize()
+            let at = vec3(p.x + m.x * far_ + d.span(-5.0, 5.0), d.span(9.0, 17.0), p.z + m.y * far_ + d.span(-5.0, 5.0))
+            g.bird[i] = Flier { at: at, v: vec3(d.span(-1.0, 1.0), d.span(1.0, 3.0), d.span(-1.0, 1.0)), home: vec3(go.x * 11.0, d.span(1.2, 2.8), go.y * 11.0) - vec3(m.x, 0.0, m.y) * d.span(1.0, 5.0), beat: d.unit(), was: 0.0,
+                dread: 0.0, size: d.span(0.42, 0.62), ink: shade3(vec3(0.16, 0.15, 0.15) * d.span(0.7, 1.5)), own: d.unit(), age: 0.0 - d.unit() * 0.7, step: vec3(0.0) } } } }
+/// `king`: where the gorilla's middle is.
+pub fn live_on(mut g: Living, mut bits: Bits, mut h: Soft, s: Stage, king: vec3, wind: vec2, dt: f32, mut d: Dice) {
+    if !g.begun { g.begun = true
+        for i in 0usize..MOTHS.to_usize() { settle_moth(mut g, i, king, mut d) }
+        for i in 0usize..MISTS.to_usize() { let m = Mist { at: vec3(0.0), v: vec2(0.0), size: 0.0, own: d.unit(), age: 0.0, life: 0.0 }
+            g.mist[i] = m
+            let t = d.unit()
+            lay_mist(mut g, i, king, 24.0, mut d)
+            g.mist[i].age = g.mist[i].life * t }
+        g.leaf_t = 0.5 }
+    // ---- butterflies
+    for i in 0usize..MOTHS.to_usize() { let mut a = g.moth[i]
+        a.age += dt
+        let off = a.at - king
+        let r = len2(vec2(off.x, off.z))
+        if r > 26.0 { settle_moth(mut g, i, king, mut d)
+            continue }
+        if r < 3.4 { a.dread = 1.6 + a.own }
+        for k in 0usize..100usize { let m = s.man_at[k * H_BONES.to_usize() + H_CHEST.to_usize()] - a.at
+            if dot3(m, m) < 1.1 { a.dread = max(a.dread, 0.8) } }
+        a.dread = max(a.dread - dt, 0.0)
+        let t = a.age * 0.8 + a.own * 60.0
+        let low = ground(a.at.x, a.at.z)
+        // it never flies straight
+        let mut want = vec3(sine(t * 1.3) + 0.8 * sine(t * 3.7 + 1.0), 0.9 * sine(t * 4.9) + (low + 0.9 + 0.5 * sine(t * 0.7) - a.at.y) * 1.2, cosine(t * 1.1) + 0.8 * sine(t * 3.1 + 4.0)) * 0.9
+            + vec3((a.home.x - a.at.x) * 0.15, 0.0, (a.home.z - a.at.z) * 0.15)
+        if a.dread > 0.0 { let o = dir2(vec2(off.x, off.z))
+            want = want * 1.3 + vec3(o.x * 3.2, 1.7, o.y * 3.2)
+            a.home = a.at }
+        a.v = a.v + (want - a.v) * chase(4.0, dt)
+        a.step = a.v * dt
+        a.at = a.at + a.step
+        a.was = a.beat
+        a.beat += dt * (if a.dread > 0.0 { 12.0 } else { 7.5 + 2.5 * sine(t * 2.0) })
+        g.moth[i] = a }
+    // ---- birds
+    g.birds_t = max(g.birds_t - dt, 0.0)
+    for i in 0usize..BIRDS.to_usize() { let mut a = g.bird[i]
+        if a.size <= 0.0 { continue }
+        a.age += dt
+        if a.age > 11.0 { g.bird[i].size = 0.0
+            continue }
+        if a.age < 0.0 { g.bird[i] = a
+            continue }
+        let t = a.age + a.own * 30.0
+        let want = a.home + vec3(sine(t * 1.1) * 1.6, sine(t * 1.7) * 0.9, cosine(t * 0.9) * 1.6)
+        a.v = a.v + (want - a.v) * chase(1.3, dt)
+        a.step = a.v * dt
+        a.at = a.at + a.step
+        a.was = a.beat
+        // hard at first, then it glides now and then
+        let rest = if a.age > 3.0 && sine(t * 1.3) > 0.55 { 0.15 } else { 1.0 }
+        a.beat += dt * (blend(6.5, 4.3, sat(a.age * 0.4)) + a.own) * rest
+        g.bird[i] = a }
+    // ---- leaves that let go by themselves
+    g.leaf_t -= dt
+    if g.leaf_t <= 0.0 { g.leaf_t = d.span(0.35, 1.3)
+        shake_down(mut bits, king, 13.0, 5.0, 9.0, 1, mut d) }
+    // ---- mist: everything that moves pushes it aside
+    for i in 0usize..MISTS.to_usize() { let mut m = g.mist[i]
+        m.age += dt
+        if m.age > m.life { lay_mist(mut g, i, king, 24.0, mut d)
+            continue }
+        let o = vec2(m.at.x - king.x, m.at.z - king.z)
+        let r = max(len2(o), 0.3)
+        let mut want = wind * 0.45
+        if r < 3.8 { want = want + o * ((3.8 - r) * (0.5 + 0.55 * s.ape.speed) / r) }
+        m.v = m.v + (want - m.v) * chase(1.1, dt)
+        m.at.x += m.v.x * dt
+        m.at.z += m.v.y * dt
+        g.mist[i] = m }
+    // ---- gnats
+    for i in 0..SWARMS { let k = i.to_usize()
+        let t = s.time * 0.11 + i.to_f32() * 7.0
+        let p = match i { 0 => vec2(-20.0, -31.0), 1 => vec2(-9.5, 12.2), 2 => vec2(18.0, 19.0), 3 => vec2(17.5, -25.5), 4 => vec2(5.0, -20.0), _ => vec2(-16.5, 21.5) } + vec2(sine(t), cosine(t * 0.8)) * 0.8
+        g.swarm[k] = vec4(p.x, ground(p.x, p.y) + 1.75 + 0.3 * sine(t * 1.7), p.y, 0.55 + 0.12 * (i % 3).to_f32()) } }
+fn lay_mist(mut g: Living, i: usize, king: vec3, far_: f32, mut d: Dice) {
+    let a = d.span(0.0, TAU)
+    let r = far_ * sqrt(d.span(0.03, 1.0))
+    g.mist[i] = Mist { at: vec3(king.x + sine(a) * r, 0.0, king.z + cosine(a) * r), v: vec2(0.0), size: d.span(1.7, 3.2), own: d.unit(), age: 0.0, life: d.span(7.0, 15.0) } }
+
+// ---------------------------------------------------------------- to the card
+pub fn count_wings(mut g: Living, f: Frame, first: i32) -> i32 { g.first = first
+    let mut n = 0
+    for i in 0usize..MOTHS.to_usize() { if in_sight(f, g.moth[i].at, 0.2) { n += 1 } }
+    for i in 0usize..BIRDS.to_usize() { let b = g.bird[i]
+        if b.size > 0.0 && b.age >= 0.0 && in_sight(f, b.at, 0.5) { n += 1 } }
+    g.birds = n
+    n }
+fn flier(mut l: Link, a: Flier, bird: bool) {
+    let way = dir3(a.v + vec3(0.0001, 0.0, 0.0001))
+    let up = if bird { vec3(0.0, 1.0, 0.0) } else { dir3(vec3(sine(a.own * 40.0 + a.age * 3.0) * 0.4, 1.0, cosine(a.own * 23.0 + a.age * 2.3) * 0.4)) }
+    send_four(mut l, vec4(a.at, a.size), look_turn(way, up), vec4(a.step, a.ink), vec4(lift_of(a, a.beat, bird), lift_of(a, a.was, bird), flag(bird), a.own)) }
+pub fn send_wings(g: Living, mut l: Link, f: Frame) {
+    for i in 0usize..MOTHS.to_usize() { if in_sight(f, g.moth[i].at, 0.2) { flier(mut l, g.moth[i], false) } }
+    for i in 0usize..BIRDS.to_usize() { let b = g.bird[i]
+        if b.size > 0.0 && b.age >= 0.0 && in_sight(f, b.at, 0.5) { flier(mut l, b, true) } } }
+pub fn draw_wings(g: Living, mut l: Link, mut d: Device) { d.sprites(mut l, PIPE_WING, 30, STREAM_BITS, g.first, g.birds) }
+/// Mist and gnats, behind everything else in the stream of soft things.
+pub fn count_air(mut g: Living, f: Frame, first: i32) -> i32 { g.from = first
+    g.mists = 0
+    for i in 0usize..MISTS.to_usize() { if in_sight(f, g.mist[i].at, g.mist[i].size) { g.mists += 1 } }
+    g.swarms = 0
+    for i in 0usize..SWARMS.to_usize() { let w = g.swarm[i]
+        if away(f, w.xyz) < 22.0 && in_sight(f, w.xyz, 1.5) { g.swarms += 1 } }
+    g.mists + g.swarms }
+fn away(f: Frame, p: vec3) -> f32 { let d = p - f.eye
+    sqrt(dot3(d, d)) }
+pub fn send_air(g: Living, mut l: Link, f: Frame) {
+    let ink = shade3(vec3(0.84, 0.86, 0.86))
+    for i in 0usize..MISTS.to_usize() { let m = g.mist[i]
+        if !in_sight(f, m.at, m.size) { continue }
+        let t = m.age / m.life
+        let wide = m.size * (0.8 + 0.5 * t)
+        // thin near the eye, or it would be a veil
+        let here = sine(t * PI) * 0.20 * ramp(3.0, 9.0, away(f, m.at))
+        send_four(mut l, vec4(m.at.x, ground(m.at.x, m.at.z) + wide * 0.10, m.at.z, wide), vec4(ink, here, 0.12 + 0.10 * sine(t * 9.0 + m.own * 9.0), (TORN + (i % 2usize).to_i32()).to_f32()), vec4(0.0, 0.21, 0.0, 1.5), vec4(0.0)) }
+    for i in 0usize..SWARMS.to_usize() { let w = g.swarm[i]
+        if away(f, w.xyz) < 22.0 && in_sight(f, w.xyz, 1.5) { send_four(mut l, w, vec4(i.to_f32() * 0.17, 0.75, 0.0, 0.0), vec4(0.0), vec4(0.0)) } } }
+/// Mist comes before the dust, gnats after it.
+pub fn draw_mist(g: Living, mut l: Link, mut d: Device) { d.sprites(mut l, PIPE_PUFF, 6, STREAM_SOFT, g.from, g.mists) }
+pub fn draw_gnats(g: Living, mut l: Link, mut d: Device) { d.sprites(mut l, PIPE_GNAT, 6 * 46, STREAM_SOFT, g.from + g.mists, g.swarms) }

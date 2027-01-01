@@ -12,3 +12,4 @@ glass = { path = "../glass" }
 bones = { path = "../bones" }
 stage = { path = "../stage" }
 common = { path = "../../shaders/common" }
+ground = { path = "../../shaders/ground" }

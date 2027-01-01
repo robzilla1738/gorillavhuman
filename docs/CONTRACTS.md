@@ -75,6 +75,9 @@ Effects are drawn over `TEX_SCENE`, which already has its air and its dark corne
 frame only at quality 3. Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
 
+The meadow is one thing in three layers, which all go by `worn_down` and `grows_to` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
+as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096 high, 4 by 8 cells; `packages/view/src/land/leaves.slime` paints them and `packages/land/src/cards.slime` names them.
+
 ## Effects
 
 `live_fx` hears the events of the fight and moves everything by `dt`; it needs no card, so a fight can be wound forward with it (`let_by`). `gather_fx` then fills two streams: solid bits
@@ -106,8 +109,11 @@ catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
 | the audio thread, or its program from one kind of address | the other kind of address, then silence |
 | pointer lock | the rims of the window turn the camera |
 | the browser's store | nothing is kept between visits |
+| room on the card, as in a phone | what has been painted stays at half its size (`halve` in `Device`): about 160 MB of textures instead of 400 |
 | enough time for a frame | smaller and plainer pictures, step by step (`packages/view/src/pace.slime`); phones begin low |
 | the graphics card, taken away for a while | all that lies on it is in one struct, `Card` of `packages/play`; the page fills it with zeros and Slime makes it anew, the fight waits in the pause |
+
+A target that was needed once goes with `drop_target`: as long as it is there it keeps its textures on the card, even deleted ones.
 
 At most ten textures and eleven varyings a shader: WebGL 2 promises sixteen and fifteen.
 

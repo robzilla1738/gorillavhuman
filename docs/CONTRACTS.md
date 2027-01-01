@@ -34,9 +34,11 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),
 `j` four bones u8, `w` their shares u8, `comb` snorm8×3 + sway. Instances are four vectors `a b c d`:
 
-- **People**: `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0 whole, below 0 going out) or which
-  shell of single hairs, `a.z` his size (below 0 for a head), `a.w` his seed; `b`: pattern (whole number the kind, rest chance; for a head how far single hairs stand off), sweat, mouth open 0..1,
-  lids shut 0..1 (below 0 wide open); `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float.
+- **People** come in three meshes: body, head, and hair or hat. `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0
+  whole, below 0 going out) or which shell of single hairs, `a.z` his size (below 0 for head and hair), `a.w` his seed. Body and hair: `b`: pattern (whole number the kind, rest chance; for hair
+  how far single hairs stand off), sweat; `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float. A head instead: `b`: hairline
+  (whole number the kind, rest how thick the hair is), sweat, mouth open 0..1, lids shut 0..1 (below 0 wide open); `c.x`, `d.z`, `d.w` three numbers 0..1 each: inner and outer brows raised, frown;
+  upper lip drawn up, smile, mouth wide; where he looks (x, y), lower lids up; `c.y` how long the beard is. What a mood is made of: `packages/view/src/faces.slime`.
 - **The gorilla**: `a.x` 0, his first line in the bone texture.
   The gorilla: `a.w` which shell 0..1, `b`: metres along the hair, share of the wind, how far hair stands up; `c`: dirt, flash, rage, health.
 - **Without bones**: `a.x = -1`, `b` place and size, `c` turn, `d` and `a.yzw` free.
@@ -44,7 +46,10 @@ Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfo
 Slot of a colour in `mat.w` for cloth, denim, leather, rubber (`.sheer(k)`): 0 as painted, 0.4 top, 0.6 bottom, 0.8 shoes, 1.0 extra. Paint such parts near white so the colour can multiply.
 
 The bone texture holds three rows of a matrix for each bone: lines 0 and 1 the gorilla now and a frame ago, then twice a hundred people that take turns. Texels 72..95 of a man's line are
-the turns of his bones as quaternions: people bend about a pivot, and `comb` of a body's corner is the way to it (a quarter of a metre for 1). `comb` of a face is how it moves when the mouth opens.
+the turns of his bones as quaternions: people bend about a pivot, and `comb` of a body's corner is the way to it (a quarter of a metre for 1).
+Heads are one net pulled into many faces, so a corner means the same place in each. A head's corner keeps in `j` where it lies in the first face (two numbers of 16 bits, x and y), in `w` how much it
+follows the jaw, how it goes when the lids shut, whether it is lip, how deep it lies in the mouth, in `comb.x` how old the face is. Hair is made of strips: in `w` how far across and along its strip a
+corner is, a chance, 1 for a solid mass. Which bones carry both follows from where they are (`head_shares` in `shaders/solid/src/face.slime`).
 For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for cloth how it is sewn (`SEWN_*` in `packages/folk/src/body.slime`).
 
 ## Passes

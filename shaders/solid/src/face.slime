@@ -12,9 +12,8 @@ pub struct Mood { pub open: f32, pub shut: f32, pub inner: f32, pub outer: f32, 
 pub fn three(x: f32) -> vec3 { let r = floor(x / 65536.0)
     let g = floor((x - r * 65536.0) / 256.0)
     vec3(r, g, x - r * 65536.0 - g * 256.0) * (1.0 / 255.0) }
-pub fn spot_of(j: vec4u) -> vec2 { let x = (j.x + j.y * 256u32).to_f32() * 0.0000152590219
-    let y = (j.z + j.w * 256u32).to_f32() * 0.0000152590219
-    (vec2(x, y) - vec2(0.5)) * 500.0 }
+/// The place in the first face that a corner carries: two numbers of 16 bits in four bytes `j`.
+pub fn spot_of(j: vec4) -> vec2 { (vec2(j.x + j.y * 256.0, j.z + j.w * 256.0) * 0.0000152590219 - vec2(0.5)) * 500.0 }
 /// A head hangs on head, neck and chest; how much on which follows from where a corner is. Hair goes with the head longer.
 pub fn head_shares(p: vec3, hairy: bool) -> vec4 { let y = (p.y - EYE.y) * 1000.0
     if hairy { let h = ramp(-150.0, -70.0, y)
@@ -44,22 +43,23 @@ fn face_moved(p: vec3, n: vec3, spot: vec2, carry: vec4, m: Mood) -> Moved {
     let q = vec2(abs(spot.x), spot.y)
     let upper = 1.0 - ramp(0.30, 0.70, carry.x)
     // brows and the skin over them
-    push(mut o, q, side, vec2(12.0, 20.0), vec2(14.0, 17.0), vec3(0.0, 1.0, 0.15), 6.5 * m.inner)
-    push(mut o, q, side, vec2(39.0, 20.0), vec2(16.0, 17.0), vec3(0.0, 1.0, 0.10), 6.5 * m.outer)
-    push(mut o, q, side, vec2(13.0, 15.0), vec2(13.0, 11.0), vec3(-0.62, -0.75, 0.25), 6.0 * m.frown)
-    push(mut o, q, side, vec2(36.0, 16.0), vec2(15.0, 10.0), vec3(-0.15, -0.9, 0.20), 2.6 * m.frown)
+    push(mut o, q, side, vec2(11.0, 20.0), vec2(13.0, 17.0), vec3(0.12, 1.0, 0.15), 9.0 * m.inner)
+    push(mut o, q, side, vec2(39.0, 20.0), vec2(16.0, 17.0), vec3(0.0, 1.0, 0.10), 8.0 * m.outer)
+    push(mut o, q, side, vec2(13.0, 17.0), vec2(14.0, 12.0), vec3(-0.50, -0.82, 0.28), 10.5 * m.frown)
+    push(mut o, q, side, vec2(35.0, 18.0), vec2(15.0, 11.0), vec3(-0.15, -0.9, 0.22), 4.5 * m.frown)
     // wings of the nose and the upper lip: a snarl
-    push(mut o, q, side, vec2(17.0, -45.0), vec2(10.0, 12.0), vec3(0.25, 0.85, 0.20), 4.0 * m.snarl * upper)
-    push(mut o, q, side, vec2(13.0, -63.0), vec2(15.0, 11.0), vec3(0.10, 0.95, 0.15), 6.5 * m.snarl * upper)
+    push(mut o, q, side, vec2(17.0, -45.0), vec2(10.0, 12.0), vec3(0.25, 0.85, 0.20), 5.5 * m.snarl * upper)
+    push(mut o, q, side, vec2(13.0, -63.0), vec2(15.0, 11.0), vec3(0.10, 0.95, 0.15), 8.0 * m.snarl * upper)
     // the corners of the mouth, and what they push before them
-    push(mut o, q, side, vec2(27.0, -70.0), vec2(17.0, 15.0), vec3(0.72, 0.62, -0.28), 10.0 * m.smile)
-    push(mut o, q, side, vec2(36.0, -33.0), vec2(17.0, 15.0), vec3(0.20, 0.60, 0.75), 5.5 * (m.smile + 0.45 * m.squint + 0.35 * m.snarl))
+    push(mut o, q, side, vec2(27.0, -70.0), vec2(17.0, 15.0), vec3(0.72, 0.62, -0.28), 11.5 * m.smile)
+    push(mut o, q, side, vec2(36.0, -33.0), vec2(17.0, 15.0), vec3(0.20, 0.60, 0.75), 6.5 * (m.smile + 0.50 * m.squint + 0.45 * m.snarl))
+    push(mut o, q, side, vec2(8.0, -65.0), vec2(16.0, 8.0), vec3(0.0, 1.0, -0.20), 3.6 * m.smile * upper)
     push(mut o, q, side, vec2(28.0, -72.0), vec2(17.0, 15.0), vec3(0.85, -0.50, -0.15), 8.5 * m.wide)
-    push(mut o, q, side, vec2(12.0, -84.0), vec2(18.0, 10.0), vec3(0.0, -1.0, 0.0), 5.0 * m.wide * (1.0 - upper))
+    push(mut o, q, side, vec2(12.0, -84.0), vec2(18.0, 10.0), vec3(0.0, -1.0, 0.0), 8.0 * m.wide * (1.0 - upper))
     // an open mouth pulls its corners together
     push(mut o, q, side, vec2(26.0, -72.0), vec2(12.0, 14.0), vec3(-0.9, 0.0, 0.35), 4.5 * m.open)
     // the jaw turns about its hinge before the ear
-    let a = 0.42 * m.open * carry.x
+    let a = 0.36 * m.open * carry.x
     if a > 0.0001 { let h = vec3(0.0, EYE.y - 0.014, 0.010)
         let r = o.at - h
         let c = cos(a)
@@ -156,6 +156,12 @@ pub fn lines(q: vec2, age: f32, raised: f32, frown: f32, smile: f32, snarl: f32,
     let crow = (smile * 0.9 + old * 0.5) * ramp(47.0, 53.0, x) * ramp(68.0, 60.0, x) * ramp(17.0, 9.0, abs(y + 1.0))
     if crow > 0.01 { let a = atan2(y + 1.0, x - 38.0)
         s.y = s.y + groove(a * 7.5 + wave.x * 1.5) * crow }
+    // the fold from the wing of the nose round the mouth, the cheek full above it
+    let cheek = sat(smile * 0.9 + snarl * 0.8 + old * 0.35)
+    if cheek > 0.01 && x > 13.0 && x < 46.0 && y < -38.0 && y > -88.0 { let t = (-40.0 - y) * 0.0286
+        let d = (x - 17.5 - 17.0 * pow(max(t, 0.0), 0.75)) * 0.40
+        let k = exp(0.0 - d * d) * cheek * ramp(0.0, 0.22, t) * ramp(1.35, 0.9, t)
+        s = s + vec2(q.x / max(x, 0.1), 0.55) * (k * (if d > 0.0 { 1.3 } else { 0.5 }) * (0.0 - d) * 1.9 - k * 0.55) }
     let bunny = snarl * ramp(13.0, 7.0, x) * ramp(-22.0, -14.0, y) * ramp(6.0, 0.0, y)
     if bunny > 0.01 { s.y = s.y + groove((y + x * 0.6) * 0.9) * bunny }
     s }

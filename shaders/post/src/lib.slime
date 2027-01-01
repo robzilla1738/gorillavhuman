@@ -452,7 +452,9 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
         let w = mix(0.14, 0.0 - room * k.a.w, ramp(1.0, 6.0, here.y))
         c = untamed(clamp((t0 + (ta + tb + td + te) * w) * (1.0 / (1.0 + 4.0 * w)), vec3(0.0), vec3(0.999)), expo)
     }
-    if n > 0 { let m = way.sample_level(near, v.uv, 0.0).xy * f.lens.z
+    // the map of movement is read a little to the side, each pixel elsewhere, so that its squares have no edges
+    if n > 0 { let aside = vec2(grain(v.clip.xy, f.jitter.z) - 0.5, grain(v.clip.yx + vec2(17.0, 5.0), f.jitter.z) - 0.5) * 16.0
+        let m = way.sample_level(near, v.uv + aside * px, 0.0).xy * f.lens.z
         let long = sqrt(dot(m * f.full.xy, m * f.full.xy))
         if long > 1.5 {
             // never longer than a twentieth of the picture

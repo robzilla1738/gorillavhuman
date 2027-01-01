@@ -84,7 +84,9 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     // a fine grain in the edge: the sward ends blade by blade
     let crumb = grit.sample(soft, p * 1.37)
     let bare = sat((worn + (crumb.x - 0.5) * 0.70 + (crumb.w - 0.5) * 0.40 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5 + 0.01) * 1.0)
-    let leaves = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9) * (1.0 - 0.75 * sat(t.z * 2.0))
+    // leaves lie thick under trees, and the wind has swept a few together in the open
+    let swept = ramp(0.55, 0.72, tuft.w * 0.55 + close_.z * 0.45 + (crumb.y - 0.5) * 0.25) * 0.60 * bare
+    let leaves = max(ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9), swept) * (1.0 - 0.75 * sat(t.z * 2.0))
     let mossy = ramp(0.52, 0.78, place.z * 0.42 + place.w * 0.55 + (broad.y - 0.5) * 0.9 + (close_.x - 0.5) * 0.35) * (1.0 - sat(t.z * 2.0 + t.x * 0.4))
     let w0 = bare * (1.0 - 0.6 * leaves)
     let w1 = leaves * (1.0 - 0.7 * mossy)
@@ -109,6 +111,8 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let a = s0.a * w.x + s1.a * w.y + s2.a * w.z + s3.a * w.w
     let b = s0.b * w.x + s1.b * w.y + s2.b * w.z + s3.b * w.w
     let mut ink = a.xyz * (0.72 + 0.56 * broad.x)
+    // earth dries in patches, and where many feet went it is pale and hard
+    ink = ink * (1.0 + w.x * (0.55 * (close_.x - 0.5) + 0.70 * (tuft.y - 0.5)))
     // the grass of the meadow is not one green, and where no tufts are drawn any more the ground takes on their colour
     let green_ = meadow_tint(broad, close_)
     let tint = green_.xyz * (vec3(1.0) + vec3(0.24, 0.12, 0.06) * green_.w) * mix3(vec3(1.0), vec3(1.02, 0.78, 0.80), sat(place.x * 1.3))

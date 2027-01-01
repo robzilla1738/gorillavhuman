@@ -100,8 +100,8 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let deep = sat(tall * 3.2)
     Blade { clip: f.view * vec4(at, 1.0), at: at, n: n, ink: ink, light: vec3(mix(mix(0.55, 0.16, deep), 1.0, sat(t * 1.15)) * (1.0 - 0.45 * place.w), 0.9 - 0.5 * dead, u),
         now: screen_of(f.still, at), was: screen_of(f.before, was) } }
-/// Light on grass: `ink` its colour, `low` how much sky it sees, `thin` how much light comes through.
-fn on_grass(f: Frame, at: vec3, n: vec3, ink: vec3, low: f32, thin: f32, away: f32, eye: vec3, shade: depth_texture2d, tap: comparison_sampler) -> Lit {
+/// Light on grass: `ink` its colour, `low` how much sky it sees, `thin` how much light comes through, `shine` how much it gleams.
+fn on_grass(f: Frame, at: vec3, n: vec3, ink: vec3, low: f32, thin: f32, shine: f32, away: f32, eye: vec3, shade: depth_texture2d, tap: comparison_sampler) -> Lit {
     let sun = sunlit_once(f, at + f.sun.xyz * 0.06, shade, tap)
     let l = f.sun.xyz
     let nl = dot(n, l)
@@ -110,7 +110,7 @@ fn on_grass(f: Frame, at: vec3, n: vec3, ink: vec3, low: f32, thin: f32, away: f
     let body = ink * (sat(nl * 0.8 + 0.2) * 0.3183) + through * ((0.10 + 0.35 * sat(0.3 - nl) + 0.80 * ahead) * thin * 0.3183)
     let h = unit(l + eye)
     // the shine of a single blade is lost among many
-    let gloss = pow(sat(dot(n, h)), 22.0) * (0.07 - 0.055 * ramp(4.0, 20.0, away)) * sat(nl * 2.0 + 0.3)
+    let gloss = pow(sat(dot(n, h)), 22.0) * shine * (1.0 - 0.75 * ramp(4.0, 20.0, away)) * sat(nl * 2.0 + 0.3)
     Lit { direct: (body + vec3(gloss * low)) * f.sun_ink.xyz * (sun * (0.20 + 0.80 * low)),
         soft: (around(f, n) * ink + around(f, vec3(0.0, 1.0, 0.0)) * through * 0.18) * (low * shelter(at)) } }
 @gpu(fragment)
@@ -121,7 +121,7 @@ pub fn green(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: d
     // close by a blade shows its rib and its veins
     let near = ramp(4.0, 1.5, away)
     let ink = v.ink * (1.0 + near * (0.30 * ramp(0.22, 0.06, abs(v.light.z)) + 0.10 * sin(v.light.z * 24.0) - 0.06))
-    let l = on_grass(f, v.at, n, ink, v.light.x, v.light.y, away, to * (1.0 / away), shade, tap)
+    let l = on_grass(f, v.at, n, ink, v.light.x, v.light.y, 0.045, away, to * (1.0 / away), shade, tap)
     paint(l.direct, l.soft, n, v.now, v.was) }
 
 // ---------------------------------------------------------------- tufts
@@ -200,5 +200,6 @@ pub fn sward(v: Tuft, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
     let n = unit(v.n)
-    let l = on_grass(f, v.at, n, c.xyz * v.ink, v.low, 0.85, away, to * (1.0 / away), shade, tap)
+    // a whole tuft never gleams at once, only its lightest blades
+    let l = on_grass(f, v.at, n, c.xyz * v.ink, v.low, 0.85, 0.004 + 0.10 * c.y, away, to * (1.0 / away), shade, tap)
     paint(l.direct, l.soft, n, v.now, v.was) }

@@ -144,9 +144,10 @@ fn sun_on(f: Frame, p: vec3, shade: depth_texture2d, tap: comparison_sampler) ->
     let u = vec3(0.021, 0.034, 0.017)
     let q = p + f.sun.xyz * 0.16
     (sunlit_once(f, q + u, shade, tap) + sunlit_once(f, q - u, shade, tap)) * 0.5 }
-/// Light on one leaf: `thin` lets it through, yellower and greener than what it throws back; `gloss` is its wax.
+/// Light on one leaf: `thin` lets it through, yellower and greener than what it throws back; `gloss` is its wax. Without any it is a mass of leaves that
+/// point every way, which does not glare against the sun.
 fn on_leaf(f: Frame, ink: vec3, n: vec3, p: vec3, v: vec3, thin: f32, gloss: f32, open: f32, sun: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
-    lit_leaf(f, ink, (ink * vec3(1.9, 1.55, 0.42) + vec3(0.010, 0.013, 0.0)) * thin, n, 0.66 - 0.30 * gloss, 0.012 + 0.030 * gloss, open, p, v, sun, sky, soft) }
+    lit_leaf(f, ink, (ink * vec3(1.9, 1.55, 0.42) + vec3(0.010, 0.013, 0.0)) * thin, n, 0.66 - 0.30 * gloss + 0.33 * ramp(0.35, 0.05, gloss), 0.012 + 0.030 * gloss, open, p, v, sun, sky, soft) }
 /// What the sheet of leaves shows at `uv`. Its alpha is made ready to be held against a half: near by the edge of a leaf is sharp; where leaves are
 /// smaller than a pixel chance decides, so that a crown keeps its gaps and its soft rim.
 fn cut(t: texture2d<f32>, soft: sampler, uv: vec2, dx: vec2, dy: vec2, spin: f32) -> vec4 {

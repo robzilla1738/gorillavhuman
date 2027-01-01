@@ -55,8 +55,8 @@ pub fn forest_seen(p: vec3, d: vec3) -> f32 {
     let far_ = sqrt(max(b * b - q.x * q.x - q.y * q.y + 2900.0, 1.0)) - b
     let at = q + u * far_
     let a = atan2(at.x, at.y)
-    // lower than they are: a puddle that shows some sky looks like one
-    let crowns = 9.5 + 3.2 * sin(a * 7.0 + 1.0) + 2.4 * sin(a * 17.0) + 1.4 * sin(a * 41.0 + 2.0) + 0.8 * sin(a * 97.0)
+    // tall crowns and deep gaps between them: a puddle shows both wood and sky
+    let crowns = 12.0 + 6.0 * sin(a * 7.0 + 1.0) + 4.0 * sin(a * 17.0) + 2.4 * sin(a * 41.0 + 2.0) + 1.4 * sin(a * 97.0)
     let top = crowns + (4.0 - crowns) * valley(at, 54.0)
     1.0 - clamp((p.y + d.y / l * far_ - top) * 0.5 + 0.5, 0.0, 1.0) }
 /// What the wind does to something that stands at `p`, as a push along the ground: long waves that wander over the meadow, and a flutter in them.

@@ -139,7 +139,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let share = sat(v.how.w * 1.25 - 0.18 + (k.own - 0.5) * 0.35 * sat(v.how.w * 4.0)) * 0.90
     let gray = if fract(r.x * 13.7 + r.y * 5.1) < share { 1.0 } else { 0.0 }
     let white = mix(gray, share, fine * 0.8)
-    let mut ink = v.ink.xyz * (0.55 + 0.9 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
+    let mut ink = v.ink.xyz * (0.40 + 0.72 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
     ink = mix3(ink, vec3(0.108, 0.112, 0.120) * (0.35 + 1.25 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     if v.state.x > 0.0 { let soil = v.state.x * ramp(0.35, 0.75, value3(v.root * 9.0) + 0.25 * k.own)
         ink = mix3(ink, vec3(0.085, 0.055, 0.032) * (0.6 + 0.8 * r.x), soil * 0.8) }
@@ -169,7 +169,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
     let soft = (around(f, up) * (ink * (open * 0.95)) + around(f, toward) * ((0.014 + 0.050 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
-    paint(direct, soft + struck * (0.9 * part), n, v.now, v.was)
+    paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), n, v.now, v.was)
 }
 
 /// For the shadow maps: the skin, swollen to about where the hair ends.
@@ -183,7 +183,7 @@ pub fn bare(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: t
     let rest = unfold(v.n)
     let s = stand(v.p, rest, v.comb.xyz, v.j, v.w, v.a, v.b, v.c, bones)
     // below hair it gives way a little: the pelt is coarser and would let it through in a fold
-    let at = s.at - unit(s.n) * min(v.mat.y * LONG * 0.40, 0.022)
+    let at = s.at - unit(s.n) * (clamp(v.mat.y * LONG * 0.40 - 0.005, 0.0, 0.022) * v.mat.z)
     Skin { clip: f.view * vec4(at, 1.0), at: at, n: s.n, ink: vec4(lin(v.ink.xyz), v.ink.w), mat: vec4(floor(v.mat.x * 255.0 + 0.5), v.mat.y, v.mat.z, v.mat.w), rest: v.p, side: rest, comb: s.comb,
         now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: v.a, look: v.c }
 }
@@ -219,6 +219,7 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         n = unit(n - (b.xyz - n * dot(b.xyz, n)) * 0.55)
         m.n = n
         m.ink = v.ink.xyz * (mix(0.70, 1.10, b.w) * mix(1.0, 0.40, under))
+        if v.look.x > 0.0 { m.ink = mix3(m.ink, vec3(0.085, 0.055, 0.032), v.look.x * 0.7 * ramp(0.35, 0.75, value3(v.rest * 9.0) + 0.3 * (1.0 - b.w))) }
         m.rough = mix(0.68, 0.55, b.w) + 0.3 * under
         m.shine = 0.024
         m.open = v.ink.w * mix(0.50, 1.0, b.w) * mix(1.0, 0.25, under)
@@ -235,7 +236,7 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         let iris = 1.0 - ramp(0.56, 0.62, r)
         let pupil = 1.0 - ramp(0.20, 0.25, r)
         let ray = value2(vec2(atan2(v.side.x, v.side.y) * 9.0, r * 4.0))
-        m.ink = mix3(vec3(0.045, 0.026, 0.018), mix3(vec3(0.050, 0.021, 0.007), vec3(0.125, 0.056, 0.018), ray * ramp(0.60, 0.25, r)), iris) * (1.0 - pupil)
+        m.ink = mix3(vec3(0.045, 0.026, 0.018), mix3(vec3(0.060, 0.025, 0.008), vec3(0.155, 0.070, 0.022), ray * ramp(0.60, 0.25, r)), iris) * (1.0 - pupil)
         m.ink = m.ink * mix(0.35, 1.0, ramp(0.50, -0.25, v.side.y))
         m.rough = 0.06
         m.shine = 0.04
@@ -249,7 +250,7 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         direct = direct + f.sun_ink.xyz * (sun * coat * 0.10 * pow(sat(dot(n, h)), 90.0) * sat(dot(n, f.sun.xyz) * 4.0)) }
     let mut glow = v.look.y * 0.5 * vec3(1.0, 0.82, 0.62)
     // the sky in a wet eye, which the brow would keep out: a spark of it is what makes him look alive
-    if class < 7.5 { let h = unit(eye * 2.0 + vec3(0.0, 0.80, 0.0) + f.right.xyz * 0.30)
-        glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, h)), 420.0) * 0.9) }
+    if class < 7.5 { let h = unit(eye * 3.0 + vec3(0.0, 0.55, 0.0) + f.right.xyz * 0.40)
+        glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, h)), 150.0) * 0.8) }
     paint(direct, r.soft + glow, n, v.now, v.was)
 }

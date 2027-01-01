@@ -219,6 +219,9 @@ pub fn tip(mut g: Sim, mut s: Stage, way: vec2, free: f32) { if g.place[0].step 
             let x = dot2(e, d)
             if x > 1.5 && x < REACH_UP + 1.0 && abs(cross2(d, e)) < 2.3 { v += 1.0 } }
         if len2(p + d * REACH_UP) > MEADOW - 1.0 { v -= 9.0 }
+        // not on the gorilla, or where it is about to land
+        let e = (if g.king.act == G_LEAP { g.king.leap_to } else { g.king.pos }) - p
+        if dot2(e, d) > 1.0 && dot2(e, d) < REACH_UP + 3.0 && abs(cross2(d, e)) < 3.6 { v -= 60.0 }
         for w in 0usize..WALLS { if w == W_TOWER_ || g.wall[w].r <= 0.0 { continue }
             let e = on_wall(g.wall[w], p + d * 5.5) - p
             let x = dot2(e, d)

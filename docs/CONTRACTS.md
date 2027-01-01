@@ -124,7 +124,10 @@ merry-go-round and the truck sound, `blows` everything that strikes. A new event
 
 The crowd, the wood and the music are the bed, and the bed makes way: `world_tick` and `tune` in `packages/speaker/src/lib.slime` turn it down while he roars, for an instant at each heavy blow, and the more the
 hotter the fight is. Two silences are kept free on purpose: the one before both fists come down, and the one after something too large to shout at. What is near is dry and full, what is far is thin, dull and
-wet (`place`). @LOUD@
+wet (`place`). Measured over four whole fights, rendered without a
+browser from what the game told the speaker: -15 to -16.5 LUFS by the gated meter of EBU R 128, true peaks under -1 dB, the quiet tenth near -21; a strong hit stands 8 to 10 dB out of the quarter second
+before it, a slam or a landing 12 to 22, a full roar 4 to 9 dB out of the second and a half before it; the music lies 12 dB under all the rest. For small speakers every heavy blow has a part between 150 and
+400 Hz as well. Whoever adds a sound should keep those distances, rather than turn things up.
 
 ## Budgets (a middling laptop, 1080p, 60 frames)
 

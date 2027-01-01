@@ -114,6 +114,15 @@ fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
     if c.still > 0.35 && (c.high.x > 0.5 || falls || comes) { let to = if c.high.x > 0.5 && !falls { vec2(0.0) } else if falls { vec2(tower.at.x, tower.at.z) + qrot(tower.turn, vec3(0.0, 5.0, 0.0)).xz } else { vec2(truck.at.x, truck.at.z) }
         let off = wrap_angle(atan2(to.x - king.x, to.y - king.y) - c.yaw)
         if abs(off) > 0.30 { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.35, 0.8, c.still) * (if falls { 2.6 } else { 1.7 }) * dt) } }
+    // and when hardly anybody is left, to the nearest of them
+    if s.standing > 0 && s.standing <= 3 && c.still > 0.5 && s.over == 0 { let mut near_ = 99.0
+        let mut off = 0.0
+        for k in 0..FOLK { if s.man[k.to_usize()].doing == S_OUT { continue }
+            let p = s.man_at[(k * H_BONES + H_CHEST).to_usize()] - s.ape.at
+            let l = sqrt(p.x * p.x + p.z * p.z)
+            if l < near_ { near_ = l
+                off = wrap_angle(atan2(p.x, p.z) - c.yaw) } }
+        if abs(off) > 0.40 { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.5, 1.1, c.still) * 1.7 * dt) } }
     // with its back to a wall it goes round to where there is room
     if c.still > 0.4 && c.clear < 4.0 && c.high.x < 0.3 { c.yaw = wrap_angle(c.yaw + freer(s.site, vec3(c.x.x, c.y.x + OVER, c.z.x), c.yaw, c.pitch) * ramp(4.0, 2.0, c.clear) * 1.3 * dt) } }
 /// To which side there is more room behind: 1 where headings grow, -1 the other way, 0 if it makes no difference.

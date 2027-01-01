@@ -189,7 +189,7 @@ pub fn lay_puff(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8
     let dry = 1.0 - 0.85 * pool_at(grit, soft, a.xz) * ramp(1.2, 0.4, a.y)
     // between the eye and him it is thinner, or nobody would see what he does
     let o2 = a.xyz - f.hero.xyz
-    let lets = 1.0 - 0.55 * ramp(-0.3, -1.2, dot(o2, f.front.xyz)) * ramp(2.2, 0.7, abs(dot(o2, f.right.xyz)))
+    let lets = 1.0 - 0.72 * ramp(0.2, -0.9, dot(o2, f.front.xyz)) * ramp(2.6, 0.9, abs(dot(o2, f.right.xyz)))
     // dust throws light on, far more of it ahead than back
     let ahead = sq(sq(sat(0.0 - l.z)))
     let glow = haze_to(f, at)
@@ -223,7 +223,7 @@ pub fn puff(v: Puff, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     for i in 0..3 { sun = sun + sun_at(vec4(v.spot.xyz + v.along * (deep + i.to_f32() * 0.3), v.spot.w), shade, tap) * 0.3333 }
     // little of the sky gets down to its foot
     let low = 0.45 + 0.55 * sat(v.way.z * 0.9)
-    let light = v.sun * (sun * side * sqrt(side) * (1.0 + 0.5 * (curl - 0.5))) + v.sky * ((0.10 + 0.90 * from_side(a, b, v.top)) * low)
+    let light = v.sun * (sun * side * sqrt(side) * (1.0 + 0.9 * (curl - 0.5)) * (0.25 + 0.75 * low)) + v.sky * ((0.10 + 0.90 * from_side(a, b, v.top)) * low)
     Veil { ink: vec4(light * v.haze.w + v.haze.xyz, alpha), way: vec4(v.way.xy, 4.0, alpha) } }
 
 @copy

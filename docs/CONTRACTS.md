@@ -94,7 +94,7 @@ as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096
 
 The crowd, the wood and the music are the bed, and the bed makes way: `world_tick` and `tune` in `packages/speaker/src/lib.slime` turn it down while he roars, for an instant at each heavy blow, and the more the
 hotter the fight is. Measured over a minute of a real fight: a strong hit stands 9 dB out of the quarter second before it, with its weight below 120 Hz and a click above 2 kHz; a full roar 8 to 10 dB out of
-the second and a half before it and about 15 dB over the bed. The middle of a fight lies near -17 LUFS, its quiet tenth near -23. Whoever adds a sound should keep those distances, rather than turn things up.
+the second and a half before it, and 12 to 19 dB over the bed. The middle of a fight lies near -17 LUFS, its quiet tenth near -23. Whoever adds a sound should keep those distances, rather than turn things up.
 
 ## Budgets (a middling laptop, 1080p, 60 frames)
 

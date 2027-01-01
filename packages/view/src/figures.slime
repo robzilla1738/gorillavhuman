@@ -245,7 +245,8 @@ fn mesh_of(o: Dress, part: i32, level: i32, main_: bool) -> i32 {
         3 => if o.beard < 0.6 || level > 1 || !main_ || o.head == 2 || o.head == 6 { return -1 } else { BEARD },
         _ => { let c = if o.cut >= C_BRIM { o.cut - 2 } else { o.cut }
             if c >= BEARD && o.cut < C_BRIM { return -1 } else if !main_ { if level < LEVELS - 1 { SHADE_HAIRS[c.to_usize()] } else { LAST_HAIRS[c.to_usize()] } } else if level < 2 { c } else { FAR_HAIRS[c.to_usize()] } } }
-    k * LEVELS + level }
+    // the shortest hair is thin strips that are soon gone: of it a finer level stays longer
+    k * LEVELS + (if part == 2 && main_ && level > 1 && (k == C_CROP || k == C_PIXIE) { level - 1 } else { level }) }
 fn mesh_at(d: Device, part: i32, m: i32) -> i32 { let k = m / LEVELS
     let mut want = m % LEVELS
     if want == LEVELS - 1 { let id = MESH_LAST + k + (if part == 0 { 0 } else if part == 1 { 16 } else { 30 })

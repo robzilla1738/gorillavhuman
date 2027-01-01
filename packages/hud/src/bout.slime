@@ -310,8 +310,10 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     if want == 0 { return }
     let u = p.u
     let t = o.ask_since
-    let a = ramp(0.0, 0.15, t) * (if want == B_GRAB { ramp(3.0, 2.4, t) } else { 1.0 })
+    let a = ramp(0.0, 0.15, t) * (if want == B_GRAB { ramp(4.4, 3.9, t) } else { 1.0 })
     if a <= 0.0 { return }
+    // with somebody in its fist there are two things to do, told one after the other
+    let swing = want == B_GRAB && t < 1.7
     let high = 30.0 * u
     let y = if p.narrow { UNDER_BAR * u } else if p.low { p.h - 62.0 * u } else { p.h - 88.0 * u }
     let urgent = want == B_SHAKE
@@ -321,14 +323,14 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     w.fat = -1.0
     w.alpha = a
     k.begin()
-    k.add(if want == B_SHAKE { "SHAKE THEM OFF" } else if want == B_ROAR { "ROAR: RAMPAGE" } else { "THROW" })
+    k.add(if want == B_SHAKE { "SHAKE THEM OFF" } else if want == B_ROAR { "ROAR: RAMPAGE" } else if swing { "SWING IT ROUND" } else { "THROW" })
     let wide = k.width(w)
     // how wide the sign before it is depends on the hand: a key as wide as it is high does for all
     let lead = if b.hand == HAND_TOUCH { 0.0 } else { high + 12.0 * u }
     let x = p.w * 0.5 - (wide + lead) * 0.5
     let grow = 1.0 + 0.10 * pulse_ * (if urgent { 1.0 } else { 0.5 }) + 0.5 * ramp(0.16, 0.0, t)
     let _ = k.say(x + lead, y, w)
-    if lead > 0.0 { let _ = press_sign(mut k, b, want, x + high * 0.5 * (1.0 - grow), y, high * grow, a) }
+    if lead > 0.0 { let _ = press_sign(mut k, b, if swing { B_SWIPE } else { want }, x + high * 0.5 * (1.0 - grow), y, high * grow, a) }
 }
 /// What he has done by himself needs no hint, now or on another day (`known`: a bit each, kept between visits). The others come one after the other.
 const HINTS: i32 = 7

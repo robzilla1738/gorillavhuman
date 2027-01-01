@@ -221,7 +221,7 @@ pub fn finish_head(mut s: Shape, from: Mark, f: Face, h: Mop, seed: u32, loose: 
             all[3usize] = (1.0 - n) * (1.0 - t)
             all[2usize] = (1.0 - n) * t }
         write_bones(mut s, i, p, all, false) }
-    thin_out(mut s, from, loose, 0.55)
+    thin_out(mut s, from, loose, 0.35)
 }
 /// Eyes and teeth, behind the lids and the lips.
 pub fn eyes_and_teeth(mut s: Shape) {

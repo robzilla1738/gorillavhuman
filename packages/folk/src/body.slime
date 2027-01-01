@@ -58,7 +58,8 @@ fn arm(mut c: Clay, b: Build, g: Glaze) {
     c.add(egg(vec3(0.418, 1.180, -0.018), vec3(0.036, 0.060, 0.036) * k).turned(0.0, 0.0, 0.66).melt(0.025), g.on(H_FOREARM))
     c.twin = was
 }
-/// Both sleeves, `to` metres long, with `e` of room that grows to `wide` at the end. The end is open when it stands off the arm.
+/// Both sleeves, `to` metres long, with `e` of room that grows to `wide` at the end. Its end is a flat ring round the arm, which
+/// `finish_body` makes as dark as the inside of a sleeve.
 fn sleeves(mut c: Clay, b: Build, g: Glaze, e: f32, to: f32, wide: f32) {
     c.twin = true
     let h = g.on(H_ARM)
@@ -71,9 +72,6 @@ fn sleeves(mut c: Clay, b: Build, g: Glaze, e: f32, to: f32, wide: f32) {
     c.add(tube(some).melt(0.035), h.chained(2, 2))
     let at = arm_at(b, to)
     c.cut(brick(at.xyz + ARM_WAY * 0.100, vec3(0.13, 0.100, 0.13), 0.002).along(ARM_WAY))
-    let in_ = arm_at(b, to - 0.045)
-    let out = arm_at(b, to + 0.05)
-    if wide > 0.008 { c.cut(limb(in_.xyz, out.xyz, in_.w + wide * 0.35, out.w + wide * 0.75)) }
     c.twin = false
 }
 /// A band round the arm between two places on it.
@@ -109,7 +107,6 @@ fn trousers(mut c: Clay, b: Build, g: Glaze, f: Fall) {
     if f.low < 0.4 { c.add(tube([vec4(0.088, 0.92, -0.002, 0.099 * b.thigh + f.thigh * 0.5), vec4(0.094, 0.80, 0.002, 0.091 * b.thigh + f.thigh), vec4(0.100, 0.66, 0.006, 0.075 * b.thigh + f.thigh), vec4(0.105, 0.52, 0.010, 0.060 * b.calf + f.knee), vec4(0.107, 0.40, -0.004, shin + blend(f.knee, f.hem, 0.35)), vec4(0.109, 0.22, -0.014, blend(shin, 0.048, 0.7) + blend(f.knee, f.hem, 0.7)), vec4(0.110, 0.10, -0.012, 0.045 + f.hem), vec4(0.110, 0.0, -0.004, 0.048 + f.hem)]).oval(0.98, 1.05, vec3(0.0, 0.0, 1.0)).melt(0.02), g.on(H_THIGH).chained(2, 2)) }
     else { c.add(tube([vec4(0.088, 0.92, -0.002, 0.099 * b.thigh + f.thigh * 0.5), vec4(0.096, 0.80, 0.002, 0.091 * b.thigh + f.thigh), vec4(0.105, 0.66, 0.006, 0.077 * b.thigh + f.hem), vec4(0.109, f.low - 0.04, 0.008, 0.064 * b.thigh + f.hem * 1.2)]).oval(1.0, 1.05, vec3(0.0, 0.0, 1.0)).melt(0.02), g.on(H_THIGH)) }
     c.cut(half(vec3(0.11, f.low, 0.0), vec3(0.0, 1.0, if f.low < 0.4 { -0.16 } else { 0.0 })))
-    if f.low >= 0.4 { c.cut(tube([vec4(0.105, f.low + 0.045, 0.006, 0.062 * b.thigh), vec4(0.109, f.low - 0.06, 0.008, 0.058 * b.thigh + f.hem)])) } else { c.cut(tube([vec4(0.110, f.low + 0.050, -0.010, 0.036 + f.hem), vec4(0.110, f.low - 0.06, -0.004, 0.040 + f.hem)])) }
     c.twin = false
     c.close(0.0)
 }
@@ -272,9 +269,15 @@ fn finish_body(mut s: Shape, from: Mark, k: Cloth, seed: u32, loose: f32) {
     w.shade(mut s, 10, 0.0085)
     for i in 0usize..w.of.len() { let c = (from.corner.to_usize() + i) * 9usize + 5usize
         let m = (s.corners[c] & 255u32).to_i32()
-        if m == M_CLOTH || m == M_DENIM { s.corners[c] = (s.corners[c] & 0xffff00ffu32) | (byte(edge[w.of[i].to_usize()] * 12.0) << 8u32) } }
+        if m != M_CLOTH && m != M_DENIM { continue }
+        let e = edge[w.of[i].to_usize()]
+        s.corners[c] = (s.corners[c] & 0xffff00ffu32) | (byte(e * 12.0) << 8u32)
+        // where a piece ends one looks up into the dark
+        let n = s.way(from.corner + i.to_i32())
+        let down = if abs(s.at(from.corner + i.to_i32()).x) > 0.2 && w.bone[w.of[i].to_usize()] >= H_ARM && w.bone[w.of[i].to_usize()] < H_THIGH { dot3(vec3(abs(n.x), n.y, n.z), ARM_WAY) } else { 0.0 - n.y }
+        if e < 0.006 && down > 0.75 { s.corners[c - 1usize] = (s.corners[c - 1usize] & 0xffffffu32) | (40u32 << 24u32) } }
     hang_body(w, mut s)
-    thin_out(mut s, from, loose, 0.75)
+    thin_out(mut s, from, loose, 0.35)
 }
 /// Creases of shorts, for one leg.
 fn short_creases(mut all: Vec<Crease>, seed: u32, loose: f32) { let mut d = dice(seed)
@@ -504,9 +507,9 @@ pub fn make_body(k: i32, mut s: Shape) {
             rim(mut c, knit, r, 0.0065, 0.0120, 0.012)
             c.close(0.0) } }
     c.fire(mut s, 90000)
-    finish_body(mut s, m, f, k.to_u32() * 3u32 + 5u32, 0.0026)
-    hands(mut s, skin, b.hand, if k < MEN { 1.0 } else { 0.94 }, 0.0011)
-    shoes(mut s, foot, if k < MEN { 1.0 } else { 0.92 }, 0.0017)
+    finish_body(mut s, m, f, k.to_u32() * 3u32 + 5u32, 0.0030)
+    hands(mut s, skin, b.hand, if k < MEN { 1.0 } else { 0.94 }, 0.0017)
+    shoes(mut s, foot, if k < MEN { 1.0 } else { 0.92 }, 0.0020)
 }
 fn socks(mut c: Clay, b: Build, high: f32) { let g = glaze(0xe6e2d8u32, M_CLOTH, H_SHIN).glossy(SEWN_KNIT)
     c.twin = true

@@ -168,7 +168,7 @@ impl Band {
         if k % 8 == 0 { let from = [0.0, 0.10, 0.24, 0.38, 0.52, 0.72]
             for i in 0usize..6usize { self.part[i] = smooth((h - from[i]) / 0.12 + (if i == 0usize { 1.0 } else { 0.0 })) } }
         let p = self.part
-        if k == 0 { self.note(BASS, 0.0, 38.0 + root.to_f32(), 15.5 * s, 0.15 + 0.13 * p[2], 0.0, 0.2)
+        if k == 0 { self.note(BASS, 0.0, 38.0 + root.to_f32(), 15.5 * s, 0.10 + 0.16 * p[2], 0.0, 0.2)
             self.note(STRINGS, 0.0, 38.0 + root.to_f32(), 16.0 * s, 0.10 + 0.10 * p[1], -0.3, 0.5) }
         // a heart that beats before anything happens
         if p[1] < 0.5 { if k == 0 { self.big(0.42) }
@@ -270,7 +270,7 @@ fn play(mut t: Tone, mut x: [f32; 64], mut z: u32) {
     let on = t.age < t.long
     let up = match t.kind { BRASS => 0.045, STRINGS => 0.26, SHORT => 0.004, CHOIR => 0.32, FLUTE => 0.055, _ => 0.12 }
     let down = match t.kind { BRASS => 0.10, STRINGS => 0.40, SHORT => 0.07, CHOIR => 0.5, FLUTE => 0.10, _ => 0.35 }
-    let want = if !on { 0.0 } else if t.kind == SHORT { exp(0.0 - t.age * 7.0) } else if t.kind == BRASS { 0.78 + 0.22 * exp(0.0 - t.age * 5.0) } else if t.kind == STRINGS || t.kind == CHOIR { 0.55 + 0.45 * sine(sat(t.age / t.long) * PI) } else { 1.0 }
+    let want = if !on { 0.0 } else if t.kind == SHORT { exp(0.0 - t.age * 7.0) } else if t.kind == BRASS { 0.78 + 0.22 * exp(0.0 - t.age * 5.0) } else if t.kind == STRINGS || t.kind == CHOIR || t.kind == BASS { 0.5 + 0.5 * sine(sat(t.age / t.long) * PI) } else { 1.0 }
     let from = t.now
     t.now += (want - t.now) * tick_follow(if on { up } else { down })
     if !on && t.now < 0.0006 { t.kind = 0 }

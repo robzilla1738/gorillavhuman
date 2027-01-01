@@ -36,11 +36,13 @@ pub fn set_doing(mut g: Sim, mut s: Stage, k: usize, doing: i32) { if s.man[k].d
     g.man[k].state_t = 0.0
     if doing == S_FLY && g.man[k].gone { g.man[k].tone = 0.0 } }
 
+/// Dirt upon dirt: the more there is, the less comes on top, so that his clothes still show at the end.
+pub fn soiled(was: f32, more: f32) -> f32 { was + max(0.6 - was, 0.0) * more }
 /// Man `k` is hurt by `harm` (1: all he has). Everything that counts is counted here.
 pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, power: f32, cause: i32) {
     s.tell(E_HIT, at, way, sat(power), k.to_i32())
     s.man[k].flash = 0.12 + 0.28 * sat(power)
-    s.man[k].dirt = min(s.man[k].dirt + 0.05 + harm * 0.12, 1.0)
+    s.man[k].dirt = soiled(s.man[k].dirt, 0.03 + harm * 0.1)
     g.log.blows += 1
     if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
     g.man[k].stun = max(g.man[k].stun, 2.0 + harm * 7.0 + g.dice.span(0.0, 2.4))

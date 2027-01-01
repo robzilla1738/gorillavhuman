@@ -12,7 +12,8 @@ pub const SPRAYS: i32 = 40
 pub const SPECKS: i32 = 96              // in each spray
 pub const LENSES: i32 = 6
 // which cells of the sheet: shaders/fx/src/cloud.slime
-pub const ROUND: i32 = 0                // four of them
+pub const ROUND: i32 = 0                // two billowing ones
+pub const LOOSE: i32 = 2                // two
 pub const TORN: i32 = 4                 // two
 pub const TONGUE: i32 = 6               // two
 
@@ -27,7 +28,7 @@ pub const TONGUE: i32 = 6               // two
 pub struct Soft { pub puff: [Puff; 150], pub spray: [Spray; 40], pub lens: [Lens; 6], next_puff: i32, next_spray: i32, next_lens: i32, order: [i32; 150], far: [f32; 150], first: [i32; 3], count: [i32; 3] }
 
 pub fn puff(at: vec3, v: vec3, size: f32, grow: f32, life: f32, cover: f32, ink: f32, mut d: Dice) -> Puff {
-    Puff { at: at, v: v, size: size, grow: grow, drag: 3.0, rise: 0.12, age: 0.0, life: life, cover: cover, ink: ink, cell: ROUND + d.below(4), turn: d.span(0.0, TAU), spin: d.span(-0.35, 0.35), high: 1.0, grain: 0.35, pass: 1.0 } }
+    Puff { at: at, v: v, size: size, grow: grow, drag: 3.0, rise: 0.12, age: 0.0, life: life, cover: cover, ink: ink, cell: LOOSE + d.below(2), turn: d.span(0.0, TAU), spin: d.span(-0.35, 0.35), high: 1.0, grain: 0.35, pass: 1.0 } }
 impl Soft {
     /// Takes the place of one that is gone, or of the one that is nearest to its end.
     pub fn add_puff(mut self, p: Puff) { let mut best = self.next_puff

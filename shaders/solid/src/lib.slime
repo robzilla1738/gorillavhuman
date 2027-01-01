@@ -115,8 +115,17 @@ pub fn figured(p: vec3, arm: f32, leg: f32, trunk: f32, heavy: f32, strong: f32)
 /// What a bone's share of a place counts as: arm, leg, trunk.
 fn limb_of(j: u32, w: f32) -> vec3 { let b = j.to_i32()
     if b < 8 { vec3(0.0, 0.0, w) } else if b < 12 { vec3(w, 0.0, 0.0) } else if b > 15 && b < 20 { vec3(0.0, w, 0.0) } else { vec3(0.0) } }
-fn figure_of(p: vec3, j: vec4u, w: vec4, heavy: f32, strong: f32) -> vec3 { let m = limb_of(j.x, w.x) + limb_of(j.y, w.y) + limb_of(j.z, w.z) + limb_of(j.w, w.w)
-    figured(p, m.x, m.y, m.z, heavy, strong) }
+/// `build`: his weight and strength as they travel in one number, -1 to 1.55 each.
+fn figure_of(p: vec3, j: vec4u, w: vec4, build: f32) -> vec3 { let k = three(build) * 2.55 - vec3(1.0)
+    let m = limb_of(j.x, w.x) + limb_of(j.y, w.y) + limb_of(j.z, w.z) + limb_of(j.w, w.w)
+    figured(p, m.x, m.y, m.z, k.x, k.y) }
+/// Loose cloth swings after him: how far a place on it is off where the bones have it. `swing`: how far what hangs on him is behind, 15 cm at most
+/// to each side, in one number; `n`: which way the place faces. Cloth lifts off the body but never goes into it.
+fn swung(p: vec3, n: vec3, slot: f32, sewn: f32, swing: f32) -> vec3 {
+    let loose = if is_skirt(sewn) { ramp(1.02, 0.55, p.y) * 1.3 } else if slot == 2.0 && abs(p.x) < 0.26 { ramp(1.06, 0.88, p.y) } else { 0.0 }
+    if loose <= 0.0 { return vec3(0.0) }
+    let o = (three(swing) - vec3(0.50196)) * 0.30
+    o * (loose * ramp(-0.35, 0.55, dot(n, o * (1.0 / (sqrt(dot(o, o)) + 0.004))))) }
 fn pivot_of(p: vec3, comb: vec4) -> vec3 { p + comb.xyz * PIVOT }
 
 // ---------------------------------------------------------------- what a pixel of a man is made of
@@ -761,7 +770,7 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
             if hairy && shell > 0.0 { q = v.p + rest * (long * shell) + v.comb.xyz * (long * shell * shell * 0.9) }
             comb = v.comb.xyz
             face = v.w } else { let m = mood_of(v.b, v.c, v.d)
-            let spot = spot_of(v.j)
+            let spot = spot_of(vec4(v.j.x.to_f32(), v.j.y.to_f32(), v.j.z.to_f32(), v.j.w.to_f32()))
             q = moved(v.p, rest, spot, v.w, m)
             side = moved_way(v.p, rest, spot, v.w, m)
             comb = vec3(spot, 0.0)
@@ -769,7 +778,10 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
             more = vec4(v.w.w, m.smile + 0.5 * m.squint, v.b.x, v.c.y) }
         let p = own_face(q, v.a.w)
         s = posed(bones, line, vec4u(4u32, 3u32, 2u32, 0u32), head_shares(p, worn), p, p, abs(v.a.z)) } else {
-        s = posed(bones, line, v.j, v.w, figure_of(v.p, v.j, v.w, v.b.z, v.b.w), pivot_of(v.p, v.comb), v.a.z)
+        s = posed(bones, line, v.j, v.w, figure_of(v.p, v.j, v.w, v.b.z), pivot_of(v.p, v.comb), v.a.z)
+        let o = swung(v.p, turned(s.turn, rest), slot, v.mat.z, v.b.w)
+        s.at = s.at + o
+        s.was = s.was + o
         comb = vec3(s.bend, 0.0, 0.0) }
     let mut ink = lin(v.ink.xyz)
     let hair = unpack(v.d.y)
@@ -837,7 +849,7 @@ pub fn person_shadow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1)
     if v.a.z < 0.0 { let p = own_face(v.p, v.a.w)
         let class = v.mat.x * 255.0
         return on_tile(f, tile, posed_here(bones, line, vec4u(4u32, 3u32, 2u32, 0u32), head_shares(p, class > 1.5 && class < 6.5), p, p, abs(v.a.z))) }
-    on_tile(f, tile, posed_here(bones, line, v.j, v.w, figure_of(v.p, v.j, v.w, v.b.z, v.b.w), pivot_of(v.p, v.comb), v.a.z)) }
+    on_tile(f, tile, posed_here(bones, line, v.j, v.w, figure_of(v.p, v.j, v.w, v.b.z), pivot_of(v.p, v.comb), v.a.z)) }
 @gpu(fragment)
 pub fn dark() -> @location(0) vec4 { vec4(0.0) }
 

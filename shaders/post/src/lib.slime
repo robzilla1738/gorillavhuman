@@ -515,19 +515,19 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
         let m = way.sample_level(near, v.uv + aside * f.size.zw, 0.0).xy * f.lens.z
         let long = sqrt(dot(m * f.full.xy, m * f.full.xy))
         if long > 1.5 {
-            // never longer than a twentieth of the picture
-            let less = min(1.0, 0.05 * f.full.y / long)
+            // never longer than a fortieth of the picture: an arm may streak, but a head must stay one
+            let less = min(1.0, 0.025 * f.full.y / long)
             let spin = grain(v.clip.xy, f.jitter.z) - 0.5
             let mut sum = c
             let mut all = 1.0
             for i in 0..n { let t = (i.to_f32() + 0.5 + spin) / k.a.y - 0.5
                 let u = v.uv + m * (less * t)
                 let there = past.sample_level(near, u, 0.0)
-                let off = abs(t) * long
-                let goes = sqrt(dot(there.zw * f.full.xy, there.zw * f.full.xy)) * f.lens.z
+                let off = abs(t) * long * less
+                let goes = sqrt(dot(there.zw * f.full.xy, there.zw * f.full.xy)) * f.lens.z * less
                 // what is nearer smears over this pixel if it goes that far, what lies behind shows if this pixel does
                 let over = sat(0.5 + (here.x - there.x) * 2.0)
-                let w = over * sat(goes * 0.5 - off + 1.0) + (1.0 - over) * sat(own * 0.5 - off + 1.0)
+                let w = over * sat(goes * 0.5 - off + 1.0) + (1.0 - over) * sat(own * less * 0.5 - off + 1.0)
                 sum = sum + img.sample_level(soft, u, 0.0).xyz * w
                 all = all + w }
             c = sum * (1.0 / all) } }

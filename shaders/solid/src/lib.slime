@@ -294,11 +294,11 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
     let wet = v.own.z
     let seed = v.own.x
     let head = v.rest.y > 1.44
-    let light = ramp(0.10, 0.50, luma(v.ink.xyz))      // how fair
+    let light = ramp(0.08, 0.38, luma(v.ink.xyz))      // how fair
     // blotches: more blood here, less there
     let big = cloud(grit, soft, v.rest * 38.0 + vec3(seed * 50.0)).x
     let small = cloud(grit, soft, v.rest * 190.0)
-    let mut ink = v.ink.xyz * mix3(vec3(1.03, 0.965, 0.935), vec3(0.985, 0.87, 0.84), big * 0.7 + small.x * 0.3)
+    let mut ink = v.ink.xyz * mix3(vec3(1.03, 0.965, 0.935), vec3(0.985, 0.885, 0.855), big * 0.85 + small.x * 0.15)
     let mut gloss = v.mat.z * 0.6
     let mut slope = vec3(0.0)
     let mut hide = 1.0         // where hair or lip covers the pores
@@ -382,10 +382,10 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
     let near = seen(0.0011, foot) * hide
     if near > 0.0 { let a = bumps(grit, soft, v.rest * 1050.0)
         let b = bumps(grit, soft, v.rest * 480.0)
-        slick = turned(v.turn, bent(side, slope + a.yzw * (near * 0.085) + b.yzw * (near * 0.050), 1.0))
+        slick = turned(v.turn, bent(side, slope + a.yzw * (near * 0.075) + b.yzw * (near * 0.022), 1.0))
         ink = ink * (1.0 - near * 0.12 * ramp(0.55, 0.30, a.x)) }
     // from farther away the same pores make the shine uneven
-    gloss = gloss * (0.70 + 0.60 * small.y)
+    gloss = gloss * (0.86 + 0.28 * small.y)
     let mut drops = 0.0
     if wet > 0.02 { let d = bumps(grit, soft, v.rest * 260.0 + vec3(0.0, f.eye.w * 0.25, 0.0))
         drops = ramp(0.76, 0.84, d.x) * wet * seen(0.0025, foot)
@@ -798,6 +798,8 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
             let long = v.mat.z * 0.020 * v.b.x
             if hairy && shell > 0.0 { q = v.p + rest * (long * shell) + v.comb.xyz * (long * shell * shell * 0.9) }
             comb = v.comb.xyz
+            // a beard goes with the jaw and the lips it grows round
+            if hairy && v.mat.w > 0.4 { q = moved(v.p, rest, spot_of(vec4(v.j.x.to_f32(), v.j.y.to_f32(), v.j.z.to_f32(), v.j.w.to_f32())), vec4(v.mat.w * 2.0 - 1.0, 0.5, 0.0, 0.0), mood_of(v.b, v.c, v.d)) }
             face = v.w } else { let m = mood_of(v.b, v.c, v.d)
             let spot = spot_of(vec4(v.j.x.to_f32(), v.j.y.to_f32(), v.j.z.to_f32(), v.j.w.to_f32()))
             q = moved(v.p, rest, spot, v.w, m)
@@ -806,7 +808,7 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
             face = if class == 7.0 { vec4(m.look, m.shut, 0.0) } else { vec4(v.comb.x, max(m.inner, m.outer), m.frown, m.snarl) }
             more = vec4(v.w.w, m.smile + 0.5 * m.squint, v.b.x, v.c.y) }
         let p = own_face(q, v.a.w)
-        s = posed(bones, line, vec4u(4u32, 3u32, 2u32, 0u32), head_shares(p, worn), p, p, abs(v.a.z)) } else {
+        s = posed(bones, line, vec4u(4u32, 3u32, 2u32, 0u32), head_shares(p, worn && !(hairy && v.mat.w > 0.4)), p, p, abs(v.a.z)) } else {
         s = posed(bones, line, v.j, v.w, figure_of(v.p, v.j, v.w, v.b.z), pivot_of(v.p, v.comb), v.a.z)
         let o = swung(v.p, turned(s.turn, rest), slot, v.mat.z, v.b.w)
         s.at = s.at + o

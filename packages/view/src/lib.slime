@@ -26,7 +26,8 @@ use fx.*
 
 /// Filled with zeros before `open_view`.
 pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: ApeLook, land: LandLook, zoo: ZooLook, sky: SkyLook, post: PostLook, fx: FxLook,
-    pub scale: f32, pub quality: i32 }      // share of the canvas' pixels that are really drawn; 0 plain .. 3 everything
+    pub scale: f32, pub quality: i32,       // how wide the picture is drawn against the canvas; 0 plain .. 3 everything
+    pub pace: f32 }                         // how long the last frame really took, in seconds: whoever calls `show` sets it. While it is 0 scale and quality stay as they are
 
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
@@ -54,13 +55,12 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     if fresh { d.texture(mut l, TEX_LIT, F_RGBA16F, w, h, 1, T_LINEAR)
         d.texture(mut l, TEX_WAY, F_RGBA16F, w, h, 1, 0)
         d.texture(mut l, TEX_DEPTH, F_DEPTH, w, h, 1, 0)
-        d.target(mut l, TARGET_MAIN, [TEX_LIT, TEX_WAY, -1, -1], TEX_DEPTH)
-        d.target(mut l, TARGET_AIR, [TEX_LIT, -1, -1, -1], -1) }
+        d.target(mut l, TARGET_MAIN, [TEX_LIT, TEX_WAY, -1, -1], TEX_DEPTH) }
     v.frame.full_wide = wide
     v.frame.full_tall = tall
     let hero = s.ape_at[A_CHEST.to_usize()]
-    aim(mut v.frame, v.lights, e, w, h, hero, dt, vec2(0.0))
-    if fresh { size_post(mut v.post, mut l, mut d, v.frame) }
+    aim(mut v.frame, v.lights, e, w, h, hero, dt, vec2(1.0))
+    size_post(mut v.post, mut l, mut d, v.frame)
     send(v.frame, v.lights, mut l, mut d, e, m, vec4(hero, 1.6), v.quality)
     gather_sky(mut v.sky, mut l, mut d, v.frame, v.lights)
     gather(mut v.figures, mut l, mut d, s, v.frame, v.lights)
@@ -89,7 +89,7 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     draw_zoo(v.zoo, mut l, mut d, v.frame, PASS_MAIN)
     draw_land(v.land, mut l, mut d, v.frame, PASS_MAIN)
     draw_sky(v.sky, mut l, mut d)
-    post_light(mut v.post, mut l, mut d, v.frame, v.lights)
+    post_light(mut v.post, mut l, mut d, v.frame, v.lights, v.quality)
     draw_fx(v.fx, mut l, mut d)
-    post_finish(mut v.post, mut l, mut d, v.frame, v.lights)
+    post_finish(mut v.post, mut l, mut d, v.frame, v.lights, v.quality, e.blur, if v.pace > 0.0 { v.pace } else { 0.0166667 })
 }

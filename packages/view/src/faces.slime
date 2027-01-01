@@ -16,7 +16,6 @@ pub const F_SQUINT: usize = 8usize     // lower lids up
 pub const F_LOOK_X: usize = 9usize     // where the eyes look, -1..1 to his left and up
 pub const F_LOOK_Y: usize = 10usize
 pub const MOODS: usize = 11usize
-pub const NOBODY: i32 = -1
 
 /// A wave that runs at its own pace for each man: -1..1, never quite even.
 fn sway(t: f32, rate: f32, own: f32) -> f32 { sine(t * rate + own * 37.0) * 0.6 + sine(t * rate * 2.37 + own * 91.0) * 0.4 }

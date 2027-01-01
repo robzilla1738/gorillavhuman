@@ -223,7 +223,7 @@ pub fn puff(v: Puff, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     for i in 0..3 { sun = sun + sun_at(vec4(v.spot.xyz + v.along * (deep + i.to_f32() * 0.3), v.spot.w), shade, tap) * 0.3333 }
     // little of the sky gets down to its foot
     let low = 0.45 + 0.55 * sat(v.way.z * 0.9)
-    let light = v.sun * (sun * side * sqrt(side) * (1.0 + 0.5 * (curl - 0.5))) + v.sky * ((0.10 + 0.90 * from_side(a, b, v.top)) * low)
+    let light = v.sun * (sun * side * sqrt(side) * (1.0 + 0.9 * (curl - 0.5)) * (0.25 + 0.75 * low)) + v.sky * ((0.10 + 0.90 * from_side(a, b, v.top)) * low)
     Veil { ink: vec4(light * v.haze.w + v.haze.xyz, alpha), way: vec4(v.way.xy, 4.0, alpha) } }
 
 @copy

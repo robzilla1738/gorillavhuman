@@ -32,7 +32,7 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     let down = vec3(0.0, -0.86, 0.50)      // square onto the slope of the back
     c.twin = false
     // ---- ribs, loins and pelvis in one: wide and deep in front, narrow behind
-    c.add(tube([vec4(0.0, 0.890, -0.515, 0.110), vec4(0.0, 0.925, -0.430, 0.155), vec4(0.0, 0.990, -0.240, 0.235), vec4(0.0, 1.070, 0.010, 0.365), vec4(0.0, 1.200, 0.215, 0.365), vec4(0.0, 1.330, 0.370, 0.245)])
+    c.add(tube([vec4(0.0, 0.890, -0.515, 0.110), vec4(0.0, 0.925, -0.430, 0.172), vec4(0.0, 0.990, -0.240, 0.262), vec4(0.0, 1.070, 0.010, 0.365), vec4(0.0, 1.200, 0.215, 0.365), vec4(0.0, 1.330, 0.370, 0.245)])
         .oval(1.13, 1.0, vec3(0.0, 1.0, 0.0)).melt(0.1), fur.on(A_PELVIS).chained(3, 1))
     // the belly hangs below the ribs, round and heavy
     c.add(egg(vec3(0.0, 0.800, 0.000), vec3(0.345, 0.310, 0.350)).melt(0.075).grip(0.3), fur.on(A_WAIST))
@@ -41,10 +41,12 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     c.add(egg(vec3(0.315, 1.190, 0.030), vec3(0.185, 0.245, 0.290)).turned(0.5, 0.0, 0.0).melt(0.10), fur.on(A_CHEST))
     c.add(egg(vec3(0.285, 1.390, 0.080), vec3(0.215, 0.130, 0.235)).turned(0.45, 0.25, -0.22).melt(0.07).grip(0.22), fur.on(A_CLAV))
     // the lats sweep from under the arm to the loins
-    c.add(tube([vec4(0.440, 1.200, 0.110, 0.125), vec4(0.375, 1.100, -0.060, 0.120), vec4(0.215, 1.005, -0.260, 0.085), vec4(0.100, 0.975, -0.400, 0.055)]).melt(0.060).grip(0.24), fur.on(A_CHEST))
+    c.add(tube([vec4(0.440, 1.200, 0.110, 0.125), vec4(0.375, 1.100, -0.060, 0.120), vec4(0.245, 1.005, -0.250, 0.104), vec4(0.130, 0.970, -0.400, 0.075)]).melt(0.060).grip(0.24), fur.on(A_CHEST))
     c.twin = false
     // ---- neck: no more than a slope from the back of the skull
     c.add(tube([vec4(0.0, 1.320, 0.060, 0.225), vec4(0.0, 1.470, 0.220, 0.215), vec4(0.0, 1.610, 0.390, 0.170)]).melt(0.11).grip(0.25), fur.on(A_CHEST).chained(3, 1))
+    // and a pad of fat on it, so that it does not fold when he lifts his head
+    c.add(egg(vec3(0.0, 1.450, 0.190), vec3(0.155, 0.155, 0.140)).melt(0.09).grip(0.25), fur.on(A_NECK))
     c.twin = true
     c.add(tube([vec4(0.050, 1.660, 0.410, 0.110), vec4(0.165, 1.525, 0.285, 0.125), vec4(0.370, 1.440, 0.190, 0.115)]).melt(0.08).grip(0.25), fur.on(A_NECK))
     // ---- two ropes of muscle along the spine with a deep groove between them, which runs from between the blades to the rump
@@ -53,7 +55,10 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     // rump: two hills
     c.add(egg(vec3(0.110, 0.885, -0.440), vec3(0.108, 0.150, 0.140)).turned(0.5, 0.0, 0.0).melt(0.07).grip(0.24), fur.on(A_PELVIS))
     c.twin = false
-    let groove = strap(c, [vec4(0.0, 1.95, 0.06, 0.050), vec4(0.0, 1.88, -0.14, 0.055), vec4(0.0, 1.78, -0.32, 0.056), vec4(0.0, 1.62, -0.50, 0.052), vec4(0.0, 1.40, -0.74, 0.040)], down, 0.040)
+    // and what closes the gap below them, or the rump would end like a skirt
+    c.add(egg(vec3(0.0, 0.775, -0.375), vec3(0.120, 0.165, 0.125)).melt(0.09).grip(0.2), fur.on(A_PELVIS))
+    // its ends are thin, or they would be pits
+    let groove = strap(c, [vec4(0.0, 1.95, 0.06, 0.012), vec4(0.0, 1.88, -0.14, 0.055), vec4(0.0, 1.78, -0.32, 0.056), vec4(0.0, 1.62, -0.50, 0.052), vec4(0.0, 1.40, -0.74, 0.012)], down, 0.040)
     c.cut(groove.melt(0.085))
     c.twin = true
     // ---- breast, bare, heavy and square: a deep fold below it, where the belly begins, and one down the middle

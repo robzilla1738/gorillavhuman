@@ -111,7 +111,8 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
         let _ = k.say(p.w * 0.5 + size * 0.98, y + size * 0.5 + 11.0 * u, t) }
     // fifty to each side of the number; where there is no room, two rows below it
     let gap = size * 1.02
-    let wing = (p.w * 0.5 - gap - p.edge) / 50.0
+    // the button that stops everything keeps its corner
+    let wing = (p.w * 0.5 - gap - (if p.thumbs { thumb_button(p, B_PAUSE).z * 1.4 + p.w - thumb_button(p, B_PAUSE).x } else { p.edge })) / 50.0
     let rows = wing < 5.2 * u
     let step = if rows { min((p.w - 2.0 * p.edge) / 50.0, 9.0 * u) } else { min(wing, 9.4 * u) }
     let high = step * 1.72

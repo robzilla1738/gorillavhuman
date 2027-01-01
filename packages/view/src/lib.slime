@@ -72,12 +72,12 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     v.frame.full_wide = wide
     v.frame.full_tall = tall
     let hero = s.ape_at[A_CHEST.to_usize()]
-    // The third shadow map stands still and holds the whole forest, where little moves: it is drawn only every few frames. Weaker cards draw the
-    // second one in every other frame, and the third in between.
+    // The third shadow map stands still and holds the whole forest, where little moves: it is drawn only every few frames, and the second one rests
+    // in that frame. Weaker cards draw the second one in every other frame only.
     v.far_shade -= 1
     let first = v.far_shade < 0
     if v.far_shade <= 0 { v.far_shade = if v.quality > 2 { 4 } else { 6 } }
-    v.frame.due = [1, if first || v.quality > 2 || v.far_shade % 2 == 1 { 1 } else { 0 }, if first || v.far_shade == 6 || v.quality > 2 && v.far_shade == 4 { 1 } else { 0 }, 1]
+    v.frame.due = [1, if first || (if v.quality > 2 { v.far_shade != 4 } else { v.far_shade % 2 == 1 }) { 1 } else { 0 }, if first || v.far_shade == 6 || v.quality > 2 && v.far_shade == 4 { 1 } else { 0 }, 1]
     aim(mut v.frame, v.lights, e, w, h, hero, dt, vec2(1.0))
     size_post(mut v.post, mut l, mut d, v.frame)
     send(v.frame, v.lights, mut l, mut d, e, m, vec4(hero, 1.6 * A_SIZE), v.quality)

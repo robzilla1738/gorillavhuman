@@ -129,9 +129,9 @@ pub fn lit_leaf(f: Frame, ink: vec3, through: vec3, n: vec3, rough: f32, shine: 
     let nl = dot(m, l)
     let nv = max(dot(m, v), 0.05)
     let h = unit(l + v)
-    // light that comes through is strongest looking toward the sun
+    // light that comes through is strongest looking toward the sun. No leaf is flat enough to be a mirror: its glare stays below white
     let past = 0.62 + 0.90 * sq(sq(sat(0.0 - dot(v, l))))
-    let direct = (ink * (sat(nl) * 0.318309886) + through * (sat(0.0 - nl) * 0.318309886 * past) + vec3(gleam(rough, shine, nl, nv, sat(dot(m, h)), sat(dot(v, h))))) * f.sun_ink.xyz * sun
+    let direct = (ink * (sat(nl) * 0.318309886) + through * (sat(0.0 - nl) * 0.318309886 * past) + vec3(min(gleam(rough, shine, nl, nv, sat(dot(m, h)), sat(dot(v, h))) * 0.45, 0.16))) * f.sun_ink.xyz * sun
     let sheen = sheen_of(shine, rough, nv)
     let r = v * -1.0 + m * (2.0 * dot(m, v))
     let soft_ink = (around(f, m) * ink * 0.75 + around(f, vec3(0.0) - m) * through * 0.45) * open + mirrored(f, r, rough, sky, soft) * (sheen * open * open)

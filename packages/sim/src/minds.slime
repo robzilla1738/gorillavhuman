@@ -42,11 +42,8 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
     let left = g.rule.standing
     let gone = 1.0 - left.to_f32() * 0.01
     if left <= 10 && !g.rule.last_rush { g.rule.last_rush = true
-        // nobody waits any more
-        g.rule.wave += 1
-        let wave = g.rule.wave
-        for k in 0usize..MEN { if fit(g, s, k) { call(mut g, k, wave)
-                cry(mut g, mut s, k, 0.0, 1.0) } } }
+        gather(mut g, 4.5) }
+    if g.rule.last_rush { last_stand(mut g, mut s, dt) }
     if g.rule.phase_t <= 0.0 { g.rule.phase = (g.rule.phase + 1) % 3
         g.rule.phase_t = match g.rule.phase { P_BUILD => g.dice.span(8.0, 12.0) - gone * 3.0, P_STORM => g.dice.span(7.0, 10.0) + gone * 5.0, _ => g.dice.span(3.5, 5.5) - gone * 1.5 } }
     let mut busy = 0
@@ -70,6 +67,40 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
         send(mut g, mut s, many, side)
         // in a storm two groups at once, so that one of them always has its back
         if g.rule.phase == P_STORM { send(mut g, mut s, min(many, 5), side + 2.6) } } }
+/// The last ten come together and go in all at once; whoever is left does it again.
+fn last_stand(mut g: Sim, mut s: Stage, dt: f32) {
+    if g.rule.muster > 0.0 { g.rule.muster -= dt
+        if g.rule.muster > 0.0 && dist(g.rule.rally, g.king.pos) > 5.5 { return }
+        g.rule.muster = 0.0
+        g.rule.wave += 1
+        let wave = g.rule.wave
+        for k in 0usize..MEN { if fit(g, s, k) { call(mut g, k, wave)
+                cry(mut g, mut s, k, 0.0, 1.0) } }
+        return }
+    for k in 0usize..MEN { if g.man[k].gone { continue }
+        let doing = s.man[k].doing
+        if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE || g.man[k].plan == A_SPRING || doing == S_CLING || doing == S_HELD || doing == S_FLY { return } }
+    let long = if g.rule.standing > 2 { 2.8 } else { 1.2 }
+    gather(mut g, long) }
+/// Where they meet: on the side of the gorilla where most of them are.
+fn gather(mut g: Sim, long: f32) {
+    let mut sum = vec2(0.0)
+    for k in 0usize..MEN { if g.man[k].gone { continue }
+        sum = sum + g.man[k].pos - g.king.pos
+        if g.man[k].form == F_LED && g.man[k].seat < 0 { plan(mut g, k, A_WATCH) } }
+    let way = if len2(sum) > 0.5 { dir2(sum) } else { from_heading(g.king.yaw) }
+    let spot = g.king.pos + way * 8.5
+    g.rule.rally = spot * min(1.0, 17.0 / max(len2(spot), 0.1))
+    g.rule.muster = long }
+/// His place in their two rows.
+fn line_up(g: Sim, k: usize) -> vec2 {
+    let mut i = 0
+    for o in 0usize..k { if !g.man[o].gone { i += 1 } }
+    let front = dir2(g.king.pos - g.rule.rally)
+    let wide = (i.to_f32() - g.rule.standing.to_f32() * 0.5 + 0.5) * 0.75
+    let d = g.rule.rally + vec2(front.y, 0.0 - front.x) * wide - front * ((i & 1).to_f32() * 1.1) - g.man[k].pos
+    let l = len2(d)
+    if l < 0.4 { vec2(0.0) } else { d * (min(l * 1.6, g.man[k].pace * 1.1) / l) } }
 /// A group goes in from one side, rather from behind than from the front.
 fn send(mut g: Sim, mut s: Stage, many: i32, side: f32) {
     g.rule.wave += 1
@@ -114,8 +145,9 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     let calm = if g.rule.last_rush { 0.5 } else { 0.10 + 0.06 * me.nerve }
     g.man[k].fear = max(me.fear - dt * calm, 0.0)
     let left = g.rule.standing
-    if g.rule.last_rush && me.plan < A_RUSH { let wave = g.rule.wave
-        call(mut g, k, wave) }
+    if g.rule.last_rush && me.plan != A_RUSH && me.plan != A_STRIKE { if g.rule.muster > 0.0 { return line_up(g, k) }
+        if me.plan != A_BACK || me.plan_t > 0.5 { let wave = g.rule.wave
+            call(mut g, k, wave) } }
     if me.fear > me.nerve && me.plan != A_FLEE && !g.rule.last_rush && me.plan != A_STRIKE { plan(mut g, k, A_FLEE)
         g.man[k].wait = g.dice.span(1.4, 3.2)
         if g.dice.luck(0.5) { cry(mut g, mut s, k, 1.0, 0.8) } }
@@ -129,9 +161,7 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
                 g.man[k].wait = g.dice.span(0.5, 2.5) }
             let side = vec2(n.y, 0.0 - n.x) * (me.way * 0.35)
             return dir2(n * -1.0 + side) * (if l < 17.0 { me.pace * 1.02 } else { 1.0 }) },
-        A_BACK => { if g.rule.last_rush && me.plan_t > 0.5 { let wave = g.rule.wave
-                call(mut g, k, wave)
-                return n } else if me.plan_t > 1.1 || l > 6.5 { plan(mut g, k, A_CIRCLE)
+        A_BACK => { if me.plan_t > 1.1 || l > 6.5 { plan(mut g, k, A_CIRCLE)
                 g.man[k].wait = g.dice.span(1.2, 4.0) }
             return n * (-3.4) },
         A_RUSH => { if me.plan_t < 0.0 { return vec2(0.0) }

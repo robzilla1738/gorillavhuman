@@ -1,0 +1,120 @@
+//! Who is hurt and who is out, what a blow is worth, when it is over.
+use kit.*
+use bones.*
+use stage.*
+use crate.state.*
+use crate.touch.*
+use crate.doll.*
+
+pub const RAMPAGE: f32 = 10.0
+pub const HARM_PUNCH: f32 = 0.014
+pub const HARM_CLING: f32 = 0.0065 // a second
+pub const COMBO_TIME: f32 = 2.4
+
+// what hurt somebody
+pub const C_FIST: i32 = 0
+pub const C_CLUB: i32 = 1
+pub const C_SLAM: i32 = 2
+pub const C_RUN: i32 = 3
+pub const C_THROW: i32 = 4
+pub const C_SHAKE: i32 = 5
+pub const C_BOWL: i32 = 6          // by a flying body
+pub const C_WALL: i32 = 7          // against something that stands
+pub const C_PROP: i32 = 8
+pub const C_BARGE: i32 = 9
+pub const C_FALL: i32 = 10
+
+// versions of S_ATTACK
+pub const V_HOOK: i32 = 0          // 0..3: fists and feet
+pub const V_JUMP: i32 = 4
+pub const V_TACKLE: i32 = 5
+
+pub fn set_doing(mut g: Sim, mut s: Stage, k: usize, doing: i32) { if s.man[k].doing == doing { return }
+    s.man[k].doing = doing
+    s.man[k].since = 0.0
+    g.man[k].state_t = 0.0
+    if doing == S_FLY && g.man[k].gone { g.man[k].tone = 0.0 } }
+
+/// Man `k` is hurt by `harm` (1: all he has). Everything that counts is counted here.
+pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, power: f32, cause: i32) {
+    s.tell(E_HIT, at, way, sat(power), k.to_i32())
+    s.man[k].flash = 1.0
+    s.man[k].dirt = min(s.man[k].dirt + 0.05 + harm * 0.12, 1.0)
+    g.log.blows += 1
+    g.log.by[cause.to_usize()] += 1
+    if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
+    g.man[k].stun = max(g.man[k].stun, 0.7 + harm * 2.2 + g.dice.span(0.0, 0.9))
+    g.man[k].last_hit = cause.to_f32()
+    if g.man[k].gone { return }
+    s.man[k].health -= harm * g.dice.span(0.85, 1.15) / (0.72 + 0.28 * g.man[k].bulk * g.man[k].force)
+    g.man[k].fear = min(g.man[k].fear + 0.18 + harm * 0.3, 1.4)
+    if cause != C_BARGE && cause != C_FALL {
+        if (g.rule.kinds & (1u32 << cause.to_u32())) == 0u32 { g.rule.kinds = g.rule.kinds | (1u32 << cause.to_u32()) }
+        g.rule.combo += 1
+        g.rule.combo_t = COMBO_TIME
+        g.log.best_combo = max(g.log.best_combo, g.rule.combo)
+        let kinds = many(g.rule.kinds)
+        let base = match cause { C_WALL => 60, C_BOWL => 70, C_PROP => 80, C_THROW => 90, C_CLUB => 50, C_SLAM => 35, C_SHAKE => 25, _ => 30 }
+        g.rule.score += base * min(1 + g.rule.combo / 5, 8) + kinds * 10
+        if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + 0.011 + 0.002 * kinds.to_f32(), 1.0) } }
+    if s.man[k].health <= 0.0 { put_out(mut g, mut s, k, at) } }
+fn many(bits: u32) -> i32 { let mut n = 0
+    for i in 0..12 { if (bits & (1u32 << i.to_u32())) != 0u32 { n += 1 } }
+    n }
+fn put_out(mut g: Sim, mut s: Stage, k: usize, at: vec3) {
+    s.man[k].health = 0.0
+    if s.man[k].doing == S_HELD { return }
+    g.man[k].gone = true
+    g.man[k].tone = 0.0
+    g.rule.standing -= 1
+    g.rule.score += 100 * min(1 + g.rule.combo / 5, 8)
+    // whoever takes it to them gets his breath back
+    let back = 0.0032 + 0.0005 * min(g.rule.combo, 16).to_f32()
+    g.log.healed += min(back, 1.0 - g.king.health)
+    g.king.health = min(g.king.health + back, 1.0)
+    s.tell(E_OUT, at, vec3(0.0, 1.0, 0.0), 0.7, k.to_i32())
+    // those who see it lose heart
+    let p = middle(g, k)
+    for m in 0usize..MEN { if g.man[m].gone { continue }
+        let d = middle(g, m) - p
+        let l2 = d.x * d.x + d.z * d.z
+        if l2 < 50.0 { g.man[m].fear = min(g.man[m].fear + 0.07 + (if g.man[k].role == R_LEADER { 0.35 } else { 0.0 }), 1.4) } }
+    if g.rule.standing <= 0 && g.rule.over == 0 { g.rule.over = 1
+        g.rule.over_t = 0.0
+        slow_down(mut g, 0.86, 1.7)
+        let c = floor_of(g)
+        s.tell(E_WIN, c, vec3(0.0, 1.0, 0.0), 1.0, 0) } }
+
+/// The gorilla is hurt.
+pub fn wound(mut g: Sim, mut s: Stage, harm: f32) {
+    if g.rule.over != 0 { return }
+    g.king.health -= harm
+    g.king.sore += harm
+    if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + harm * 0.9, 1.0) }
+    if g.king.health <= 0.0 { g.king.health = 0.0
+        g.rule.over = 2
+        g.rule.over_t = 0.0
+        g.king.act = G_FALL
+        g.king.since = 0.0
+        g.king.vel = vec2(0.0)
+        drop_all(mut g)
+        slow_down(mut g, 0.8, 1.4)
+        let c = floor_of(g)
+        s.tell(E_LOSE, c, vec3(0.0, 1.0, 0.0), 1.0, 0) } }
+fn drop_all(mut g: Sim) { g.king.rampage = 0.0 }
+pub fn slow_down(mut g: Sim, by: f32, seconds: f32) { if by >= g.king.slow || g.king.slow_t <= 0.0 { g.king.slow = by }
+    g.king.slow_t = max(g.king.slow_t, seconds) }
+
+/// Each beat: combos run out, breath comes back.
+pub fn reckon(mut g: Sim, mut s: Stage, dt: f32) {
+    g.rule.combo_t -= dt
+    if g.rule.combo_t <= 0.0 { g.rule.combo = 0
+        g.rule.kinds = 0u32 }
+    if g.rule.over != 0 { g.rule.over_t += dt
+        return }
+    let mut near_ = 0
+    for k in 0usize..MEN { if g.man[k].form == F_LED && !g.man[k].gone && g.man[k].away < 7.5 { near_ += 1 } }
+    g.king.alone = if near_ <= 2 && g.king.clinging == 0 { g.king.alone + dt } else { 0.0 }
+    if g.king.alone > 1.5 && g.king.health < 1.0 { g.king.health = min(g.king.health + dt * 0.012, 1.0)
+        g.log.healed += dt * 0.012 }
+    if g.king.rampage > 0.0 { g.king.health = min(g.king.health + dt * 0.006, 1.0) } }

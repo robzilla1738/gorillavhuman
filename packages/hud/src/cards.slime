@@ -1,0 +1,144 @@
+//! The quiet screens: the pause, the settings, and what a fight came to.
+use kit.*
+use stage.*
+use crate.face.*
+use crate.ink.*
+use crate.board.*
+use crate.signs.*
+use crate.menu.*
+
+fn margin(p: Plan) -> f32 { if p.narrow { p.edge + 8.0 * p.u } else { max(p.w * 0.085, p.edge) } }
+fn row(p: Plan) -> f32 { (if p.thumbs { 54.0 } else if p.low { 36.0 } else { 44.0 }) * p.u }
+/// `steep`: how soon it clears toward the top of an upright phone.
+fn backdrop(mut k: Ink, p: Plan, strong: f32, steep: f32) { if p.narrow { k.dusk(p.w * 0.5, p.h * 0.5, p.w * 1.02, p.h * 1.02, 2, steep, 0.80 * strong) } else { k.dusk(p.w * 0.5, p.h * 0.5, p.w, p.h, 3, 0.9, 0.92 * strong) } }
+
+pub fn draw_pause(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
+    let u = p.u
+    k.fade = fade
+    backdrop(mut k, p, 1.0, 0.45)
+    let x = margin(p)
+    let n = row(p)
+    let y = p.h * (if p.narrow { 0.64 } else { 0.5 }) - n * 1.5
+    let _ = k.text("PAUSED", x, y - 66.0 * u, loud(58.0 * u, bone(), 0.0))
+    for i in 0..4 { let what = menu_line(SCREEN_PAUSE, i)
+        m.line(mut k, b, p, what, match what { 3 => "RESUME", 4 => "START OVER", 2 => "SETTINGS", _ => "QUIT" }, x, y + n * (i.to_f32() + 0.35), 320.0 * u, n, 1.0) }
+    if !p.low && !p.narrow { controls(mut k, b, p, p.h - 36.0 * u, 0.8) }
+    k.fade = 1.0
+}
+
+pub fn draw_tuning(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
+    let u = p.u
+    k.fade = fade
+    backdrop(mut k, p, 1.0, 0.45)
+    let x = margin(p)
+    let n = row(p)
+    let y = p.h * 0.5 - n * 2.8
+    let _ = k.text("SETTINGS", x, y - (if p.low { 34.0 } else { 62.0 }) * u, loud((if p.low { 34.0 } else { 58.0 }) * u, bone(), 0.0))
+    let far = if p.narrow { p.w - 2.0 * x } else { 470.0 * u }
+    for i in 0..7 { let what = menu_line(SCREEN_TUNING, i)
+        let at = y + n * (i.to_f32() + 0.35) + (if i == 6 { n * 0.3 } else { 0.0 })
+        if what == C_BACK { m.line(mut k, b, p, what, "DONE", x, at, 320.0 * u, n, 1.0)
+            continue }
+        let warm = m.warm(what, b.chosen == what, b.dt)
+        m.place(what, x - 16.0 * u, at - n * 0.5, x + far, at + n * 0.5)
+        k.slab_at(x + 2.5 * u, at, 5.0 * u, 18.0 * u * warm, 0.0, 0.0, 0.25, amber(), warm)
+        let mut c = calm(13.5 * u, blend3(ash(), bone(), warm), 0.0)
+        c.air = 12.0
+        let _ = k.text(match what { 10 => "LOOK SPEED", 11 => "INVERT LOOK", 12 => "CAMERA SHAKE", 13 => "VOLUME", 14 => "QUALITY", _ => "CAPTIONS" }, x + 14.0 * u * warm, at, c)
+        setting(mut m, mut k, b, p, what, x + far, at, n, warm) }
+    k.fade = 1.0
+}
+/// The value of one setting between two arrows, its right end at `x`.
+fn setting(mut m: Menu, mut k: Ink, b: Board, p: Plan, what: i32, x: f32, y: f32, n: f32, warm: f32) {
+    let u = p.u
+    let t = b.tuning
+    let wide = (if p.narrow { 124.0 } else { 150.0 }) * u
+    let mid = x - wide * 0.5 - 14.0 * u
+    let ink = blend3(ash(), amber(), warm)
+    if what == C_LOOK || what == C_LOUD { let v = if what == C_LOOK { t.look } else { t.loud }
+        for i in 0..10 { k.slab_at(mid + (i.to_f32() - 4.5) * 9.5 * u, y, 5.0 * u, 15.0 * u, 0.0, 0.0, 0.25, if i < v { ink } else { ash() }, if i < v { 1.0 } else { 0.22 }) } } else {
+        let mut c = calm(13.5 * u, blend3(bone(), amber(), warm), 0.5)
+        c.air = 12.0
+        let _ = k.text(match what { 11 => if t.invert { "ON" } else { "OFF" }, 12 => match t.shake { 0 => "NONE", 1 => "GENTLE", _ => "FULL" }, 14 => match t.picture { 0 => "LOW", 1 => "MEDIUM", 2 => "HIGH", 3 => "ULTRA", _ => "AUTO" }, _ => if t.words { "ON" } else { "OFF" } }, mid, y, c) }
+    for i in 0..2 { let side = if i == 0 { -1.0 } else { 1.0 }
+        let ax = mid + side * (wide * 0.5 + 4.0 * u)
+        k.sign(SG_MARK, ax, y, 12.0 * u, side * 1.5707964, ink, 0.35 + 0.65 * warm, 0.0)
+        m.place(what + (if i == 0 { C_LESS } else { C_MORE }), ax - 22.0 * u, y - n * 0.5, ax + 22.0 * u, y + n * 0.5) }
+}
+
+// ---------------------------------------------------------------- the end
+pub fn draw_end(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
+    let u = p.u
+    let t = b.tally
+    let q = b.since
+    k.fade = fade
+    backdrop(mut k, p, ramp(0.2, 1.4, q), 0.9)
+    let x = margin(p)
+    let far = if p.narrow { p.w - 2.0 * x } else { 430.0 * u }
+    let n = (if p.low { 25.0 } else { 36.0 }) * u
+    let mut y = p.h * 0.5 - (if p.low { 158.0 } else { 238.0 }) * u
+    if p.narrow { y = p.h - 440.0 * u - p.edge }
+    let top = y
+    // ---- who won
+    let mut c = calm(12.0 * u, ash(), 0.0)
+    c.air = 20.0
+    c.alpha = ramp(0.3, 0.8, q)
+    let _ = k.text(if t.won { "ALL HUNDRED ARE DOWN" } else if t.out >= 60 { "SO CLOSE" } else { "THERE WERE TOO MANY" }, x, y, c)
+    let mut w = loud((if p.low { 58.0 } else { 92.0 }) * u, if t.won { amber() } else { bone() }, 0.0)
+    k.begin()
+    k.add(if t.won { "GORILLA WINS" } else { "HUMANS WIN" })
+    let wide = k.width(w)
+    if p.narrow { w.size *= far / wide }
+    let come = ramp(0.5, 0.0, q)
+    y += 22.0 * u + w.size * 0.5
+    w.alpha = ramp(0.35, 0.6, q)
+    w.air = 30.0 * come * come
+    let _ = k.say(x, y, w)
+    y += w.size * 0.5 + (if p.low { 22.0 } else { 38.0 }) * u
+    // ---- the figures, one after the other
+    let foot = y + n * 5.0
+    for i in 0..5 { let on = ramp(0.0, 0.25, q - 0.8 - i.to_f32() * 0.14)
+        if on <= 0.0 { continue }
+        let run = ease_out((q - 0.8 - i.to_f32() * 0.14) / 0.7)
+        let shift = (1.0 - on) * 24.0 * u
+        let mut c = calm(12.0 * u, ash(), 0.0)
+        c.air = 14.0
+        c.alpha = on
+        let _ = k.text(match i { 0 => "TIME", 1 => "KNOCKED OUT", 2 => "LONGEST THROW", 3 => "BEST COMBO", _ => "BIGGEST HIT" }, x - shift, y, c)
+        let fresh = (b.fresh >> i.to_u32() & 1) == 1
+        let mut v = loud(19.0 * u, if fresh { amber() } else { bone() }, 1.0)
+        v.fat = -1.0
+        v.air = 3.0
+        v.alpha = on
+        k.begin()
+        match i { 0 => { k.add_time(t.time * run) }, 1 => { k.add_number((t.out.to_f32() * run + 0.5).trunc_i32()) }, 2 => { k.add_tenths(t.throw_ * run)
+                k.add(" M") }, 3 => { k.add_number((t.combo.to_f32() * run + 0.5).trunc_i32()) }, _ => { k.add_number((t.hit.to_f32() * run + 0.5).trunc_i32()) } }
+        let _ = k.say(x + far, y, v)
+        if fresh { let mut f = calm(8.5 * u, amber(), if p.narrow { 1.0 } else { 0.0 })
+            f.alpha = ramp(0.6, 1.0, q - 1.2)
+            f.air = 14.0
+            if p.narrow { let _ = k.text("NEW BEST", x + far - 92.0 * u, y, f) } else { let _ = k.text("NEW BEST", x + far + 14.0 * u, y, f) } }
+        k.slab_at(x + far * 0.5, y + n * 0.5, far, max(1.0 * u, 1.0), 0.0, 0.0, 0.0, bone(), 0.14 * on)
+        y += n }
+    y = foot
+    // ---- the grade comes down like a stamp
+    let s = q - 2.0
+    // on a phone it hangs over the right end of the card
+    let gx = if p.narrow { p.w - x - 58.0 * u } else { x + far + 178.0 * u }
+    let gy = if p.narrow { top - 52.0 * u } else { y - n * 2.9 }
+    if s > 0.0 { let down = sat(s / 0.13)
+        let big = (if p.low { 62.0 } else if p.narrow { 66.0 } else { 104.0 }) * u
+        let mut g = loud(big * (1.0 + 1.4 * (1.0 - down * down) + 0.05 * ring(sat((s - 0.13) / 0.35), 1.5)), if grade(t) >= 3 { amber() } else { bone() }, 0.5)
+        g.turn = -0.07
+        g.alpha = ramp(0.0, 0.08, s)
+        let _ = k.text(match grade(t) { 4 => "S", 3 => "A", 2 => "B", 1 => "C", _ => "D" }, gx, gy, g)
+        let r = big * 0.92
+        k.ring_at(gx, gy, r, 3.0 * u, -2.2, 6.2831855 * 0.86 * ease_out((s - 0.1) / 0.6), if grade(t) >= 3 { amber() } else { bone() }, 0.8 * ramp(0.1, 0.3, s)) }
+    // ---- and now
+    y += (if p.low { 12.0 } else { 26.0 }) * u
+    let on = ramp(1.5, 2.0, q)
+    let high = row(p)
+    m.line(mut k, b, p, C_AGAIN, "FIGHT AGAIN", x, y, 260.0 * u, high, on)
+    m.line(mut k, b, p, C_LEAVE, "QUIT", if p.narrow || p.low { x + 210.0 * u } else { x }, if p.narrow || p.low { y } else { y + high }, if p.narrow { 120.0 * u } else { 260.0 * u }, high, on)
+    k.fade = 1.0
+}

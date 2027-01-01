@@ -29,6 +29,10 @@ pub fn obstacle(i: i32) -> Obstacle { match i {
 fn spot(kind: i32, x: f32, z: f32, r: f32, tall: f32) -> Obstacle { Obstacle { kind: kind, a: vec2(x, z), b: vec2(x, z), r: r, tall: tall } }
 fn line(kind: i32, x: f32, z: f32, x2: f32, z2: f32, r: f32, tall: f32) -> Obstacle { Obstacle { kind: kind, a: vec2(x, z), b: vec2(x2, z2), r: r, tall: tall } }
 
+/// What people left beyond the edge, where nobody walks: x, z and how much room it takes. The forest keeps off.
+/// 0 a watch tower, 1 a merry-go-round, 2 the middle of the wall round a sunken enclosure, which follows the edge 48.4 m out.
+pub fn outpost(i: i32) -> vec3 { match i { 0 => vec3(-28.5, 41.5, 3.6), 1 => vec3(48.5, 15.5, 4.8), _ => vec3(7.0, -47.9, 11.0) } }
+
 // ---------------------------------------------------------------- what can be thrown about: `Stage.prop`
 pub const P_NONE: i32 = 0
 pub const P_BENCH: i32 = 1       // a park bench, slats on iron legs

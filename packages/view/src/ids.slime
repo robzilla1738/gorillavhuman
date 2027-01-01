@@ -19,9 +19,10 @@ pub const TEX_SKY: i32 = 2              // panorama of the sky, with smaller, so
 pub const TEX_LIT: i32 = 3              // light of the picture; how much of it came from all around
 pub const TEX_WAY: i32 = 4              // how far each pixel moved, which way it faces
 pub const TEX_DEPTH: i32 = 5
+pub const TEX_SCENE: i32 = 47            // the same light with dark corners and the air in front of it: what effects are drawn over
 pub const TARGET_SHADE: i32 = 1
 pub const TARGET_MAIN: i32 = 2           // light, way, depth
-pub const TARGET_AIR: i32 = 3            // what effects are drawn into. It has no depth of its own: compare with TEX_DEPTH (slot 10) in the shader
+pub const TARGET_AIR: i32 = 3            // what effects are drawn into, TEX_SCENE. It has no depth of its own: compare with TEX_DEPTH (slot 10) in the shader
 
 // slots of textures in shaders, as in shaders/common/src/frame.slime
 pub const SLOT_BONES: i32 = 2

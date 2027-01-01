@@ -1,0 +1,186 @@
+//! What is written on the signs of the zoo: letters made of strokes, drawn once onto a sheet of 1024 by 1024 (shaders/ruin `stroke`).
+//! packages/zoo lays parts of the sheet on its boards: `sheet_part` there gives the same rectangles.
+use kit.*
+
+pub const BLACK: f32 = 0.0
+pub const RED: f32 = 1.0
+pub const CREAM: f32 = 2.0
+pub const GREEN: f32 = 3.0
+pub const STROKES: i32 = 1500
+/// Strokes as instances, sixteen numbers each.
+pub struct Pen { pub ink: [f32; 24000], pub count: i32, at: vec2, size: vec2, bold: f32, colour: f32 }
+
+impl Pen {
+    /// A stroke from `a` to `b` in pixels of the sheet, `ra` and `rb` half as wide as its ends.
+    pub fn stroke(mut self, a: vec2, b: vec2, ra: f32, rb: f32, colour: f32, square: bool) {
+        if self.count >= STROKES { return }
+        let i = (self.count * 16).to_usize()
+        let v = [a.x, a.y, b.x, b.y, ra, rb, colour, if square { 1.0 } else { 0.0 }, 1024.0]
+        for k in 0usize..9usize { self.ink[i + k] = v[k] }
+        self.count += 1 }
+    /// A filled rectangle.
+    pub fn bar(mut self, lo: vec2, hi: vec2, colour: f32) { let y = (lo.y + hi.y) * 0.5
+        self.stroke(vec2(lo.x, y), vec2(hi.x, y), (hi.y - lo.y) * 0.5, (hi.y - lo.y) * 0.5, colour, true) }
+    /// An empty one, drawn with lines `r` pixels to each side.
+    pub fn frame(mut self, lo: vec2, hi: vec2, r: f32, colour: f32) {
+        self.bar(vec2(lo.x, lo.y), vec2(hi.x, lo.y + r * 2.0), colour)
+        self.bar(vec2(lo.x, hi.y - r * 2.0), vec2(hi.x, hi.y), colour)
+        self.bar(vec2(lo.x, lo.y), vec2(lo.x + r * 2.0, hi.y), colour)
+        self.bar(vec2(hi.x - r * 2.0, lo.y), vec2(hi.x, hi.y), colour) }
+    /// A part of a letter, as wide and of the colour that is set.
+    fn part(mut self, a: vec2, b: vec2, square: bool) { let r = self.bold
+        let c = self.colour
+        self.stroke(a, b, r, r, c, square) }
+    fn spot(self, x: f32, y: f32) -> vec2 { self.at + vec2(x * self.size.x, y * self.size.y) }
+    /// A straight part of a letter; its box runs from 0 to 1 both ways.
+    fn line(mut self, x: f32, y: f32, x2: f32, y2: f32) { let a = self.spot(x, y)
+        let b = self.spot(x2, y2)
+        let u = dir2(b - a) * (self.bold * 0.98)
+        self.part(a - u, b + u, true) }
+    /// A bow round (x, y), from angle `from` to `to` in degrees, 0 to the right, 90 up.
+    fn bow(mut self, x: f32, y: f32, rx: f32, ry: f32, from: f32, to: f32) { let n = max((abs(to - from) / 24.0).ceil_i32(), 2)
+        for i in 0..n { let a = (from + (to - from) * i.to_f32() / n.to_f32()) / 57.29578
+            let b = (from + (to - from) * (i + 1).to_f32() / n.to_f32()) / 57.29578
+            let p = self.spot(x + rx * cosine(a), y + ry * sine(a))
+            let q = self.spot(x + rx * cosine(b), y + ry * sine(b))
+            self.part(p, q, false) } }
+    fn letter(mut self, c: u8) { match c {
+        65 => { self.line(0.0, 0.0, 0.44, 1.0)
+            self.line(1.0, 0.0, 0.56, 1.0)
+            self.line(0.22, 0.30, 0.78, 0.30) },
+        66 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(0.0, 1.0, 0.5, 1.0)
+            self.line(0.0, 0.53, 0.55, 0.53)
+            self.line(0.0, 0.0, 0.55, 0.0)
+            self.bow(0.52, 0.765, 0.40, 0.235, 90.0, -90.0)
+            self.bow(0.56, 0.265, 0.44, 0.265, 90.0, -90.0) },
+        67 => { self.bow(0.52, 0.5, 0.52, 0.5, 48.0, 312.0) },
+        68 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(0.0, 1.0, 0.42, 1.0)
+            self.line(0.0, 0.0, 0.42, 0.0)
+            self.bow(0.42, 0.5, 0.58, 0.5, 90.0, -90.0) },
+        69 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(0.0, 1.0, 0.92, 1.0)
+            self.line(0.0, 0.52, 0.78, 0.52)
+            self.line(0.0, 0.0, 0.95, 0.0) },
+        70 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(0.0, 1.0, 0.92, 1.0)
+            self.line(0.0, 0.50, 0.76, 0.50) },
+        71 => { self.bow(0.52, 0.5, 0.52, 0.5, 48.0, 340.0)
+            self.line(0.58, 0.44, 1.0, 0.44)
+            self.line(1.0, 0.44, 1.0, 0.06) },
+        72 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(1.0, 0.0, 1.0, 1.0)
+            self.line(0.0, 0.52, 1.0, 0.52) },
+        73 => { self.line(0.5, 0.0, 0.5, 1.0) },
+        75 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(0.08, 0.42, 0.92, 1.0)
+            self.line(0.36, 0.60, 0.98, 0.0) },
+        76 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(0.0, 0.0, 0.92, 0.0) },
+        77 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(1.0, 0.0, 1.0, 1.0)
+            self.line(0.06, 0.96, 0.5, 0.30)
+            self.line(0.94, 0.96, 0.5, 0.30) },
+        78 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(1.0, 0.0, 1.0, 1.0)
+            self.line(0.05, 0.96, 0.95, 0.04) },
+        79 => { self.bow(0.5, 0.5, 0.52, 0.5, 0.0, 360.0) },
+        80 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(0.0, 1.0, 0.5, 1.0)
+            self.line(0.0, 0.46, 0.5, 0.46)
+            self.bow(0.52, 0.73, 0.46, 0.27, 90.0, -90.0) },
+        82 => { self.line(0.0, 0.0, 0.0, 1.0)
+            self.line(0.0, 1.0, 0.5, 1.0)
+            self.line(0.0, 0.48, 0.5, 0.48)
+            self.bow(0.52, 0.74, 0.46, 0.26, 90.0, -90.0)
+            self.line(0.52, 0.46, 0.98, 0.0) },
+        83 => { self.bow(0.5, 0.755, 0.46, 0.245, 35.0, 270.0)
+            self.bow(0.5, 0.255, 0.49, 0.255, 90.0, -145.0) },
+        84 => { self.line(0.5, 0.0, 0.5, 1.0)
+            self.line(0.0, 1.0, 1.0, 1.0) },
+        85 => { self.line(0.0, 0.32, 0.0, 1.0)
+            self.line(1.0, 0.32, 1.0, 1.0)
+            self.bow(0.5, 0.33, 0.5, 0.33, 180.0, 360.0) },
+        88 => { self.line(0.0, 0.0, 1.0, 1.0)
+            self.line(0.0, 1.0, 1.0, 0.0) },
+        89 => { self.line(0.5, 0.0, 0.5, 0.45)
+            self.line(0.5, 0.45, 0.0, 1.0)
+            self.line(0.5, 0.45, 1.0, 1.0) },
+        90 => { self.line(0.0, 1.0, 1.0, 1.0)
+            self.line(0.0, 0.0, 1.0, 0.0)
+            self.line(0.96, 0.96, 0.04, 0.04) },
+        _ => {} } }
+    /// Words in capitals whose middle is at `mid`, `tall` pixels high, letters `wide` times that and `bold` of it thick.
+    pub fn write(mut self, words: str, mid: vec2, tall: f32, wide: f32, bold: f32, colour: f32) {
+        let b = words.as_bytes()
+        let step = tall * (wide + bold + 0.14)
+        let mut long = 0.0
+        for i in 0usize..b.len() { long += step * advance(b[i]) }
+        long -= tall * (bold + 0.14)
+        self.bold = tall * bold * 0.5
+        self.colour = colour
+        self.at = mid - vec2(long * 0.5, tall * 0.5 - self.bold)
+        self.size = vec2(tall * wide, tall - self.bold * 2.0)
+        for i in 0usize..b.len() { let w = advance(b[i])
+            // the letter I takes less room and stands in the middle of it
+            let keep = self.size.x
+            if b[i] == 73u8 { self.size.x = tall * wide * 0.2 }
+            self.letter(b[i])
+            self.size.x = keep
+            self.at.x += step * w } }
+}
+fn advance(c: u8) -> f32 { if c == 73u8 { 0.48 } else if c == 32u8 { 0.62 } else { 1.0 } }
+
+/// Everything that is written, once.
+pub fn write_all(mut p: Pen) {
+    // over the counter of the ticket booth: 1024 by 196 at 0, 0
+    p.frame(vec2(14.0, 14.0), vec2(1010.0, 182.0), 3.0, RED)
+    p.write("TICKETS", vec2(512.0, 98.0), 118.0, 0.60, 0.22, RED)
+    // two arrows, 512 by 122 each, from y 200
+    p.write("GORILLAS", vec2(244.0, 261.0), 66.0, 0.56, 0.20, CREAM)
+    p.write("EXIT", vec2(748.0, 261.0), 66.0, 0.56, 0.20, CREAM)
+    // the notice: 600 by 400 from 0, 330
+    p.frame(vec2(6.0, 336.0), vec2(594.0, 724.0), 3.0, BLACK)
+    p.bar(vec2(12.0, 622.0), vec2(588.0, 718.0), RED)
+    p.write("PLEASE", vec2(300.0, 670.0), 62.0, 0.62, 0.21, CREAM)
+    p.write("DO NOT", vec2(412.0, 568.0), 58.0, 0.60, 0.21, BLACK)
+    p.write("FEED THE", vec2(412.0, 480.0), 52.0, 0.56, 0.20, BLACK)
+    p.write("GORILLA", vec2(412.0, 392.0), 58.0, 0.58, 0.21, BLACK)
+    silverback(mut p, vec2(118.0, 470.0), 1.0)
+    // a map of the zoo: 410 by 290 from 610, 330
+    map(mut p, vec2(610.0, 330.0))
+    // stencils: 300 by 100 from 610, 630, 200 by 80 from 610, 740
+    p.write("BANANAS", vec2(760.0, 680.0), 62.0, 0.56, 0.20, BLACK)
+    p.write("LITTER", vec2(710.0, 780.0), 46.0, 0.56, 0.20, CREAM)
+    // over the cave: 600 by 120 from 0, 740
+    p.frame(vec2(10.0, 750.0), vec2(590.0, 850.0), 2.5, CREAM)
+    p.write("GORILLA HOUSE", vec2(300.0, 800.0), 50.0, 0.54, 0.19, CREAM)
+    // in the window: 300 by 90 from 0, 870
+    p.write("OPEN DAILY", vec2(150.0, 915.0), 38.0, 0.56, 0.20, GREEN)
+}
+/// A gorilla walking to the right, 200 pixels wide.
+fn silverback(mut p: Pen, at: vec2, k: f32) {
+    let limbs = [vec4(-62.0, -6.0, 20.0, 30.0), vec4(20.0, 30.0, 46.0, 46.0), vec4(46.0, 46.0, 78.0, 66.0), vec4(70.0, 88.0, 74.0, 60.0), vec4(82.0, 60.0, 98.0, 48.0), vec4(44.0, 34.0, 56.0, -30.0), vec4(56.0, -30.0, 66.0, -84.0),
+        vec4(20.0, 20.0, 16.0, -34.0), vec4(16.0, -34.0, 24.0, -84.0), vec4(-64.0, -10.0, -50.0, -48.0), vec4(-50.0, -48.0, -62.0, -84.0), vec4(-62.0, -88.0, -40.0, -90.0), vec4(-76.0, -14.0, -88.0, -52.0), vec4(-88.0, -52.0, -92.0, -86.0), vec4(-92.0, -90.0, -74.0, -91.0), vec4(64.0, -88.0, 76.0, -90.0)]
+    let wide = [vec2(31.0, 44.0), vec2(44.0, 34.0), vec2(32.0, 26.0), vec2(13.0, 27.0), vec2(16.0, 11.0), vec2(26.0, 17.0), vec2(17.0, 10.0), vec2(20.0, 15.0), vec2(15.0, 9.0), vec2(26.0, 15.0), vec2(15.0, 10.0), vec2(8.0, 6.0), vec2(20.0, 13.0), vec2(13.0, 9.0), vec2(7.0, 6.0), vec2(8.0, 7.0)]
+    for i in 0usize..16usize { p.stroke(at + vec2(limbs[i].x, limbs[i].y) * k, at + vec2(limbs[i].z, limbs[i].w) * k, wide[i].x * k, wide[i].y * k, BLACK, false) }
+    p.stroke(at + vec2(83.0, 66.0) * k, at + vec2(88.0, 65.0) * k, 2.6 * k, 2.6 * k, CREAM, false)
+}
+fn map(mut p: Pen, o: vec2) {
+    p.frame(o + vec2(5.0, 5.0), o + vec2(405.0, 285.0), 2.5, GREEN)
+    p.bar(o + vec2(10.0, 240.0), o + vec2(400.0, 280.0), GREEN)
+    p.write("YOU ARE HERE", o + vec2(205.0, 260.0), 22.0, 0.55, 0.20, CREAM)
+    let woods = [vec4(50.0, 190.0, 110.0, 200.0), vec4(330.0, 190.0, 365.0, 130.0), vec4(40.0, 60.0, 60.0, 120.0), vec4(150.0, 45.0, 230.0, 40.0), vec4(345.0, 50.0, 360.0, 70.0), vec4(190.0, 150.0, 215.0, 135.0)]
+    for w in woods { p.stroke(o + vec2(w.x, w.y), o + vec2(w.z, w.w), 27.0, 34.0, GREEN, false) }
+    let paths = [vec4(205.0, 12.0, 200.0, 70.0), vec4(200.0, 70.0, 120.0, 110.0), vec4(120.0, 110.0, 105.0, 170.0), vec4(105.0, 170.0, 190.0, 205.0), vec4(190.0, 205.0, 290.0, 180.0), vec4(290.0, 180.0, 300.0, 100.0), vec4(300.0, 100.0, 200.0, 70.0), vec4(300.0, 100.0, 385.0, 95.0), vec4(120.0, 110.0, 20.0, 95.0)]
+    for w in paths { p.stroke(o + vec2(w.x, w.y), o + vec2(w.z, w.w), 5.0, 5.0, CREAM, false) }
+    for b in [vec2(140.0, 150.0), vec2(262.0, 130.0), vec2(320.0, 215.0), vec2(75.0, 130.0), vec2(250.0, 60.0)] { p.bar(o + b - vec2(11.0, 8.0), o + b + vec2(11.0, 8.0), BLACK) }
+    p.stroke(o + vec2(205.0, 62.0), o + vec2(205.0, 84.0), 2.0, 9.0, RED, false)
+}
+test "all strokes find room" {
+    let mut p = Pen { ink: [0.0; 24000], count: 0, at: vec2(0.0), size: vec2(0.0), bold: 0.0, colour: 0.0 }
+    write_all(mut p)
+    println("{p.count} strokes")
+    assert p.count > 300 && p.count < STROKES
+}

@@ -6,7 +6,8 @@ use stage.*
 use crate.ids.*
 use crate.frame.{Frame, Lights, in_sight, in_shade}
 
-const PIPE_BODY: i32 = 8
+const PIPE_MAN: i32 = 8
+const PIPE_MAN_SHADOW: i32 = 9
 const MESH_BODY: i32 = 10       // four numbers each: the finest, then its levels
 const MESH_HEAD: i32 = 90
 const LINES: i32 = 202          // of the bone texture: the gorilla, then the men
@@ -27,12 +28,13 @@ const HAIRS: [u32; 7] = [0x17110du32, 0x231812u32, 0x3a2617u32, 0x5b3c20u32, 0x8
 const TOPS: [u32; 12] = [0xe9e6deu32, 0x23272eu32, 0x8c2f2au32, 0x2e4d7bu32, 0x4b6b3cu32, 0xc58b2bu32, 0x6e7680u32, 0x3b2a4fu32, 0x9fb4c4u32, 0xb5533cu32, 0x1f4f4fu32, 0xd8c3a0u32]
 const BOTTOMS: [u32; 7] = [0x2f415cu32, 0x47607fu32, 0x20242cu32, 0x6b5c45u32, 0x8c7a5bu32, 0x3c4a35u32, 0x56585cu32]
 pub fn dress(k: i32, bodies: i32, heads: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11u32)
-    Dress { body: d.below(max(bodies, 1)), head: d.below(max(heads, 1)), skin: SKINS[d.below(8).to_usize()], hair: HAIRS[d.below(7).to_usize()],
+    Dress { body: d.below(max(bodies, 1)), head: k % max(heads, 1), skin: SKINS[d.below(8).to_usize()], hair: HAIRS[d.below(7).to_usize()],
         top: TOPS[d.below(12).to_usize()], bottom: BOTTOMS[d.below(7).to_usize()], shoes: if d.luck(0.5) { 0xddd8ccu32 } else { 0x2a2523u32 }, extra: TOPS[d.below(12).to_usize()], pattern: d.unit() } }
 
 pub fn open_figures(mut g: Figures, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_SHADOW, "solid.shadow", "solid.dark", P_WRITE | P_BIAS | P_NO_COLOR)
-    d.pipe(mut l, pack, PIPE_BODY, "solid.body", "solid.flesh", P_WRITE | P_BACK)
+    d.pipe(mut l, pack, PIPE_MAN, "solid.person", "solid.folk", P_WRITE | P_BACK)
+    d.pipe(mut l, pack, PIPE_MAN_SHADOW, "solid.person_shadow", "solid.dark", P_WRITE | P_BIAS | P_NO_COLOR)
     g.bodies = 0
     while g.bodies < 20 && fine(mut l, mut d, pack, MESH_BODY + g.bodies * 4, "body{g.bodies}") { g.bodies += 1 }
     g.heads = 0
@@ -57,7 +59,8 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
         put_rows(mut g, 0, b, rows(s.ape_turn[i], s.ape_at[i], a_rest(b), 1.0)) }
     for k in 0..FOLK { let size = s.man[k.to_usize()].size
         for b in 0..H_BONES { let i = (k * H_BONES + b).to_usize()
-            put_rows(mut g, 2 + k * 2, b, rows(s.man_turn[i], s.man_at[i], h_rest(b), size)) } }
+            put_rows(mut g, 2 + k * 2, b, rows(s.man_turn[i], s.man_at[i], h_rest(b), size)) }
+        put_turns(mut g, 2 + k * 2, k, s) }
     if g.warm == 0 { g.warm = 1
         for c in 0..LINES / 2 { let now = (c * 2 * ROW).to_usize()
             for i in 0usize..ROW.to_usize() { g.rows[now + ROW.to_usize() + i] = g.rows[now + i] } } }
@@ -79,7 +82,8 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                         let o = dress(k, g.bodies, g.heads)
                         if (if part == 0 { o.body } else { o.head }) != kind { continue }
                         let m = s.man[k.to_usize()]
-                        thing(mut g, vec4((2 + k * 2).to_f32(), k.to_f32(), part.to_f32(), m.seed), vec4(o.pattern, m.grit, m.fear, m.health), vec4(o.shoes.to_f32(), o.extra.to_f32(), m.dirt, m.flash),
+                        let face = face_of(m)
+                        thing(mut g, vec4((2 + k * 2).to_f32(), 0.0, if part == 0 { m.size } else { 0.0 - m.size }, m.seed), vec4(o.pattern, m.grit, face.x, face.y), vec4(o.shoes.to_f32(), o.extra.to_f32(), m.dirt, m.flash),
                             vec4(o.skin.to_f32(), o.hair.to_f32(), o.top.to_f32(), o.bottom.to_f32())) }
                     batch(mut g, pass, level(d, (if part == 0 { MESH_BODY } else { MESH_HEAD }) + kind * 4, want), from) } } } }
     d.stream(mut l, 0, g.count * 16)
@@ -91,6 +95,23 @@ fn put_rows(mut g: Figures, line: i32, b: i32, r: [vec4; 3]) { let at = (line * 
         g.rows[at + k * 4usize + 1usize] = r[k].y
         g.rows[at + k * 4usize + 2usize] = r[k].z
         g.rows[at + k * 4usize + 3usize] = r[k].w } }
+/// A man's turns themselves, behind his rows, one texel a bone. A turn and its opposite are the same: each takes the sign nearest to its parent's,
+/// so that the shader may mix them.
+fn put_turns(mut g: Figures, line: i32, k: i32, s: Stage) { let mut all = [vec4(0.0); 24]
+    for b in 0..H_BONES { let q = s.man_turn[(k * H_BONES + b).to_usize()]
+        let p = if b == 0 { q } else { all[h_parent(b).to_usize()] }
+        let e = if q.x * p.x + q.y * p.y + q.z * p.z + q.w * p.w < 0.0 { q * -1.0 } else { q }
+        all[b.to_usize()] = e
+        let at = (line * ROW + 288 + b * 4).to_usize()
+        g.rows[at] = e.x
+        g.rows[at + 1usize] = e.y
+        g.rows[at + 2usize] = e.z
+        g.rows[at + 3usize] = e.w } }
+/// What a face shows: how far the mouth is open and the lids are shut (below 0 wide open).
+fn face_of(m: Man) -> vec2 {
+    let t = m.since
+    match m.doing { 3 => vec2(0.75, -0.7), 4 => vec2(0.45, -0.5), 5 => vec2(0.9, -1.0), 6 => vec2(0.95, -1.0), 7 => vec2(0.25, 0.75), 8 => vec2(0.2, 0.3), 9 => vec2(0.55 + 0.35 * sine(t * 3.0), -1.0), 10 => vec2(0.22, 1.0),
+        _ => vec2(m.fear * 0.6, 0.0 - m.fear) } }
 fn thing(mut g: Figures, a: vec4, b: vec4, c: vec4, e: vec4) { let mut at = (g.count * 16).to_usize()
     for v in [a, b, c, e] { g.things[at] = v.x
         g.things[at + 1usize] = v.y
@@ -105,4 +126,4 @@ fn batch(mut g: Figures, pass: i32, mesh: i32, first: i32) { if g.count == first
 pub fn draw_figures(g: Figures, mut l: Link, mut d: Device, pass: i32) {
     for i in 0..g.batch_count { let b = g.batches[i.to_usize()]
         if b.pass != pass { continue }
-        d.draw(mut l, if pass < PASS_MAIN { PIPE_SHADOW } else { PIPE_BODY }, b.mesh, 0, b.first, b.count) } }
+        d.draw(mut l, if pass < PASS_MAIN { PIPE_MAN_SHADOW } else { PIPE_MAN }, b.mesh, 0, b.first, b.count) } }

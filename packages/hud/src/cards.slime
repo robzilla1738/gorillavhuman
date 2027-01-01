@@ -83,7 +83,7 @@ pub fn draw_end(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     let mut c = calm(12.0 * u, ash(), 0.0)
     c.air = 20.0
     c.alpha = ramp(0.3, 0.8, q)
-    let _ = k.text(if t.won { "ALL HUNDRED ARE DOWN" } else if t.out >= 60 { "SO CLOSE" } else { "THERE WERE TOO MANY" }, x, y, c)
+    let _ = k.text(if t.won { "ALL HUNDRED ARE DOWN" } else if t.out >= 80 { "SO CLOSE" } else { "THERE WERE TOO MANY" }, x, y, c)
     let mut w = loud((if p.low { 58.0 } else { 92.0 }) * u, if t.won { amber() } else { bone() }, 0.0)
     k.begin()
     k.add(if t.won { "GORILLA WINS" } else { "HUMANS WIN" })

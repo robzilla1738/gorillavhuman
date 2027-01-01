@@ -167,7 +167,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
     let soft = (around(f, up) * (ink * (open * 0.95)) + around(f, toward) * ((0.014 + 0.050 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
-    paint(direct, soft + struck * (0.9 * part), n, v.now, v.was)
+    paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), n, v.now, v.was)
 }
 
 /// For the shadow maps: the skin, swollen to about where the hair ends.

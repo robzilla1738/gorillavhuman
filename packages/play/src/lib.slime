@@ -177,6 +177,7 @@ fn lift(mut g: Game, mut l: Link) { let q = g.asked
 
 /// A new fight, from the beginning.
 fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
+    cut(mut g.camera)
     from_here(mut g) }
 /// The fight counts from now on.
 fn from_here(mut g: Game) { new_count(mut g.board.count)

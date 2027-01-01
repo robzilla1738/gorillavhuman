@@ -317,7 +317,9 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                 share[n] = e.next
                 lod[n] = e.level + 1
                 n += 1usize } }
-        for part in 0..4 { let kinds = if part == 0 { g.bodies } else if part == 1 { g.heads } else { g.hairs }
+        for part in 0..4 { // in the map of what is far off a texel is wider than any hair stands out
+            if pass == 2 && part == 2 { continue }
+            let kinds = if part == 0 { g.bodies } else if part == 1 { g.heads } else { g.hairs }
             // sorted by mesh: counted first, then put in their places
             let mut many = [0; 64]
             for i in 0usize..n { let o = g.who[who[i].to_usize()]
@@ -334,7 +336,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                 let w = mesh_of(o, part, lod[i], main_)
                 if w < 0 { continue }
                 let m = w.to_usize()
-                person(mut g, next[m], s.man[k.to_usize()], k, block + k, part, share[i], ramp(NEARER[0] * 0.6, NEARER[1] * 0.9, want[k.to_usize()].far / fine_), s.time)
+                person(mut g, next[m], s.man[k.to_usize()], k, block + k, part, share[i], ramp(1.6, 5.0, want[k.to_usize()].far / fine_), s.time)
                 next[m] += 1 }
             g.count = sum }
         // ---- single hairs over the hair of those that are near

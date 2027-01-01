@@ -56,7 +56,7 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     c.twin = false
     c.add(egg(vec3(0.0, 1.474, 0.742), vec3(0.110, 0.060, 0.118)).melt(0.035), bare)
     // the inside of the mouth
-    c.carve(egg(hung(vec3(0.0, 1.428, 0.742), 0.5), vec3(0.082, 0.036, 0.094)).turned(AJAR * 0.5, 0.0, 0.0).melt(0.012), inside.inked(0x553232u32).glossy(0.6).on(A_HEAD))
+    c.carve(egg(hung(vec3(0.0, 1.428, 0.742), 0.5), vec3(0.082, 0.036, 0.094)).turned(AJAR * 0.5, 0.0, 0.0).melt(0.012), inside.inked(0x5a4240u32).glossy(0.6).on(A_HEAD))
     // ---- the bar over the eyes
     c.twin = true
     c.add(tube([vec4(0.000, 1.639, 0.804, 0.0250), vec4(0.050, 1.650, 0.810, 0.0275), vec4(0.096, 1.643, 0.787, 0.0265), vec4(0.129, 1.612, 0.738, 0.0215), vec4(0.133, 1.572, 0.700, 0.0140)]).melt(0.036), bare.on(A_BROW))

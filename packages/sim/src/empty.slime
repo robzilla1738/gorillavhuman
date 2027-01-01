@@ -15,7 +15,7 @@ pub fn no_sim() -> Sim { let o = vec3(0.0)
     let touch = Touch { a: 0usize, b: 0usize, n: o, ra: o, rb: o, gap: 0.0, mu: 0.0, mn: 0.0, mt: 0.0, jn: 0.0, jt: o, most: 0.0, came: 0.0, peak: 0.0, key: 0u32 }
     let tie = Tie { live: false, man: 0, a: 0usize, b: 0usize, la: o, lb: o, most: 0.0, j: o, ra: o, rb: o, kd: o, ko: o, strain: 0.0, age: 0.0 }
     let wall = Wall { kind: 0, a: z, way: z, long: 0.0, r: 0.0, top: 0.0 }
-    let soul = Soul { form: 0, pos: z, vel: z, shove: z, yaw: 0.0, role: 0, nerve: 0.0, force: 0.0, tough: 1.0, pace: 0.0, bulk: 0.0, size: 0.0, plan: 0, plan_t: 0.0, wait: 0.0, ring: 0.0, variant: 0, done: false, shout_t: 0.0, wave: 0, seat: -1, grip: 0.0,
+    let soul = Soul { form: 0, pos: z, vel: z, shove: z, yaw: 0.0, role: 0, nerve: 0.0, force: 0.0, tough: 1.0, pace: 0.0, bulk: 0.0, size: 0.0, plan: 0, plan_t: 0.0, wait: 0.0, ring: 0.0, slot: 0.0, variant: 0, done: false, shout_t: 0.0, wave: 0, seat: -1, grip: 0.0,
         tone: 0.0, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: 0.0, lo: o, hi: o, away: 0.0, fear: 0.0, gone: false, state_t: 0.0, side: 0.0, push: z, crew: -1, post: 0, lift: 0.0, load: -1 }
     let lump = Lump { form: 0, quiet: 0.0, flung: 0, wear: 0.0, rooted: false, thud_t: 0.0, lo: o, hi: o, foe: 0 }
     Sim { seed: 0u32, dice: dice(0u32), tick: 0, body: [body; 1141], part: [part; 11], link: [link; 10], hinge: [hinge; 1000], touch: [touch; 6000], touches: 0usize, kept: [Kept { key: 0u32, when: 0, jn: 0.0, jt: o }; 8192], tie: [tie; 96],

@@ -4,6 +4,7 @@ use common.*
 
 // classes, as in packages/zoo/src/lib.slime
 pub const IRON_: f32 = 11.0       // painted iron: `ink` the paint
+pub const BARK_: f32 = 30.0       // of a young tree, along `comb`
 pub const ROCK: f32 = 32.0
 pub const WOOD_: f32 = 33.0       // bare wood: `ink` a tint
 pub const BOARD: f32 = 41.0       // painted wood

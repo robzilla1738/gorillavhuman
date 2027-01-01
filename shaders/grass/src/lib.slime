@@ -1,5 +1,6 @@
 //! Grass: close by single blades in patches of 256 (model turf0), and everywhere tufts on cards, painted into the sheet of leaves (models turf1 and
 //! turf2, packages/view/src/land/leaves.slime, cells 16 to 23). How high they stand comes from the ground map, where they lie flat from the trample map.
+//! Stalks in seed stand singly among them (model turf3): each leans its own way, and its head is one of eight in cell 18 of the sheet.
 //! Slots: 7 ground map, 8 trample map, 18 the sheet of leaves, 22 noise.
 use common.*
 
@@ -23,6 +24,7 @@ pub struct Tuft {
     @location(2) pub ink: vec3, @location(3) pub low: f32,       // how much sky it sees
     @location(4) pub uv: vec2,
     @location(5) pub now: vec3, @location(6) pub was: vec3,
+    @location(7) pub stem: f32,       // 1 a culm, which has no holes; 0.5 a head, which must not thin out from afar
 }
 /// How a blade stands: its root, its height, which way and how far it leans, half its width.
 @copy
@@ -66,24 +68,24 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let tuft = grit.sample_level(soft, p * 0.47, 0.0)
     let trod_ = pressed(trod, soft, p, f.field.y)
     let many = ramp(v.b.x, v.b.y, away) * (1.0 - ramp(v.b.z, v.b.w, away)) * v.c.x
-    let worn = worn_down(place, close_, tuft)
+    // on the old path it grows in the joints between the stones
+    let stone = flag(p)
+    let worn = worn_down(place, close_, tuft) - 0.70 * ramp(-0.5, -0.01, stone.x)
     let room = (1.0 - ramp(0.06, 0.98, worn)) * (1.0 - 0.9 * ramp(0.25, 0.70, place.y + (close_.y - 0.5) * 0.9)) + 0.03
-    let here = sat((many * 1.15 - v.mat.y) * 7.0) * sat((room * 1.2 - v.ink.y * 1.05) * 6.0) * (1.0 - ramp(0.15, 0.5, trod_.z))
-    let culm = v.ink.x > 0.965 && place.z > 0.3
+    let here = ramp(0.03, 0.0, stone.x) * sat((many * 1.15 - v.mat.y) * 7.0) * sat((room * 1.2 - v.ink.y * 1.05) * 6.0) * (1.0 - ramp(0.15, 0.5, trod_.z))
     let down = sat(trod_.x)
-    let tall = grows_to(place, close_, tuft) * (0.50 + 0.60 * v.mat.z + 0.55 * sq(v.mat.w)) * v.c.z * here * (0.45 + 0.55 * room) * (0.85 + 0.75 * rank(broad, close_)) * (1.0 - 0.80 * down) * (if culm { 1.6 } else { 1.0 })
+    let tall = grows_to(place, close_, tuft) * (0.50 + 0.60 * v.mat.z + 0.55 * sq(v.mat.w)) * v.c.z * here * (0.45 + 0.55 * room) * (0.85 + 0.75 * rank(broad, close_)) * (1.0 - 0.80 * down)
     let angle = v.ink.z * 6.2831853
     let way = vec2(sin(angle), cos(angle))
-    let lean = way * (0.25 + 0.95 * v.mat.w * v.mat.w + 1.3 * down) * (if culm { 0.35 } else { 1.0 })
+    let lean = way * (0.25 + 0.95 * v.mat.w * v.mat.w + 1.3 * down)
     let pixel = max(away, 1.0) * f.up.w * 2.0 * f.size.w
-    let wide = max((0.0013 + 0.0030 * sat(tall * 2.4) * (0.5 + v.mat.w)) * v.c.y * (if culm { 0.45 } else { 1.0 }), pixel * 0.45)
+    let wide = max((0.0013 + 0.0030 * sat(tall * 2.4) * (0.5 + v.mat.w)) * v.c.y, pixel * 0.45)
     let root = vec3(p.x, ground_height(p) - trod_.y + trod_.z * 0.05 - 0.01, p.y)
     let s = Stalk { root: root, tall: tall, lean: lean, wide: wide }
     let spine = along(f, s, t, own, f.wind.w)
     let before = along(f, s, t, own, f.wind.w - f.field.z)
     let side = across(way, to, away, 0.7)
-    let ear = culm && t > 0.6
-    let taper = if ear { 2.6 * (1.0 - t) + 0.9 } else { 1.0 - t * t * 0.55 - ramp(0.55, 1.0, t) * 0.45 }
+    let taper = 1.0 - t * t * 0.55 - ramp(0.55, 1.0, t) * 0.45
     let off = vec3(side.x, 0.0, side.y) * (u * wide * max(taper, 0.0) * sat(tall * 60.0))
     let at = spine + off
     let was = before + off
@@ -95,7 +97,7 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let tint = vec4(green_.xyz * (vec3(1.0) + vec3(0.06, 0.08, 0.30) * green_.w) * mix3(vec3(1.0), vec3(1.0, 0.87, 0.92), sat(place.x * 1.3)), sat(green_.w * 1.3 + 0.08 + place.x * 0.3))
     let mut ink = mix3(vec3(0.022, 0.042, 0.010), vec3(0.066, 0.100, 0.023), v.ink.y * 0.75 + 0.25 * tuft.y)
     let dead = ramp(0.76, 0.84, v.ink.x + tint.w * 0.12 + (1.0 - room) * 0.20)
-    ink = mix3(ink, mix3(vec3(0.110, 0.080, 0.040), vec3(0.225, 0.180, 0.100), fract(v.ink.y * 7.0)), dead * (if culm { 0.9 } else { 0.8 }))
+    ink = mix3(ink, mix3(vec3(0.110, 0.080, 0.040), vec3(0.225, 0.180, 0.100), fract(v.ink.y * 7.0)), dead * 0.8)
     ink = mix3(ink * 0.75, ink * vec3(1.18, 1.08, 0.92), t) * mix3(tint.xyz, vec3(tint.y * 0.9), dead)
     let deep = sat(tall * 3.2)
     Blade { clip: f.view * vec4(at, 1.0), at: at, n: n, ink: ink, light: vec3(mix(mix(0.55, 0.16, deep), 1.0, sat(t * 1.15)) * (1.0 - 0.45 * place.w), 0.9 - 0.5 * dead, u),
@@ -145,11 +147,12 @@ pub fn tuft(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: samp
     let trod_ = pressed(trod, soft, p, f.field.y)
     let green_ = meadow_tint(broad, close_)
     let tint = vec4(green_.xyz * (vec3(1.0) + vec3(0.06, 0.08, 0.30) * green_.w) * mix3(vec3(1.0), vec3(1.0, 0.87, 0.92), sat(place.x * 1.3)), sat(green_.w * 1.3 + 0.08 + place.x * 0.3))
-    let worn = worn_down(place, close_, thick)
+    let stone = flag(p)
+    let worn = worn_down(place, close_, thick) - 0.55 * ramp(-0.5, -0.01, stone.x)
     let room = 1.0 - ramp(0.02, 1.05, worn)
     let litter = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9)
     let share = ramp(v.b.x, v.b.y, away) * (1.0 - ramp(v.b.z, v.b.w, away)) * v.c.x
-    let here = sat((share * 1.15 - v.mat.y) * 7.0) * sat((room * (1.0 - 0.80 * litter) * 1.25 - v.ink.y * 1.05 + 0.015) * 5.0) * (1.0 - ramp(0.12, 0.45, trod_.z))
+    let here = ramp(0.03, 0.0, stone.x) * sat((share * 1.15 - v.mat.y) * 7.0) * sat((room * (1.0 - 0.80 * litter) * 1.25 - v.ink.y * 1.05 + 0.015) * 5.0) * (1.0 - ramp(0.12, 0.45, trod_.z))
     // ---- which kind
     let high = grows_to(place, close_, thick)
     let pick = v.ink.x
@@ -164,8 +167,6 @@ pub fn tuft(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: samp
         size = vec2(1.0, 0.9) }
     else if pick < 0.13 + 0.45 * tint.w { cell = vec2(0.0, 5.0)
         size = vec2(1.1, 0.95) }
-    else if high > 0.20 && pick > 0.92 - 0.16 * tint.w { cell = vec2(2.0, 4.0)
-        size = vec2(1.0, 1.32) }
     else if high > 0.17 && pick > 0.55 { cell = vec2(1.0, 4.0)
         size = vec2(1.1, 1.25) }
     let down = sat(trod_.x)
@@ -189,16 +190,19 @@ pub fn tuft(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: samp
     let flip = if v.mat.w > 0.5 { u } else { 0.0 - u }
     let deep = sat(high * 3.0)
     Tuft { clip: f.view * vec4(at, 1.0), at: at, n: n, ink: tint.xyz * (0.55 + 0.45 * own), low: mix(mix(0.55, 0.22, deep), 1.0, sat(t * 1.3)) * (1.0 - 0.45 * place.w),
-        uv: (cell + vec2(0.5 + flip * 0.492, 0.004 + t * 0.988)) * vec2(0.25, 0.125), now: screen_of(f.still, at), was: screen_of(f.before, before + off) } }
+        uv: (cell + vec2(0.5 + flip * 0.492, 0.004 + t * 0.988)) * vec2(0.25, 0.125), now: screen_of(f.still, at), was: screen_of(f.before, before + off), stem: 0.0 } }
 @gpu(fragment)
 pub fn sward(v: Tuft, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 18) la: texture2d<f32>) -> Paint {
     let c = la.sample(soft, v.uv)
     // where blades are smaller than a pixel chance decides, so that a tuft stays loose
     let dx = dpdx(v.uv) * 2048.0
     let dy = dpdy(v.uv) * vec2(2048.0, 4096.0)
-    let k = ramp(0.5, 2.5, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)))
-    let spin = fract(grain(v.clip.xy, f.jitter.z) * 7.13 + 0.37)
-    if c.w * (1.0 + 0.25 * k) + k * (0.40 - 0.80 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6) < 0.5 { discard() }
+    let l = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0))
+    let k = ramp(0.5, 2.5, l)
+    let mut spin = 0.0
+    if rushes(v.now, v.was, f.size.xy) { spin = stuck(v.uv * vec2(2048.0, 4096.0), l, floor(fract(v.ink.y * 37.0) * 16.0) * 0.0625) } else { spin = fract(grain(v.clip.xy, f.jitter.z) * 7.13 + 0.37) }
+    if v.stem < 0.75 && c.w * (1.0 + (0.25 + 1.5 * v.stem) * k) + k * (0.40 - 0.80 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6) < 0.5 { discard()
+        return no_paint() }
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
     let n = unit(v.n)
@@ -207,3 +211,61 @@ pub fn sward(v: Tuft, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let straw = ramp(0.92, 1.15, c.x / max(c.y, 0.004))
     let l = on_grass(f, v.at, n, c.xyz * mix3(v.ink, vec3(v.ink.y * 0.9), straw), v.low, 0.85, 0.004 + 0.10 * c.y, away, to * (1.0 / away), shade, tap)
     paint(l.direct, l.soft, n, v.now, v.was) }
+
+// ---------------------------------------------------------------- stalks in seed
+/// How a stalk stands, apart from the wind: its root, how long it is, which way it leans and how far.
+@copy
+struct Culm { root: vec3, tall: f32, lean: vec2, own: f32 }
+/// A spot of it `t` along, 0..1. It leans from its foot on and bows a little more toward its head, heavier than a blade and slower in the wind.
+fn up_to(f: Frame, s: Culm, t: f32, blown: f32) -> vec3 {
+    let push = gust(s.root.xz, blown, f.wind.xy, s.own) * f.wind.z + blasted(s.root.xz, f.blast[0]) + blasted(s.root.xz, f.blast[1])
+    let l = s.lean * (0.45 + 0.55 * t) + push * (0.55 * t)
+    let d = vec3(l.x, 1.0, l.y)
+    s.root + d * (s.tall * t / sqrt(dot(d, d))) }
+/// One corner of a stalk. Instance as for blades, and `d`: how thick they stand at the four corners of the patch. `w.y` in quarters: foot, middle,
+/// top of the culm, then the head, as wide at its foot as at its tip.
+@gpu(vertex)
+pub fn stalk(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sampler,
+    @binding(0, 7) map: texture2d<f32>, @binding(0, 8) trod: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>) -> Tuft {
+    let u = v.w.x * 2.0 - 1.0
+    let row = floor(v.w.y * 4.0 + 0.5)
+    let own = v.ink.w
+    let p = rooted(vec2(v.p.x - u * 0.005, v.p.z), v.a)
+    let to = vec2(f.eye.x - p.x, f.eye.z - p.y)
+    let away = sqrt(dot(to, to))
+    let q = (p - v.a.xy) * (1.0 / v.a.z)
+    let many = mix(mix(v.d.x, v.d.y, q.x), mix(v.d.z, v.d.w, q.x), q.y)
+    let place = map.sample_level(soft, p * (0.5 / f.field.x) + vec2(0.5), 0.0)
+    let close_ = grit.sample_level(soft, p * 0.23 + vec2(0.3, 0.1), 0.0)
+    let thick = grit.sample_level(soft, p * 0.47, 0.0)
+    let trod_ = pressed(trod, soft, p, f.field.y)
+    let worn = worn_down(place, close_, thick)
+    let down = sat(trod_.x)
+    let here = sat((many * (1.0 - ramp(v.b.z, v.b.w, away)) - v.mat.y) * 20.0) * ramp(0.75, 0.35, worn + place.y * 0.3) * (1.0 - ramp(0.12, 0.45, trod_.z))
+    let angle = v.ink.z * 6.2831853
+    let way = vec2(sin(angle), cos(angle))
+    let tall = (0.30 + 0.70 * grows_to(place, close_, thick) + 0.42 * v.mat.z) * here * (1.0 - 0.72 * down)
+    let s = Culm { root: vec3(p.x, ground_height(p) - trod_.y - 0.01, p.y), tall: tall, lean: way * (0.06 + 0.85 * v.mat.w * v.mat.w + 1.6 * down), own: own * 4.0 }
+    let t = min(row, 2.0) * 0.5
+    let high = if row > 3.5 { 1.0 } else { 0.0 }
+    let at_ = up_to(f, s, t, f.wind.w)
+    let was_ = up_to(f, s, t, f.wind.w - f.field.z)
+    let top = at_ - up_to(f, s, 0.5, f.wind.w)
+    let past = was_ - up_to(f, s, 0.5, f.wind.w - f.field.z)
+    let long = (0.17 + 0.13 * v.ink.y) * sat(tall * 4.0)
+    let pixel = max(away, 1.0) * f.up.w * 2.0 * f.size.w
+    let head = row > 2.5
+    let side = across(way, to, away, 0.8)
+    let off = vec3(side.x, 0.0, side.y) * (u * (if head { max(long * 0.25, pixel * 2.0) } else { max(0.0012 * sat(tall * 60.0), pixel * 0.42 * sat(tall * 60.0)) }))
+    let up_ = top * (long * high / max(sqrt(dot(top, top)), 0.001))
+    let at = at_ + off + up_
+    let front = vec3(0.0 - side.y, 0.0, side.x)
+    let facing = front * (if dot(front.xz, to) < 0.0 { -1.0 } else { 1.0 })
+    let kind = floor(v.ink.x * 7.99)
+    let column = kind - floor(kind * 0.25) * 4.0
+    let flip = if v.ink.z * 8.0 - floor(v.ink.z * 8.0) > 0.5 { u } else { 0.0 - u }
+    let spot = if head { vec2(0.5 + flip * 0.46, 0.004 + high * 0.488) } else { vec2(0.5, 0.004) }
+    let sere = 0.75 + 0.50 * own
+    Tuft { clip: f.view * vec4(at, 1.0), at: at, n: unit(facing * 0.5 + vec3(0.0, 0.6, 0.0) + vec3(side.x, 0.0, side.y) * (u * 0.3)), ink: vec3(sere, sere * (0.94 + 0.10 * v.ink.y), sere * 0.95) * (0.45 + 0.55 * max(t, high)), low: 0.45 + 0.55 * t,
+        uv: (vec2(2.0, 4.0) + vec2((column + spot.x) * 0.25, floor(kind * 0.25) * 0.5 + spot.y)) * vec2(0.25, 0.125),
+        now: screen_of(f.still, at), was: screen_of(f.before, was_ + off + past * (long * high / max(sqrt(dot(past, past)), 0.001))), stem: if head { 0.5 } else { 1.0 } } }

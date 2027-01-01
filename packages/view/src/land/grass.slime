@@ -9,7 +9,10 @@ use crate.land.numbers.*
 use crate.land.heap.*
 use crate.land.grove.{littered}
 
-pub struct Grass { first: [i32; 4] }
+pub const TURFS: i32 = 4
+/// A patch of one kind: its place among the squares of its kind, which of them it is, and how many quarters of its pieces are wanted there.
+@copy struct Patch { x: i32, z: i32, v: i32, quarters: i32 }
+pub struct Grass { first: [i32; 17], patch: [Patch; 1200] }
 /// Size of a patch, how many lie on each other, how wide the blades are, and the distances between which they come and go.
 @copy struct Ring { size: f32, layers: i32, wide: f32, a: f32, b: f32, c: f32, e: f32 }
 fn ring_of(k: i32, quality: i32) -> Ring {
@@ -17,31 +20,51 @@ fn ring_of(k: i32, quality: i32) -> Ring {
     let thin = if quality >= 2 { 0 } else { 1 }
     match k { 0 => Ring { size: 1.0, layers: 2 - thin, wide: 1.1, a: -2.0, b: -1.0, c: 4.5 * s, e: 7.0 * s },
         1 => Ring { size: 1.5, layers: 1, wide: 1.0, a: -2.0, b: -1.0, c: 11.0 * s, e: 16.0 * s },
-        _ => Ring { size: 4.0, layers: 1, wide: 1.75, a: 10.0 * s, b: 15.0 * s, c: 38.0 * s, e: 52.0 * s } } }
+        2 => Ring { size: 4.0, layers: 1, wide: 1.75, a: 10.0 * s, b: 15.0 * s, c: 38.0 * s, e: 52.0 * s },
+        _ => Ring { size: 2.0, layers: 1, wide: 1.0, a: -2.0, b: -1.0, c: 20.0 * s, e: 30.0 * s } } }
+/// How thick grass stands in seed at `p`, 0..1: in drifts that wander over the meadow, and here and there a single stalk.
+fn in_seed(p: vec2) -> f32 { let drift = noise2(p.x * 0.085 + 21.0, p.y * 0.085 + 5.0, 41u32) * 0.68 + noise2(p.x * 0.33, p.y * 0.33 + 9.0, 42u32) * 0.32
+    0.045 + 0.85 * ramp(0.57, 0.78, drift) * ramp(6.0, 15.0, len2(p)) }
 /// Nothing but fallen leaves from corner to corner: of the blades there only a few come up.
 fn barren(m: vec2, half: f32) -> bool {
     littered(m) && littered(m + vec2(half, half)) && littered(m + vec2(half, 0.0 - half)) && littered(m - vec2(half, half)) && littered(m + vec2(0.0 - half, half)) }
 pub fn open_grass(mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_GRASS, "grass.blade", "grass.green", P_WRITE)
     d.pipe(mut l, pack, PIPE_TUFT, "grass.tuft", "grass.sward", P_WRITE)
-    for k in 0..3 { d.mesh(mut l, pack, MESH_TURF + k, name_hash("turf{k}")) }
+    d.pipe(mut l, pack, PIPE_STALK, "grass.stalk", "grass.sward", P_WRITE)
+    for k in 0..TURFS { d.mesh(mut l, pack, turf_of(k), name_hash("turf{k}")) }
 }
+fn turf_of(k: i32) -> i32 { if k == 3 { MESH_STALK } else { MESH_TURF + k } }
 pub fn gather_grass(mut g: Grass, mut h: Heap, f: Frame, quality: i32) {
     let eye = vec2(f.eye.x, f.eye.z)
-    for k in 0..3 { g.first[k.to_usize()] = h.count
-        let r = ring_of(k, quality)
+    for k in 0..TURFS { let r = ring_of(k, quality)
         let n = (r.e / r.size).trunc_i32() + 1
         let cx = floor(eye.x / r.size).trunc_i32()
         let cz = floor(eye.y / r.size).trunc_i32()
+        let wide = r.size * 0.72
+        let mut found = 0
         for j in -n..n + 1 { for i in -n..n + 1 { let c = vec2((cx + i).to_f32(), (cz + j).to_f32()) * r.size
                 let m = c + vec2(r.size * 0.5)
                 let d = dist(m, eye)
-                let wide = r.size * 0.72
                 if d - wide > r.e || d + wide < r.a || len2(m) > 66.0 { continue }
                 if !in_sight(f, vec3(m.x, ground(m.x, m.y) + 0.2, m.y), wide + 0.4) { continue }
-                for v in 0..(if barren(m, r.size * 0.5) { 1 } else { r.layers }) { let turn = (hash3(cx + i, cz + j, v, 51u32 + k.to_u32()) * 7.99).trunc_i32()
-                    h.add(vec4(c.x, c.y, r.size, turn.to_f32()), vec4(r.a, r.b, r.c, r.e), vec4(1.0, r.wide, 1.35, 0.0), vec4(0.0)) } } } }
-    g.first[3] = h.count
+                // its pieces come in an order in which every first part is strewn evenly: where few are left, only those are drawn
+                let mut most = ramp(r.a, r.b, d + wide) * (1.0 - ramp(r.c, r.e, d - wide)) * 1.15
+                if k == 3 { most = most * max(max(in_seed(c), in_seed(c + vec2(r.size, 0.0))), max(in_seed(c + vec2(0.0, r.size)), in_seed(c + vec2(r.size)))) }
+                let quarters = min((most * 4.0).ceil_i32(), 4)
+                if quarters <= 0 { continue }
+                for v in 0..(if k < 3 && barren(m, r.size * 0.5) { 1 } else { r.layers }) { if found >= 1200 { continue }
+                    g.patch[found.to_usize()] = Patch { x: cx + i, z: cz + j, v: v, quarters: quarters }
+                    found += 1 } } }
+        for q in 1..5 { g.first[(k * 4 + q - 1).to_usize()] = h.count
+            for i in 0..found { let p = g.patch[i.to_usize()]
+                if p.quarters != q { continue }
+                let c = vec2(p.x.to_f32(), p.z.to_f32()) * r.size
+                let turn = (hash3(p.x, p.z, p.v, 51u32 + k.to_u32()) * 7.99).trunc_i32()
+                let seed = if k == 3 { vec4(in_seed(c), in_seed(c + vec2(r.size, 0.0)), in_seed(c + vec2(0.0, r.size)), in_seed(c + vec2(r.size))) } else { vec4(0.0) }
+                h.add(vec4(c.x, c.y, r.size, turn.to_f32()), vec4(r.a, r.b, r.c, r.e), vec4(1.0, r.wide, 1.35, 0.0), seed) } } }
+    g.first[16] = h.count
 }
-pub fn draw_grass(g: Grass, mut l: Link, mut d: Device) { for k in 0..3 { let i = k.to_usize()
-        d.draw(mut l, if k == 0 { PIPE_GRASS } else { PIPE_TUFT }, MESH_TURF + k, STREAM_LAND, g.first[i], g.first[i + 1usize] - g.first[i]) } }
+pub fn draw_grass(g: Grass, mut l: Link, mut d: Device) { for k in 0..TURFS { let pipe = match k { 0 => PIPE_GRASS, 3 => PIPE_STALK, _ => PIPE_TUFT }
+        for q in 1..5 { let i = (k * 4 + q - 1).to_usize()
+            d.part(mut l, pipe, turf_of(k), STREAM_LAND, g.first[i], g.first[i + 1usize] - g.first[i], q.to_f32() * 0.25) } } }

@@ -1,7 +1,7 @@
 //! Who has which numbers on the graphics card. Every part of the picture keeps to its own stretch.
 //!            pipes      textures   targets    streams  meshes
 //! core        0..7       0..15      1..9
-//! people      8..15     16..17                0        10..149
+//! people      8..15     16..17                0        10..149, 288..335 (coarsest levels)
 //! gorilla    16..23     18..19                1        0..9
 //! land       24..31     20..31     10..15     2..4     150..199, 236..239
 //! zoo        32..39     32..39     16..19     5        200..227, 256..287 (what breaks)

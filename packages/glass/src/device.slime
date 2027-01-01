@@ -23,8 +23,8 @@ const PROGRAM: i32 = 500
 const VERTEX: i32 = 700
 const FRAGMENT: i32 = 900
 const ARRAYS: i32 = 1100
-const CORNERS: i32 = 1400
-const INDICES: i32 = 1700
+const CORNERS: i32 = 1500
+const INDICES: i32 = 1900
 
 /// News of the card has kinds from here on; `Device.hear` deals with it.
 pub const NEWS_GLASS: i32 = 4096
@@ -32,7 +32,7 @@ const NEWS_LINKED: i32 = 5000
 const NEWS_FACT: i32 = 6000
 
 pub const MAX_PIPES: i32 = 128
-pub const MAX_MESHES: i32 = 288
+pub const MAX_MESHES: i32 = 336
 
 // ---------------------------------------------------------------- texture formats and traits
 pub const F_RGBA8: i32 = 0
@@ -86,7 +86,7 @@ pub struct Device {
     clock: i32,               // 0 none, 1 ready, 2 running, 3 a time is under way, 4 it has come
     pub opened: i32,          // 0 not yet, 1 waiting for facts, 2 open, -1 this browser cannot, -2 this card cannot
     pub crisp: i32, pub parallel: i32, pub floats: i32, pub half_floats: i32,
-    pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 288],
+    pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 336],
     pub asked: i32, pub ready: i32, pub broken: i32,
     now_pipe: i32, now_how: i32, now_arrays: i32, taps: [i32; 32],
     made: [bool; 32],

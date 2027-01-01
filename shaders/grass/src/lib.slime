@@ -49,7 +49,7 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let inside = ramp(0.5, 0.47, max(abs(uv.x - 0.5), abs(uv.y - 0.5)))
     let trod_ = trod.sample_level(soft, uv, 0.0) * inside
     let many = ramp(v.b.x, v.b.y, away) * (1.0 - ramp(v.b.z, v.b.w, away)) * v.c.x
-    let room = (1.0 - ramp(0.22, 0.60, place.x + (close_.x - 0.5) * 0.55)) * (1.0 - 0.9 * ramp(0.25, 0.70, place.y + (close_.y - 0.5) * 0.9)) + 0.05
+    let room = (1.0 - ramp(0.26, 0.72, place.x + (close_.x - 0.5) * 0.55 - (tuft.x - 0.5) * 0.45)) * (1.0 - 0.9 * ramp(0.25, 0.70, place.y + (close_.y - 0.5) * 0.9)) + 0.05
     let here = sat((many * 1.15 - v.mat.y) * 7.0) * sat((room * 1.2 - v.ink.y * 1.05) * 6.0) * (1.0 - ramp(0.15, 0.5, trod_.z))
     let lush = sat(place.z + (tuft.x - 0.5) * 0.9)
     let high = 0.055 + 0.075 * tuft.y + 0.50 * ramp(0.30, 0.95, lush) * (0.45 + 0.75 * tuft.x)

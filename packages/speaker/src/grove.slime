@@ -73,10 +73,10 @@ impl Grove {
             let wl = (v[0] - v[2] + v[4] - v[6]) * 0.30 + self.bark_l
             let wr = (v[1] - v[3] + v[5] - v[7]) * 0.30 + self.bark_r
             // the open sky lets the deepest go
-            self.low_l += (wl - self.low_l) * 0.011
-            self.low_r += (wr - self.low_r) * 0.011
-            b.l[k] += (wl - self.low_l * 0.8) * 0.6
-            b.r[k] += (wr - self.low_r * 0.8) * 0.6
+            self.low_l += (wl - self.low_l) * 0.021
+            self.low_r += (wr - self.low_r) * 0.021
+            b.l[k] += (wl - self.low_l * 0.9) * 0.6
+            b.r[k] += (wr - self.low_r * 0.9) * 0.6
             // Every echo goes into every other: three rounds of sums and differences.
             for i in 0usize..4usize { let x = v[i]
                 let z = v[i + 4usize]

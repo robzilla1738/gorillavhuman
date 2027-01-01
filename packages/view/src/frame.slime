@@ -23,12 +23,20 @@ pub struct Lights {
 }
 pub struct Frame {
     pub count: i32, pub wide: i32, pub tall: i32,     // of the picture, which may be smaller than the canvas
-    pub eye: vec3, pub right: vec3, pub up: vec3, pub front: vec3, pub tan_x: f32, pub tan_y: f32,
+    pub eye: vec3, pub right: vec3, pub up: vec3, pub front: vec3, pub tan_x: f32, pub tan_y: f32, pub focus: f32,      // focus: how far away stands what the picture is about
     pub still: [f32; 16], pub before: [f32; 16], pub view: [f32; 16], pub jitter: vec2, pub old_jitter: vec2,
     pub shade: [[f32; 16]; 4], pub ball: [vec4; 4], pub deep: vec4, pub sheet: i32,
     pub full_wide: i32, pub full_tall: i32,           // of the canvas
     pub wind: f32, pub blew: f32, pub time: f32,
 }
+
+/// How much is left of something near that stands between the eye and what the picture is about: its middle, half its width, how high its top lies.
+/// What is half there is drawn with holes, so that state is left quickly.
+pub fn in_the_way(f: Frame, p: vec3, wide: f32, top: f32) -> f32 { let d = p - f.eye
+    let deep = dot3(d, f.front)
+    let to = min(f.focus - 1.8, 3.2)
+    if deep > to || deep < -0.4 - wide || top < f.eye.y + f.front.y * deep - 0.5 { return 1.0 }
+    max(ramp(0.25, 0.60, abs(dot3(d, f.right)) - wide), ramp(to - 0.5, to, deep)) }
 
 fn halton(i: i32, base: i32) -> f32 { let mut f = 1.0
     let mut r = 0.0
@@ -84,6 +92,7 @@ pub fn aim(mut f: Frame, w: Lights, e: Eye, wide: i32, tall: i32, hero: vec3, dt
     f.right = side * cosine(e.roll) + top * sine(e.roll)
     f.up = top * cosine(e.roll) - side * sine(e.roll)
     f.eye = e.at
+    f.focus = e.focus
     f.tan_y = sine(e.fov * 0.5) / cosine(e.fov * 0.5)
     f.tan_x = f.tan_y * wide.to_f32() / tall.to_f32()
     let fresh = f.wide != wide || f.tall != tall

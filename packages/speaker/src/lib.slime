@@ -28,7 +28,7 @@ use reel.*
 use hear.*
 
 /// Filled with zeros before `open`.
-pub struct Voice { rate: f32, world: World, grove: Grove, bus: Bus, tape: Reel, band: Band, disc: Reel, guard: Guard, speed: f32, veil: f32, dark: [f32; 6], hush: f32, dream: f32, tune: f32, l: [f32; 128], r: [f32; 128], level: f32, up: f32 }
+pub struct Voice { rate: f32, world: World, grove: Grove, bus: Bus, tape: Reel, band: Band, disc: Reel, guard: Guard, speed: f32, veil: f32, dark: [f32; 6], clear: [f32; 2], hush: f32, dream: f32, tune: f32, tap: f32, tap_f: f32, tap_p: f32, screen: i32, l: [f32; 128], r: [f32; 128], level: f32, up: f32 }
 @export("open")
 pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     let s = seed.wrapping_to_u32()
@@ -74,11 +74,13 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     // while the title waits the fight is only a dream behind the music
     v.dream += ((if n.screen == 0 { 0.5 } else { 1.0 }) - v.dream) * (1.0 - exp(0.0 - t / 0.5))
     v.hush += ((if n.screen == 2 { 0.06 } else { 1.0 - 0.45 * n.slow }) - v.hush) * (1.0 - exp(0.0 - t / 0.10))
-    let tune = (match v.band.piece { PIECE_FIGHT => 0.38, PIECE_TITLE => 0.62, _ => 0.85 }) * (1.0 - 0.50 * sat(v.world.beast.heat)) * (1.0 - 0.35 * v.world.mind.thump)
+    let tune = (match v.band.piece { PIECE_FIGHT => 0.38, PIECE_TITLE => 0.74, _ => 0.92 }) * (1.0 - 0.50 * sat(v.world.beast.heat)) * (1.0 - 0.35 * v.world.mind.thump)
     let tune0 = v.tune
     v.tune += (tune - v.tune) * (1.0 - exp(0.0 - t / 0.03))
+    // what is above 2600 Hz comes a little forward, so that a blow stays crisp in all the din
+    let sharp = 1.0 - exp(-16300.0 / v.rate)
     for i in 0usize..128usize { let u = i.to_f32() * 0.0078125
-        let g = (from + (v.level - from) * u) * 1.05
+        let g = (from + (v.level - from) * u) * 0.84
         let h = tune0 + (v.tune - tune0) * u
         v.dark[0] += (v.tape.l_now[i] - v.dark[0]) * w
         v.dark[1] += (v.dark[0] - v.dark[1]) * w
@@ -86,9 +88,27 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
         v.dark[3] += (v.dark[2] - v.dark[3]) * w
         v.dark[4] += (v.disc.l_now[i] - v.dark[4]) * v.hush
         v.dark[5] += (v.disc.r_now[i] - v.dark[5]) * v.hush
-        v.l[i] = (v.dark[1] * v.dream + v.dark[4] * h) * g
-        v.r[i] = (v.dark[3] * v.dream + v.dark[5] * h) * g }
+        let l = (v.dark[1] * v.dream + v.dark[4] * h) * g
+        let r = (v.dark[3] * v.dream + v.dark[5] * h) * g
+        v.clear[0] += (l - v.clear[0]) * sharp
+        v.clear[1] += (r - v.clear[1]) * sharp
+        v.l[i] = l + (l - v.clear[0]) * 0.45
+        v.r[i] = r + (r - v.clear[1]) * 0.45 }
+    // the menu is of wood: a light tap for another line, a deeper one for another screen
+    if v.world.mind.tap { v.world.mind.tap = false
+        v.tap = 0.16
+        v.tap_f = 940.0 }
+    if n.screen != v.screen { v.screen = n.screen
+        v.tap = 0.24
+        v.tap_f = 560.0 }
+    if v.tap > 0.0002 { for i in 0usize..128usize { v.tap_p += v.tap_f / v.rate
+            v.tap *= 1.0 - 62.0 / v.rate
+            let y = (wave(v.tap_p) + 0.4 * v.tap * wave(v.tap_p * 2.83)) * v.tap * v.world.mind.loud
+            v.l[i] += y
+            v.r[i] += y } } else { v.tap = 0.0
+        v.tap_p = 0.0 }
     for i in 0usize..6usize { v.dark[i] = tidy(v.dark[i]) }
+    for i in 0usize..2usize { v.clear[i] = tidy(v.clear[i]) }
     v.guard.pass(mut v.l, mut v.r, v.rate)
     for i in 0usize..128usize { pcm[i] = v.l[i]
         pcm[128usize + i] = v.r[i] } }
@@ -98,6 +118,7 @@ fn conduct(mut v: Voice) { let n = v.world.mind.now
     v.band.piece = if !v.world.mind.told { PIECE_NONE } else if n.over == 1 { PIECE_WIN } else if n.over == 2 { PIECE_LOSE } else if n.screen == 0 || n.screen == 4 && v.band.piece != PIECE_FIGHT { PIECE_TITLE } else { PIECE_FIGHT }
     v.band.heat = v.world.mind.heat
     v.band.wild = if v.world.mind.wild { 1.0 } else { 0.0 }
+    v.band.row = n.combo
     v.band.last = if n.standing > 0.5 && n.standing < 10.5 { 1.0 } else { 0.0 } }
 /// The next 64 samples of the world.
 @no_alloc

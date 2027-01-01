@@ -41,7 +41,7 @@ fn blunt(x: f32) -> f32 { let y = abs(x)
     let z = 0.5 + 0.55 * bend((y - 0.5) * 1.8182)
     if x < 0.0 { 0.0 - z } else { z } }
 const LOOK: usize = 64usize
-pub struct Guard { late_l: [f32; 64], late_r: [f32; 64], push: f32, need: f32, heat: f32, dc: [f32; 4], glue: f32 }
+pub struct Guard { late_l: [f32; 64], late_r: [f32; 64], push: f32, need: f32, heat: f32, dc: [f32; 4], glue: f32, low: [f32; 2] }
 pub fn stand_guard(mut g: Guard) { g.push = 1.0
     g.need = 1.0
     g.glue = 1.0 }
@@ -64,7 +64,12 @@ impl Guard {
                 let b = y - self.dc[2] + 0.9975 * self.dc[3]
                 self.dc[2] = y
                 self.dc[3] = b + 0.0000000000000001
-                let p = a * a + b * b
+                // it listens above the drums: a deep blow is not to push the voices down
+                self.low[0] += (a - self.low[0]) * 0.016
+                self.low[1] += (b - self.low[1]) * 0.016
+                let a1 = a - 0.8 * self.low[0]
+                let b1 = b - 0.8 * self.low[1]
+                let p = a1 * a1 + b1 * b1
                 self.heat += (p - self.heat) * (if p > self.heat { quick } else { calm })
                 let want = if self.heat > 0.07 { exp(log(0.07 / self.heat) * 0.27) } else { 1.0 }
                 self.glue += (want - self.glue) * 0.004
@@ -89,7 +94,7 @@ impl Guard {
 }
 
 test "whatever comes, no speaker is torn" {
-    let mut g = Guard { late_l: [0.0; 64], late_r: [0.0; 64], push: 0.0, need: 0.0, heat: 0.0, dc: [0.0; 4], glue: 0.0 }
+    let mut g = Guard { late_l: [0.0; 64], late_r: [0.0; 64], push: 0.0, need: 0.0, heat: 0.0, dc: [0.0; 4], glue: 0.0, low: [0.0; 2] }
     stand_guard(mut g)
     let mut n = 5u32
     for k in 0..200 { let mut l = [0.0f32; 128]

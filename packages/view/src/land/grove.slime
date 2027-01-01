@@ -5,7 +5,7 @@ use glass.*
 use stage.*
 use common.{ground_height, valley}
 use crate.ids.*
-use crate.frame.{Frame, Lights, in_sight, in_shade}
+use crate.frame.{Frame, Lights, in_sight, in_shade, in_the_way}
 use crate.land.numbers.*
 use crate.land.heap.*
 use crate.land.making.{FAR_SIZE}
@@ -171,11 +171,6 @@ impl Grove {
 }
 fn away(f: Frame, p: vec3) -> f32 { let d = p - f.eye
     sqrt(dot3(d, d)) }
-/// How much is left of a plant that stands between the eye and what the picture is about, `tall` and `wide` in metres: the gorilla is never lost behind leaves.
-fn in_the_way(f: Frame, p: vec3, tall: f32, wide: f32) -> f32 { let d = p - f.eye
-    let deep = dot3(d, f.front)
-    if deep > 6.0 || deep < 0.0 - wide || p.y + tall < f.eye.y + f.front.y * deep - 0.9 { return 1.0 }
-    max(ramp(0.3, 1.1, abs(dot3(d, f.right)) - wide), max(ramp(4.6, 6.0, deep), 0.10)) }
 /// Could it throw a shadow into map `i`? Not if it stands behind what the map shows.
 fn casts(f: Frame, w: Lights, i: i32, p: vec3, r: f32) -> bool { let b = f.ball[i.to_usize()]
     dot3(p - b.xyz, w.sun) > 0.0 - r - b.w * 1.2 && in_shade(f, w, i, p, r) }
@@ -235,7 +230,8 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
                 let share = if lod == 0 { s } else if s > 0.0 { s - 1.0 } else { 1.0 - ramp(end * 0.85, end, d) }
                 if lod == 0 && s <= 0.0 || lod == 1 && s >= 1.0 { continue }
                 let seen = if coarse < 0 { 1.0 - ramp(end * 0.85, end, d) } else { share }
-                let left = if seen > 0.0 { seen * in_the_way(f, p.at, tall * p.size, wide * p.size) } else { seen }
+                let left = if seen > 0.0 { seen * in_the_way(f, p.at, wide * p.size, p.at.y + tall * p.size) } else { seen }
+                if left == 0.0 { continue }
                 send_one(mut h, p, 0.3, if tall < 2.0 { 4.0 + left } else { left }, SWAY[k.to_usize()]) }
             g.note(h, PASS_MAIN, PIPE_LEAF, if lod == 0 { whole } else { coarse }, first) } }
     // ---- loose leaves and sticks around the eye

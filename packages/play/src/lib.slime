@@ -396,7 +396,7 @@ fn dream(mut g: Game) -> Wish { let t = g.stage.time
     if t > GATHERING { return play_itself(g.sim, g.stage) }
     only_gather(mut g.sim)
     let mut w = no_wish()
-    w.roar = t > GATHERING - 6.0 && t - g.stage.dt <= GATHERING - 6.0
+    w.roar = t > 7.0 && t - g.stage.dt <= 7.0
     w }
 /// The camera goes along with him.
 fn look(mut g: Game, w: Wish, dt: f32) { let way = g.camera.yaw - w.yaw + heading(w.go)

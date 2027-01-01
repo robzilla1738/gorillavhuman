@@ -183,7 +183,7 @@ impl Gear {
                 self.truck.hp[1] += f1
                 if self.truck.hp[1] >= 1.0 { self.truck.hp[1] -= 1.0 }
                 let s = saw(self.truck.hp[0], f0) + saw(self.truck.hp[1], f1)
-                x += bend(mid(mut self.truck.h[0], s, k0) * 1.1 + mid(mut self.truck.h[1], s, k1) * 0.5 + s * 0.22) * (h0 + (h1 - h0) * i.to_f32() * PART) * (0.2 + 0.25 * self.truck.strong) }
+                x += bend(mid(mut self.truck.h[0], s, k0) * 1.1 + mid(mut self.truck.h[1], s, k1) * 0.5 + s * 0.22) * (h0 + (h1 - h0) * i.to_f32() * PART) * (0.30 + 0.75 * self.truck.strong * self.truck.strong) }
             self.x[i] = x }
         for k in 0usize..5usize { self.truck.s[k].a = tidy(self.truck.s[k].a)
             self.truck.s[k].b = tidy(self.truck.s[k].b) }
@@ -242,6 +242,8 @@ pub fn crush(mut b: Bank, at: vec3, way: vec3) { slam(mut b, at, 1.0)
 /// A thing of boards or iron flies to pieces at one blow.
 @no_alloc
 pub fn burst(mut b: Bank, at: vec3, which: i32) { match which {
+    SITE_TOWER => { shatter(mut b, at, 0.8, P_ROOF)
+        creak(mut b, at, 1.0) },
     SITE_BOOTH => { shatter(mut b, at, 1.0, P_CRATE)
         against(mut b, at, 1.0, O_KIOSK)
         b.brush(at, 18.0, 0.8, 0.9)
@@ -263,7 +265,7 @@ pub fn burst(mut b: Bank, at: vec3, which: i32) { match which {
         tear(mut b, at, 0.8) } } }
 /// Iron is bent further than it likes.
 @no_alloc
-pub fn tear(mut b: Bank, at: vec3, power: f32) { b.brush(at, 15.0, 0.8, 0.5 + 0.5 * power)
+pub fn tear(mut b: Bank, at: vec3, power: f32) { b.brush(at, 15.0, 0.8, 0.35 + 0.35 * power)
     b.pitch = b.d.span(0.85, 1.2)
     b.groan(0.0, 0.7, BAR, 118.0, 44.0, 130.0, 0.8)
     b.groan(0.04, 0.6, TIN, 310.0, 60.0, 170.0, 0.5)
@@ -278,7 +280,7 @@ pub fn spin(mut b: Bank, at: vec3, power: f32) { knock(mut b, at, 0.5 + 0.5 * po
     b.air(0.02, 0.3, 0.1, 0.8, 260.0, 620.0, 1.0, MID, 0.5 * power) }
 /// Four wheels slide over grass and earth.
 @no_alloc
-pub fn skid(mut b: Bank, at: vec3, power: f32) { b.brush(at, 14.0, 0.6, 0.25 + 0.3 * power)
+pub fn skid(mut b: Bank, at: vec3, power: f32) { b.brush(at, 14.0, 0.6, 0.15 + 0.22 * power)
     b.air(0.0, 0.05, 0.45, 0.35, 520.0, 300.0, 0.7, MID, 0.9)
     b.air(0.0, 0.03, 0.40, 0.30, 2100.0, 1200.0, 0.6, MID, 0.32)
     b.groan(0.05, 0.7, TIN, 420.0, 90.0, 40.0, 0.25)

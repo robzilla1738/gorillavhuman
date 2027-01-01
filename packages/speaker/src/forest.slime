@@ -11,7 +11,7 @@ use crate.bank.*
 fn clear_note(a: f32, b: f32, c: f32, long: f32, gap: f32, loud: f32) -> Note { Note { a: a, b: b, c: c, long: long, gap: gap, loud: loud, trill: 0.0, deep: 0.0, reed: 0.04, hoarse: 0.0 } }
 
 const KINDS: i32 = 10
-const NOTES: [i32; 10] = [4, 17, 12, 20, 3, 4, 9, 7, 11, 2]
+const NOTES: [i32; 10] = [4, 17, 6, 20, 3, 4, 9, 7, 11, 2]
 /// Note `i` of bird kind `k`. `r` is a chance number of this song, `q` one of this note, both 0..1.
 @no_alloc
 fn note_of(k: i32, i: i32, n: i32, r: f32, seed: u32) -> Note {
@@ -55,7 +55,7 @@ fn song_loud(k: i32) -> f32 { match k { 0 => 0.20, 1 => 0.17, 2 => 0.20, 3 => 0.
 pub struct Forest {
     bird: [Bird; 8], cricket: [Cricket; 4], pub d: Dice, z: u32, x: [f32; 64],
     /// 0: silent with fright, 1: at peace. Drifts back to what `peace` allows.
-    pub calm: f32, pub peace: f32, next: f32, drip: f32, storm: f32, frog: f32,
+    pub calm: f32, pub peace: f32, lately: [i32; 4], next: f32, drip: f32, storm: f32, frog: f32,
     leaf: [Sieve; 6], gust: [Sway; 2], warm: [Sway; 2], cicada: [Sieve; 4], sing: [Sway; 2], rattle: [f32; 2], water: Seat, pour: [Sieve; 2], drops: [Sieve; 4], drop_b: [f32; 4], drop_c: [f32; 4], drop_i: i32,
 }
 pub fn wake_forest(mut f: Forest, seed: u32) { f.d = dice(seed ^ 0x77u32)
@@ -106,7 +106,10 @@ impl Forest {
         self.next -= TICK_T
         if self.next <= 0.0 { self.next = self.d.span(0.5, 2.6) / max(self.calm, 0.12)
             if self.d.luck(self.calm * 1.1 - 0.12) {
-                let kind = self.d.below(KINDS)
+                // none of the last four again
+                let mut kind = self.d.below(KINDS)
+                while kind == self.lately[0] || kind == self.lately[1] || kind == self.lately[2] || kind == self.lately[3] { kind = (kind + 3) % KINDS }
+                self.lately = [kind, self.lately[0], self.lately[1], self.lately[2]]
                 let at = self.perch()
                 let loud = self.d.span(0.5, 1.0) * (0.4 + 0.6 * self.calm)
                 let song = self.d.bits()

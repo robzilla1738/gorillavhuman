@@ -22,17 +22,18 @@ const WAVE_SIZE: f32 = 5.5
 const WAVE_TIME: f32 = 9.0
 const ELBOW: f32 = 0.62            // how near two of them stand
 
-const COMING: f32 = 13.5           // so far off stand the first of them when it begins,
+const COMING: f32 = 11.8           // so far off stand the first of them when it begins,
 const WAITING: f32 = 8.2           // and so near while it goes on
-const HORNS: f32 = 1.95            // how far round it the crowd reaches to each side
+const WALL: f32 = 1.10             // how far round it the crowd reaches to each side in the beginning,
+const HORNS: f32 = 1.95            // and a quarter of a minute later
 
 /// Where the `i`-th of `n` waits: how far round from the middle of the crowd, and how far behind the first row. They stand thick in the middle, in up
 /// to four rows, and thin out toward the horns; who is next in number is next in place, so that nobody has to cross the others when some are gone.
-fn horseshoe(i: i32, n: i32) -> vec2 {
+fn horseshoe(i: i32, n: i32, wide: f32) -> vec2 {
     let rows = clamp((n + 16) / 24, 1, 4)
     let row = i % rows
     let u = ((i / rows).to_f32() + 0.5 * (row & 1).to_f32() + 0.25 + 0.35 * (hash1(i, 31u32) - 0.5)) / (n.to_f32() / rows.to_f32()) * 2.0 - 1.0
-    vec2(HORNS * u * (0.45 + 0.55 * u * u), row.to_f32() * 1.10 + 0.9 * hash1(i, 32u32)) }
+    vec2(wide * u * (0.45 + 0.55 * u * u), row.to_f32() * 1.10 + 0.9 * hash1(i, 32u32)) }
 
 pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_mul(31u32) + 5u32)
     for i in 0usize..SEATS { g.seat[i] = -1 }
@@ -42,10 +43,10 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
         let bulk = d.span(0.86, 1.18)
         // half of them stay down after one great blow, a few get up again and again
         let u = d.unit()
-        let hard = if u < 0.52 { d.span(1.00, 1.45) } else if u < 0.82 { d.span(2.4, 3.2) } else { d.span(4.8, 6.4) }
+        let hard = if u < 0.50 { d.span(1.05, 1.60) } else if u < 0.82 { d.span(2.5, 3.5) } else { d.span(5.0, 7.0) }
         s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: kin(k.to_i32()).size, seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
         // they begin as one great horseshoe before it
-        let place = horseshoe(k.to_i32(), FOLK)
+        let place = horseshoe(k.to_i32(), FOLK, WALL)
         let a = g.rule.front + place.x
         let far_ = COMING + place.y + d.span(-0.3, 0.3)
         let spot = g.king.pos + from_heading(a) * far_
@@ -335,9 +336,10 @@ pub fn place_rings(mut g: Sim, s: Stage, dt: f32) {
         if abs(off) < 0.20 { g.rule.swings = false }
         if g.rule.swings { g.rule.front = turn_to(g.rule.front, goal, dt * 1.1) } }
     let first = blend(COMING, WAITING, ease(g.rule.since / 7.0))
+    let wide = blend(WALL, HORNS, ramp(1.0, 15.0, g.rule.since))
     let mut rank = 0
     for k in 0usize..MEN { if g.man[k].gone { continue }
-        let at = horseshoe(rank, max(g.rule.standing, 1))
+        let at = horseshoe(rank, max(g.rule.standing, 1), wide)
         rank += 1
         g.man[k].slot = at.x
         g.man[k].ring = max(first + at.y + (0.8 - g.man[k].nerve) * 1.2, 6.4) } }
@@ -492,6 +494,8 @@ fn step(mut g: Sim, mut s: Stage, k: usize, dt: f32) {
         vec4(e.x, e.y, e.z, mood) }
     let doing = s.man[k].doing
     let variant = if doing == S_RISE { g.man[k].belly } else if doing == S_ATTACK { g.man[k].variant } else { k.to_i32() }
-    let want = ManWant { doing: doing, since: s.man[k].since, variant: variant, yaw: g.man[k].yaw, vel: vec3(v.x, 0.0, v.y), look: eyes.xyz,
+    // up a leg of the tower he clings to it as he does to the gorilla
+    let pose = if g.man[k].plan == A_SCALE && g.man[k].lift > 0.3 && doing == S_STAND { S_CLING } else { doing }
+    let want = ManWant { doing: pose, since: s.man[k].since, variant: variant, yaw: g.man[k].yaw, vel: vec3(v.x, 0.0, v.y), look: eyes.xyz,
         at: vec3(g.man[k].pos.x, y, g.man[k].pos.y), size: g.man[k].size, seed: s.man[k].seed, fear: eyes.w, tired: sat(1.0 - s.man[k].health) }
     lead(mut g, mut s, k, want, dt) }

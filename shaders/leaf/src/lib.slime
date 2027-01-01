@@ -240,8 +240,15 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let open = v.ink.w * mix(b.w, 1.0, far_ * 0.3)
     // nor does a whole card flash in the sun like one leaf
     let wax = v.mat.z * 0.8 * (1.0 - 0.92 * ramp(3.0, 15.0, away))
-    let l = on_leaf(f, ink, n, v.at, eye, b.z * v.mat.w * (1.0 - 0.4 * far_), wax, open, sun_on(f, v.at, shade, tap), sky, soft)
-    paint(l.direct, l.soft, n, v.now, v.was) }
+    let sun = sun_on(f, v.at, shade, tap)
+    let l = on_leaf(f, ink, n, v.at, eye, b.z * v.mat.w * (1.0 - 0.4 * far_), wax, open, sun, sky, soft)
+    paint(l.direct + f.sun_ink.xyz * (sun * glitter(f, v.uv * SHEET, v.own.z, fine)), l.soft, n, v.now, v.was) }
+/// Here and there a wet leaf turns into the sun and flashes for a moment. `p` in pixels of the sheet, `own` the plant's chance, `s` times halved: from afar there is none.
+fn glitter(f: Frame, p: vec2, own: f32, s: f32) -> f32 { if s > 4.5 || f.field.w < 1.5 { return 0.0 }
+    let c = floor(p * 0.02)
+    let h = hash21(c + vec2(own * 97.0, own * 41.0))
+    let q = p * 0.02 - c - vec2(0.5)
+    ramp(0.88, 1.0, h) * ramp(0.40, 1.0, sin(f.eye.w * (0.6 + 1.5 * fract(h * 77.0)) + h * 900.0)) * ramp(0.16, 0.02, dot(q, q)) * ramp(4.5, 2.5, s) * 0.12 }
 /// Trunks, logs and stones, which have no holes.
 @gpu(fragment)
 pub fn hard(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,

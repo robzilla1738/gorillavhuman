@@ -16,7 +16,7 @@ const V_END: i32 = 4
 
 const SUN: f32 = 2.46      // the heading of the low sun, as packages/view sets it
 const OVER: f32 = 1.72 * A_SIZE      // the height it looks at: the back of his head
-const FAR: f32 = 6.8       // metres behind him
+const FAR: f32 = 6.0       // metres behind him
 const OPENING: f32 = 3.6   // seconds until it has come down to him at the beginning
 const REST: f32 = -0.165   // how steeply it looks down when nobody asks for anything else
 // over his right shoulder: so far beside him, and so much turned toward him that his way and the middle of the picture meet some twenty metres ahead
@@ -166,7 +166,7 @@ fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     if c.flies > 0.01 && c.flier >= 0 { let d = s.man_at[(c.flier * H_BONES + H_CHEST).to_usize()] - mid
         let l = max(sqrt(dot3(d, d)), 0.1)
         mid = mid + d * (min(0.40, 3.2 / l) * c.flies) }
-    Orbit { mid: mid, yaw: c.yaw + c.swing + TOWARD * calm, pitch: c.pitch * (1.0 - 0.4 * k) + up * (1.0 - k) + 0.20 * k + 0.26 * low - 0.09 * o, dist: c.dist.x + 8.2 * k + 3.4 * o - 1.2 * low - 0.9 * c.flies, fov: fit(c.fov.x + 0.13 * k + 0.07 * c.fall, 0.66, aspect), aside: (if aspect < 0.95 { 0.15 } else { BESIDE }) * calm } }
+    Orbit { mid: mid, yaw: c.yaw + c.swing + TOWARD * calm, pitch: c.pitch * (1.0 - 0.4 * k) + up * (1.0 - k) + 0.20 * k + 0.26 * low - 0.09 * o, dist: c.dist.x + 8.2 * k + 2.3 * o - 1.2 * low - 0.9 * c.flies, fov: fit(c.fov.x + 0.13 * k + 0.07 * c.fall, 0.66, aspect), aside: (if aspect < 0.95 { 0.15 } else { BESIDE }) * calm } }
 /// Low over the ground when he comes down from a leap, and along with somebody who flies while time goes slowly, or whom he has thrown.
 fn with_him(mut c: Camera, s: Stage, dt: f32) {
     let falls = s.ape.doing == G_LEAP && s.ape.since > 0.55

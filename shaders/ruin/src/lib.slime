@@ -335,7 +335,7 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
 // ---------------------------------------------------------------- solid things
 /// Instance: `a.x` -1, `a.yzw` where it was a frame ago, `b` place and size, `c` turn, `d.xyz` the turn a frame ago (its w is above zero),
 /// `d.w` a number of its own in whole steps plus how battered it is (0..0.99). 60 to 70 is the merry-go-round: so many tenths of its lamps burn.
-/// From 200 on it is a wreck, and every board of it lies where it likes.
+/// 80 is the cage with bars that have been bent: `d.xyz` where, `a.yzw` how far and which way. From 200 on it is a wreck, and every board of it lies where it likes.
 @gpu(vertex)
 pub fn stand_worn(v: Corner, @binding(0, 0) @uniform f: Frame) -> Worn {
     let side = unfold(v.n)
@@ -357,9 +357,14 @@ pub fn stand_worn(v: Corner, @binding(0, 0) @uniform f: Frame) -> Worn {
             // every board works loose in its own way
             let r = hash33(vec3(v.mat.w * 97.0, own, 3.0)) - vec3(0.5)
             if own > 199.0 { p = p + (r * 0.8 + cross(r, v.p) * 0.24) * hurt } else { p = p + (r + cross(r * 3.0, v.p)) * (hurt * 0.075) } } }
+    if own == 80.0 && class == IRON_ { let d = p.xz - v.d.xz
+        // most at the height of its fist; they part round it, and foot and top hold
+        let k = exp(0.0 - dot(d, d) * 1.1) * sq(sin(3.1416 * sat((p.y - v.d.y - 0.15) / 3.4)))
+        p = p + (v.a.yzw + vec3(d.x, 0.0, d.y) * (length(v.a.yzw) * 0.5)) * (k * 0.95) }
     let mut at = turned(v.c, p) * v.b.w + v.b.xyz
     let old = vec4(v.d.xyz, sqrt(max(1.0 - dot(v.d.xyz, v.d.xyz), 0.0)))
     let mut was = turned(old, p) * v.b.w + v.a.yzw
+    if own == 80.0 { was = at }
     // strings of lamps swing in the wind
     if v.comb.w > 0.01 { let now = gust(at.xz * 0.5, f.wind.w * 1.3, f.wind.xy, 0.0)
         let then = gust(at.xz * 0.5, (f.wind.w - f.field.z) * 1.3, f.wind.xy, 0.0)

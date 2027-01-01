@@ -105,11 +105,17 @@ pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame
     g.count = 0
     g.run_count = 0
     thing(mut g, vec3(0.0), vec3(0.0), no_turn(), no_turn(), 1.0, 0.0)
+    // bars that have been bent: where, and how far
+    let cage = s.site[SITE_CAGE.to_usize()]
+    let push = qrot(cage.turn, vec3(0.0, 0.0, cage.speed))
+    thing(mut g, vec3(0.0), push, no_turn(), vec4(cage.at, 1.0), 1.0, 80.0)
     for pass in 0..PASS_MAIN + 1 { let main = pass == PASS_MAIN
         for k in 0..8 { let b = STILLS[k.to_usize()]
             if k == 4 && s.site[1].step > 0 { continue }
             if if main { !in_sight(f, b.xyz, b.w) } else { !throws(f, w, pass, k) } { continue }
-            run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, level_at(d, MESH_STILL + k * 2, away(f, LINES[k.to_usize()]) * f.tan_y, pass), 0, 1, 1.0) }
+            let bent_ = k == 3 && cage.speed > 0.02
+            let mesh = if bent_ && main { MESH_STILL + 6 } else { level_at(d, MESH_STILL + k * 2, away(f, LINES[k.to_usize()]) * f.tan_y, pass) }
+            run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, mesh, if bent_ { 1 } else { 0 }, 1, 1.0) }
         for kind in 1..KINDS { let first = g.count
             let mut near_ = 99.0
             for i in 0..PROPS { let p = s.prop[i.to_usize()]
@@ -167,7 +173,7 @@ fn places(mut g: ZooLook, d: Device, s: Stage, f: Frame, w: Lights, pass: i32) {
     if t.step == 0 { let at = vec3(0.0, t.at.y + ARCH_AT, 39.53)
         place_it(mut g, d, f, w, pass, prop_mesh(P_ARCH), at, 3.7, at, no_turn(), at, no_turn(), 52.0 + 0.4 * clamp(t.hurt, 0.0, 0.99)) }
     let t = s.site[SITE_CAGE.to_usize()]
-    if t.step == 0 { let at = vec3(24.55, t.at.y + 0.20 + prop_half(P_DOOR).y, -13.60)
+    if t.step == 0 { let at = vec3(24.55, ground(25.0, -12.0) + 0.20 + prop_half(P_DOOR).y, -13.60)
         let turned = qmul(turn(vec3(0.0, 1.0, 0.0), 0.72), turn(vec3(0.0, 0.0, 1.0), 0.05))
         place_it(mut g, d, f, w, pass, prop_mesh(P_DOOR), at, 1.5, at, turned, at, turned, 53.0) }
     // four wheels under the truck

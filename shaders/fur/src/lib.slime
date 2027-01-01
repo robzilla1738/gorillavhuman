@@ -122,7 +122,7 @@ fn paled(c: vec3, share: f32) -> vec3 { mix3(c, vec3(luma(c)), share) }
 /// turns into a soft edge: shadows end in fur as in mist, not as on a wall.
 fn sun_on(f: Frame, p: vec3, side: vec3, xy: vec2, shade: depth_texture2d, tap: comparison_sampler) -> f32 {
     let a = grain(xy, f.jitter.z) * 6.2831853
-    sunlit_twice(f, p, (side * cos(a) + cross(side, f.sun.xyz) * sin(a)) * 0.042, shade, tap)
+    sunlit_twice(f, p, (side * cos(a) + cross(side, f.sun.xyz) * sin(a)) * 0.085, shade, tap)
 }
 /// Light on a hair that runs along `t`, after Marschner in the plain form of Scheuermann: body, a white glint shifted to the root, a coloured one
 /// shifted to the tip, and what shines through from behind.
@@ -187,7 +187,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let gray = if fract(r.x * 13.7 + r.y * 5.1) < share { 1.0 } else { 0.0 }
     let white = mix(gray, share, fine * 0.8)
     let mut ink = v.ink.xyz * (0.40 + 0.72 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
-    ink = mix3(ink, vec3(0.096, 0.101, 0.112) * (0.30 + 1.30 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
+    ink = mix3(ink, vec3(0.118, 0.121, 0.128) * (0.30 + 1.30 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     if v.state.x > 0.0 { let soil = muddy(v.root, v.state.x) * (0.55 + 0.45 * r.y) * mix(0.6, 1.0, k.own)
         ink = mix3(ink, MUD * (0.6 + 0.8 * r.x), soil)
         // leaves and straw that stuck to him
@@ -219,14 +219,14 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.30, 1.0, tuft)
     // what shades it is what stands off it, not the swellings of the back itself: those shade by how they face
     let sunny = sun_on(f, v.at + l * (0.060 + v.how.y * 0.80) + skin * (0.030 + v.how.y * 0.20), side, v.clip.xy, shade, tap)
-    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * 0.13 * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0024)) * glow * 0.18) * (front * deep)
-        + (ink * 1.6 + vec3(0.020, 0.014, 0.009)) * (through * 3.0 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
+    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * (0.20 - 0.04 * white) * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0030)) * glow * 0.25) * (front * deep)
+        + (ink * 1.6 + vec3(0.020, 0.014, 0.009)) * (through * 4.0 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
     // from all around: what goes into the hair, and the cool sheen of the sky on its back
     let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.40, 1.0, tuft)
     let up = unit(n + t * 0.30)
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
     // the picture's grade turns shade blue: here that is taken back, or black would be navy
-    let soft = vec3(1.04, 1.0, 0.90) * (paled(around(f, up), 0.90) * (ink * (open * 1.45)) + paled(around(f, toward), 0.90) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
+    let soft = vec3(1.04, 1.0, 0.90) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 0.55 * white))) + paled(around(f, toward), 0.90) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
     paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }

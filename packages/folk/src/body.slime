@@ -196,7 +196,7 @@ fn trim(mut s: Shape, c: Clay, t: Trim) {
             net.push(side(p, -0.0015, 0.0048))
             net.push(side(p, 0.0035, 0.0058))
             net.push(side(p, 0.0085, 0.0035))
-            net.push(pressed(c, side(p, 0.0155, -0.002), 0.0006)) }
+            net.push(pressed(c, side(p, 0.0155, -0.002), -0.0040)) }
         sheet(mut s, net, 5, t.g) }
     if t.kind == T_STAND { for i in 0..25 { let a = blend(t.open, 1.0 - t.open, i.to_f32() / 24.0)
             let p = neckline(c, t.r * 1.05, t.deep, a)
@@ -379,7 +379,7 @@ fn finish_body(mut s: Shape, from: Mark, inside: Clay, k: Cloth, seed: u32, loos
     gone = let_fall(mut w, inside, slack, seed)
     // the nape is part of the head; cloth goes round it
     for i in 0usize..n { let p = w.at[i]
-        if slack[i].free >= 0.0 && edge[i] < 1.0 && p.z < -0.05 && abs(p.x) < 0.07 && w.way[i].z < -0.25 { let z = -0.106 + abs(p.y - 1.462) * 0.7 + sq(p.x) * 6.0
+        if slack[i].free >= 0.0 && edge[i] < 1.0 && p.z < -0.05 && abs(p.x) < 0.07 && w.way[i].z < 0.0 { let z = -0.117 + abs(p.y - 1.462) * 0.6 + sq(p.x) * 6.0
             if p.z > z { w.at[i] = vec3(p.x, p.y, z) } } }
     for i in 0usize..n { is_cloth[i] = flag(slack[i].free > 0.0)
         // the hem waves, and is twice as thick as the rest
@@ -475,6 +475,8 @@ pub fn make_body(k: i32, mut s: Shape) {
             sleeves(mut c, b, top, if slim { 0.012 } else { 0.009 }, f.sleeve, if slim { 0.021 } else { 0.018 })
             skirt(mut c, b, top, f.hem, if slim { 0.006 } else { 0.012 }, if slim { 0.85 } else { 0.25 })
             hem(mut c, f.hem, 0.03)
+            // hers is tucked in at the front, on one side
+            if slim { c.cut(egg(vec3(0.040, 0.868, 0.150), vec3(0.122, 0.128, 0.100)).melt(0.010)) }
             neck_hole(mut c, r, if slim { 0.022 } else { 0.0 })
             sewn.push(Trim { kind: T_RIM, g: knit, r: r, deep: if slim { 0.022 } else { 0.0 }, open: 0.0 })
             c.close(0.0) },

@@ -187,13 +187,16 @@ pub fn lay_puff(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8
     let ink = unpack(b.x)
     // nothing wet turns to dust
     let dry = 1.0 - 0.85 * pool_at(grit, soft, a.xz) * ramp(1.2, 0.4, a.y)
+    // between the eye and him it is thinner, or nobody would see what he does
+    let o2 = a.xyz - f.hero.xyz
+    let lets = 1.0 - 0.55 * ramp(-0.3, -1.2, dot(o2, f.front.xyz)) * ramp(2.2, 0.7, abs(dot(o2, f.right.xyz)))
     // dust throws light on, far more of it ahead than back
     let ahead = sq(sq(sat(0.0 - l.z)))
     let glow = haze_to(f, at)
     Puff { clip: f.view * vec4(at, 1.0), uv: vec2((q.x * 0.5 + 0.5) * 0.985 + 0.0075 + b.w, (q.y * 0.5 + 0.5) * 0.985 + 0.0075), far: dot(at - f.eye.xyz, f.front.xyz),
-        sun: f.sun_ink.xyz * ink * (0.30 + 1.0 * ahead * c.w), sky: around(f, vec3(0.0, 1.0, 0.0)) * ink * (0.95 * shelter(a.xyz)),
+        sun: f.sun_ink.xyz * ink * (0.47 + 1.0 * ahead * c.w), sky: around(f, vec3(0.0, 1.0, 0.0)) * ink * (0.95 * shelter(a.xyz)),
         haze: vec4(haze_ink(f, unit(at - f.eye.xyz)) * (glow * shelter(at)), 1.0 - glow),
-        from: vec3(l.x * o + l.y * s, l.y * o - l.x * s, l.z), own: vec4(b.y * dry * ramp(0.35 + 0.5 * a.w, 1.5 + 1.5 * a.w, away - a.w * 0.35), b.z, a.w, c.z),
+        from: vec3(l.x * o + l.y * s, l.y * o - l.x * s, l.z), own: vec4(b.y * dry * lets * ramp(0.35 + 0.5 * a.w, 1.5 + 1.5 * a.w, away - a.w * 0.35), b.z, a.w, c.z),
         spot: spot, along: if mid.w < 0.0 { vec3(0.0) } else { (f.shade[k] * vec4(front * a.w, 0.0)).xyz },
         way: vec3(way_of(screen_of(f.still, at), screen_of(f.before, at - d.xyz)), at.y - ground_height(a.xz)), top: vec3(up.y * s, up.y * o, front.y) } }
 @gpu(fragment)
@@ -206,11 +209,11 @@ pub fn puff(v: Puff, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let g = grit.sample(soft, vec2(v.uv.x, v.uv.y) * (0.20 + 0.45 * v.own.w) + vec2(v.own.z * 0.07, 0.0 - v.own.y * 0.05))
     // it thins out from its rims and along its own curls
     let curl = mix(g.x * 0.6 + g.y * 0.4, g.w, 0.25 + 0.6 * v.own.w)
-    let hold = a.w - v.own.y * 0.95 - (curl - 0.5) * (0.45 + 1.3 * v.own.y + 0.8 * v.own.w)
+    let hold = a.w - v.own.y * 0.90 - (curl - 0.5) * (0.45 + 1.3 * v.own.y + 0.8 * v.own.w)
     let room = room_behind(f, depth, v.clip.xy, v.far - (b.w - 0.5) * v.own.z * 0.9)
     // single blades of grass do not cut it: it thins toward the ground itself
     let near_ = 0.22 * sat(1.5 - v.way.z)
-    let alpha = a.w * sqrt(a.w) * ramp(0.0, 0.80 - 0.40 * v.own.w, hold) * v.own.x * sat((room + near_) / (v.own.z * 0.34 + 0.05 + near_)) * sat(v.way.z * 5.0 + 0.6)
+    let alpha = a.w * ramp(0.0, 0.70 - 0.35 * v.own.w, hold) * v.own.x * sat((room + near_) / (v.own.z * 0.34 + 0.05 + near_)) * sat(v.way.z * 5.0 + 0.6)
     // most of a card is empty: that part costs no look into the shadows
     if alpha < 0.008 { discard() }
     let side = from_side(a, b, v.from)

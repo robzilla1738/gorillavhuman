@@ -1,0 +1,84 @@
+//! What the old zoo throws up when it takes part: boards, splinters, rust and a great deal of dust.
+use kit.*
+use bones.*
+use stage.*
+use crate.fx.bits.*
+use crate.fx.soft.*
+use crate.fx.blows.*
+
+const UP: vec3 = vec3(0.0, 1.0, 0.0)
+fn low(p: vec3) -> vec3 { vec3(p.x, ground(p.x, p.z), p.z) }
+
+/// A hand on old wood, or a board that gives: dust sifts out of the joints, a few splinters fall.
+pub fn groan(mut g: Bits, mut h: Soft, p: vec3, wide: vec3, power: f32, mut d: Dice) {
+    piece(mut g, 1, 2 + (power * 7.0).trunc_i32(), p, wide, vec3(0.0), 1.6 + power, 0.35, 0.9, mut d)
+    for i in 0..3 + (power * 5.0).trunc_i32() { let o = vec3(d.span(-1.0, 1.0) * wide.x, d.span(-1.0, 1.0) * wide.y, d.span(-1.0, 1.0) * wide.z)
+        let mut c = puff(p + o, vec3(d.span(-0.3, 0.3), -0.8, d.span(-0.3, 0.3)), 0.10, 0.50, d.span(0.8, 1.6), 0.16 + 0.16 * power, WOODY, mut d)
+        c.rise = -0.55
+        c.high = 1.5
+        h.add_puff(c) } }
+/// He comes down out of the sky: a slam, and behind its ring a wall of dust that runs on.
+pub fn bomb(mut g: Bits, mut h: Soft, p: vec3, mut d: Dice) { let s = soil_at(p)
+    slam(mut g, mut h, p, 1.45, mut d)
+    h.add_lens(0, p, 0.0, 0.040, 0.85)
+    skirt(mut h, p, s, 26, 1.5, 17.0, 0.55, 1.55, 2.7, 0.78, vec3(0.0), mut d)
+    skirt(mut h, p, s, 12, 0.5, 6.0, 0.60, 1.60, 3.3, 0.62, vec3(0.0, 2.2, 0.0), mut d)
+    crumble(mut g, p, 50, 1.3, 0.020, 0.13, vec3(0.0), 9.0, mut d)
+    tear(mut g, p, s, 90, 6.5, vec3(0.0), 4.2, mut d)
+    shake_down(mut g, p, 22.0, 3.5, 10.0, 50, mut d) }
+/// Something tall lies down from `p` to both sides along `way`: `long` metres of boards burst at once.
+pub fn crash_down(mut g: Bits, mut h: Soft, p: vec3, way: vec3, long: f32, mut d: Dice) { let s = soil_at(p)
+    h.add_lens(0, low(p), 0.0, 0.028, 0.7)
+    let side = vec3(way.z, 0.0, 0.0 - way.x)
+    for i in 0..7 { let at = low(p + way * (long * (i.to_f32() / 6.0 - 0.5)))
+        skirt(mut h, at, s, 7, 1.2, 7.5, 0.45, 1.35, 2.6, 0.70, vec3(0.0, 0.5, 0.0), mut d)
+        piece(mut g, 0, 6, at + UP * 0.8, vec3(1.4, 0.7, 1.4), way * 2.0, 6.5, 0.9, 1.9, mut d)
+        piece(mut g, 1, 5, at + UP * 0.8, vec3(1.4, 0.6, 1.4), way, 7.5, 0.5, 1.5, mut d)
+        crumble(mut g, at, 7, 1.4, 0.015, 0.08, vec3(0.0), 5.0, mut d)
+        tear(mut g, at, s, 14, 1.9, side * d.span(-2.0, 2.0), 4.6, mut d) }
+    for i in 0..3 { let o = d.unit()
+        h.add_spray(3, low(p + way * (long * (i.to_f32() * 0.5 - 0.5))) + UP, UP * 4.2, 1.5, 1.3, 0.007, 3.2, WOODY, 0.9, o) }
+    shake_down(mut g, p, 18.0, 3.5, 10.0, 24, mut d) }
+/// A thing of boards flies to pieces.
+pub fn burst(mut g: Bits, mut h: Soft, p: vec3, half: vec3, way: vec3, power: f32, mut d: Dice) {
+    piece(mut g, 0, (20.0 * power).trunc_i32(), p, half, way * (4.5 * power), 6.5, 0.8, 1.7, mut d)
+    piece(mut g, 1, (16.0 * power).trunc_i32(), p, half, way * (5.5 * power), 7.5, 0.4, 1.4, mut d)
+    for i in 0..2 { let o = d.unit()
+        h.add_spray(3, p, way * 3.0 + UP * 2.8, 1.3, half.x * 0.7, 0.006, 2.2, WOODY, 0.9, o) }
+    cloud(mut h, p, half * 1.6, 12, WOODY, 0.50, mut d)
+    skirt(mut h, low(p), soil_at(p), 9, half.x, 5.0, 0.35, 1.0, 1.9, 0.5, way * 1.2, mut d) }
+/// Iron on iron, or on stone.
+pub fn sparks(mut g: Bits, mut h: Soft, p: vec3, way: vec3, power: f32, mut d: Dice) {
+    piece(mut g, 3, 1 + (power * 4.0).trunc_i32(), p, vec3(0.5), way * 1.5, 4.5, 0.6, 1.2, mut d)
+    for i in 0..1 + (power * 2.0).trunc_i32() { let o = d.unit()
+        h.add_spray(2, p, way * (1.5 + 3.0 * power) + UP * 2.2, 1.3, 0.10, 0.0048, 0.55 + 0.35 * power, 0.0, 1.0, o) } }
+/// The truck meets the ground with its side or its roof.
+pub fn rolls(mut g: Bits, mut h: Soft, p: vec3, way: vec3, power: f32, mut d: Dice) { let at = low(p)
+    thud(mut g, mut h, at, sat(0.4 + power), way * 1.5, mut d)
+    skirt(mut h, at, soil_at(at), 4 + (power * 8.0).trunc_i32(), 1.2, 5.5 * power, 0.34, 1.05, 1.9, 0.55, way, mut d)
+    sparks(mut g, mut h, p, way, power, mut d)
+    for i in 0..(power * 7.0).trunc_i32() { let a = d.span(0.0, TAU)
+        let mut b = bit(at + UP * 0.2, vec3(sine(a) * 2.5, d.span(2.0, 5.0), cosine(a) * 2.5) + way * 2.0, d.span(0.09, 0.19), 4008989.0, d.span(5.0, 8.0), mut d)
+        b.wide = d.unit() * 0.5
+        let _ = g.add_clod(b) } }
+/// Wheels that slide: two strips of turf.
+pub fn skids(mut g: Bits, mut h: Soft, p: vec3, way: vec3, power: f32, mut d: Dice) { let s = soil_at(p)
+    for i in 0..2 { let at = low(p + vec3(way.z, 0.0, 0.0 - way.x) * (if i == 0 { 0.8 } else { -0.8 }))
+        skirt(mut h, at, s, 4, 0.3, 2.6 * power, 0.26, 0.95, 1.9, 0.46, way * 2.2, mut d)
+        tear(mut g, at, s, 16, 0.6, way * 3.0, 3.4 * power, mut d)
+        crumble(mut g, at, 6, 0.4, 0.012, 0.06, way * 3.0, 3.0 * power, mut d) } }
+/// What goes on meanwhile: the truck ploughs the meadow, the tower loses boards and dust as it goes over.
+pub fn places_go_on(mut g: Bits, mut h: Soft, s: Stage, dt: f32, mut d: Dice) {
+    let t = s.site[SITE_TRUCK.to_usize()]
+    if t.step == 1 && t.speed > 3.0 && d.unit() < dt * (10.0 + 1.4 * t.speed) { let f = qrot(t.turn, vec3(0.0, 0.0, 1.0))
+        let side = vec3(f.z, 0.0, 0.0 - f.x) * (if d.luck(0.5) { 0.8 } else { -0.8 })
+        let at = low(t.at - f * 1.4 + side)
+        let soil = soil_at(at)
+        let mut c = puff(at + UP * 0.25, f * (t.speed * 0.25) + UP * 0.6, 0.30, 1.25, d.span(1.1, 2.1), 0.40, soil.dust, mut d)
+        c.high = 0.8
+        h.add_puff(c)
+        tear(mut g, at, soil, 4, 0.3, f * -2.5, 3.2, mut d)
+        crumble(mut g, at, 1, 0.3, 0.012, 0.05, f * -2.0, 3.0, mut d) }
+    let t = s.site[SITE_TOWER.to_usize()]
+    if (t.step == 1 || t.step == 2) && d.unit() < dt * (if t.step == 2 { 26.0 } else { 9.0 }) { let at = t.at + qrot(t.turn, vec3(d.span(-1.6, 1.6), d.span(1.0, DECK), d.span(-1.6, 1.6)))
+        groan(mut g, mut h, at, vec3(0.3), 0.1, mut d) } }

@@ -1,0 +1,514 @@
+//! The old zoo takes part: the watch tower that can be climbed and falls, the ticket booth that flies to pieces, the merry-go-round that throws people
+//! off, the keepers' truck, the arch of the gate, the cage. Each is one hinge or one rolling box with times of its own; what comes loose
+//! becomes a lump like any other (`spawn`), and whoever is under it flies like anybody who is struck.
+use kit.*
+use bones.*
+use stage.*
+use crate.state.*
+use crate.touch.*
+use crate.doll.*
+use crate.rules.*
+use crate.hits.*
+use crate.lumps.*
+use crate.cling.*
+use crate.truck.*
+
+// which lump belongs to what
+const ROOF: usize = 24
+const FLOOR: usize = 25
+const BEAMS: usize = 26            // two
+const TIN: usize = 28
+const TICKETS: usize = 29
+const PANELS: usize = 30           // four
+pub const ARCH: usize = 34
+const DOOR: usize = 35
+pub const W_TOWER_: usize = 31     // and which wall
+pub const W_ARCH: usize = 34
+
+const LEAN: f32 = 0.95             // seconds from the first groan until it goes over
+const REACH_UP: f32 = 9.4          // so long it is when it lies
+const WARY: f32 = 0.30             // hurt more than this it carries nobody any more
+const WHEEL_R: f32 = 2.55          // where people stand on the merry-go-round
+const STAND: f32 = 0.46            // and how high
+const IDLE: f32 = 0.38             // how fast it turns by itself
+
+pub fn begin_places(mut g: Sim, mut s: Stage) {
+    for i in 0..SITES { let k = i.to_usize()
+        g.place[k] = no_place()
+        g.place[k].at = match i { SITE_TOWER => outpost(0).xy, SITE_WHEEL => outpost(1).xy, SITE_BOOTH => vec2(12.6, 32.0), SITE_GATE => vec2(0.0, 39.5), SITE_CAGE => vec2(25.0, -12.0), _ => vec2(0.0, 60.0) }
+        s.site[k] = Site { step: 0, since: 0.0, at: vec3(0.0), turn: no_turn(), speed: 0.0, hurt: 0.0 } }
+    for k in 0usize..MEN { g.man[k].lift = 0.0 }
+    // some sit on the merry-go-round, and one of the keepers has locked himself up in the booth
+    let w = g.place[SITE_WHEEL.to_usize()].at
+    for i in 0..5 { let k = nearest_to(g, s, w, 60.0)
+        if k >= 0 { ride(mut g, k.to_usize(), i.to_f32() * 1.257) } }
+    let b = g.place[SITE_BOOTH.to_usize()].at
+    let k = nearest_to(g, s, b, 60.0)
+    if k >= 0 { let i = k.to_usize()
+        g.man[i].plan = A_HIDE
+        g.man[i].pos = b
+        g.man[i].lift = 0.12
+        g.place[SITE_BOOTH.to_usize()].many = k + 1 }
+    begin_truck(mut g)
+    show_places(g, mut s) }
+fn ride(mut g: Sim, k: usize, a: f32) { g.man[k].plan = A_RIDE
+    g.man[k].side = a
+    g.man[k].lift = STAND
+    g.man[k].wait = g.dice.span(8.0, 30.0) }
+/// Who is free and nearest to a place.
+pub fn nearest_to(g: Sim, s: Stage, p: vec2, far_: f32) -> i32 { let mut best = -1
+    let mut worth = far_
+    for k in 0usize..MEN { if g.man[k].gone || g.man[k].form != F_LED || g.man[k].plan > A_TAUNT || g.man[k].crew >= 0 || g.man[k].lift > 0.1 || s.man[k].doing == S_RISE { continue }
+        let v = dist(g.man[k].pos, p)
+        if v < worth { worth = v
+            best = k.to_i32() } }
+    best }
+
+/// Each beat.
+pub fn places(mut g: Sim, mut s: Stage, dt: f32) {
+    for i in 0usize..SITES.to_usize() { g.place[i].since += dt }
+    tower(mut g, mut s, dt)
+    wheel(mut g, mut s, dt)
+    let hit = truck(mut g, mut s, dt)
+    if hit >= 0 { // it has run into the booth or the tower itself
+        let way = from_heading(g.place[3].angle)
+        let at = g.place[3].at + way * 2.6
+        g.place[0].serial = -1
+        g.place[1].serial = -1
+        g.place[3].serial = g.king.serial
+        jar(mut g, mut s, at, 1.0, 1.0, way) }
+    fallen(mut g, s, TRUCK, W_TRUCK)
+    fallen(mut g, s, ARCH, W_ARCH)
+    // only a few are left: nobody hides any more
+    if g.rule.standing < 15 { for k in 0usize..MEN { if g.man[k].plan == A_HIDE || g.man[k].plan == A_RIDE && g.place[SITE_WHEEL.to_usize()].speed < 1.0 && g.man[k].post == 0 { step_down(mut g, k) } } }
+    show_places(g, mut s) }
+/// He goes on like the others.
+fn step_down(mut g: Sim, k: usize) { g.man[k].plan = A_CIRCLE
+    g.man[k].plan_t = 0.0
+    g.man[k].lift = 0.0
+    g.man[k].wait = 1.0 }
+/// A great thing that has come to rest stands in everybody's way.
+fn fallen(mut g: Sim, s: Stage, t: usize, w: usize) {
+    if t == TRUCK && g.place[SITE_TRUCK.to_usize()].step < 3 { return }
+    if s.prop[t].kind == P_NONE || g.prop[t].form != F_ASLEEP { g.wall[w].r = 0.0
+        g.wall[w].top = -100.0
+        return }
+    let b = g.body[PROP0 + t]
+    let a = qrot(b.q, b.axis)
+    let n = vec2(a.x, a.z)
+    let l = len2(n)
+    let flat = l > 0.3
+    let y = lie(g, b.x.x, b.x.z).x
+    let thick = if t == ARCH { 0.5 } else { b.r }
+    g.wall[w] = Wall { kind: O_WRECK, a: vec2(b.x.x, b.x.z) - (if flat { n * b.half } else { vec2(0.0) }), way: if flat { n * (1.0 / l) } else { vec2(1.0, 0.0) }, long: if flat { b.half * 2.0 * l } else { 0.0 }, r: thick, top: if t == ARCH { y + 0.45 } else { b.x.y + 0.85 } } }
+
+/// What the picture shows of them.
+fn show_places(g: Sim, mut s: Stage) { for i in 0..SITES { let k = i.to_usize()
+        let p = g.place[k]
+        let y = ground(p.at.x, p.at.y)
+        let mut at = vec3(p.at.x, y, p.at.y)
+        let mut q = turn(vec3(0.0, 1.0, 0.0), p.angle)
+        if i == SITE_TOWER { // over the edge of its own foot
+            let axis = vec3(p.way.y, 0.0, 0.0 - p.way.x)
+            q = turn(axis, p.angle)
+            let edge = vec3(p.way.x, 0.0, p.way.y) * LEG_LOW
+            at = at + edge - qrot(q, edge)
+            if p.step == 3 { at.y -= 0.55 * ease(p.since * 3.0) } }
+        if i == SITE_TRUCK && p.step > 0 { at = g.body[PROP0 + TRUCK].x
+            q = g.body[PROP0 + TRUCK].q }
+        s.site[k] = Site { step: p.step, since: p.since, at: at, turn: q, speed: p.speed, hurt: sat(p.hurt) } } }
+
+/// Puts a new lump into the world, already on its way.
+pub fn spawn(mut g: Sim, mut s: Stage, t: usize, kind: i32, at: vec3, q: vec4, v: vec3, w: vec3) {
+    shape_prop(mut g, t, kind)
+    let i = PROP0 + t
+    g.body[i].x = at
+    g.body[i].q = q
+    s.prop[t] = Prop { kind: kind, at: at, turn: q, size: 1.0, hurt: 0.15 }
+    launch_prop(mut g, t, v, w) }
+
+// ---------------------------------------------------------------- what a blow does to them
+/// A blow of the gorilla's that reaches `r` metres round `at` in direction `way`; `by`: 0.25 a swipe, 0.5 the third, 0.6 a slam, 1 a charge.
+pub fn jar(mut g: Sim, mut s: Stage, at: vec2, r: f32, by: f32, way: vec2) {
+    for i in 0..SITES { let k = i.to_usize()
+        if g.place[k].serial == g.king.serial || near_site(g, i, at) > r { continue }
+        g.place[k].serial = g.king.serial
+        match i {
+            SITE_TOWER => { harm_tower(mut g, mut s, by, way) },
+            SITE_BOOTH => { if g.place[k].step == 0 { g.place[k].hurt += by * 1.7
+                    if g.place[k].hurt >= 0.8 { burst_booth(mut g, mut s, way, by) } else { let c = vec3(at.x, ground(at.x, at.y) + 1.2, at.y)
+                        s.tell(E_CREAK, c, vec3(way.x, 0.0, way.y), 0.5, SITE_BOOTH) } } },
+            SITE_WHEEL => { whirl_wheel(mut g, mut s, by, way) },
+            SITE_TRUCK => { if by > 0.3 { upset(mut g, mut s, way, by) } },
+            SITE_GATE => { if g.place[k].step == 0 { g.place[k].hurt += by * 1.2
+                    if g.place[k].hurt >= 0.7 { drop_arch(mut g, mut s, way) } else { let c = vec3(at.x, ground(at.x, at.y) + 3.0, at.y)
+                        s.tell(E_CREAK, c, vec3(way.x, 0.0, way.y), 0.6, SITE_GATE) } } },
+            _ => { g.place[k].hurt = min(g.place[k].hurt + by * 0.6, 1.0)
+                let c = vec3(at.x, ground(at.x, at.y) + 1.4, at.y)
+                s.tell(E_TEAR, c, vec3(way.x, 0.0, way.y), 0.4 + by * 0.5, SITE_CAGE) },
+        } } }
+/// How far it is to the nearest part of it that can be struck.
+fn near_site(g: Sim, i: i32, p: vec2) -> f32 { match i {
+        SITE_TOWER => if g.place[0].step < 2 { dist(p, g.place[0].at) - 1.9 } else { 99.0 },
+        SITE_BOOTH => if g.place[1].step == 0 { dist(p, g.place[1].at) - 1.6 } else { 99.0 },
+        SITE_WHEEL => dist(p, g.place[2].at) - 3.9,
+        SITE_TRUCK => if g.place[3].step != 0 && g.place[3].step != 3 { dist(p, on_wall(g.wall[W_TRUCK], p)) - 0.95 } else { 99.0 },
+        SITE_GATE => if g.place[4].step == 0 { min(dist(p, vec2(-3.4, 39.5)), dist(p, vec2(3.4, 39.5))) - 0.5 } else { 99.0 },
+        _ => min(min(edge(g, 17, p), edge(g, 18, p)), min(edge(g, 19, p), edge(g, 20, p))) } }
+fn edge(g: Sim, w: usize, p: vec2) -> f32 { dist(p, on_wall(g.wall[w], p)) }
+/// It runs into wall `w` at full speed. True if that gives way and it goes on.
+pub fn ram(mut g: Sim, mut s: Stage, w: usize) -> bool {
+    let i = if w == 21usize { SITE_BOOTH } else if w == W_TOWER_ { SITE_TOWER } else if w == 32usize { SITE_WHEEL } else if w == W_TRUCK && g.place[3].step < 3 { SITE_TRUCK } else if w == 8usize || w == 9usize { SITE_GATE } else if w >= 17usize && w <= 20usize { SITE_CAGE } else { return false }
+    if i == SITE_TOWER && g.place[0].step > 1 || i == SITE_GATE && g.place[4].step > 0 { return false }
+    let way = dir2(g.king.vel + vec2(0.0001, 0.0))
+    let c = on_wall(g.wall[w], g.king.pos)
+    jar(mut g, mut s, c, 6.0, 1.0, way)
+    i == SITE_BOOTH || i == SITE_TRUCK }
+
+// ---------------------------------------------------------------- the watch tower
+/// How high above the ground its platform is where the gorilla is now.
+pub fn deck_over(g: Sim) -> f32 { ground(g.place[0].at.x, g.place[0].at.y) + DECK - lie(g, g.king.pos.x, g.king.pos.y).x }
+pub fn can_climb(g: Sim) -> bool { g.place[0].step == 0 && g.place[0].hurt < 0.6 }
+/// Its roof comes off and its rail goes to pieces: the gorilla comes over the edge, or the first great blow shakes it.
+pub fn strip_tower(mut g: Sim, mut s: Stage, way: vec2) { if g.place[0].many > 0 { return }
+    g.place[0].many = 1
+    g.place[0].hurt = max(g.place[0].hurt, WARY)
+    let y = ground(g.place[0].at.x, g.place[0].at.y)
+    // who is up there now has room to move
+    g.wall[W_TOWER_].top = y + DECK - 0.3
+    let at = vec3(g.place[0].at.x, y + 11.15, g.place[0].at.y)
+    let q = turn(vec3(0.0, 1.0, 0.0), TOWER_YAW)
+    spawn(mut g, mut s, ROOF, P_ROOF, at, q, vec3(way.x * 5.6, 4.0, way.y * 5.6), vec3(way.y, 0.4, 0.0 - way.x) * 2.2)
+    s.tell(E_BURST, at - vec3(0.0, 2.0, 0.0), vec3(way.x, 0.3, way.y), 0.7, SITE_TOWER) }
+fn harm_tower(mut g: Sim, mut s: Stage, by: f32, way: vec2) { if g.place[0].step != 0 { return }
+    g.place[0].hurt += by
+    let p = g.place[0].at
+    let at = vec3(p.x, ground(p.x, p.y) + 2.0, p.y)
+    let gone = sat(g.place[0].hurt)
+    s.tell(E_CREAK, at, vec3(way.x, 0.0, way.y), 0.4 + 0.5 * gone, SITE_TOWER)
+    if g.place[0].hurt >= WARY { strip_tower(mut g, mut s, way) }
+    g.place[0].speed = 0.5 * by
+    g.place[0].way = way
+    if g.place[0].hurt >= 1.0 { tip(mut g, mut s, way, 0.7) } }
+/// From now on it cannot be helped. It goes where most of them stand, `free` radians to either side of `way`.
+pub fn tip(mut g: Sim, mut s: Stage, way: vec2, free: f32) { if g.place[0].step != 0 { return }
+    let p = g.place[0].at
+    let mut best = way
+    let mut worth = -99.0
+    for i in 0..13 { let off = (i - 6).to_f32() / 6.0 * free
+        let d = from_heading(heading(way) + off)
+        let mut v = 0.0 - abs(off) * 0.8
+        for k in 0usize..MEN { if g.man[k].gone { continue }
+            let e = g.man[k].pos - p
+            let x = dot2(e, d)
+            if x > 1.5 && x < REACH_UP + 1.0 && abs(cross2(d, e)) < 2.3 { v += 1.0 } }
+        if len2(p + d * REACH_UP) > MEADOW - 1.0 { v -= 9.0 }
+        for w in 0usize..WALLS { if w == W_TOWER_ || g.wall[w].r <= 0.0 { continue }
+            let e = on_wall(g.wall[w], p + d * 5.5) - p
+            let x = dot2(e, d)
+            if x > 1.0 && x < REACH_UP && abs(cross2(d, e)) < 1.6 + g.wall[w].r { v -= if g.wall[w].kind == O_TREE { 20.0 } else { 3.0 } } }
+        if v > worth { worth = v
+            best = d } }
+    g.place[0].way = best
+    g.place[0].step = 1
+    g.place[0].since = 0.0
+    g.place[0].hurt = 1.0
+    let at = vec3(p.x, ground(p.x, p.y) + 3.0, p.y)
+    s.tell(E_CREAK, at, vec3(best.x, 0.0, best.y), 1.0, SITE_TOWER) }
+/// Where somebody is in the lane it falls into: x along it, y across.
+fn lane(g: Sim, p: vec2) -> vec2 { let e = p - g.place[0].at - g.place[0].way * LEG_LOW
+    vec2(dot2(e, g.place[0].way), cross2(g.place[0].way, e)) }
+/// He sees it coming down on him. Gives the way out, or nothing.
+pub fn from_under(g: Sim, k: usize) -> vec2 { let p = g.place[0]
+    if p.step != 1 && p.step != 2 || p.step == 1 && p.since < 0.35 { return vec2(0.0) }
+    let x = lane(g, g.man[k].pos)
+    if x.x < -1.0 || x.x > REACH_UP + 1.5 || abs(x.y) > 3.2 || hash1(k.to_i32(), g.seed + 3u32) > 0.62 { return vec2(0.0) }
+    let side = if x.y > 0.0 { 1.0 } else { -1.0 }
+    dir2(vec2(0.0 - p.way.y, p.way.x) * side + p.way * (x.x * 0.06)) * (g.man[k].pace * 1.1) }
+fn tower(mut g: Sim, mut s: Stage, dt: f32) { let p = g.place[0]
+    let base = ground(p.at.x, p.at.y)
+    if p.step == 0 { // it trembles after a blow
+        g.place[0].speed = max(p.speed - dt * 0.5, 0.0)
+        g.place[0].angle = p.speed * 0.045 * sine(p.since * 19.0) + 0.012 * ramp(0.2, 0.9, p.hurt)
+        return }
+    if p.step == 1 { let u = sat(p.since / LEAN)
+        g.place[0].angle = 0.012 + 0.11 * u * u + 0.010 * sine(p.since * 15.0) * (1.0 - u)
+        if p.since - dt < 0.55 && p.since >= 0.55 { let at = vec3(p.at.x, base + 5.0, p.at.y)
+            s.tell(E_CREAK, at, vec3(p.way.x, 0.0, p.way.y), 1.0, SITE_TOWER) }
+        if u < 1.0 { return }
+        g.place[0].step = 2
+        g.place[0].since = 0.0
+        g.place[0].speed = 0.22
+        g.wall[W_TOWER_].r = 0.8
+        g.wall[W_TOWER_].top = base + 1.0
+        let at = vec3(p.at.x, base + 6.0, p.at.y)
+        s.tell(E_TOPPLE, at, vec3(p.way.x, 0.0, p.way.y), 1.0, SITE_TOWER)
+        // they cry out
+        for k in 0usize..MEN { if g.man[k].gone || g.man[k].form != F_LED { continue }
+            let x = lane(g, g.man[k].pos)
+            if x.x > -2.0 && x.x < 13.0 && abs(x.y) < 5.0 && g.dice.luck(0.4) { cry(mut g, mut s, k, 1.0, 1.0) } }
+        return }
+    if p.step == 3 { return }
+    g.place[0].speed += 2.35 * sine(p.angle) * dt
+    let angle = p.angle + g.place[0].speed * dt
+    g.place[0].angle = min(angle, 1.60)
+    crush(mut g, mut s, g.place[0].angle)
+    if angle >= 1.60 { g.place[0].step = 3
+        g.place[0].since = 0.0
+        g.place[0].speed = 0.0
+        g.place[0].serial = g.king.serial
+        let mid = p.at + p.way * (LEG_LOW + REACH_UP * 0.5)
+        let at = vec3(mid.x, ground(mid.x, mid.y) + 0.4, mid.y)
+        let way = vec3(p.way.x, 0.0, p.way.y)
+        s.tell(E_CRUSH, at, way, 1.0, SITE_TOWER)
+        g.king.freeze = max(g.king.freeze, 0.12)
+        slow_down(mut g, 0.72, 0.8)
+        // the ground jumps beside it
+        for k in 0usize..MEN { let x = lane(g, place_of(g, k))
+            if g.man[k].gone || g.man[k].plan == A_RIDE || g.man[k].struck == -77 || x.x < -1.5 || x.x > REACH_UP + 2.0 || abs(x.y) > 4.6 || s.man[k].doing == S_HELD || s.man[k].doing == S_CLING { continue }
+            let side = if x.y > 0.0 { 1.0 } else { -1.0 }
+            let out = vec2(0.0 - p.way.y, p.way.x) * side
+            let near_ = 1.0 - (abs(x.y) - 1.8) / 2.9
+            let m = middle(g, k)
+            let v = g.dice.span(2.5, 4.0) + 3.5 * near_
+            let up = 2.0 + 3.0 * near_
+            blow(mut g, mut s, k, m, vec3(out.x * v, up, out.y * v), 0.12 + 0.35 * max(near_, 0.0), C_PROP) }
+        wreck_tower(mut g, mut s) } }
+pub fn place_of(g: Sim, k: usize) -> vec2 { let m = middle(g, k)
+    vec2(m.x, m.z) }
+/// Whoever it reaches on its way down, at `angle` from upright.
+fn crush(mut g: Sim, mut s: Stage, angle: f32) { let way = g.place[0].way
+    for k in 0usize..MEN { if g.man[k].struck == -77 || s.man[k].doing == S_HELD || g.man[k].plan == A_RIDE || g.man[k].gone && g.man[k].form != F_LOOSE { continue }
+        let x = lane(g, place_of(g, k))
+        if x.x < 0.3 || x.x > REACH_UP * sine(angle) + 0.6 || abs(x.y) > 2.15 { continue }
+        // so high its lower side is above him
+        let high = x.x * cosine(angle) / max(sine(angle), 0.05)
+        if high > 1.75 { continue }
+        let side = if x.y > 0.0 { 1.0 } else { -1.0 }
+        let out = vec2(0.0 - way.y, way.x) * side
+        let m = middle(g, k)
+        let a = g.dice.span(1.5, 6.5)
+        let f = g.dice.span(1.0, 6.0)
+        let up = g.dice.span(2.5, 6.5)
+        g.man[k].struck = -1
+        let harm = g.dice.span(0.8, 1.5)
+        blow(mut g, mut s, k, m + vec3(0.0, 0.3, 0.0), vec3(out.x * a + way.x * f, up, out.y * a + way.y * f), harm, C_PROP)
+        g.man[k].struck = -77 }
+    // it, too, should not stand there
+    let x = lane(g, g.king.pos)
+    if x.x > 0.0 && x.x < REACH_UP && abs(x.y) < 2.2 && x.x * cosine(angle) / sine(angle) < 2.2 && g.king.up < 1.0 { let side = if x.y > 0.0 { 1.0 } else { -1.0 }
+        g.king.pos = g.king.pos + vec2(0.0 - way.y, way.x) * (side * (2.4 - abs(x.y)))
+        g.king.jolt = g.king.jolt + vec3(0.0 - way.y * side, 0.0, way.x * side) * 6.0
+        wound(mut g, mut s, 0.02) } }
+/// The platform breaks off, beams roll away, and what is left lies as a low wall.
+fn wreck_tower(mut g: Sim, mut s: Stage) { let p = g.place[0]
+    let way = vec3(p.way.x, 0.0, p.way.y)
+    let left = vec3(0.0 - p.way.y, 0.0, p.way.x)
+    let top = p.at + p.way * (LEG_LOW + DECK + 0.5)
+    let y = ground(top.x, top.y)
+    let axis = vec3(p.way.y, 0.0, 0.0 - p.way.x)
+    let q = qmul(turn(axis, 1.35), turn(vec3(0.0, 1.0, 0.0), TOWER_YAW))
+    spawn(mut g, mut s, FLOOR, P_FLOOR, vec3(top.x, y + 1.9, top.y), q, way * 3.2 + vec3(0.0, 1.5, 0.0), axis * 1.6)
+    for i in 0usize..2usize { let side = if i == 0usize { 1.0 } else { -1.0 }
+        let c = p.at + p.way * (4.0 + 3.0 * i.to_f32())
+        let at = vec3(c.x, ground(c.x, c.y) + 1.6, c.y) + left * side
+        spawn(mut g, mut s, BEAMS + i, P_BEAM, at, turn(vec3(0.0, 1.0, 0.0), heading(p.way) + 0.4 * side), left * (side * 4.5) + vec3(0.0, 4.0, 0.0) + way, vec3(2.0, 5.0 * side, 1.0)) }
+    let d = p.way
+    g.wall[W_TOWER_] = Wall { kind: O_WRECK, a: p.at + d * 1.2, way: d, long: 7.4, r: 0.95, top: y + 1.5 } }
+
+// ---------------------------------------------------------------- the ticket booth
+fn burst_booth(mut g: Sim, mut s: Stage, way: vec2, by: f32) { g.place[1].step = 1
+    g.place[1].since = 0.0
+    g.place[1].hurt = 1.0
+    g.wall[21].r = 0.0
+    g.wall[21].top = -100.0
+    let c = g.place[1].at
+    let y = ground(c.x, c.y)
+    let f = vec3(way.x, 0.0, way.y)
+    let at = vec3(c.x, y + 1.2, c.y)
+    s.tell(E_BURST, at, f, 1.0, SITE_BOOTH)
+    g.king.freeze = max(g.king.freeze, 0.07)
+    linger(mut g, 0.50, 0.45)
+    let k = 5.0 + 5.0 * by
+    let flat = no_turn()
+    spawn(mut g, mut s, TIN, P_TIN, vec3(c.x, y + 2.75, c.y), flat, f * (k * 0.6) + vec3(0.0, 6.0, 0.0), vec3(way.y, 0.2, 0.0 - way.x) * 2.6)
+    let aside = g.dice.span(-2.0, 2.0)
+    spawn(mut g, mut s, TICKETS, P_TICKETS, vec3(c.x, y + 2.35, c.y - 1.35), flat, f * (k * 0.8) + vec3(aside, 5.5, -2.0), vec3(3.0, 2.0, 4.0))
+    for i in 0usize..4usize { let a = i.to_f32() * PI * 0.5
+        let d = from_heading(a)
+        let wide = if i % 2usize == 0usize { 1.05 } else { 1.5 }
+        let side = vec3(d.x, 0.0, d.y)
+        let v = f * (k * g.dice.span(0.5, 1.1)) + side * g.dice.span(1.5, 4.0) + vec3(0.0, g.dice.span(2.5, 5.5), 0.0)
+        let w = vec3(g.dice.span(-4.0, 4.0), g.dice.span(-3.0, 3.0), g.dice.span(-4.0, 4.0))
+        spawn(mut g, mut s, PANELS + i, P_BOARDS, vec3(c.x + d.x * wide, y + 1.25, c.y + d.y * wide), turn(vec3(0.0, 1.0, 0.0), a), v, w) }
+    // whoever hid in it runs
+    let n = g.place[1].many - 1
+    if n < 0 || g.man[n.to_usize()].plan != A_HIDE { return }
+    let k = n.to_usize()
+    step_down(mut g, k)
+    g.man[k].plan = A_FLEE
+    g.man[k].fear = 1.35
+    g.man[k].wait = 4.0
+    g.man[k].shove = vec2(way.y, 0.0 - way.x) * 5.0
+    cry(mut g, mut s, k, 1.0, 1.0) }
+
+// ---------------------------------------------------------------- the merry-go-round
+fn whirl_wheel(mut g: Sim, mut s: Stage, by: f32, way: vec2) { let c = g.place[2].at
+    let d = g.king.pos - c
+    g.place[2].speed = min(g.place[2].speed + 2.4 + 5.0 * by, 8.5)
+    g.place[2].step = 1
+    g.place[2].since = 0.0
+    g.place[2].next = 0.25
+    g.place[2].hurt = min(g.place[2].hurt + by * 0.12, 0.6)
+    let on = dir2(d) * 3.9 + c
+    let at = vec3(on.x, ground(on.x, on.y) + 1.2, on.y)
+    let fast = g.place[2].speed / 8.5
+    s.tell(E_SPIN, at, vec3(way.x, 0.0, way.y), fast, SITE_WHEEL) }
+fn wheel(mut g: Sim, mut s: Stage, dt: f32) { let p = g.place[2]
+    let speed = IDLE + (p.speed - IDLE) * (1.0 - chase(0.20, dt))
+    g.place[2].speed = if p.step == 0 { IDLE } else { speed }
+    if speed < 0.55 { g.place[2].step = 0 }
+    g.place[2].angle = wrap_angle(p.angle + speed * dt)
+    g.place[2].next = p.next - dt
+    let c = p.at
+    let base = ground(c.x, c.y)
+    let mut on = 0
+    for k in 0usize..MEN { if g.man[k].plan != A_RIDE || g.man[k].post == 9 { continue }
+        if g.man[k].gone || g.man[k].form != F_LED { g.man[k].lift = 0.0
+            if g.man[k].plan == A_RIDE { g.man[k].plan = A_BACK }
+            continue }
+        on += 1
+        let was = g.man[k].pos
+        let a = g.man[k].side + g.place[2].angle
+        let to = c + from_heading(a) * WHEEL_R
+        g.man[k].pos = to
+        g.man[k].vel = vec2(0.0)
+        g.man[k].shove = vec2(0.0)
+        g.man[k].lift = base + STAND - lie(g, to.x, to.y).x
+        g.man[k].yaw = a + PI * 0.5
+        let v = (to - was) * (1.0 / max(dt, 0.001))
+        // one after the other cannot hold on any longer
+        if speed > 2.6 && g.place[2].next <= 0.0 { g.place[2].next = g.dice.span(0.22, 0.48)
+            let out = from_heading(a)
+            let fast = min(len2(v), 15.0)
+            let dv = dir2(v) * (fast * 0.72) + out * (fast * 0.45)
+            let m = middle(g, k)
+            g.man[k].lift = 0.0
+            g.man[k].struck = -1
+            blow(mut g, mut s, k, m + vec3(0.0, 0.3, 0.0), vec3(dv.x, 3.2 + 0.22 * fast, dv.y), 0.55 + fast * 0.05, C_PROP)
+            s.tell(E_FLUNG, m, vec3(dv.x, 2.0, dv.y) * (1.0 / max(fast, 1.0)), sat(fast / 15.0), k.to_i32()) } }
+    // whoever stands too near is swept along
+    if speed > 2.6 { for k in 0usize..MEN { if g.man[k].form != F_LED || g.man[k].plan == A_RIDE { continue }
+            let d = g.man[k].pos - c
+            if dot2(d, d) > sq(4.75) { continue }
+            let n = dir2(d)
+            let m = middle(g, k)
+            let v = vec2(n.y, 0.0 - n.x) * (speed * 1.1) + n * 4.0
+            blow(mut g, mut s, k, m, vec3(v.x, 2.5 + speed * 0.3, v.y), 0.25 + speed * 0.05, C_PROP) } }
+    // while it only creeps some climb on, where the gorilla is not
+    if on < 5 && speed < 0.8 && p.next < -6.0 && g.rule.standing > 20 && dist(g.king.pos, c) > 10.0 { g.place[2].next = 0.0
+        let k = nearest_to(g, s, c, 11.0)
+        if k >= 0 { let i = k.to_usize()
+            if dist(g.man[i].pos, c) > 5.3 { g.place[2].next = -4.0
+                g.man[i].plan = A_CIRCLE
+                g.man[i].shove = dir2(c - g.man[i].pos) * 4.0 } else { let d = g.man[i].pos - c
+                let a = heading(d) - g.place[2].angle
+                ride(mut g, i, a)
+                g.man[i].post = 0 } } } }
+
+// ---------------------------------------------------------------- the gate and the cage
+fn drop_arch(mut g: Sim, mut s: Stage, way: vec2) { g.place[4].step = 1
+    g.place[4].since = 0.0
+    g.place[4].hurt = 1.0
+    let side = if way.y > 0.0 { 1.0 } else { -1.0 }
+    let base = ground(0.0, 39.5)
+    let at = vec3(0.0, base + ARCH_AT, 39.53)
+    s.tell(E_BURST, at, vec3(0.0, -0.4, side), 1.0, SITE_GATE)
+    linger(mut g, 0.60, 0.7)
+    let roll = g.dice.span(-0.5, 0.5)
+    spawn(mut g, mut s, ARCH, P_ARCH, at, no_turn(), vec3(way.x * 0.8, 0.6, side * 1.9), vec3(side * 0.9, 0.0, roll)) }
+/// Its door comes off in the gorilla's hand. Gives the lump it has become, or -1.
+pub fn tear_door(mut g: Sim, mut s: Stage, hand: vec3) -> i32 {
+    if g.place[5].step != 0 || edge(g, 20, vec2(hand.x, hand.z)) > 2.6 && edge(g, 17, vec2(hand.x, hand.z)) > 1.6 { return -1 }
+    g.place[5].step = 1
+    g.place[5].hurt = max(g.place[5].hurt, 0.5)
+    spawn(mut g, mut s, DOOR, P_DOOR, hand, turn(vec3(0.0, 1.0, 0.0), PI * 0.5), vec3(0.0), vec3(0.0))
+    s.tell(E_TEAR, hand, vec3(0.0, 1.0, 0.0), 1.0, SITE_CAGE)
+    DOOR.to_i32() }
+
+// ---------------------------------------------------------------- heads
+/// What those do who have a part in all this. `xy` is the speed he wants, `z` 0 if he goes on thinking for himself.
+pub fn taken(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec3 { let me = g.man[k]
+    if me.plan == A_RIDE || me.plan == A_HIDE { return vec3(0.0, 0.0, 1.0) }
+    if me.plan == A_SCALE { return scale(mut g, mut s, k, dt) }
+    let away = from_under(g, k)
+    if dot2(away, away) > 0.1 { return vec3(away.x, away.y, 1.0) }
+    let away = from_truck(g, k)
+    if dot2(away, away) > 0.1 { return vec3(away.x, away.y, 1.0) }
+    if g.king.deck > 2.0 || g.king.act == G_CLIMB && g.king.up > 1.5 { if me.crew < 0 && !(me.fear > me.nerve) { return besiege(mut g, mut s, k) } }
+    vec3(0.0) }
+/// It is up on the tower: they crowd round its foot, shake their fists, and a few go after it.
+fn besiege(mut g: Sim, mut s: Stage, k: usize) -> vec3 { let me = g.man[k]
+    let c = g.place[0].at
+    if g.place[0].next <= 0.0 && g.king.deck > 2.0 && me.nerve > 0.6 { let mut n = 0
+        for o in 0usize..MEN { if g.man[o].plan == A_SCALE { n += 1 } }
+        if n < 5 && dist(me.pos, c) < 9.0 { g.place[0].next = g.dice.span(0.1, 0.5)
+            g.man[k].plan = A_SCALE
+            g.man[k].plan_t = 0.0
+            g.man[k].post = n % 4
+            cry(mut g, mut s, k, 0.0, 1.0)
+            return vec3(0.0, 0.0, 1.0) } }
+    g.place[0].next -= 0.0002
+    let d = me.pos - c
+    let l = max(len2(d), 0.1)
+    // rows of them, the boldest in front
+    let want = 3.4 + sqrt(k.to_f32() * 0.5) * 0.75 + hash1(k.to_i32(), 8u32) * 1.2
+    if me.shout_t < 0.0 && g.dice.luck(0.5) { cry(mut g, mut s, k, 0.05, 0.9) }
+    if me.plan != A_TAUNT { g.man[k].plan = A_TAUNT }
+    let off = want - l
+    if abs(off) < 0.35 { return vec3(0.0, 0.0, 1.0) }
+    let v = d * (1.0 / l) * clamp(off * 1.6, 0.0 - me.pace, 3.0)
+    vec3(v.x, v.y, 1.0) }
+/// Up one of the legs, and at it from the edge of the platform.
+fn scale(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec3 { let me = g.man[k]
+    let c = g.place[0].at
+    if g.king.deck < 2.0 || g.place[0].step > 0 { g.man[k].plan = A_BACK
+        g.man[k].plan_t = 0.0
+        if me.lift > 1.0 { g.man[k].lift = 0.0
+            let m = middle(g, k)
+            loosen(mut g, s, k)
+            let out = dir2(me.pos - c)
+            for p in 0usize..PARTS { g.body[k * PARTS + p].v = vec3(out.x * 2.5, 1.0, out.y * 2.5) }
+            set_doing(mut g, mut s, k, S_FLY)
+            s.tell(E_SHOUT, m, vec3(0.0, 1.0, 0.0), 1.0, k.to_i32()) }
+        g.man[k].lift = 0.0
+        return vec3(0.0, 0.0, 1.0) }
+    let a = TOWER_YAW + PI * 0.25 + me.post.to_f32() * PI * 0.5
+    let far_ = blend(LEG_LOW, LEG_HIGH, sat(me.lift / DECK)) * 1.414 + 0.28
+    let to = c + from_heading(a) * far_ - me.pos
+    let l = len2(to)
+    if me.lift <= 0.1 { if l < 0.9 { g.man[k].lift = 0.12 } else if me.plan_t > 6.0 { g.man[k].plan = A_TAUNT }
+        // round the tower, not through it
+        let d = me.pos - c
+        let side = if cross2(d, to) > 0.0 { 1.0 } else { -1.0 }
+        let round_ = vec2(0.0 - d.y, d.x) * (side * sat(l - 1.5) * 0.5 / max(len2(d), 0.5))
+        let v = dir2(to * (1.0 / max(l, 0.1)) + round_) * (me.pace * min(1.0, 0.3 + l * 0.5))
+        return vec3(v.x, v.y, 1.0) }
+    let top = ground(c.x, c.y) + DECK + 0.05 - lie(g, me.pos.x, me.pos.y).x
+    if me.lift < top - 0.1 { let pace_ = 1.7 + 0.5 * me.nerve
+        g.man[k].lift = min(me.lift + pace_ * dt * (0.55 + 0.45 * abs(sine(me.plan_t * 5.0))), top)
+        g.man[k].pos = me.pos + to * chase(9.0, dt)
+        g.man[k].vel = vec2(0.0)
+        g.man[k].yaw = a + PI
+        return vec3(0.0, 0.0, 1.0) }
+    // over the edge, and at it
+    g.man[k].lift = top
+    let d = g.king.pos - me.pos
+    let l = len2(d)
+    if l < 1.75 { let seat = free_seat(g, k, true)
+        if seat >= 0 { spring_at(mut g, mut s, k, seat)
+            g.man[k].lift = 0.0
+            cry(mut g, mut s, k, 0.0, 1.0)
+            return vec3(0.0, 0.0, 1.0) } }
+    let v = d * ((if l > 1.5 { 2.4 } else { 0.0 }) / max(l, 0.1))
+    return vec3(v.x, v.y, 1.0) }

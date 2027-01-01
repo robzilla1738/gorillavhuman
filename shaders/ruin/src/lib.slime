@@ -213,14 +213,23 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
             let k = ramp(0.035 * v.kind.w, 0.0, crack)
             r.ink = r.ink * (1.0 - 0.8 * k)
             r.open = r.open * (1.0 - 0.6 * k) } }
-    else if class == WOOD_ || class == BOARD || class == SIGN {
+    else if class == WOOD_ || class == BOARD || class == SIGN || class == BARK_ {
         let c = grained(wood_ink, wood_form, soft, t, n, v.comb, at)
         high = c.z
         lean = c.lean
         r.open = r.open * mix(0.45, 1.0, c.w)
         r.rough = 0.82
         r.ink = c.ink.xyz * (0.72 + 0.56 * fract(v.kind.y * 11.3))
-        if class == WOOD_ { r.ink = r.ink * v.ink.xyz * 2.0 } else {
+        if class == WOOD_ { r.ink = r.ink * v.ink.xyz * 2.0 }
+        else if class == BARK_ {
+            // ridges that run along it and split and join, moss and lichen over them
+            let g = v.comb * dot(v.rest, v.comb)
+            let q = (v.rest - g) * 34.0 + g * 5.0
+            let ridge = value3(q) * 0.65 + value3(q * 2.3 + vec3(7.0)) * 0.35
+            r.ink = mix3(v.ink.xyz * (0.45 + 1.1 * ridge) * (0.75 + 0.5 * m1), vec3(0.20, 0.22, 0.17) * (0.5 + ridge), ramp(0.58, 0.68, m1 * 0.6 + m2 * 0.4) * 0.6)
+            r.open = r.open * mix(0.55, 1.0, ramp(0.25, 0.55, ridge))
+            r.rough = 0.92 }
+        else {
             let left = 1.0 - v.wear.y + (m1 - 0.5) * 0.34 + (m2 - 0.5) * 0.14 + low * 0.18 + 0.25 * v.kind.w
             let on = ramp(left, left + 0.030, c.ink.w)
             let mut coat = v.ink.xyz
@@ -283,7 +292,8 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
         high = 1.0 }
     else if class == BULB {
         // a few of the old lamps still burn, and not steadily
-        let on = v.ink.w > 0.985 && fract(v.kind.y * 13.7) < v.wear.y
+        let alive = if v.kind.z > 59.5 && v.kind.z < 70.5 { max(v.wear.y, (v.kind.z - 60.0) * 0.1) } else { v.wear.y }
+        let on = v.ink.w > 0.985 && fract(v.kind.y * 13.7) < alive
         r.ink = vec3(0.22, 0.19, 0.13)
         r.rough = 0.12
         r.open = 1.0
@@ -324,7 +334,8 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
 
 // ---------------------------------------------------------------- solid things
 /// Instance: `a.x` -1, `a.yzw` where it was a frame ago, `b` place and size, `c` turn, `d.xyz` the turn a frame ago (its w is above zero),
-/// `d.w` a number of its own in whole steps plus how battered it is (0..0.99).
+/// `d.w` a number of its own in whole steps plus how battered it is (0..0.99). 60 to 70 is the merry-go-round: so many tenths of its lamps burn.
+/// From 200 on it is a wreck, and every board of it lies where it likes.
 @gpu(vertex)
 pub fn stand_worn(v: Corner, @binding(0, 0) @uniform f: Frame) -> Worn {
     let side = unfold(v.n)
@@ -345,7 +356,7 @@ pub fn stand_worn(v: Corner, @binding(0, 0) @uniform f: Frame) -> Worn {
         } else if class == WOOD_ || class == BOARD || class == SIGN {
             // every board works loose in its own way
             let r = hash33(vec3(v.mat.w * 97.0, own, 3.0)) - vec3(0.5)
-            p = p + (r + cross(r * 3.0, v.p)) * (hurt * 0.075) } }
+            if own > 199.0 { p = p + (r * 0.8 + cross(r, v.p) * 0.24) * hurt } else { p = p + (r + cross(r * 3.0, v.p)) * (hurt * 0.075) } } }
     let mut at = turned(v.c, p) * v.b.w + v.b.xyz
     let old = vec4(v.d.xyz, sqrt(max(1.0 - dot(v.d.xyz, v.d.xyz), 0.0)))
     let mut was = turned(old, p) * v.b.w + v.a.yzw
@@ -393,7 +404,8 @@ pub fn stand_leaf(v: Corner, @binding(0, 0) @uniform f: Frame) -> Blade {
 @gpu(fragment)
 pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>) -> Paint {
     let c = cut(v.kind, v.spot, v.at, f.eye.w)
-    if c.x < 0.0 { discard() }
+    // spray has no edge: chance decides, and the frames smooth it
+    if c.x < (if v.kind.x == 7.0 && v.kind.y < 0.3 { grain(v.clip.xy, f.jitter.z) * 0.55 } else { 0.0 }) { discard() }
     let eye = unit(f.eye.xyz - v.at)
     let raw = unit(v.n)
     let n = if dot(raw, eye) < 0.0 { raw * -1.0 } else { raw }
@@ -402,7 +414,7 @@ pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     m.thin = 0.75
     if v.kind.x == 7.0 {
         // water on its way down: mostly what it mirrors, white where it breaks
-        m = matter(vec3(0.27, 0.30, 0.30) * min(c.y, 1.6), n, 0.28)
+        m = matter(vec3(0.42, 0.46, 0.46) * min(c.y, 1.7), n, 0.28)
         m.thin = 1.2 }
     let sun = sunlit(f, v.at, n, grain(v.clip.xy, f.jitter.z), shade, tap)
     let l = lit(f, m, v.at, eye, sun, sky, soft)

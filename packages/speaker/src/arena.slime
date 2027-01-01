@@ -1,0 +1,200 @@
+//! What a hundred people make of what they see. They gasp, they groan for a friend, they go at him with one cry, they sing out the beat to what they carry
+//! together, and now and then they hold their breath, so that one cough is all there is to be heard. A fight is loud because it was still just before.
+use kit.*
+use stage.*
+use crate.tone.*
+use crate.people.*
+
+/// How things stand, once a frame: record 100 in this order.
+@copy pub struct Now {
+    pub eye: vec3, pub yaw: f32, pub ape: vec3, pub doing: i32, pub speed: f32, pub rage: f32, pub breath: f32, pub health: f32, pub clinging: f32,
+    pub standing: f32, pub fear: f32, pub near_: f32, pub running: f32, pub middle: vec3, pub wide: f32, pub combo: f32, pub slow: f32, pub screen: i32, pub over: i32,
+}
+/// Something that is to follow in `t` seconds: one of U_* for all, or one of these.
+@copy struct Cue { on: bool, t: f32, what: i32, loud: f32 }
+const HOLD: i32 = 100        // they hold their breath for `loud` seconds
+const COUGH: i32 = 101
+const CALL: i32 = 102        // one whistles on his fingers
+const FINE: i32 = 103        // one whistles after something fine
+const LAUGH: i32 = 104
+const ALONE: i32 = 105       // one says what comes into his head
+/// What some of them do together (W_* of packages/stage), and when its next shout is due. It is told anew in every frame; what is `old` is over.
+@copy struct Work { kind: i32, step: i32, at: vec3, since: f32, next: f32, beat: i32, old: f32 }
+pub struct Arena { cue: [Cue; 10], work: [Work; 2], pub at: [vec3; 100], pub size: [f32; 100], pub doing: [i32; 100],
+    awe: f32, high: i32, struck: f32, left: f32, peace: f32, cough: f32, fright: f32,
+    /// How still it is, 0..1: the music holds its breath too.
+    pub still: f32, still_for: f32, d: Dice }
+pub fn open_arena(mut a: Arena, seed: u32) { a.d = dice(seed ^ 0x6a1u32)
+    a.high = -1
+    a.cough = 5.0
+    a.left = 100.0
+    for k in 0usize..100usize { a.size[k] = 1.0 } }
+
+impl Arena {
+    @no_alloc
+    fn cue_in(mut self, t: f32, what: i32, loud: f32) { for i in 0usize..10usize { if !self.cue[i].on { self.cue[i] = Cue { on: true, t: t, what: what, loud: loud }
+                return } } }
+    /// What was still to come is off.
+    @no_alloc
+    fn drop_cues(mut self) { for i in 0usize..10usize { self.cue[i].on = false } }
+    /// Somebody who is on his feet, or -1.
+    @no_alloc
+    fn someone(mut self) -> i32 { for _ in 0..12 { let k = self.d.below(100)
+            let s = self.doing[k.to_usize()]
+            if s != S_OUT && s != S_DOWN && s != S_FLY && s != S_HELD { return k } }
+        return -1 }
+    /// Who is closest to `at`.
+    @no_alloc
+    pub fn nearest(self, at: vec3) -> i32 { let mut best = 0
+        let mut least = 1000000.0
+        for k in 0..100 { let q = self.at[k.to_usize()] - at
+            if dot3(q, q) < least { least = dot3(q, q)
+                best = k } }
+        best }
+    @no_alloc
+    pub fn one_says(mut self, mut p: People, what: i32, power: f32) { let k = self.someone()
+        if k < 0 { return }
+        let i = k.to_usize()
+        p.say(what, k, self.size[i], self.at[i], vec3(0.0), power) }
+    /// Up to `n` of those around `at` who are on their feet say it at once.
+    @no_alloc
+    pub fn together(mut self, mut p: People, what: i32, n: i32, at: vec3, far: f32) { let mut left = n
+        let from = self.d.below(100)
+        for i in 0..100 { let k = ((from + i * 37) % 100).to_usize()
+            let q = self.at[k] - at
+            if left <= 0 || dot3(q, q) > far * far || self.doing[k] == S_OUT { continue }
+            left -= 1
+            p.say(what, k.to_i32(), self.size[k], self.at[k], vec3(0.0), 1.0) } }
+
+    /// He begins to do something else. For a slam he lifts both fists, and everybody sees it.
+    @no_alloc
+    pub fn he_begins(mut self, doing: i32, n: Now) { if n.standing < 6.0 { return }
+        if doing == G_SLAM { self.cue_in(0.0, U_GASP, 0.9)
+            self.cue_in(0.22, HOLD, 0.7) } }
+    /// Somebody is carried about or flies.
+    @no_alloc
+    pub fn flies(mut self, mut p: People, who: i32, at: vec3, vel: vec3, over: f32) {
+        if self.awe > 0.0 || over < 3.6 || vel.y < 0.5 || p.crowd.standing < 12.0 { return }
+        self.awe = self.d.span(5.0, 9.0)
+        self.high = who
+        p.all(U_AWE, min(0.35 + 0.11 * over, 1.1), 0.22) }
+    /// Something happened that they have an opinion about.
+    @no_alloc
+    pub fn sees(mut self, mut p: People, kind: i32, at: vec3, power: f32, who: i32, n: Now) { let many = n.standing > 11.5
+        match kind {
+            E_HIT => { self.struck += 1.0 },
+            E_SLAM | E_LAND => { p.held = 0.0
+                if many && power > 0.5 { self.cue_in(0.30, -1, power) } },
+            E_THUD => { if who == self.high && who >= 0 { self.high = -1
+                    // the one they all watched is down again
+                    let u = self.d.unit()
+                    if many && n.slow < 0.1 { if u < 0.35 { self.cue_in(0.10, U_PITY, 0.7) } else if u < 0.5 { self.cue_in(0.5, FINE, 0.5) } else if u < 0.65 { self.cue_in(0.4, LAUGH, 1.0) } } } },
+            E_ROAR => { self.drop_cues()
+                if many { self.cue_in(0.05, HOLD, 1.5)
+                    if power > 0.95 || n.fear > 0.35 { self.cue_in(1.7, U_PANIC, 0.9) } } },
+            E_MADE => { self.cue_in(0.15, U_CHEER, 0.8) },
+            E_FOILED => { if power > 0.0 && who != W_LAST { self.cue_in(0.20, U_PITY, 0.9) } },
+            E_TOP => { self.cue_in(0.2, U_AWE, 1.0) },
+            E_DIVE => { self.cue_in(0.0, U_GASP, 1.2)
+                self.cue_in(0.30, HOLD, 2.0) },
+            E_BOMB => { self.drop_cues()
+                self.cue_in(0.0, HOLD, 1.5)
+                self.cue_in(1.1, COUGH, 1.0)
+                self.cue_in(1.8, U_PANIC, 1.1) },
+            E_TOPPLE => { self.cue_in(0.15, U_AWE, 1.2)
+                self.cue_in(0.9, U_PANIC, 1.0) },
+            E_CRUSH => { self.drop_cues()
+                self.cue_in(0.0, HOLD, 2.4)
+                self.cue_in(1.7, COUGH, 1.0)
+                self.cue_in(2.5, U_PITY, 0.9) },
+            E_BURST => { self.cue_in(0.2, U_AWE, 0.9) },
+            E_FLUNG => { if self.d.luck(0.4) { self.cue_in(0.5, LAUGH, 1.0) } },
+            E_HORN => { if power > 0.8 { self.cue_in(0.1, U_CHEER, 0.7) } },
+            E_RUNDOWN => { self.cue_in(0.1, U_CHEER, 1.1)
+                self.cue_in(0.9, CALL, 0.7) },
+            _ => {} } }
+    /// What some of them are at together, in place `i`.
+    @no_alloc
+    pub fn works(mut self, i: usize, kind: i32, step: i32, at: vec3, since: f32) { let was = self.work[i]
+        let fresh_ = was.kind != kind || since < was.since
+        self.work[i].kind = kind
+        self.work[i].at = at
+        self.work[i].since = since
+        self.work[i].old = 0.0
+        if fresh_ || was.step != step { self.work[i].step = step
+            self.work[i].next = 0.0
+            self.work[i].beat = 0 } }
+    /// They carry, climb, stand and run to a beat, and call it out.
+    @no_alloc
+    fn shout_along(mut self, mut p: People, i: usize) { let w = self.work[i]
+        self.work[i].next -= TICK_T
+        self.work[i].old += TICK_T
+        if w.old > 0.3 { self.work[i].kind = W_NONE }
+        if w.step < 2 || w.old > 0.3 || self.work[i].next > 0.0 { return }
+        self.work[i].beat += 1
+        let b = w.beat
+        let rest = match w.kind {
+            W_RAM => if w.step == 2 { if b == 0 { self.together(mut p, U_LIFT, 2, w.at, 5.0)
+                        0.62 } else { self.together(mut p, U_STEP, 6, w.at, 5.0)
+                        2.0 } } else { self.together(mut p, if b % 5 == 4 { U_WAR } else { U_STEP }, 4, w.at, 5.0)
+                    0.56 },
+            W_TOWER => if w.step == 2 { self.together(mut p, if b % 2 == 0 { U_LIFT } else { U_STEP }, 4, w.at, 4.0)
+                    0.66 } else { self.together(mut p, if b % 4 == 3 { U_TAUNT } else { U_STEP }, 3, w.at, 5.0)
+                    0.95 },
+            W_LINE => if w.step == 2 { self.together(mut p, U_STEP, 9, w.at, 16.0)
+                    p.all(U_STEP, 0.7, 0.05)
+                    0.74 } else { if b == 0 { self.together(mut p, U_WAR, 9, w.at, 16.0)
+                        p.all(U_WAR, 1.1, 0.15) }
+                    9.0 },
+            W_CALLER => { if b % 2 == 0 { self.together(mut p, U_LEAD, 1, w.at, 1.5)
+                    2.1 } else { p.all(U_WAR, 0.6, 0.3)
+                    self.d.span(1.6, 2.6) } },
+            W_THROW => { if b == 0 { p.whistle(0, w.at, 0.10) } else { self.together(mut p, U_TAUNT, 1, w.at, 6.0) }
+                self.d.span(1.6, 3.0) },
+            _ => 9.0 }
+        self.work[i].next = rest }
+
+    /// Once a tick.
+    @no_alloc
+    pub fn tick(mut self, mut p: People, n: Now, heat: f32) {
+        self.awe -= TICK_T
+        self.struck -= self.struck * TICK_T * 1.6
+        for i in 0usize..2usize { if self.work[i].kind != W_NONE { self.shout_along(mut p, i) } }
+        for i in 0usize..10usize { if !self.cue[i].on { continue }
+            self.cue[i].t -= TICK_T
+            if self.cue[i].t > 0.0 { continue }
+            self.cue[i].on = false
+            let c = self.cue[i]
+            match c.what {
+                -1 => if self.struck > 5.5 { // that one swept half of them away: a cry, and then nothing at all
+                        p.all(U_PANIC, 0.9, 0.3)
+                        if self.d.luck(0.6) { self.cue_in(1.1, HOLD, 2.0)
+                            let late = self.d.span(1.9, 2.5)
+                            let what = if self.d.luck(0.6) { COUGH } else { ALONE }
+                            self.cue_in(late, what, 1.0) } } else if self.struck > 2.5 { p.all(U_PITY, 0.7, 0.2) },
+                HOLD => { p.hold(c.loud)
+                    self.still_for = c.loud },
+                COUGH => self.one_says(mut p, U_COUGH, 1.0),
+                CALL | FINE => { let k = self.someone()
+                    if k >= 0 { p.whistle(if c.what == CALL { 0 } else { 1 }, self.at[k.to_usize()], 0.16 * c.loud) } },
+                LAUGH => self.one_says(mut p, U_LAUGH, 1.0),
+                ALONE => self.one_says(mut p, U_ALONE, 1.0),
+                _ => if n.standing > 5.5 { p.all(c.what, c.loud, 0.25) } } }
+        self.still_for -= TICK_T
+        self.still += ((if self.still_for > 0.0 { 1.0 } else { 0.0 }) - self.still) * tick_follow(if self.still_for > 0.0 { 0.10 } else { 0.35 })
+        // how many are left
+        let was = self.left
+        self.left = n.standing
+        if n.over == 0 && n.screen == 1 && was > n.standing { if was >= 60.5 && n.standing < 60.5 { self.cue_in(0.4, U_PANIC, 1.2)
+                self.cue_in(1.3, U_PANIC, 1.0) }
+            if was >= 25.5 && n.standing < 25.5 { self.cue_in(0.5, U_PITY, 1.0) }
+            if was >= 10.5 && n.standing < 10.5 { self.cue_in(0.6, HOLD, 3.0)
+                self.cue_in(1.8, ALONE, 1.0) }
+            if was >= 1.5 && n.standing < 1.5 { self.cue_in(1.0, ALONE, 1.0) } }
+        // in peace somebody has to cough
+        self.peace = if heat < 0.16 && n.standing > 4.5 && n.screen != 2 { self.peace + TICK_T } else { 0.0 }
+        if self.peace > 2.5 { self.cough -= TICK_T
+            if self.cough <= 0.0 { self.cough = self.d.span(7.0, 18.0)
+                let u = self.d.unit()
+                self.one_says(mut p, if u < 0.45 { U_COUGH } else if u < 0.85 { U_ALONE } else { U_LAUGH }, 1.0) } } }
+}

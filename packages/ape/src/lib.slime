@@ -45,6 +45,7 @@ fn all_of_it(cell: f32, aside: f32) -> Clay {
     let hand = c.lumps.len()
     let dot = c.pts.len()
     hands(mut c, fur, skin.inked(0x282423u32), nail)
+    spread(mut c, hand, dot)
     lift(mut c, hand, dot, aside)
     feet(mut c, fur, skin.inked(0x282423u32), nail)
     c }
@@ -55,7 +56,7 @@ fn figure(mut s: Shape, pelt: bool) {
     // the wrist, where the held out arm has it
     let o = a_joint(A_ARM)
     let along = qrot(turn(vec3(0.0, 0.0, 1.0), ASIDE), UP)
-    let wrist = o + qrot(turn(vec3(0.0, 0.0, 1.0), ASIDE), vec3(0.387, CUFF.y - OVER, 0.325) - o)
+    let wrist = o + qrot(turn(vec3(0.0, 0.0, 1.0), ASIDE), vec3(0.507, CUFF.y - OVER, 0.325) - o)
     trunk.twin = true
     trunk.cut(half(wrist, along))
     trunk.twin = false
@@ -79,7 +80,7 @@ fn figure(mut s: Shape, pelt: bool) {
     let arms = s.count()
     let mut hand = all_of_it(0.0045 * rough, 0.0)
     hand.keep(half(CUFF, UP))
-    hand.keep(orb(vec3(0.36, 0.11, 0.38), 0.28))
+    hand.keep(orb(vec3(0.48, 0.11, 0.38), 0.28))
     hand.hush = 0.10
     hand.fire(mut s, if pelt { 1200 } else { 4500 })
     let mut foot = all_of_it(0.0055 * rough, 0.0)

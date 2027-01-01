@@ -18,6 +18,8 @@ pub fn let_go(mut g: Sim, mut s: Stage, k: usize) {
     if s.man[k].doing == S_CLING || s.man[k].doing == S_ATTACK { set_doing(mut g, mut s, k, S_FLY) } }
 pub fn blow(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32, cause: i32) {
     let first = g.man[k].struck != g.king.serial
+    // the last of them gets everything it has left
+    let dv = if g.rule.last > 0 { dv * 1.45 + vec3(0.0, 2.0, 0.0) } else { dv }
     g.man[k].struck = g.king.serial
     if g.man[k].seat >= 0 { let_go(mut g, mut s, k) }
     fling(mut g, s, k, at, dv, 1.8)
@@ -39,3 +41,24 @@ pub fn blow(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32, c
 /// Time all but stands still, so that one can see it. Not again so soon.
 pub fn linger(mut g: Sim, by: f32, seconds: f32) { slow_down(mut g, by, seconds)
     g.king.awe = 7.0 }
+
+// ---------------------------------------------------------------- what the gorilla is about
+pub fn begin(mut g: Sim, act: i32, variant: i32) { g.king.act = act
+    g.king.since = 0.0
+    g.king.variant = variant
+    g.king.serial += 1
+    g.king.struck = 0
+    g.king.swept = 0.0
+    g.king.told = false
+    g.king.done = false
+    g.king.spin = 0.0
+    g.king.lets_go = false }
+/// Thrown back by something heavy.
+pub fn knock_back(mut g: Sim, v: vec2) { let h = g.king.hold
+    begin(mut g, G_HURT, 1)
+    g.king.hold = h
+    g.king.vel = v
+    g.king.jolt = g.king.jolt + vec3(v.x, 0.5, v.y) * 0.5
+    g.king.steady = 3.0
+    g.king.sore = 0.0
+    g.rule.combo_t = 0.0 }

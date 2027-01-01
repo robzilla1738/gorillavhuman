@@ -3,15 +3,17 @@
 //! core        0..7       0..15      1..9
 //! people      8..15     16..17                0        10..149
 //! gorilla    16..23     18..19                1        0..9
-//! land       24..31     20..31     10..15     2..4     150..199
-//! zoo        32..39     32..39     16..19     5        200..229
+//! land       24..31     20..31     10..15     2..4     150..199, 236..239
+//! zoo        32..39     32..39     16..19     5        200..227, 256..287 (what breaks)
 //! sky, post  40..63     40..79     20..59
-//! effects    64..79     80..89     70..75      6..8    230..239
+//! effects    64..79     80..89     70..75      6..8    230..235
 //! hud        80..95     90..99     60..69     9..11    240..255
-//! land, once 96..103    (what paints its pictures when the game begins, and the last one tufts of grass)
+//! rehearsal                                   12
+//! land, once 96..104    (what paints its pictures when the game begins, and the last two tufts of grass and stalks in seed)
 pub const PIPE_SHADOW: i32 = 0
 pub const PIPE_SHADOW_LEAF: i32 = 1     // with holes
 pub const PIPE_FLOOR: i32 = 7
+pub const STREAM_NOTHING: i32 = 12      // zeros, for the rehearsal before the first picture
 
 pub const TEX_BONES: i32 = 0            // 96 by 256: three texels a bone; two lines a creature, now and a frame ago
 pub const TEX_SHADE: i32 = 1            // four shadow maps in one sheet
@@ -20,6 +22,7 @@ pub const TEX_LIT: i32 = 3              // light of the picture; how much of it 
 pub const TEX_WAY: i32 = 4              // how far each pixel moved, which way it faces
 pub const TEX_DEPTH: i32 = 5
 pub const TEX_SCENE: i32 = 47            // the same light with dark corners and the air in front of it: what effects are drawn over
+pub const TEX_MURMUR: i32 = 28           // noise that repeats, painted by land: slot 22 in the main pass and in what follows
 pub const TARGET_SHADE: i32 = 1
 pub const TARGET_MAIN: i32 = 2           // light, way, depth
 pub const TARGET_AIR: i32 = 3            // what effects are drawn into, TEX_SCENE. It has no depth of its own: compare with TEX_DEPTH (slot 10) in the shader

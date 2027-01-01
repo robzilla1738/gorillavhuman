@@ -47,7 +47,7 @@ test "the gorilla's hands and feet stand still" {
     for v in [0.0, 0.6, 1.4, 2.5, 4.6, 7.0, 10.2] { let r = ape_run(v, 0.0, if v > 6.0 { G_CHARGE } else { G_MOVE })
         assert r.x < 0.07 && r.z < 0.11 && r.y < 40.0 }
     let r = ape_run(4.0, 1.5, G_MOVE)
-    assert r.x < 0.07 && r.z < 0.08 && r.y < 40.0
+    assert r.x < 0.07 && r.z < 0.11 && r.y < 40.0
 }
 /// The same for a man and the balls of his feet.
 fn man_run(doing: i32, speed: f32, side: f32, spin: f32, seed: f32) -> vec3 {

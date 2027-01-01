@@ -15,8 +15,9 @@ pub const PIPE_MAP: i32 = 99
 pub const PIPE_SPRAY: i32 = 100
 pub const PIPE_SIT: i32 = 101
 pub const PIPE_NESTLE: i32 = 102
-// and one more that is always used
+// and two more that are always used
 pub const PIPE_TUFT: i32 = 103
+pub const PIPE_STALK: i32 = 104
 
 pub const TEX_MAP: i32 = 20             // the ground map, 7
 pub const TEX_TROD: i32 = 21            // the trample map, 8
@@ -58,3 +59,5 @@ pub const MESH_LOG: i32 = 192
 pub const MESH_HULK: i32 = 193
 pub const MESH_GIANT_FAR: i32 = 194     // two levels of each trunk
 pub const MESH_ROCK_FAR: i32 = 198
+pub const MESH_STALK: i32 = 236         // stalks in seed, the turf that came last
+pub const MESH_LITTER: i32 = 237        // two spots of what visitors dropped

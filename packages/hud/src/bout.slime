@@ -1,5 +1,6 @@
 //! What is to be seen while the fight is on: how many still stand, the strength and the rage of the gorilla, where trouble comes from, and words
-//! for great moments. It stays at the rims; the middle belongs to the fight.
+//! for great moments. It stays at the rims; the middle belongs to the fight. Each kind of word has a place of its own: great moments high above him,
+//! what to press right now over the bar of his strength, hints to the left of that bar and what can be heard to the right of it.
 use kit.*
 use bones.*
 use stage.*
@@ -10,6 +11,10 @@ use crate.count.*
 use crate.signs.*
 
 const BLOWS: i32 = 5
+/// How high great words stand on a window that is not high: above him, under the number.
+const ABOVE: f32 = 0.30
+/// The line to the left and to the right of his strength.
+fn side_line(p: Plan) -> f32 { p.h - (if p.low { 26.0 } else { 46.0 }) * p.u }
 /// On an upright window he stands large where such words are otherwise: there they go under his strength, high above him.
 const UNDER_BAR: f32 = 224.0
 pub struct Bout {
@@ -18,7 +23,7 @@ pub struct Bout {
     blow_from: [f32; 5], blow_left: [f32; 5], blow: i32,
     near: [f32; 12],                                          // how close somebody rushes up in each twelfth of the round
     pub learnt: i32, hinted: i32, hint: i32, hint_since: f32, age: f32, gone: f32,      // what he has done and been told of, a bit each; the hint that is up; how far he went
-    ask: i32, ask_since: f32, told: i32, told_since: f32, combo: i32, combo_since: f32,
+    ask: i32, ask_since: f32, fallen: i32, fallen_t: f32, told: i32, told_since: f32, combo: i32, combo_since: f32,
     deed: i32, deed_since: f32, toward: [f32; 2],            // what they have just begun together; how clear the sign at the rim is
 }
 pub fn new_bout(mut o: Bout) { o.shown = FOLK
@@ -32,6 +37,8 @@ pub fn new_bout(mut o: Bout) { o.shown = FOLK
     for i in 0usize..5usize { o.blow_left[i] = 0.0 }
     for i in 0usize..12usize { o.near[i] = 0.0 }
     o.ask = 0
+    o.fallen = 0
+    o.fallen_t = 99.0
     o.hint = -1
     o.hint_since = 0.0
     o.age = 0.0
@@ -73,10 +80,15 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let u = p.u
     o.next -= b.dt
     o.jump = max(o.jump - b.dt * 4.5, 0.0)
+    // how many at one blow
+    o.fallen_t += b.dt
+    if o.fallen_t > 0.9 { o.fallen = 0 }
+    for i in 0..s.event_count { if s.events[i.to_usize()].kind == E_OUT { o.fallen += 1
+            o.fallen_t = 0.0 } }
     while o.shown > s.standing && o.next <= 0.0 { o.shown -= 1
         o.fell[(FOLK - 1 - o.shown).to_usize()] = 0.0
         o.jump = 1.0
-        o.next += 0.045 }
+        o.next += 0.030 }
     if o.next < 0.0 { o.next = 0.0 }
     if o.shown < s.standing { o.shown = s.standing
         for i in 0..s.standing { o.fell[(FOLK - 1 - i).to_usize()] = -1.0 } }
@@ -90,6 +102,13 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let mut c = calm(9.5 * u, ash(), 0.5)
     c.air = 26.0
     let _ = k.text(if o.shown == 1 { "LAST ONE" } else { "STANDING" }, p.w * 0.5, y + size * 0.5 + 15.0 * u, c)
+    if o.fallen > 1 && o.fallen_t < 0.9 && !p.narrow { let mut t = loud((17.0 + 1.6 * min(o.fallen, 9).to_f32()) * u * (1.0 + 0.5 * ramp(0.12, 0.0, o.fallen_t)), amber(), 0.5)
+        t.slant = 0.14
+        t.alpha = ramp(0.9, 0.6, o.fallen_t)
+        k.begin()
+        k.add("-")
+        k.add_number(o.fallen)
+        let _ = k.say(p.w * 0.5 + size * 0.98, y + size * 0.5 + 11.0 * u, t) }
     // fifty to each side of the number; where there is no room, two rows below it
     let gap = size * 1.02
     let wing = (p.w * 0.5 - gap - p.edge) / 50.0
@@ -136,10 +155,10 @@ fn strength(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     k.bar(x, y, w, 9.0 * u, 7.0 * u, o.health, o.lost, beat * 0.8, blend3(bone(), ember(), low), 1.0)
     k.bar(x, y + 12.0 * u, w * 0.965, 5.0 * u, 7.0 * u, o.rage, 0.0, o.hot, amber(), 1.0)
     let quiet = ramp(6.5, 5.0, o.name) * ramp(0.2, 0.9, o.name)
-    if !narrow && quiet > 0.0 { let mut c = calm(9.5 * u, ash(), 0.5)
-        c.air = 26.0
+    if !narrow && quiet > 0.0 && o.ask == 0 { let mut c = calm(9.5 * u, ash(), 0.0)
+        c.air = 22.0
         c.alpha = quiet
-        let _ = k.text("SILVERBACK", x, y - 21.0 * u, c) }
+        let _ = k.text("SILVERBACK", x - w * 0.5, y - 17.0 * u, c) }
 }
 
 // ---------------------------------------------------------------- trouble
@@ -177,7 +196,7 @@ fn trouble(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
         let v = o.near[j]
         if v < 0.2 { continue }
         let a = i.to_f32() / 12.0 * TAU
-        let rx = min(p.w * 0.5 - p.edge - 20.0 * p.u, p.h * 0.80)
+        let rx = min(p.w * 0.5 - p.edge - 130.0 * p.u, p.h * 0.80)
         let ry = p.h * 0.5 - 96.0 * p.u
         k.sign(SG_MARK, p.w * 0.5 + sine(a) * rx, p.h * 0.5 - cosine(a) * ry, (20.0 + 12.0 * v) * p.u, a, blend3(bone(), ember(), v), 0.9 * ramp(0.2, 0.6, v), 6.0 * p.u) }
 }
@@ -214,8 +233,8 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     if b.count.feat == F_NONE || b.count.since > 1.5 { return }
     let t = b.count.since
     let u = p.u
-    let heavy = b.count.feat == F_ROW || b.count.feat >= F_MANY
-    let base = (if heavy { 82.0 } else { 62.0 }) * u
+    let heavy = b.count.feat == F_ROW || b.count.feat >= F_MANY && b.count.feat != F_BOOTH && b.count.feat != F_TOP && b.count.feat != F_WHEEL
+    let base = (if heavy { 78.0 } else { 60.0 }) * (if p.low { 0.72 } else { 1.0 }) * u
     k.begin()
     k.add(feat_name(b.count.feat, b.count.many))
     let mut w = loud(base, if heavy { amber() } else { bone() }, 0.5)
@@ -231,7 +250,7 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     w.alpha = ramp(0.0, 0.07, t) * (1.0 - go)
     w.color = blend3(vec3(1.0), w.color, ramp(0.10, 0.28, t))
     let x = p.w * 0.5 + go * 60.0 * u
-    let y = p.h * (if p.low { 0.40 } else if p.narrow { 0.30 } else { 0.285 })
+    let y = p.h * (if p.low { ABOVE } else if p.narrow { 0.30 } else { 0.265 })
     let _ = k.say(x, y, w)
     // what it was worth
     let mut n = calm(15.0 * u, bone(), 0.5)
@@ -241,8 +260,9 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     k.begin()
     if b.count.feat == F_MAIL { k.add_tenths(b.count.far)
         k.add(" METRES") } else if b.count.feat == F_ROW { k.add_number(b.count.many)
-        k.add(" HITS") } else if b.count.feat == F_SENDER { k.add("RIGHT BACK AT THEM") } else if b.count.feat == F_SILENCED { k.add("NOBODY CALLS NOW") } else if b.count.feat == F_RAM { k.add("SPLINTERS") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add("FINISH IT") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else { k.add_number(b.count.many)
-        k.add(" AT ONCE") }
+        k.add(" HITS") } else if b.count.feat == F_SENDER { k.add("RIGHT BACK AT THEM") } else if b.count.feat == F_SILENCED { k.add("NOBODY CALLS NOW") } else if b.count.feat == F_RAM { k.add("SPLINTERS") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add(if b.count.feat == F_LAST { "WHERE DID THEY ALL GO?" } else { "FINISH IT" }) } else if b.count.feat == F_CAUGHT { k.add("OUT OF THE AIR") } else if b.count.feat == F_FAINT { k.add("NOBODY EVEN TOUCHED HIM") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else if b.count.feat == F_TOP { k.add("LEAP, AND COME DOWN ON THEM") } else if b.count.feat == F_BOOTH { k.add("NO MORE TICKETS") } else if b.count.feat == F_TRUCK { k.add("FOUR KEEPERS GET OFF") } else if b.count.feat == F_GATE { k.add("THE ZOO IS CLOSED") } else if b.count.feat == F_METEOR && b.count.many < 2 { k.add("FROM THE TOP") } else if b.count.feat == F_FELLED && b.count.many < 2 { k.add("DOWN IT COMES") } else if b.count.feat == F_WHEEL { k.add_number(b.count.many)
+        k.add(" WENT FLYING") } else if b.count.many > 1 { k.add_number(b.count.many)
+        k.add(" OUT AT ONCE") }
     if b.count.feat != F_RAGE { let _ = k.say(x + 8.0 * u, y + base * 0.5 + 20.0 * u, n) }
 }
 
@@ -261,14 +281,14 @@ fn deeds(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
         if v < 0.05 { continue }
         let e = w.at - s.ape.at
         let a = b.yaw - atan2(e.x, e.z)
-        let rx = min(p.w * 0.5 - p.edge - 26.0 * u, p.h * 0.86)
+        let rx = min(p.w * 0.5 - p.edge - 130.0 * u, p.h * 0.86)
         let ry = p.h * 0.5 - 104.0 * u
         let beat = 0.5 + 0.5 * sine(b.time * 9.0)
         k.sign(SG_MARK, p.w * 0.5 + sine(a) * rx, p.h * 0.5 - cosine(a) * ry, (40.0 + 7.0 * beat) * u, a, amber(), v, 8.0 * u) }
     let t = o.deed_since
     if o.deed == W_NONE || t > 3.6 || b.count.feat != F_NONE && b.count.since < 1.3 && t > 0.3 { return }
     let a = ramp(0.0, 0.14, t) * ramp(3.6, 3.2, t)
-    let y = p.h * (if p.low { 0.36 } else if p.narrow { 0.29 } else { 0.245 })
+    let y = p.h * (if p.low { ABOVE - 0.01 } else if p.narrow { 0.29 } else { 0.235 })
     let mut w = loud(29.0 * u * (1.0 + 0.35 * ramp(0.14, 0.0, t)), bone(), 0.5)
     w.slant = 0.14
     w.alpha = a
@@ -290,33 +310,35 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     if want == 0 { return }
     let u = p.u
     let t = o.ask_since
-    let a = ramp(0.0, 0.15, t) * (if want == B_GRAB { ramp(3.0, 2.4, t) } else { 1.0 })
+    let a = ramp(0.0, 0.15, t) * (if want == B_GRAB { ramp(4.4, 3.9, t) } else { 1.0 })
     if a <= 0.0 { return }
-    let high = 34.0 * u
-    let y = if p.narrow { UNDER_BAR * u } else if p.low { p.h - 74.0 * u } else { p.h - 128.0 * u }
+    // with somebody in its fist there are two things to do, told one after the other
+    let swing = want == B_GRAB && t < 1.7
+    let high = 30.0 * u
+    let y = if p.narrow { UNDER_BAR * u } else if p.low { p.h - 62.0 * u } else { p.h - 88.0 * u }
     let urgent = want == B_SHAKE
     let pulse_ = 0.5 + 0.5 * sine(b.time * (if urgent { 16.0 } else { 7.0 }))
-    let mut w = loud(25.0 * u, if urgent { bone() } else { amber() }, 0.0)
+    let mut w = loud(22.0 * u, if urgent { bone() } else { amber() }, 0.0)
     w.air = 5.0
     w.fat = -1.0
     w.alpha = a
     k.begin()
-    k.add(if want == B_SHAKE { "SHAKE THEM OFF" } else if want == B_ROAR { "ROAR: RAMPAGE" } else { "THROW" })
+    k.add(if want == B_SHAKE { "SHAKE THEM OFF" } else if want == B_ROAR { "ROAR: RAMPAGE" } else if swing { "SWING IT ROUND" } else { "THROW" })
     let wide = k.width(w)
     // how wide the sign before it is depends on the hand: a key as wide as it is high does for all
     let lead = if b.hand == HAND_TOUCH { 0.0 } else { high + 12.0 * u }
     let x = p.w * 0.5 - (wide + lead) * 0.5
     let grow = 1.0 + 0.10 * pulse_ * (if urgent { 1.0 } else { 0.5 }) + 0.5 * ramp(0.16, 0.0, t)
     let _ = k.say(x + lead, y, w)
-    if lead > 0.0 { let _ = press_sign(mut k, b, want, x + high * 0.5 * (1.0 - grow), y, high * grow, a) }
+    if lead > 0.0 { let _ = press_sign(mut k, b, if swing { B_SWIPE } else { want }, x + high * 0.5 * (1.0 - grow), y, high * grow, a) }
 }
 /// What he has done by himself needs no hint, now or on another day (`known`: a bit each, kept between visits). The others come one after the other.
-const HINTS: i32 = 6
+const HINTS: i32 = 7
 fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     o.age += b.dt
     o.hint_since += b.dt
     o.gone += s.ape.speed * b.dt
-    let done = match s.ape.doing { G_SWIPE => 1, G_SLAM => 2, G_GRAB => 3, G_LEAP => 4, G_CHARGE => 5, _ => if o.gone > 6.0 { 0 } else { -1 } }
+    let done = match s.ape.doing { G_SWIPE => 1, G_SLAM => 2, G_GRAB => 3, G_LEAP => 4, G_CHARGE => 5, G_CLIMB => 6, _ => if o.gone > 6.0 { 0 } else { -1 } }
     if done >= 0 { o.learnt = o.learnt | (1 << done.to_u32())
         if done == o.hint && o.hint_since < 3.3 { o.hint_since = 3.3 } }
     let t = o.hint_since
@@ -330,22 +352,26 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     if o.hint < 0 || t > 3.8 || o.ask != 0 { return }
     let u = p.u
     let a = ramp(0.0, 0.3, t) * ramp(3.8, 3.3, t)
-    let high = 27.0 * u
-    let y = if p.narrow { UNDER_BAR * u } else if p.low { p.h - 70.0 * u } else { p.h - 122.0 * u }
-    let mut c = calm(15.0 * u, bone(), 0.0)
+    let high = 26.0 * u
+    // thumbs cover the lower corners: there the hint stands high above him, as long as no greater word does
+    let above = p.narrow || p.thumbs
+    if above && !p.narrow && (b.count.feat != F_NONE && b.count.since < 1.5 || o.deed != W_NONE && o.deed_since < 3.6) { return }
+    let y = if p.narrow { UNDER_BAR * u } else if above { p.h * ABOVE } else { side_line(p) }
+    let mut c = calm(14.0 * u, bone(), 0.0)
     c.alpha = a
-    c.air = 14.0
-    let what = match o.hint { 0 => if b.hand == HAND_TOUCH { "LEFT THUMB: RUN AT THEM" } else { "RUN AT THEM" }, 1 => "SWIPE", 2 => "SLAM THE GROUND", 3 => "GRAB ONE, THEN THROW", 4 => "LEAP AT THEM", _ => "CHARGE THROUGH" }
+    c.air = 10.0
+    let what = match o.hint { 0 => if b.hand == HAND_TOUCH { "LEFT THUMB: RUN AT THEM" } else { "RUN AT THEM" }, 1 => "SWIPE", 2 => "SLAM THE GROUND", 3 => "GRAB ONE, THEN THROW", 4 => "LEAP AT THEM", 6 => "LEAP AT THE WATCH TOWER", _ => "CHARGE THROUGH" }
     k.begin()
     k.add(what)
     let wide = k.width(c)
     // the sign before it: once to measure, far outside, and once to see
     let keep = k.n
-    let lead = hint_sign(mut k, b, o.hint, 10000000.0, y, high, a)
+    let sign = if o.hint == 6 { 4 } else { o.hint }
+    let lead = hint_sign(mut k, b, sign, 10000000.0, y, high, a)
     k.n = keep
     let gap = if lead > 0.0 { 11.0 * u } else { 0.0 }
-    let x = p.w * 0.5 - (wide + lead + gap) * 0.5
-    let _ = hint_sign(mut k, b, o.hint, x, y, high, a)
+    let x = if above { p.w * 0.5 - (wide + lead + gap) * 0.5 } else { p.edge }
+    let _ = hint_sign(mut k, b, sign, x, y, high, a)
     let _ = k.text(what, x + lead + gap, y, c)
 }
 fn hint_sign(mut k: Ink, b: Board, hint: i32, x: f32, y: f32, high: f32, alpha: f32) -> f32 { if hint == 0 { return if b.hand == HAND_TOUCH { 0.0 } else { go_sign(mut k, b, x, y, high, alpha) } }
@@ -354,11 +380,13 @@ fn hint_sign(mut k: Ink, b: Board, hint: i32, x: f32, y: f32, high: f32, alpha: 
 fn captions(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     o.told_since += b.dt
     for i in 0..s.event_count { let e = s.events[i.to_usize()]
-        let c = if e.kind == E_ROAR { 1 } else if e.kind == E_SHOUT && e.power < 0.3 { 2 } else if e.kind == E_SHOUT && e.power > 0.7 { 3 } else if e.kind == E_BREAK { 4 } else { 0 }
+        let c = if e.kind == E_ROAR { 1 } else if e.kind == E_SHOUT && e.power < 0.3 { 2 } else if e.kind == E_SHOUT && e.power > 0.7 { 3 } else if e.kind == E_BREAK || e.kind == E_BURST { 4 } else if e.kind == E_CREAK && e.power > 0.5 { 5 } else if e.kind == E_HORN { 6 } else { 0 }
         if c == 0 || o.told_since < 2.5 && (c != 1 || o.told == 1) { continue }
         o.told = c
         o.told_since = 0.0 }
     if o.told == 0 || o.told_since > 2.2 { return }
-    let mut c = calm(10.5 * p.u, ash(), 0.5)
+    // where thumbs are it has no corner of its own, and gives way to whatever else there is to read
+    if p.thumbs && (o.ask != 0 || o.hint >= 0) { return }
+    let mut c = calm(10.5 * p.u, ash(), if p.thumbs || p.narrow { 0.5 } else { 1.0 })
     c.alpha = ramp(0.0, 0.12, o.told_since) * ramp(2.2, 1.8, o.told_since)
-    let _ = k.text(match o.told { 1 => "THE SILVERBACK ROARS", 2 => "A BATTLE CRY", 3 => "SCREAMS", _ => "WOOD SPLINTERS" }, p.w * 0.5, if p.narrow { (UNDER_BAR + 30.0) * p.u } else { p.h - 86.0 * p.u }, c) }
+    let _ = k.text(match o.told { 1 => "THE SILVERBACK ROARS", 2 => "A BATTLE CRY", 3 => "SCREAMS", 5 => "TIMBER CREAKS", 6 => "A CAR HORN", _ => "WOOD SPLINTERS" }, if p.thumbs || p.narrow { p.w * 0.5 } else { p.w - p.edge - 14.0 * p.u }, if p.narrow { (UNDER_BAR + 30.0) * p.u } else if p.thumbs { p.h - 62.0 * p.u } else { side_line(p) }, c) }

@@ -1,6 +1,6 @@
 //! The fight: who does what, who hits whom, and what bodies do when they are hit. Fills the `Stage`.
 //! `state` is all it remembers; `parts`, `doll`, `touch`, `solve` are the falling bodies; `king`, `blows`, `cling`, `lumps` the gorilla and what it does
-//! to people and things; `minds` the hundred heads and `wild` what they do together; `falls` what becomes of who was struck; `rules` who is hurt, out, and when it is over; `trial` a player for tests.
+//! to people and things; `minds` the hundred heads and `wild` what they do together; `places` and `truck` what the old zoo does; `falls` what becomes of who was struck; `last` the last man and the end; `rules` who is hurt, out, and when it is over; `trial` a player for tests.
 use kit.*
 use bones.*
 use stage.*
@@ -18,12 +18,16 @@ pub mod cling
 pub mod blows
 pub mod king
 pub mod falls
+pub mod last
 pub mod minds
 pub mod wild
+pub mod places
+pub mod truck
 pub mod trial
 pub mod empty
 pub use empty.{no_sim, no_stage}
 pub use trial.play_itself
+pub use last.heap_up
 use state.*
 use parts.*
 use solve.*
@@ -36,8 +40,10 @@ use lumps.*
 use blows.*
 use king.*
 use falls.*
+use last.*
 use minds.*
 use wild.*
+use places.*
 
 const BEAT: f32 = 60.0             // thoughts and poses each second of play, at least
 const SLICES: f32 = 120.0          // and steps of the bodies, each in two halves
@@ -66,6 +72,7 @@ pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
         g.body[APE0 + i].axis = p.axis
         g.body[APE0 + i].half = p.half
         g.body[APE0 + i].r = p.r }
+    begin_places(mut g, mut s)
     pose_king(mut g, mut s, 0.0166667)
     for i in 0usize..LIMBS { g.body[APE0 + i].v = vec3(0.0) }
     publish(mut g, mut s)
@@ -96,6 +103,16 @@ pub fn fight(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
         for _ in 0..beats { beat(mut g, mut s, w, now / beats.to_f32()) } }
     publish(mut g, mut s)
 }
+/// It stands with its back to all of them, for the picture behind the title. Right after `begin_fight`.
+pub fn turn_its_back(mut g: Sim, mut s: Stage) { g.king.yaw = wrap_angle(g.rule.front + PI)
+    for _ in 0..30 { pose_king(mut g, mut s, 0.0166667) }
+    publish(mut g, mut s) }
+/// And now it turns round to them.
+pub fn turn_to_them(mut g: Sim) { g.king.about = 2.5 }
+/// Where the middle of the crowd is, seen from it.
+pub fn front_of(g: Sim) -> f32 { g.rule.front }
+/// As long as this is called in every step they only gather and come nearer.
+pub fn only_gather(mut g: Sim) { g.rule.since = 0.0 }
 /// Real time made into play time: a big blow stops it for a moment, a great one slows it.
 fn passing(mut g: Sim, mut s: Stage, dt: f32) -> f32 {
     if g.king.slow_t > 0.0 { g.king.slow_t -= dt
@@ -113,9 +130,10 @@ fn passing(mut g: Sim, mut s: Stage, dt: f32) -> f32 {
 fn beat(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     rule_king(mut g, mut s, w, dt)
     pose_king(mut g, mut s, dt)
-    place_rings(mut g, s)
+    place_rings(mut g, s, dt)
     direct(mut g, mut s, dt)
     plot_all(mut g, mut s, dt)
+    places(mut g, mut s, dt)
     walk_all(mut g, mut s, dt)
     hang(mut g, mut s, dt)
     for k in 0usize..MEN { if g.man[k].form == F_LOOSE { brace(mut g, s, k, dt) } }
@@ -146,7 +164,12 @@ fn slice(mut g: Sim, mut s: Stage, dt: f32) {
 /// The gorilla's pose, and its limbs as led bodies that reach it at the end of the beat.
 fn pose_king(mut g: Sim, mut s: Stage, dt: f32) {
     let want = king_want(g)
+    let told = s.event_count.to_usize()
     ape_move(mut g.gait, want, dt, mut s)
+    // up on the tower everything is the same, only higher
+    let deck = vec3(0.0, g.king.deck, 0.0)
+    if g.king.deck > 0.0 { for b in 0usize..32usize { s.ape_at[b] = s.ape_at[b] + deck }
+        for i in told..s.event_count.to_usize() { s.events[i].at = s.events[i].at + deck } }
     let per = 1.0 / dt
     for i in 0usize..LIMBS { let p = limb_of(i)
         let b = p.bone.to_usize()

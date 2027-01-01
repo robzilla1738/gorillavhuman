@@ -1,5 +1,6 @@
 //! What the fight throws up and what lives in the air. fx/blows: what each event throws up; fx/bits: solid bits that fly, bounce and lie;
-//! fx/soft: dust, breath, specks, bent air; fx/living: pollen, butterflies, gnats, birds, falling leaves, mist. Shaders: shaders/fx.
+//! fx/soft: dust, breath, specks, bent air; fx/living: pollen, butterflies, gnats, birds, falling leaves, mist; fx/places: what the old zoo
+//! adds when it breaks. Shaders: shaders/fx.
 use kit.*
 use bones.*
 use glass.*
@@ -12,15 +13,17 @@ mod bits
 mod soft
 mod blows
 mod living
+mod places
 use numbers.*
 use bits.*
 use soft.*
 use blows.*
 use living.*
+use places.*
 
 const MOTES: i32 = 620
 /// How often the clouds together may cover the picture, by quality.
-const COVER: [f32; 4] = [1.0, 1.8, 3.0, 4.5]
+const COVER: [f32; 4] = [2.0, 4.0, 7.5, 12.0]
 
 /// A blow whose pressed air is still running.
 @copy struct Blast { at: vec3, age: f32, power: f32 }
@@ -35,6 +38,7 @@ pub fn open_fx(mut g: FxLook, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_WING, "fx.lay_wing", "fx.wing", P_WRITE)
     d.pipe(mut l, pack, PIPE_WORK_OUT, "fx.lay_cell", "fx.work_out", 0)
     d.pipe(mut l, pack, PIPE_PUFF, "fx.lay_puff", "fx.puff", P_MIX)
+    d.pipe(mut l, pack, PIPE_PUFF_SHADOW, "fx.puff_shadow", "fx.puff_dark", P_WRITE | P_BIAS | P_NO_COLOR)
     d.pipe(mut l, pack, PIPE_SPRAY, "fx.lay_spray", "fx.specks", P_MIX)
     d.pipe(mut l, pack, PIPE_MOTE, "fx.lay_mote", "fx.specks", P_MIX)
     d.pipe(mut l, pack, PIPE_GNAT, "fx.lay_gnat", "fx.specks", P_MIX)
@@ -57,6 +61,7 @@ pub fn live_fx(mut g: FxLook, s: Stage, dt: f32) {
     g.busy = g.busy * (1.0 - chase(5.0, dt))
     let air = gust(vec2(king.x, king.z), g.blown, vec2(0.8, 0.6), 0.5) * 1.5
     himself(mut g, s, king, ahead, dt)
+    places_go_on(mut g.bits, mut g.soft, s, dt, mut g.chance)
     people(mut g, s, king, dt)
     for i in 0usize..2usize { if g.blast[i].age > 0.0 { g.blast[i].age += dt
             if g.blast[i].age > 1.1 { g.blast[i].age = 0.0 } } }
@@ -76,7 +81,12 @@ pub fn blasts(g: FxLook) -> [vec4; 2] { let mut b = [vec4(0.0); 2]
         if o.age > 0.0 { let t = o.age / 1.1
             b[i] = vec4(o.at.x, o.at.z, ring_at(o.age), o.power * (1.0 - t) * (1.0 - t)) } }
     b }
-fn heard(mut g: FxLook, s: Stage, e: Event, ahead: vec3) { match e.kind {
+fn heard(mut g: FxLook, s: Stage, e: Event, ahead: vec3) { if e.kind >= E_CLIMB { heard_places(mut g, e, ahead)
+        return }
+    // up on the tower there is wood under him, and no earth
+    if (e.kind == E_STEP && e.who >= 0 || e.kind == E_SLAM) && s.ape.at.y - ground(s.ape.at.x, s.ape.at.z) > 3.0 { groan(mut g.bits, mut g.soft, e.at - vec3(0.0, 0.25, 0.0), vec3(0.6, 0.1, 0.6), if e.kind == E_SLAM { 1.0 } else { 0.05 }, mut g.chance)
+        return }
+    match e.kind {
     E_SLAM => { let p = vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z)
         slam(mut g.bits, mut g.soft, p, 0.75 + 0.35 * e.power, mut g.chance)
         shake_down(mut g.bits, p, 15.0, 3.5, 10.0, 26, mut g.chance)
@@ -130,6 +140,36 @@ fn heard(mut g: FxLook, s: Stage, e: Event, ahead: vec3) { match e.kind {
     E_FOILED => { if e.who == W_RAM || e.who == W_TOWER { thud(mut g.bits, mut g.soft, vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z), 1.0, vec3(0.0), mut g.chance) } },
     E_LOSE => { thud(mut g.bits, mut g.soft, vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z), 1.0, vec3(0.0), mut g.chance) },
     _ => {} } }
+/// The old zoo takes part.
+fn heard_places(mut g: FxLook, e: Event, ahead: vec3) { let low = vec3(e.at.x, ground(e.at.x, e.at.z), e.at.z)
+    match e.kind {
+        E_CLIMB => { groan(mut g.bits, mut g.soft, e.at, vec3(0.7, 0.4, 0.7), 0.25 + 0.3 * e.power, mut g.chance) },
+        E_TOP => { groan(mut g.bits, mut g.soft, e.at, vec3(1.6, 0.1, 1.6), 1.0, mut g.chance)
+            blow(mut g, low, 0.8) },
+        E_DIVE => { groan(mut g.bits, mut g.soft, e.at, vec3(1.5, 0.2, 1.5), 1.0, mut g.chance) },
+        E_BOMB => { bomb(mut g.bits, mut g.soft, low, mut g.chance)
+            flush(mut g.living, low, vec2(ahead.x, ahead.z), mut g.chance)
+            blow(mut g, low, 4.2) },
+        E_CREAK => { groan(mut g.bits, mut g.soft, e.at, vec3(1.5, 1.2, 1.5), e.power, mut g.chance) },
+        E_TOPPLE => { burst(mut g.bits, mut g.soft, low + vec3(0.0, 1.2, 0.0), vec3(1.6, 1.0, 1.6), e.way * 0.3, 0.55, mut g.chance) },
+        E_CRUSH => { crash_down(mut g.bits, mut g.soft, e.at, e.way, 9.0, mut g.chance)
+            flush(mut g.living, low, vec2(e.way.x, e.way.z), mut g.chance)
+            blow(mut g, low, 3.2) },
+        E_BURST => { let gate = e.who == SITE_GATE
+            burst(mut g.bits, mut g.soft, e.at, if gate { vec3(2.6, 0.9, 0.3) } else { vec3(1.5, 1.0, 1.1) }, e.way, if e.who == SITE_TOWER { 0.7 } else { 1.0 }, mut g.chance)
+            if gate { wreck(mut g.bits, mut g.soft, P_BOULDER, e.at, e.way, 1.0, true, mut g.chance) }
+            blow(mut g, low, 1.2) },
+        E_SPIN => { sparks(mut g.bits, mut g.soft, e.at, e.way, 0.6, mut g.chance)
+            groan(mut g.bits, mut g.soft, e.at, vec3(0.8, 0.4, 0.8), 0.5, mut g.chance) },
+        E_FLUNG => { hit(mut g.bits, mut g.soft, e.at, e.way, 0.5, false, 1.0, mut g.chance) },
+        E_SKID => { skids(mut g.bits, mut g.soft, e.at, e.way, e.power, mut g.chance) },
+        E_RUNDOWN => { hit(mut g.bits, mut g.soft, e.at, e.way, 1.0, true, 1.0, mut g.chance)
+            sparks(mut g.bits, mut g.soft, e.at, e.way, 0.5, mut g.chance)
+            thud(mut g.bits, mut g.soft, low, 1.0, e.way * 3.0, mut g.chance) },
+        E_ROLL => { rolls(mut g.bits, mut g.soft, e.at, e.way, e.power, mut g.chance) },
+        E_TEAR => { sparks(mut g.bits, mut g.soft, e.at, e.way, e.power, mut g.chance)
+            cloud(mut g.soft, e.at, vec3(0.6), 3, 9850182.0, 0.28, mut g.chance) },
+        _ => {} } }
 /// Breath, what his hands and feet plough up, and the heat of his rage.
 fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
     let moved = king - g.king_was
@@ -139,8 +179,8 @@ fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
     if g.king_went > 0.42 { g.king_went = 0.0
         let p = king - ahead * 0.7 + vec3(g.chance.span(-0.35, 0.35), 0.0, g.chance.span(-0.35, 0.35))
         let soil = soil_at(p)
-        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.2, p.z), ahead * (s.ape.speed * 0.22) + vec3(0.0, 0.5, 0.0), 0.30, 1.05, g.chance.span(1.2, 2.0), 0.33, soil.dust, mut g.chance)
-        c.high = 0.75
+        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.08, p.z), ahead * (s.ape.speed * 0.10) + vec3(0.0, 0.3, 0.0), 0.13, 0.42, g.chance.span(0.7, 1.2), 0.30 * soil.dry, soil.dust, mut g.chance)
+        c.high = 0.6
         g.soft.add_puff(c)
         tear(mut g.bits, p, soil, 5, 0.5, ahead * -1.5, 2.6, mut g.chance)
         crumble(mut g.bits, p, 3, 0.4, 0.012, 0.055, ahead * -2.0, 3.0, mut g.chance) }
@@ -167,7 +207,7 @@ fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
         let o = vec3(sine(a), 0.0, cosine(a))
         let p = king + o * g.chance.span(0.5, 1.3)
         let soil = soil_at(p)
-        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.15, p.z), vec3(o.z, 0.45, 0.0 - o.x) * 1.8, 0.18, 0.75, 1.2, 0.17 * hot, soil.dust, mut g.chance)
+        let mut c = puff(vec3(p.x, ground(p.x, p.z) + 0.15, p.z), vec3(o.z, 0.45, 0.0 - o.x) * 1.8, 0.14, 0.50, 1.1, 0.17 * hot * soil.dry, soil.dust, mut g.chance)
         c.rise = 0.45
         g.soft.add_puff(c)
         // steam off his back
@@ -228,7 +268,8 @@ pub fn gather_fx(mut g: FxLook, mut l: Link, mut d: Device, f: Frame, quality: i
     if g.wide != f.wide || g.tall != f.tall { g.wide = f.wide
         g.tall = f.tall
         d.texture(mut l, TEX_BEHIND, F_RGBA16F, f.wide, f.tall, 1, T_LINEAR)
-        d.target(mut l, TARGET_BEHIND, [TEX_BEHIND, -1, -1, -1], -1) }
+        d.target(mut l, TARGET_BEHIND, [TEX_BEHIND, -1, -1, -1], -1)
+        d.target(mut l, TARGET_VEIL, [TEX_SCENE, TEX_WAY, -1, -1], -1) }
     let solid = count_bits(mut g.bits, f)
     let wings = count_wings(mut g.living, f, solid)
     d.stream(mut l, STREAM_BITS, (solid + wings) * 16)
@@ -241,17 +282,20 @@ pub fn gather_fx(mut g: FxLook, mut l: Link, mut d: Device, f: Frame, quality: i
     send_soft(g.soft, mut l, f)
     send_air(g.living, mut l, f)
     d.streamed(mut l) }
-/// Solid bits, in the main pass and in the two nearer shadow maps; grass and leaves only in the nearest.
+/// Solid bits, in the main pass and in the two nearer shadow maps; grass and leaves only in the nearest, and there dust as well.
 pub fn draw_bits(g: FxLook, mut l: Link, mut d: Device, pass: i32) {
     if pass == 2 || pass == 3 { return }
     draw_solid(g.bits, mut l, mut d, pass == PASS_MAIN, pass != 1, PIPE_SHADOW)
-    if pass == PASS_MAIN { draw_wings(g.living, mut l, mut d) } }
-/// Soft things, drawn over the lit picture (TARGET_AIR) with P_MIX, which leaves its alpha, the distance, alone. TEX_DEPTH is on slot 10: what lies behind it is left out by the shaders.
+    if pass == PASS_MAIN { draw_wings(g.living, mut l, mut d) }
+    if pass == 0 { shade_soft(g.soft, mut l, mut d) } }
+/// Soft things, drawn over the lit picture with P_MIX, which leaves its alpha, the distance, alone. They also write how they move over the movement of what they
+/// hide, or dust would be smeared the way the grass under it bends. TEX_DEPTH is on slot 10: what lies behind it is left out by the shaders.
 pub fn draw_fx(g: FxLook, mut l: Link, mut d: Device, quality: i32) {
     d.tap(mut l, 22, TEX_NOISE)
     if any_lens(g.soft) && quality > 0 { draw_lenses(g.soft, mut l, mut d) }
     d.tap(mut l, 11, TEX_SIX_A)
     d.tap(mut l, 12, TEX_SIX_B)
+    d.pass(mut l, TARGET_VEIL, WIPE_NOTHING, vec4(0.0))
     draw_mist(g.living, mut l, mut d)
     draw_soft(g.soft, mut l, mut d)
     draw_gnats(g.living, mut l, mut d)

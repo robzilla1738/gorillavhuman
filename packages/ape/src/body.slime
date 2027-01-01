@@ -16,34 +16,45 @@ fn strap(c: Clay, line: [vec4], way: vec3, high: f32) -> Form {
         nodes.push(vec4(p.x, p.y, p.z, line[i].w)) }
     tube(nodes) }
 
+/// How far out from where they are drawn shoulder, elbow and hand lie: silverbacks stand with their fists well outside their hips.
+fn outward(y: f32) -> vec3 { let t = sat((1.260 - y) / 0.520)
+    let h = sat((0.740 - y) / 0.470)
+    vec3(0.090 + 0.050 * t - 0.020 * h, 0.030 - 0.005 * t - 0.025 * h, -0.010 - 0.030 * t + 0.040 * h) }
+/// Brings the forms since `from` and the points since `dot` there.
+pub fn spread(mut c: Clay, from: usize, dot: usize) {
+    for i in from..c.lumps.len() { c.lumps[i].f.at = c.lumps[i].f.at + outward(c.lumps[i].f.at.y)
+        c.lumps[i].f.mid = c.lumps[i].f.mid + outward(c.lumps[i].f.mid.y) }
+    for i in dot..c.pts.len() { let p = c.pts[i]
+        let w = p.xyz + outward(p.y)
+        c.pts[i] = vec4(w.x, w.y, w.z, p.w) } }
 /// `aside` is how far the arms are held away from the body.
 pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     let down = vec3(0.0, -0.86, 0.50)      // square onto the slope of the back
     c.twin = false
     // ---- ribs, loins and pelvis in one: wide and deep in front, narrow behind
-    c.add(tube([vec4(0.0, 0.890, -0.515, 0.130), vec4(0.0, 0.925, -0.430, 0.180), vec4(0.0, 0.985, -0.240, 0.262), vec4(0.0, 1.060, 0.010, 0.375), vec4(0.0, 1.190, 0.215, 0.360), vec4(0.0, 1.330, 0.370, 0.250)])
+    c.add(tube([vec4(0.0, 0.890, -0.515, 0.110), vec4(0.0, 0.925, -0.430, 0.155), vec4(0.0, 0.990, -0.240, 0.235), vec4(0.0, 1.070, 0.010, 0.365), vec4(0.0, 1.200, 0.215, 0.365), vec4(0.0, 1.330, 0.370, 0.245)])
         .oval(1.13, 1.0, vec3(0.0, 1.0, 0.0)).melt(0.1), fur.on(A_PELVIS).chained(3, 1))
     // the belly hangs below the ribs, round and heavy
-    c.add(egg(vec3(0.0, 0.785, -0.035), vec3(0.372, 0.318, 0.365)).melt(0.075).grip(0.3), fur.on(A_WAIST))
+    c.add(egg(vec3(0.0, 0.800, 0.000), vec3(0.345, 0.310, 0.350)).melt(0.075).grip(0.3), fur.on(A_WAIST))
     c.twin = true
     // broad of the back, then the slab of the shoulder blade with its ridge
-    c.add(egg(vec3(0.270, 1.170, 0.020), vec3(0.170, 0.250, 0.300)).turned(0.5, 0.0, 0.0).melt(0.10), fur.on(A_CHEST))
-    c.add(egg(vec3(0.215, 1.405, 0.085), vec3(0.185, 0.135, 0.235)).turned(0.45, 0.25, -0.35).melt(0.07).grip(0.22), fur.on(A_CLAV))
+    c.add(egg(vec3(0.315, 1.190, 0.030), vec3(0.185, 0.245, 0.290)).turned(0.5, 0.0, 0.0).melt(0.10), fur.on(A_CHEST))
+    c.add(egg(vec3(0.285, 1.390, 0.080), vec3(0.215, 0.130, 0.235)).turned(0.45, 0.25, -0.22).melt(0.07).grip(0.22), fur.on(A_CLAV))
     // the lats sweep from under the arm to the loins
-    c.add(tube([vec4(0.385, 1.175, 0.110, 0.125), vec4(0.345, 1.085, -0.070, 0.125), vec4(0.215, 1.000, -0.265, 0.095), vec4(0.110, 0.975, -0.400, 0.060)]).melt(0.060).grip(0.24), fur.on(A_CHEST))
+    c.add(tube([vec4(0.440, 1.200, 0.110, 0.125), vec4(0.375, 1.100, -0.060, 0.120), vec4(0.215, 1.005, -0.260, 0.085), vec4(0.100, 0.975, -0.400, 0.055)]).melt(0.060).grip(0.24), fur.on(A_CHEST))
     c.twin = false
     // ---- neck: no more than a slope from the back of the skull
-    c.add(tube([vec4(0.0, 1.330, 0.060, 0.235), vec4(0.0, 1.490, 0.220, 0.245), vec4(0.0, 1.625, 0.385, 0.200)]).melt(0.11).grip(0.25), fur.on(A_CHEST).chained(3, 1))
+    c.add(tube([vec4(0.0, 1.320, 0.060, 0.225), vec4(0.0, 1.470, 0.220, 0.215), vec4(0.0, 1.610, 0.390, 0.170)]).melt(0.11).grip(0.25), fur.on(A_CHEST).chained(3, 1))
     c.twin = true
-    c.add(tube([vec4(0.055, 1.710, 0.410, 0.120), vec4(0.170, 1.590, 0.285, 0.142), vec4(0.335, 1.470, 0.190, 0.130)]).melt(0.08).grip(0.25), fur.on(A_NECK))
+    c.add(tube([vec4(0.050, 1.660, 0.410, 0.110), vec4(0.165, 1.525, 0.285, 0.125), vec4(0.370, 1.440, 0.190, 0.115)]).melt(0.08).grip(0.25), fur.on(A_NECK))
     // ---- two ropes of muscle along the spine with a deep groove between them, which runs from between the blades to the rump
     let rope = strap(c, [vec4(0.100, 1.90, -0.06, 0.080), vec4(0.112, 1.85, -0.20, 0.100), vec4(0.114, 1.75, -0.36, 0.100), vec4(0.100, 1.60, -0.52, 0.088), vec4(0.080, 1.48, -0.66, 0.065)], down, 0.040)
     c.add(rope.melt(0.060).grip(0.2), fur.on(A_CHEST).chained(4, -1))
     // rump: two hills
-    c.add(egg(vec3(0.125, 0.880, -0.440), vec3(0.130, 0.165, 0.150)).turned(0.5, 0.0, 0.0).melt(0.07).grip(0.24), fur.on(A_PELVIS))
+    c.add(egg(vec3(0.110, 0.885, -0.440), vec3(0.108, 0.150, 0.140)).turned(0.5, 0.0, 0.0).melt(0.07).grip(0.24), fur.on(A_PELVIS))
     c.twin = false
-    let groove = strap(c, [vec4(0.0, 1.95, 0.06, 0.050), vec4(0.0, 1.88, -0.14, 0.055), vec4(0.0, 1.78, -0.32, 0.056), vec4(0.0, 1.62, -0.50, 0.052), vec4(0.0, 1.40, -0.74, 0.040)], down, 0.056)
-    c.cut(groove.melt(0.070))
+    let groove = strap(c, [vec4(0.0, 1.95, 0.06, 0.050), vec4(0.0, 1.88, -0.14, 0.055), vec4(0.0, 1.78, -0.32, 0.056), vec4(0.0, 1.62, -0.50, 0.052), vec4(0.0, 1.40, -0.74, 0.040)], down, 0.040)
+    c.cut(groove.melt(0.085))
     c.twin = true
     // ---- breast, bare, heavy and square: a deep fold below it, where the belly begins, and one down the middle
     c.add(egg(vec3(0.178, 1.095, 0.362), vec3(0.205, 0.170, 0.128)).turned(0.30, 0.34, -0.20).melt(0.050), skin.on(A_CHEST).inked(0x332e30u32))
@@ -52,9 +63,9 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     // ---- arms, the shoulder's cap first, which turns only part of the way with them
     c.twin = true
     let cap = c.lumps.len()
-    c.add(egg(vec3(0.458, 1.265, 0.235), vec3(0.205, 0.245, 0.235)).turned(0.1, 0.0, 0.22).melt(0.075).grip(0.26), fur.on(A_ARM))
+    c.add(egg(vec3(0.550, 1.310, 0.225), vec3(0.205, 0.240, 0.235)).turned(0.1, 0.0, 0.30).melt(0.075).grip(0.26), fur.on(A_ARM))
     // its rear head stands apart
-    c.add(egg(vec3(0.415, 1.320, 0.085), vec3(0.135, 0.175, 0.120)).turned(0.35, 0.3, 0.25).melt(0.045).grip(0.24), fur.on(A_ARM))
+    c.add(egg(vec3(0.505, 1.345, 0.070), vec3(0.145, 0.175, 0.125)).turned(0.35, 0.3, 0.30).melt(0.045).grip(0.24), fur.on(A_ARM))
     let none = c.pts.len()
     lift(mut c, cap, none, aside * 0.6)
     let arm = c.lumps.len()
@@ -70,13 +81,14 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     c.add(egg(vec3(0.388, 0.610, 0.255), vec3(0.072, 0.160, 0.085)).turned(-0.35, 0.0, 0.0).melt(0.045), fur.on(A_FOREARM))
     c.add(egg(vec3(0.440, 0.560, 0.125), vec3(0.070, 0.180, 0.070)).turned(-0.38, 0.0, 0.0).melt(0.045), fur.on(A_FOREARM))
     c.add(orb(vec3(0.430, 0.745, 0.085), 0.066).melt(0.05), fur.on(A_FOREARM))
+    spread(mut c, arm, dot)
     lift(mut c, arm, dot, aside)
     // ---- legs: short, and as thick as a man
-    c.add(tube([vec4(0.180, 0.835, -0.400, 0.185), vec4(0.262, 0.690, -0.285, 0.192), vec4(0.305, 0.545, -0.155, 0.145)]).melt(0.085).grip(0.26), fur.on(A_THIGH))
-    c.add(egg(vec3(0.325, 0.710, -0.225), vec3(0.110, 0.205, 0.135)).turned(-0.65, 0.0, 0.25).melt(0.055).grip(0.2), fur.on(A_THIGH))
-    c.add(egg(vec3(0.240, 0.690, -0.425), vec3(0.120, 0.195, 0.120)).turned(-0.75, 0.0, 0.2).melt(0.060), fur.on(A_THIGH))
-    c.add(orb(vec3(0.308, 0.535, -0.120), 0.108).melt(0.07).grip(0.14), fur.on(A_SHIN))
-    c.add(tube([vec4(0.302, 0.520, -0.150, 0.136), vec4(0.292, 0.380, -0.250, 0.124), vec4(0.264, 0.230, -0.345, 0.094), vec4(0.250, 0.140, -0.385, 0.078)]).melt(0.07).grip(0.16), fur.on(A_SHIN))
-    c.add(egg(vec3(0.298, 0.390, -0.330), vec3(0.106, 0.160, 0.096)).turned(0.6, 0.0, 0.0).melt(0.050), fur.on(A_SHIN))
+    c.add(tube([vec4(0.160, 0.840, -0.400, 0.155), vec4(0.245, 0.695, -0.280, 0.165), vec4(0.302, 0.545, -0.135, 0.130)]).melt(0.085).grip(0.26), fur.on(A_THIGH))
+    c.add(egg(vec3(0.300, 0.715, -0.220), vec3(0.092, 0.200, 0.140)).turned(-0.65, 0.0, 0.25).melt(0.055).grip(0.2), fur.on(A_THIGH))
+    c.add(egg(vec3(0.215, 0.700, -0.415), vec3(0.100, 0.185, 0.110)).turned(-0.75, 0.0, 0.2).melt(0.060), fur.on(A_THIGH))
+    c.add(orb(vec3(0.308, 0.535, -0.100), 0.104).melt(0.07).grip(0.14), fur.on(A_SHIN))
+    c.add(tube([vec4(0.302, 0.520, -0.130, 0.138), vec4(0.294, 0.380, -0.250, 0.142), vec4(0.266, 0.230, -0.345, 0.116), vec4(0.250, 0.140, -0.385, 0.088)]).melt(0.07).grip(0.16), fur.on(A_SHIN))
+    c.add(egg(vec3(0.300, 0.380, -0.335), vec3(0.122, 0.165, 0.104)).turned(0.6, 0.0, 0.0).melt(0.050), fur.on(A_SHIN))
     c.twin = false
 }

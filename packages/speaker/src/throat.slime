@@ -10,7 +10,7 @@ fn vowel(a: f32, b: f32, c: f32, long: f32) -> Phone { Phone { a: a, b: b, c: c,
 fn glide(a: f32, b: f32, c: f32, voice: f32, long: f32) -> Phone { Phone { a: a, b: b, c: c, voice: voice, breath: 0.0, hiss: 0.0, at: 4000.0, q: 1.0, long: long } }
 fn hissed(b: f32, voice: f32, hiss: f32, at: f32, q: f32, long: f32) -> Phone { Phone { a: 300.0, b: b, c: 2600.0, voice: voice, breath: 0.1, hiss: hiss, at: at, q: q, long: long } }
 fn shut(a: f32, b: f32, c: f32, voice: f32, long: f32) -> Phone { Phone { a: a, b: b, c: c, voice: voice, breath: 0.0, hiss: 0.0, at: 3000.0, q: 1.0, long: long } }
-/// Vowels: i see, I sit, E set, a cat, A father, O law, U cut, u too, o go, @ about, 3 bird. Consonants as written, but S she, T thin, N sing, j yes.
+/// Vowels: i see, I sit, E set, a cat, A father, O law, U cut, u too, o go, @ about, 3 bird. Consonants as written, but S she, T thin, D this, N sing, j yes.
 /// p t k b d g are followed by what bursts out of them, 128 higher.
 @no_alloc
 fn phone(c: i32) -> Phone { match c {
@@ -21,7 +21,7 @@ fn phone(c: i32) -> Phone { match c {
     109 => glide(260.0, 1000.0, 2150.0, 0.34, 0.07), 110 => glide(270.0, 1550.0, 2550.0, 0.34, 0.06), 78 => glide(270.0, 2000.0, 2700.0, 0.34, 0.07),
     104 => Phone { a: 0.0, b: 0.0, c: 0.0, voice: 0.0, breath: 1.0, hiss: 0.0, at: 2000.0, q: 1.0, long: 0.055 },
     115 => hissed(1700.0, 0.0, 0.55, 6600.0, 1.6, 0.09), 122 => hissed(1700.0, 0.45, 0.28, 6400.0, 1.6, 0.07), 83 => hissed(1900.0, 0.0, 0.65, 3100.0, 1.5, 0.09), 74 => hissed(1900.0, 0.4, 0.35, 2900.0, 1.4, 0.07),
-    102 => hissed(1000.0, 0.0, 0.20, 5200.0, 0.5, 0.08), 118 => hissed(1050.0, 0.5, 0.10, 4800.0, 0.5, 0.055), 84 => hissed(1400.0, 0.0, 0.16, 6000.0, 0.6, 0.07),
+    102 => hissed(1000.0, 0.0, 0.20, 5200.0, 0.5, 0.08), 118 => hissed(1050.0, 0.5, 0.10, 4800.0, 0.5, 0.055), 84 => hissed(1400.0, 0.0, 0.16, 6000.0, 0.6, 0.07), 68 => hissed(1400.0, 0.6, 0.06, 5600.0, 0.6, 0.04),
     112 => shut(280.0, 850.0, 2200.0, 0.0, 0.055), 116 => shut(280.0, 1750.0, 2650.0, 0.0, 0.050), 107 => shut(280.0, 1900.0, 2350.0, 0.0, 0.055),
     98 => shut(220.0, 850.0, 2200.0, 0.16, 0.045), 100 => shut(220.0, 1700.0, 2600.0, 0.16, 0.040), 103 => shut(220.0, 1950.0, 2400.0, 0.16, 0.045),
     240 => Phone { a: 350.0, b: 900.0, c: 2200.0, voice: 0.0, breath: 0.8, hiss: 0.25, at: 900.0, q: 0.8, long: 0.030 }, 244 => Phone { a: 350.0, b: 1750.0, c: 2650.0, voice: 0.0, breath: 0.7, hiss: 0.7, at: 4300.0, q: 1.2, long: 0.034 },
@@ -49,7 +49,11 @@ pub fn owner(who: i32, size: f32) -> Owner { let a = hash1(who, 11u32)
     how: Manner, own: Owner, loud: f32, stress: f32, high: f32,
     now: [f32; 3], voice: f32, breath: f32, hiss: f32, hiss_at: f32, hiss_q: f32,
     p: f32, turn: f32, size: f32, chaos: f32, tilt: f32, beat: f32, drift: Sway, flutter: Sway, hold: f32, fade: f32,
-    s: [Sieve; 5], h: Sieve, was: f32, top: f32,
+    m1: vec4, m2: vec4, last: Sieve, shaken: f32, h: Sieve, was: f32, top: f32,
+    /// How hard it blows just now: a syllable swells and sinks, and the last one runs out of air. Seconds since this sound began, and how long it is.
+    flow: f32, since: f32, sound_long: f32,
+    /// A strained voice breaks: for how long still, by how much, and how far it has gone there.
+    cracked: f32, crack_to: f32, crack: f32, wobble: Sway, air: f32,
 }
 impl Mouth {
     /// Opens the mouth. What it says is added by `words` and `sound`.
@@ -85,8 +89,18 @@ impl Mouth {
         self.fade = 1.0
         self.was = 0.0
         self.top = 0.0
+        self.flow = 0.0
+        self.since = 0.0
+        self.sound_long = 0.1
+        self.cracked = 0.0
+        self.crack_to = 1.0
+        self.crack = 1.0
+        self.air = 0.0
         self.h = sieve()
-        for k in 0usize..5usize { self.s[k] = sieve() } }
+        self.shaken = 1.0
+        self.m1 = vec4(0.0)
+        self.m2 = vec4(0.0)
+        self.last = sieve() }
     /// Adds one sound of `long` times its usual length.
     @no_alloc
     pub fn sound(mut self, c: i32, long: f32, stressed: bool) { if self.count >= 40 { return }
@@ -96,12 +110,18 @@ impl Mouth {
         self.whole += t
         let burst = match c { 112 | 116 | 107 | 98 | 100 | 103 => true, _ => false }
         if burst { self.sound(c + 128, 1.0, false) } }
-    /// Adds words. A `'` stresses the next vowel, a `:` draws the one before out, a full stop rests.
+    /// Adds words. A `'` stresses the next vowel, a `:` draws the one before out, a `+` the breath before, a full stop rests.
     @no_alloc
     pub fn words(mut self, s: str) { let b = s.as_bytes()
         let mut stressed = false
         for k in 0usize..b.len() { let c = b[k].to_i32()
             if c == 39 { stressed = true
+                continue }
+            if c == 43 { // as long again: for a breath
+                let n = (self.count - 1).to_usize()
+                let more = 0.12 / self.how.pace
+                self.say[n] += (more * 1000.0).trunc_i32() << 9u32
+                self.whole += more
                 continue }
             if c == 58 { let n = (self.count - 1).to_usize()
                 let more = 0.15 / self.how.pace
@@ -122,10 +142,15 @@ impl Mouth {
     fn aim(mut self, mut z: u32) -> bool {
         self.t += TICK_T
         self.left -= TICK_T
+        self.since += TICK_T
         while self.left <= 0.0 { self.i += 1
             if self.i >= self.count { return self.voice + self.breath + self.hiss > 0.004 }
             let w = self.say[self.i.to_usize()]
-            self.left += ((w >> 9u32).to_f32()) * 0.001
+            // nobody says the same thing twice at the same beat
+            let long = ((w >> 9u32).to_f32()) * 0.001 * (1.0 + 0.20 * white(mut z))
+            self.left += long
+            self.since = 0.0
+            self.sound_long = long
             self.stress = if (w & 256) != 0 { 1.0 } else { self.stress * 0.5 } }
         true }
     /// The next tick of it. Gives false once it has nothing more to say.
@@ -135,7 +160,15 @@ impl Mouth {
         let silent = self.i >= self.count
         let c = if silent { 32 } else { self.say[self.i.to_usize()] & 255 }
         let w = phone(c)
-        let e = self.how.effort
+        let e0 = self.how.effort
+        // how hard it blows: a stressed syllable jumps up and sinks, the others stay below it, and toward the end the air runs out
+        let stir = self.wobble.next(3.5, white(mut z))
+        let rest = (self.whole - self.t) / 0.20
+        let want = (if is_vowel(c) { (0.58 + 0.42 * self.stress) * (1.0 - 0.30 * smooth(self.since / 0.5)) } else { 0.62 }) * (1.0 + 0.24 * stir) * (0.30 + 0.70 * smooth(rest + 0.1))
+        self.flow += (want - self.flow) * tick_follow(if want > self.flow { 0.022 } else { 0.055 })
+        let flow = self.flow
+        // the harder, the brighter; a scream that runs out of air goes hoarse
+        let e = e0 * (0.52 + 0.48 * sat(flow * 1.15))
         // a breath and a pause take the shape of what comes next
         let mut k = self.i
         let mut shape = w
@@ -147,7 +180,7 @@ impl Mouth {
             self.now[1] += (shape.b - self.now[1]) * quick
             self.now[2] += (shape.c - self.now[2]) * quick }
         let fast = tick_follow(if c == 112 || c == 116 || c == 107 { 0.006 } else { 0.011 })
-        let slow_end = if silent { tick_follow(0.035) } else { fast }
+        let slow_end = if silent { tick_follow(0.055) } else { fast }
         self.voice += (w.voice - self.voice) * slow_end
         self.breath += (w.breath - self.breath) * slow_end
         self.hiss += (w.hiss - self.hiss) * tick_follow(0.005)
@@ -159,27 +192,41 @@ impl Mouth {
         let u = sat(self.t / max(self.whole, 0.05))
         let h = self.how
         let line = if u < h.turn { blend(h.from, h.top, smooth(u / max(h.turn, 0.001))) } else { blend(h.top, h.to, smooth((u - h.turn) / (1.0 - h.turn))) }
-        let drift = self.drift.next(5.0, white(mut z)) * (0.016 + 0.014 * e)
-        self.beat += TICK_T * (5.6 + 1.2 * self.flutter.next(1.0, white(mut z)))
+        let drift = self.drift.next(6.0, white(mut z)) * (0.018 + 0.018 * e0)
+        let uneven = self.flutter.next(1.3, white(mut z))
+        self.beat += TICK_T * (5.4 + 2.6 * uneven)
         if self.beat >= 1.0 { self.beat -= 1.0 }
-        let f0 = min(self.own.pitch * line * (1.0 + 0.14 * self.high * (1.0 - 0.5 * e) + drift + h.shake * wave(self.beat)) * self.bent, 2400.0)
+        // a strained voice breaks now and then: up into the head, or down into a croak
+        self.cracked -= TICK_T
+        if self.cracked <= 0.0 { let u = white(mut z)
+            if self.crack_to == 1.0 && abs(u) < h.rough * e0 * 0.5 { self.crack_to = if u > 0.0 { 1.22 + 0.5 * u } else { 0.62 - 0.3 * u }
+                self.cracked = 0.03 + 0.10 * abs(white(mut z)) } else { self.crack_to = 1.0
+                self.cracked = 0.12 } }
+        self.crack += (self.crack_to - self.crack) * tick_follow(0.009)
+        // the harder it blows the higher it goes, and it slides into each syllable from below
+        let push = 0.86 + 0.14 * flow - 0.07 * exp(0.0 - self.since * 30.0) * self.stress
+        let f0 = min(self.own.pitch * line * self.crack * push * (1.0 + 0.14 * self.high * (1.0 - 0.5 * e0) + drift + h.shake * (0.35 + 0.65 * abs(uneven)) * wave(self.beat)) * self.bent, 2400.0)
         let size = self.own.size * self.bent
         // whoever cries higher than his first hollow opens his mouth for it
         let f1 = max(self.now[0] * size, f0 * 1.06)
         let n0 = hollow(f1, 62.0 + 50.0 * self.breath + 0.03 * f0)
         let n1 = hollow(max(self.now[1] * size, f1 + 180.0), 85.0 + 60.0 * self.breath)
-        let n2 = hollow(self.now[2] * size, 130.0)
-        let n3 = hollow(3450.0 * size, 210.0)
-        let n4 = hollow(4450.0 * size, 280.0)
+        // whoever shouts draws the upper hollows together, and that is what carries across a field
+        let ring = e * e
+        let n2 = hollow((self.now[2] + 160.0 * ring) * size, 130.0 - 40.0 * ring)
+        let n3 = hollow((3450.0 - 250.0 * ring) * size, 210.0 - 80.0 * ring)
+        let n4 = hollow((4450.0 - 500.0 * ring) * size, 280.0 - 80.0 * ring)
         let step = f0 * PERIOD
         let open = 0.66 - 0.24 * e
         let dull = below(700.0 + 9000.0 * e * e)
-        let edge = 0.3 + 2.1 * e
-        let rough = h.rough
+        let edge = 0.3 + 6.2 * ring
+        let rough = h.rough * (0.7 + 0.5 * sat(self.t * 1.2)) + 0.5 * abs(self.crack - 1.0)
         let air = 0.08 + 0.35 * h.breath + 0.06 * e
         let set = knob(self.hiss_at, self.hiss_q)
         let hiss_g = self.hiss * 0.5 * evened(self.hiss_at, self.hiss_q, MID) * (0.35 + 0.65 * e)
-        let g = self.loud * self.fade
+        let g0 = self.air
+        let g1 = self.loud * self.fade * (0.12 + 1.10 * flow)
+        self.air = g1
         let hissing = self.hiss > 0.002
         let v0 = self.was
         let v1 = self.voice
@@ -187,37 +234,61 @@ impl Mouth {
         self.was = v1
         // the false folds above rattle along with a strained voice
         let rattle = (48.0 + 34.0 * hash1(self.who, 5u32) + 20.0 * self.flutter.b * 20.0) * PERIOD
+        self.hold += rattle * TICK.to_f32()
+        self.hold = self.hold - floor(self.hold)
+        let k0 = self.shaken
+        let k1 = 1.0 - sat(rough * 0.85) * (0.5 + 0.5 * wave(self.hold))
+        self.shaken = k1
+        // four of the hollows work side by side, each on what the one before it gave a sample ago
+        let na = vec4(n0.a, n1.a, n2.a, n3.a)
+        let nb = vec4(n0.b, n1.b, n2.b, n3.b)
+        let nc = vec4(n0.c, n1.c, n2.c, n3.c)
+        let mut m1 = self.m1
+        let mut m2 = self.m2
+        let mut last = self.last
+        let mut tilt = self.tilt
+        let mut top = self.top
+        let mut p = self.p
+        let mut d = step * self.turn
+        let mut per = 1.0 / d
+        let mut size_ = self.size
+        let wide = 1.0 / open
+        let noise = self.breath * (0.10 + 0.12 * e)
+        let body = 0.20 - 0.08 * ring
         for i in 0usize..TICK {
-            let d = step * self.turn
-            self.p += d
-            if self.p >= 1.0 { self.p -= 1.0
+            let u = i.to_f32() * PART
+            p += d
+            if p >= 1.0 { p -= 1.0
                 let n = white(mut z)
                 self.chaos = clamp((3.42 + 0.56 * sat(rough * 1.6)) * self.chaos * (1.0 - self.chaos), 0.02, 0.98)
-                self.size = 1.0 - rough * 0.75 * self.chaos + 0.05 * n
-                self.turn = 1.0 + rough * 0.12 * (self.chaos - 0.5) + 0.006 * n }
-            self.hold += rattle
-            if self.hold >= 1.0 { self.hold -= 1.0 }
-            let q = self.p / open
-            let puff = (if q < 1.0 { q * (2.0 - 3.0 * q) } else { 0.0 }) + soft_step((self.p - open) / d)
-            let breeze = if q < 1.0 { 0.3 + 2.8 * q * (1.0 - q) } else { 0.3 }
+                size_ = 1.0 - rough * 0.75 * self.chaos + 0.05 * n
+                self.turn = 1.0 + rough * 0.12 * (self.chaos - 0.5) + 0.006 * n
+                d = step * self.turn
+                per = 1.0 / d }
+            let q = p * wide
+            let (up, breeze) = if q < 1.0 { (q * (2.0 - 3.0 * q), 0.3 + 2.8 * q * (1.0 - q)) } else { (0.0, 0.3) }
+            let puff = up + soft_step((p - open) * per)
             let w = white(mut z)
             let v = v0 + dv * i.to_f32()
-            let shaken = 1.0 - sat(rough * 0.85) * (0.5 + 0.5 * wave(self.hold))
-            self.tilt += ((puff * self.size * shaken + w * air * breeze) * v + w * self.breath * (0.10 + 0.12 * e) - self.tilt) * dull
-            let mut y = through(mut self.s[0], self.tilt, n0)
-            y = through(mut self.s[1], y, n1)
-            y = through(mut self.s[2], y, n2)
-            y = through(mut self.s[3], y, n3)
-            y = through(mut self.s[4], y, n4)
+            tilt += ((puff * size_ * (k0 + (k1 - k0) * u) + w * air * breeze) * v + w * noise - tilt) * dull
+            let y4 = na * vec4(tilt, m1.x, m1.y, m1.z) + nb * m1 + nc * m2
+            m2 = m1
+            m1 = y4
+            let y = through(mut last, y4.w, n4)
             // the hollows above the fifth would lift the top
-            self.top += (y - self.top) * 0.27
-            x[i] = bend(y * 0.42 + (y - self.top) * edge) * g
-            if hissing { x[i] += mid(mut self.h, w, set) * hiss_g * g } }
-        for k in 0usize..5usize { self.s[k].a = tidy(self.s[k].a)
-            self.s[k].b = tidy(self.s[k].b) }
+            top += (y - top) * 0.27
+            x[i] = bend(y * body + (y - top) * edge * 0.40) * (g0 + (g1 - g0) * u) * 1.7 }
+        if hissing { let mut h = self.h
+            for i in 0usize..TICK { x[i] += mid(mut h, white(mut z), set) * hiss_g * (g0 + (g1 - g0) * i.to_f32() * PART) }
+            self.h = h }
+        self.p = p
+        self.size = size_
+        self.m1 = vec4(tidy(m1.x), tidy(m1.y), tidy(m1.z), tidy(m1.w))
+        self.m2 = vec4(tidy(m2.x), tidy(m2.y), tidy(m2.z), tidy(m2.w))
+        self.last = Sieve { a: tidy(last.a), b: tidy(last.b) }
         self.h.a = tidy(self.h.a)
         self.h.b = tidy(self.h.b)
-        self.tilt = tidy(self.tilt)
-        self.top = tidy(self.top)
+        self.tilt = tidy(tilt)
+        self.top = tidy(top)
         more && self.fade > 0.0 }
 }

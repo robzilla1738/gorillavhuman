@@ -29,7 +29,7 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
         // most stay down after one good blow or two, a few get up again and again
         let u = d.unit()
         let hard = if u < 0.62 { d.span(0.55, 1.0) } else if u < 0.90 { d.span(1.4, 1.9) } else { d.span(2.5, 3.2) }
-        s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: d.span(0.93, 1.06), seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
+        s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: kin(k.to_i32()).size, seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
         // they begin as a loose ring that closes from all sides
         let a = k.to_f32() * 2.399963 + d.span(-0.15, 0.15)
         let far_ = 9.5 + sqrt(k.to_f32()) * 1.35 + d.span(-0.7, 0.7)

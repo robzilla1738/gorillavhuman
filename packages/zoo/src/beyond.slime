@@ -142,6 +142,7 @@ pub fn lamps(mut s: Shape) {
     for k in 0..4 { let mut v: Vec<vec3> = Vec.new()
         for i in 0..13 { let t = i.to_f32() / 12.0
             v.push(hanging(k, t)) }
+        let m = s.mark()
         rod(mut s, v, 0.0085, wire, 4, 26)
         let c = STRINGS[k.to_usize()]
         let long = len2(vec2(c[3] - c[0], c[5] - c[2]))
@@ -150,4 +151,7 @@ pub fn lamps(mut s: Shape) {
             let own = hash2(i, k, 41u32)
             if own > 0.90 { continue }
             let p = hanging(k, t)
-            bulb(mut s, p, vec3((hash2(i, k, 42u32) - 0.5) * 0.4, -1.0, (hash2(i, k, 43u32) - 0.5) * 0.4), 0.048, own, 0.80) } } }
+            bulb(mut s, p, vec3((hash2(i, k, 42u32) - 0.5) * 0.4, -1.0, (hash2(i, k, 43u32) - 0.5) * 0.4), 0.052, own, 0.84) }
+        // wind swings its middle, its ends are tied
+        s.brush(m, |d| { let t = sat((d.at.x - c[0]) / (c[3] - c[0]))
+            Dab { sway: 4.0 * t * (1.0 - t), ..d } }) } }

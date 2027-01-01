@@ -77,8 +77,14 @@ fourth frame, when the middle one rests, or every sixth on weaker cards, which d
 Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
 
-The meadow is one thing in three layers, which all go by `worn_down` and `grows_to` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
-as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096 high, 4 by 8 cells; `packages/view/src/land/leaves.slime` paints them and `packages/land/src/cards.slime` names them.
+The meadow is one thing in four layers, which all go by `worn_down`, `grows_to` and `flag` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
+as 50 m, single blades within 7 m, and single stalks in seed (`grass.stalk`), which stand in drifts within 30 m. A patch of any of them is strewn in an order of chance, so `Device.part` can draw only the first
+quarter, half or three quarters of it where the sward is thin. The sheet of leaves is 2048 wide and 4096 high, 4 by 8 cells; `packages/view/src/land/leaves.slime` paints them and
+`packages/land/src/cards.slime` names them; cell 18 holds the eight heads of the stalks. Leaves smaller than a pixel are cut out by chance: it changes with each frame while the picture stands, and sticks to
+the leaf (`stuck`) as soon as the picture moves on faster than the frames average out (`rushes`).
+
+The old path of flat stones is worked out, not stored: `path_x`, `off_path` and `flag` (stones and joints) in the same file, used by the ground, the grass and the plants. `mire` is where water stands in the
+middle of the clearing.
 
 ## Effects
 

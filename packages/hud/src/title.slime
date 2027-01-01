@@ -1,0 +1,107 @@
+//! The title: the word GORILLA stands in the clearing, in the mist behind him, and a hundred humans before him.
+use kit.*
+use stage.*
+use crate.face.*
+use crate.ink.*
+use crate.board.*
+use crate.signs.*
+use crate.menu.*
+
+pub fn draw_title(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
+    let u = p.u
+    k.fade = fade
+    k.dusk(p.w * 0.5, p.h * 0.24, p.w, p.h * 0.48, 1, 1.3, 0.46)
+    k.dusk(p.w * 0.5, p.h * 0.74, p.w, p.h * 0.52, 2, 1.5, 0.72)
+    // ---- the great word, as wide as the picture allows without covering him
+    let mut g = loud(100.0, bone(), 0.5)
+    k.begin()
+    k.add("GORILLA")
+    let one = k.width(g) * 0.01
+    g.size = min((p.w - 2.0 * p.edge) / one, p.h * 0.31)
+    if !p.narrow { g.size = min(g.size, p.w * 0.70 / one) }
+    g.rim = blend(1.35, 0.26, ease_out(b.since / 2.6))
+    g.alpha = ramp(0.0, 1.2, b.since)
+    let top = p.edge + g.size * 0.5 + (if p.narrow { 46.0 } else { 4.0 }) * u
+    k.say_in_the_mist(p.w * 0.5, top, g)
+    // ---- the small v and the hundred
+    let size = if p.narrow { g.size * 0.64 } else { g.size * 0.43 }
+    let y = if p.narrow { p.h * 0.735 } else if p.low { p.h - 84.0 * u } else { p.h - 166.0 * u }
+    let mut h = loud(size, bone(), 0.0)
+    h.alpha = ramp(1.1, 1.9, b.since)
+    h.rim = size * 0.3
+    h.shine = 0.3
+    k.begin()
+    k.add("100 HUMANS")
+    let wide = k.width(h)
+    let gap = size * 0.68
+    let x = p.w * 0.5 - (wide - gap) * 0.5
+    let _ = k.say(x, y, h)
+    k.begin()
+    k.letter(SG_DROP)
+    h.color = amber()
+    h.hold = 1.0
+    let _ = k.say(x - size * 0.22, y, h)
+    // ---- how to begin
+    let calls = ramp(1.9, 2.6, b.since)
+    let breath = 0.72 + 0.28 * sine(b.time * 2.6)
+    let y2 = y + size * 0.5 + (if p.narrow { 44.0 } else if p.low { 24.0 } else { 36.0 }) * u
+    begin_line(mut k, b, p, y2, calls * breath)
+    m.place(C_BEGIN, 0.0, p.h * 0.14, p.w, p.h * 0.94)
+    if !p.low { controls(mut k, b, p, p.h - (if p.narrow { 58.0 } else { 36.0 }) * u, ramp(2.3, 3.2, b.since) * 0.85) }
+    corner(mut m, mut k, b, p, ramp(2.3, 3.2, b.since))
+    k.fade = 1.0
+}
+fn begin_line(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) { let u = p.u
+    let mut c = calm(15.0 * u, bone(), 0.0)
+    c.alpha = alpha
+    c.air = 20.0
+    c.rim = 10.0 * u
+    k.begin()
+    k.add(if b.hand == HAND_TOUCH { "TAP TO FIGHT" } else { "TO FIGHT" })
+    let w = k.width(c)
+    if b.hand == HAND_TOUCH { let _ = k.say((p.w - w) * 0.5, y, c)
+        return }
+    let high = 29.0 * u
+    let lead = if b.hand == HAND_PAD { high * 1.1 } else { 72.0 * u } + 12.0 * u
+    let x = (p.w - w - lead) * 0.5
+    let _ = k.say(x + lead, y, c)
+    if b.hand == HAND_PAD { let _ = press_sign(mut k, HAND_PAD, B_LEAP, x, y, high, alpha) } else { let _ = key_sign(mut k, "ENTER", x + 2.0 * u, y, high, alpha) } }
+/// Everything he can do, in one quiet row.
+fn controls(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) {
+    let u = p.u
+    if b.hand == HAND_TOUCH || p.narrow { let mut c = calm(10.5 * u, ash(), 0.5)
+        c.alpha = alpha
+        let _ = k.text("LEFT THUMB RUNS", p.w * 0.5, y, c)
+        let _ = k.text("RIGHT THUMB LOOKS AND STRIKES", p.w * 0.5, y + 20.0 * u, c)
+        return }
+    // once to measure, once to write
+    let mut wide = 0.0
+    for turn in 0..2 { let mut x = if turn == 0 { 10000000.0 } else { (p.w - wide) * 0.5 }
+        let from = x
+        let keep = k.n
+        for i in 0..8 { let high = 21.0 * u
+            x += if i == 0 { if b.hand == HAND_PAD { key_sign(mut k, "L", x, y, high, alpha) } else { key_sign(mut k, "W A S D", x, y, high, alpha) } } else { press_sign(mut k, b.hand, match i { 1 => 7, 2 => B_SWIPE, 3 => B_GRAB, 4 => B_SLAM, 5 => B_LEAP, 6 => B_ROAR, _ => B_SHAKE }, x, y, high, alpha) }
+            x += 7.0 * u
+            let mut c = calm(10.0 * u, ash(), 0.0)
+            c.alpha = alpha
+            x += k.text(match i { 0 => "MOVE", 1 => "CHARGE", 2 => "SWIPE", 3 => "GRAB, THROW", 4 => "SLAM", 5 => "LEAP", 6 => "ROAR", _ => "SHAKE OFF" }, x, y, c)
+            x += 22.0 * u }
+        if turn == 0 { wide = x - from - 22.0 * u
+            k.n = keep } } }
+/// The settings to the right, the best fight so far to the left.
+fn corner(mut m: Menu, mut k: Ink, b: Board, p: Plan, alpha: f32) { let u = p.u
+    let y = p.edge + 2.0 * u
+    let warm = m.warm(C_TUNING, b.chosen == C_TUNING, b.dt)
+    let mut c = calm(11.0 * u, blend3(ash(), amber(), warm), 1.0)
+    c.alpha = alpha
+    c.air = 16.0
+    let w = k.text("SETTINGS", p.w - p.edge, y, c)
+    m.place(C_TUNING, p.w - p.edge - w - 20.0 * u, 0.0, p.w, y + 26.0 * u)
+    if b.best.out <= 0 { return }
+    c.color = ash()
+    c.hold = 0.0
+    k.begin()
+    k.add("BEST  ")
+    if b.best.won { k.add_time(b.best.time) } else { k.add_number(b.best.out)
+        k.add(" OF 100") }
+    let _ = k.say(p.edge, y, c) }

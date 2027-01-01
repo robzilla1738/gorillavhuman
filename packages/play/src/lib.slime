@@ -1,9 +1,13 @@
-//! The game as the page runs it: `step` once a frame. Hands input to the fight, the fight to the picture and to the ear.
+//! The game as the page runs it: `step` once a frame. Hands input to the fight, the fight to the picture and to the ear, and goes from the title
+//! to the fight, the pause, the end and round again.
 //! For looking at things there are words behind the address, all optional: `#yaw=30&pitch=-10&dist=4&up=1.4&at=0,0,5&fov=40` places the camera,
 //! `on=-1` lets it look at the gorilla wherever it is and `on=12` at man 12, `t=12` begins twelve seconds into the fight, `still` stops time,
 //! `w=960&h=540` sets the size of the picture, `hold=8` stops after eight frames of a sixtieth of a second, `seed=3` is another fight,
 //! `fight` skips the title, `go` lets the game play the gorilla itself, `ape=1,0.3,0` shows the gorilla in act 1 at 0.3 s, version 0, and
 //! `man=3,0.2,1` all men likewise; `vel=5` says how fast they move meanwhile.
+//! Screens: `screen=0` title, 1 fight, 2 pause, 3 end, 4 settings, without any other words of the camera; `since=3` is how long it has been up;
+//! `hand=0` shows the signs for keys, 1 for a pad, 2 for fingers; `out=63` so many people are already out; `life=0.2,1` strength and rage;
+//! `feat=3,7` a great moment (F_*) with its number, `row=14` blows in a row, `cling=5` so many hang on him; `bare` leaves all words away.
 use kit.*
 use glass.*
 use bones.*
@@ -15,27 +19,34 @@ use hud.*
 mod input
 mod camera
 mod ear
+mod store
+mod trial
 use input.*
 use camera.*
 use ear.*
+use store.*
+use trial.*
 
 const NEWS_RESIZE: i32 = 1
 const NEWS_WIDE: i32 = 2
 const NEWS_TALL: i32 = 3
 const NEWS_DENSE: i32 = 4
 const NEWS_HASH: i32 = 5
+// objects of the page
 const SCRATCH: i32 = 20
-
-/// Words behind the address.
-@copy
-struct Asked { yaw: f32, pitch: f32, dist: f32, up: f32, at: vec3, fov: f32, time: f32, wide: i32, tall: i32, hold: i32, still: bool, any: bool, on: i32, seed: u32, fight: bool, go: bool, ape: vec3, man: vec3, vel: f32 }
+const SAY: i32 = 21
+const BAR: i32 = 22
+/// The fight goes on in pieces no longer than this.
+const PIECE: f32 = 0.0166668
 
 pub struct Game {
     begun: bool, opened: bool, lifted: bool, shown: i32,
     last: f64, wide: i32, tall: i32, dense: f32,
     asked: Asked, heard_hash: bool,
-    device: Device, view: View, sim: Sim, stage: Stage, hud: Hud, hands: Hands, camera: Camera, ear: Ear,
-    screen: i32, since: f32, best: i32, eye: Eye, poses: ApeWalk, men: [ManWalk; 100],
+    device: Device, view: View, sim: Sim, stage: Stage, hud: Hud, board: Board, hands: Hands, camera: Camera, ear: Ear, store: Store,
+    eye: Eye, poses: ApeWalk, men: [ManWalk; 100],
+    bars: i32, news: [Event; 96],
+    pending: i32, curtain: f32, back: i32, over_for: f32, seed: u32, kept: bool, stir: f32,
 }
 
 /// Only for the build, which has to know how large a `Link` is.
@@ -54,49 +65,17 @@ fn start(mut g: Game, mut l: Link) {
     l.get(SCRATCH, N_HASH, SCRATCH)
     l.ask_text(SCRATCH, NEWS_HASH)
     l.listen(WINDOW, N_RESIZE, NEWS_RESIZE, false, "target.innerWidth,target.innerHeight,target.devicePixelRatio")
-    g.asked = Asked { yaw: 0.0, pitch: -8.0, dist: 7.0, up: 1.2, at: vec3(0.0), fov: 42.0, time: 0.0, wide: 0, tall: 0, hold: 0, still: false, any: false, on: -2, seed: 7u32, fight: false, go: false, ape: vec3(-1.0), man: vec3(-1.0), vel: 0.0 }
+    l.call_to(DOCUMENT, N_GET_ELEMENT_BY_ID, SAY, 1)
+    l.text("say")
+    l.call_to(DOCUMENT, N_GET_ELEMENT_BY_ID, BAR, 1)
+    l.text("bar")
+    l.get(BAR, N_STYLE, BAR)
+    g.asked = nothing_asked()
+    g.board.tuning = first_tuning()
+    g.back = SCREEN_TITLE
     g.device.open(mut l)
     open_hands(mut g.hands, mut l)
-}
-/// Reads "#name=1.5&other&at=1,2,3" letter by letter.
-fn read_words(mut g: Game, l: Link, e: News) {
-    g.heard_hash = true
-    let mut i = 0
-    let mut name = 2166136261u32
-    let mut v = [0.0; 3]
-    let mut n = 0usize
-    let mut in_name = true
-    let mut sign = 1.0
-    let mut part = 0.0
-    while i <= e.count { let c = if i == e.count { 38 } else { l.number(e, i).trunc_i32() }
-        i += 1
-        if c == 35 { continue }
-        if c == 38 || c == 61 || c == 44 { if c == 61 { in_name = false
-                continue }
-            v[n] = v[n] * sign
-            sign = 1.0
-            part = 0.0
-            if c == 44 { n = min(n + 1usize, 2usize)
-                continue }
-            word_said(mut g, name, v)
-            name = 2166136261u32
-            v = [0.0; 3]
-            n = 0usize
-            in_name = true
-            continue }
-        if in_name { name = (name ^ c.to_u32()).wrapping_mul(16777619u32) } else if c == 45 { sign = -1.0 } else if c == 46 { part = 1.0 } else if c >= 48 && c < 58 {
-            if part > 0.0 { part *= 0.1
-                v[n] += (c - 48).to_f32() * part } else { v[n] = v[n] * 10.0 + (c - 48).to_f32() } } }
-}
-fn word_said(mut g: Game, name: u32, v: [f32; 3]) {
-    let x = v[0]
-    if name == name_hash("yaw") { g.asked.yaw = x
-        g.asked.any = true } else if name == name_hash("pitch") { g.asked.pitch = x } else if name == name_hash("dist") { g.asked.dist = x } else if name == name_hash("up") { g.asked.up = x }
-    else if name == name_hash("at") { g.asked.at = vec3(v[0], v[1], v[2]) } else if name == name_hash("fov") { g.asked.fov = x } else if name == name_hash("t") { g.asked.time = x }
-    else if name == name_hash("w") { g.asked.wide = x.trunc_i32() } else if name == name_hash("h") { g.asked.tall = x.trunc_i32() } else if name == name_hash("hold") { g.asked.hold = x.trunc_i32() } else if name == name_hash("on") { g.asked.on = x.trunc_i32()
-        g.asked.any = true } else if name == name_hash("seed") { g.asked.seed = x.trunc_i32().to_u32() } else if name == name_hash("fight") { g.asked.fight = true } else if name == name_hash("go") { g.asked.go = true }
-    else if name == name_hash("ape") { g.asked.ape = vec3(v[0], v[1], v[2]) } else if name == name_hash("man") { g.asked.man = vec3(v[0], v[1], v[2]) } else if name == name_hash("vel") { g.asked.vel = x }
-    else if name == name_hash("still") { g.asked.still = true }
+    open_store(mut l)
 }
 
 @export("step")
@@ -108,6 +87,25 @@ pub fn step(mut g: Game, mut l: Link, pack: [u32], now: f64) {
     if g.asked.hold > 0 && g.shown >= g.asked.hold { return }
     let dt = if g.asked.hold > 0 { 0.0166667 } else { clamp((now - g.last).to_f32(), 0.0, 0.1) }
     g.last = now
+    hear_page(mut g, mut l, pack)
+    if g.device.opened < 0 { l.set(SAY, N_TEXT_CONTENT)
+        l.text("This browser has no WebGL 2 with float colours, which the game needs.")
+        return }
+    if g.device.opened != 2 || !g.heard_hash || !g.store.read { return }
+    if !g.opened { g.opened = true
+        open_view(mut g.view, mut l, mut g.device, pack)
+        open_hud(mut g.hud, mut l, mut g.device, pack) }
+    if g.device.ready + g.device.broken < g.device.asked { g.device.poll(mut l)
+        progress(mut g, mut l)
+        return }
+    if !g.lifted { lift(mut g, mut l) }
+    frame(mut g, mut l, dt)
+    g.shown += 1
+    if g.shown == max(g.asked.hold, 1) { l.set(DOCUMENT, N_TITLE)
+        l.text(if g.asked.hold > 0 { "ready" } else { "Gorilla v 100 Humans" }) }
+}
+fn hear_page(mut g: Game, mut l: Link, pack: [u32]) {
+    let p = plan(g.board)
     let mut at = 0
     loop { let e = l.news(at)
         if e.kind < 0 { break }
@@ -120,92 +118,213 @@ pub fn step(mut g: Game, mut l: Link, pack: [u32], now: f64) {
             2 => { g.wide = l.number(e, 0).trunc_i32() },
             3 => { g.tall = l.number(e, 0).trunc_i32() },
             4 => { g.dense = l.number(e, 0) },
-            5 => { read_words(mut g, l, e) },
-            _ => { if e.kind >= 200 { ear_news(mut g.ear, mut l, e) } else if e.kind >= 100 { hand_news(mut g.hands, mut l, e) } },
+            5 => { g.heard_hash = true
+                read_words(mut g.asked, l, e) },
+            _ => { if e.kind >= 200 { ear_news(mut g.ear, mut l, e) } else if e.kind >= 100 { hand_news(mut g.hands, mut l, e, p, g.board.screen == SCREEN_FIGHT) } else if e.kind >= NEWS_STORE { store_news(mut g.store, mut l, e, mut g.board) } },
         } }
     l.clear_news()
-    if g.device.opened < 0 { l.set(VEIL, N_TEXT_CONTENT)
-        l.text("This browser has no WebGL 2 with float colours, which the game needs.")
+}
+/// How far the card is with its programs, on the veil of the page.
+fn progress(mut g: Game, mut l: Link) { let n = g.device.ready + g.device.broken
+    if n == g.bars { return }
+    g.bars = n
+    let part = n.to_f32() / max(g.device.asked, 1).to_f32()
+    l.set(BAR, N_TRANSFORM)
+    l.text(match (part * 10.0).trunc_i32() { 0 => "scaleX(.05)", 1 => "scaleX(.14)", 2 => "scaleX(.24)", 3 => "scaleX(.34)", 4 => "scaleX(.44)", 5 => "scaleX(.54)", 6 => "scaleX(.64)", 7 => "scaleX(.75)", 8 => "scaleX(.86)", _ => "scaleX(1)" })
+    l.set(SAY, N_TEXT_CONTENT)
+    l.text(if part < 0.3 { "Letting the mist in" } else if part < 0.6 { "Gathering a hundred people" } else { "Waking the silverback" }) }
+/// Everything is there: the first picture, and the veil goes.
+fn lift(mut g: Game, mut l: Link) { let q = g.asked
+    g.lifted = true
+    g.seed = q.seed
+    fresh(mut g)
+    g.board.screen = if q.screen >= 0 { q.screen } else if q.fight || q.hold > 0 { SCREEN_FIGHT } else { SCREEN_TITLE }
+    g.board.since = q.since
+    g.board.chosen = menu_line(g.board.screen, 0)
+    l.get(VEIL, N_STYLE, SCRATCH)
+    if q.hold > 0 { l.set(SCRATCH, N_DISPLAY)
+        l.text("none") } else { l.set(SCRATCH, N_OPACITY)
+        l.text("0") }
+    for _ in 0..(q.time * 60.0).trunc_i32() { let w = if q.go { self_play(g.stage) } else { no_wish() }
+        fight(mut g.sim, mut g.stage, w, 0.0166667)
+        watch(mut g.board.count, g.stage, 0.0166667) }
+    if q.screen >= 0 { set_trial(q, mut g.stage, mut g.board) } }
+
+/// A new fight, from the beginning.
+fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
+    new_count(mut g.board.count)
+    fresh_hud(mut g.hud)
+    behind_him(mut g.camera, g.stage)
+    g.over_for = 0.0
+    g.kept = false }
+fn go_to(mut g: Game, screen: i32) { g.board.screen = screen
+    g.board.since = 0.0
+    g.board.chosen = menu_line(screen, 0) }
+
+// ---------------------------------------------------------------- what was chosen
+fn choose(mut g: Game, mut l: Link, what: i32) {
+    if what == C_NONE || g.pending != C_NONE { return }
+    let mut t = g.board.tuning
+    let line = what % 100
+    let more = if what >= C_MORE { 1 } else if what >= C_LESS { -1 } else { 0 }
+    match line {
+        C_TUNING => { g.back = g.board.screen
+            go_to(mut g, SCREEN_TUNING) },
+        C_RESUME => { go_to(mut g, SCREEN_FIGHT)
+            // what is at the rims need not come in anew
+            g.board.since = 2.0
+            catch_mouse(mut g.hands, mut l) },
+        C_BACK => { keep(g.store, mut l, g.board)
+            go_to(mut g, g.back)
+            if g.back == SCREEN_TITLE { g.board.since = 4.0 } },
+        C_BEGIN => { g.pending = what
+            catch_mouse(mut g.hands, mut l) },
+        C_AGAIN => { g.pending = what
+            catch_mouse(mut g.hands, mut l) },
+        C_LEAVE => { g.pending = what },
+        C_LOOK => { t.look = clamp(t.look + (if more == 0 { 1 } else { more }), 1, 10) },
+        C_INVERT => { t.invert = !t.invert },
+        C_SHAKE => { t.shake = wrap_i(t.shake + (if more == 0 { 1 } else { more }), 3) },
+        C_LOUD => { t.loud = clamp(t.loud + (if more == 0 { 1 } else { more }), 0, 10) },
+        C_PICTURE => { t.picture = wrap_i(t.picture + 1 + (if more == 0 { 1 } else { more }), 5) - 1 },
+        C_WORDS => { t.words = !t.words },
+        _ => {},
+    }
+    if line >= C_LOOK { g.board.tuning = t } }
+/// Keys, pad, mouse and fingers in menus.
+fn menus(mut g: Game, mut l: Link) {
+    let screen = g.board.screen
+    if g.hands.mute { g.board.mute = !g.board.mute }
+    if screen == SCREEN_FIGHT { if g.hands.pause || g.hands.lost && g.asked.hold == 0 { go_to(mut g, SCREEN_PAUSE)
+            free_mouse(mut g.hands, mut l) }
         return }
-    if g.device.opened != 2 || !g.heard_hash { return }
-    if !g.opened { g.opened = true
-        open_view(mut g.view, mut l, mut g.device, pack)
-        open_hud(mut g.hud, mut l, mut g.device, pack) }
-    if g.device.ready + g.device.broken < g.device.asked { g.device.poll(mut l)
+    if g.hands.tuning && screen == SCREEN_TITLE { choose(mut g, mut l, C_TUNING)
         return }
+    let scale = g.board.wide / max(g.wide, 1).to_f32()
+    let x = g.hands.pointer.x * scale
+    let y = g.hands.pointer.y * scale
+    if g.hands.pointed || g.hands.clicked { let w = under(g.hud, x, y)
+        if w != C_NONE { g.board.chosen = w % 100 }
+        if g.hands.clicked { choose(mut g, mut l, w)
+            return } }
+    let mut n = 0
+    let mut here = 0
+    while menu_line(screen, n) != C_NONE { if menu_line(screen, n) == g.board.chosen { here = n }
+        n += 1 }
+    if g.hands.step_y != 0 && n > 0 { g.board.chosen = menu_line(screen, wrap_i(here + g.hands.step_y, n)) }
+    if g.hands.step_x != 0 && screen == SCREEN_TUNING && g.board.chosen >= C_LOOK { let what = g.board.chosen + (if g.hands.step_x > 0 { C_MORE } else { C_LESS })
+        choose(mut g, mut l, what)
+        return }
+    if g.hands.yes { let what = g.board.chosen
+        choose(mut g, mut l, what)
+        return }
+    if g.hands.no || g.hands.pause && screen != SCREEN_END { match screen { 2 => choose(mut g, mut l, C_RESUME), 4 => choose(mut g, mut l, C_BACK), 3 => choose(mut g, mut l, C_LEAVE), _ => {} } } }
+/// What has to happen behind the curtain.
+fn change(mut g: Game) { let what = g.pending
+    g.pending = C_NONE
+    g.seed = g.seed.wrapping_add(1u32)
+    fresh(mut g)
+    go_to(mut g, if what == C_LEAVE { SCREEN_TITLE } else { SCREEN_FIGHT }) }
+
+// ---------------------------------------------------------------- a frame
+fn frame(mut g: Game, mut l: Link, dt: f32) {
     let q = g.asked
-    if !g.lifted { g.lifted = true
-        begin_fight(mut g.sim, mut g.stage, q.seed)
-        g.screen = if q.fight || q.hold > 0 { SCREEN_FIGHT } else { SCREEN_TITLE }
-        l.get(VEIL, N_STYLE, SCRATCH)
-        l.set(SCRATCH, N_DISPLAY)
-        l.text("none")
-        for _ in 0..(q.time * 60.0).trunc_i32() { let w = if q.go { self_play(g.stage) } else { no_wish() }
-            fight(mut g.sim, mut g.stage, w, 0.0166667) } }
-    g.since += dt
-    let w = if q.go { self_play(g.stage) } else { wish(mut g.hands, mut l, g.eye.yaw, g.eye.pitch, dt) }
-    fight(mut g.sim, mut g.stage, w, if q.still { 0.0 } else { dt })
-    pose(mut g, q)
-    g.eye = if q.any { watched(q, g.stage) } else { follow(mut g.camera, g.stage, w, g.screen, dt) }
-    hear_stage(mut g.ear, mut l, g.stage, g.eye, g.screen, dt)
+    // the canvas
     let dense = min(max(g.dense, 1.0), 2.0)
     let wide = max(if q.wide > 0 { q.wide } else { (g.wide.to_f32() * dense).trunc_i32() }, 16)
     let tall = max(if q.tall > 0 { q.tall } else { (g.tall.to_f32() * dense).trunc_i32() }, 16)
+    g.board.wide = wide.to_f32()
+    g.board.tall = tall.to_f32()
+    g.board.dense = if q.wide > 0 { 1.0 } else { dense }
+    // the player
+    hands_step(mut g.hands, mut l, g.wide.to_f32(), g.tall.to_f32(), dt)
+    if g.hands.touched { wake(mut g.ear, mut l) }
+    if q.hold == 0 || q.screen < 0 { menus(mut g, mut l) }
+    if g.pending != C_NONE { g.curtain += dt * 4.5
+        if g.curtain >= 1.0 { g.curtain = 1.0
+            change(mut g) } } else { g.curtain = max(g.curtain - dt * 1.7, 0.0) }
+    let p = plan(g.board)
+    let w = if q.go || g.board.screen == SCREEN_TITLE && !q.still { self_play(g.stage) } else if g.board.screen == SCREEN_FIGHT && g.stage.over == 0 { wish(g.hands, p, g.camera.yaw, g.camera.pitch) } else { no_wish() }
+    play_on(mut g, w, dt)
+    pose(q, mut g.stage, mut g.poses, mut g.men)
+    // the end comes a little after the last blow
+    if g.stage.over != 0 && g.board.screen == SCREEN_FIGHT { g.over_for += dt
+        if g.over_for > 2.4 { finish(mut g, mut l) } }
+    // the camera
+    let turned_ = if g.board.screen == SCREEN_FIGHT { turned(g.hands, g.board.tuning, dt) } else { vec2(0.0) }
+    g.eye = if q.any { watched(q, g.stage) } else { follow(mut g.camera, g.stage, g.board, turned_, w.go, dt) }
+    if q.any { g.camera.stands = q.dist + 1.9 }
+    shake_pad(mut g, mut l, dt)
+    hear_stage(mut g.ear, mut l, g.stage, g.eye, g.board.screen, dt)
     let m = mood(g.camera, g.stage)
     show(mut g.view, mut l, mut g.device, g.stage, g.eye, m, wide, tall, g.stage.dt)
-    draw_hud(mut g.hud, mut l, mut g.device, g.stage, g.screen, g.since, g.best, wide, tall, dt)
-    g.shown += 1
-    if g.shown == max(q.hold, 1) { l.set(DOCUMENT, N_TITLE)
-        l.text("ready") }
+    write_board(mut g, dt)
+    if !q.bare { draw_hud(mut g.hud, mut l, mut g.device, g.stage, g.board, TEX_DEPTH) }
+    hands_done(mut g.hands)
 }
-/// The camera that the words behind the address ask for.
-fn watched(q: Asked, s: Stage) -> Eye {
-    let yaw = q.yaw / 57.29578
-    let pitch = q.pitch / 57.29578
-    let look = vec3(sine(yaw) * cosine(pitch), sine(pitch), cosine(yaw) * cosine(pitch))
-    let on = if q.on == -1 { vec3(s.ape.at.x, s.ape.at.y, s.ape.at.z) } else if q.on >= 0 { let p = s.man_at[(q.on * H_BONES).to_usize()]
-        vec3(p.x, ground(p.x, p.z), p.z) } else { vec3(0.0) }
-    Eye { at: on + q.at + vec3(0.0, q.up, 0.0) - look * q.dist, yaw: yaw, pitch: pitch, roll: 0.0, fov: q.fov / 57.29578, focus: q.dist, blur: 0.0 }
-}
-/// Shows one act by itself, for looking at movement: `ape=` and `man=` behind the address.
-fn pose(mut g: Game, q: Asked) {
-    if q.ape.x >= 0.0 { let on = vec3(sine(g.stage.ape.yaw), 0.0, cosine(g.stage.ape.yaw))
-        let mut want = still_ape(g.stage)
-        want.doing = q.ape.x.trunc_i32()
-        want.since = q.ape.y
-        want.variant = q.ape.z.trunc_i32()
-        want.vel = on * q.vel
-        g.stage.ape.doing = want.doing
-        ape_move(mut g.poses, want, 0.0166667, mut g.stage) }
-    if q.man.x >= 0.0 { for k in 0..FOLK { let i = k.to_usize()
-            let at = g.stage.man_at[(k * H_BONES).to_usize()]
-            let m = g.stage.man[i]
-            let yaw = atan2(0.0 - at.x, 0.0 - at.z)
-            let want = ManWant { doing: q.man.x.trunc_i32(), since: q.man.y, variant: if q.man.z < 0.0 { k } else { q.man.z.trunc_i32() }, yaw: yaw, vel: vec3(sine(yaw), 0.0, cosine(yaw)) * q.vel,
-                look: vec3(0.0, 1.3, 0.0), at: vec3(at.x, ground(at.x, at.z), at.z), size: m.size, seed: m.seed, fear: m.fear, tired: 0.0 }
-            g.stage.man[i].doing = want.doing
-            stand_man(mut g.stage, mut g.men[i], k, want, 0.0166667) } }
-}
-/// A simple player, for the title and for tests: runs at the nearest man and uses everything it has.
-fn self_play(s: Stage) -> Wish {
-    let mut best = 999.0
-    let mut to = vec3(0.0, 0.0, 1.0)
-    for k in 0..FOLK { let m = s.man[k.to_usize()]
-        if m.doing == S_OUT || m.doing == S_CLING || m.doing == S_DOWN { continue }
-        let d = s.man_at[(k * H_BONES).to_usize()] - s.ape.at
-        let l = sqrt(d.x * d.x + d.z * d.z)
-        if l < best { best = l
-            to = d } }
-    let mut w = no_wish()
-    w.yaw = atan2(to.x, to.z)
-    w.go = vec2(0.0, if best > 1.6 { 1.0 } else { 0.2 })
-    w.run = best > 6.0
-    let beat = (s.time * 60.0 + 0.5).trunc_i32()
-    w.swipe = best < 3.0 && beat % 24 == 0
-    w.slam = best < 4.0 && beat % 400 == 180
-    w.leap = best > 7.0 && beat % 300 == 90
-    w.grab = best < 2.6 && beat % 250 == 20
-    w.roar = beat % 900 == 600
-    w.shake = s.ape.clinging > 2 && beat % 60 == 30
-    w
-}
+/// Lets the fight go on by `dt` seconds, in even pieces. Whatever happened in any of them is told to picture, sound and board together.
+fn play_on(mut g: Game, w: Wish, dt: f32) {
+    let stands = g.asked.still || g.board.screen == SCREEN_PAUSE || g.board.screen == SCREEN_TUNING && g.back == SCREEN_PAUSE
+    if stands { fight(mut g.sim, mut g.stage, no_wish(), 0.0)
+        return }
+    // a machine that cannot keep up gets a slower fight, not a stuck one
+    let n = clamp((dt / PIECE).ceil_i32(), 1, 4)
+    let h = min(dt / n.to_f32(), PIECE)
+    let mut count = 0
+    let mut sum = 0.0
+    for i in 0..n { let mut v = w
+        // what was pressed counts once
+        if i > 0 { v = no_wish()
+            v.go = w.go
+            v.yaw = w.yaw
+            v.pitch = w.pitch
+            v.run = w.run }
+        fight(mut g.sim, mut g.stage, v, h)
+        watch(mut g.board.count, g.stage, h)
+        sum += g.stage.dt
+        for k in 0..g.stage.event_count { if count < EVENTS { g.news[count.to_usize()] = g.stage.events[k.to_usize()]
+                count += 1 } } }
+    g.stage.dt = sum
+    g.stage.event_count = count
+    for k in 0usize..count.to_usize() { g.stage.events[k] = g.news[k] } }
+/// The fight is over: what it came to, and whether that is the best so far.
+fn finish(mut g: Game, mut l: Link) { let t = g.board.count.tally
+    let b = g.board.best
+    let first = b.out == 0
+    let better = if t.won != b.won { t.won } else if t.won { t.time < b.time } else { t.out > b.out }
+    let mut fresh = 0
+    if better && t.won && !first { fresh = fresh | 1 }
+    if better && !t.won && !first { fresh = fresh | 2 }
+    if t.throw_ > b.throw_ && !first { fresh = fresh | 4 }
+    if t.combo > b.combo && !first { fresh = fresh | 8 }
+    if t.hit > b.hit && !first { fresh = fresh | 16 }
+    g.board.fresh = fresh
+    g.board.tally = t
+    let mut n = if better || first { t } else { b }
+    n.throw_ = max(t.throw_, b.throw_)
+    n.combo = max(t.combo, b.combo)
+    n.hit = max(t.hit, b.hit)
+    g.board.best = n
+    keep(g.store, mut l, g.board)
+    go_to(mut g, SCREEN_END)
+    free_mouse(mut g.hands, mut l) }
+fn shake_pad(mut g: Game, mut l: Link, dt: f32) { g.stir -= dt
+    let mut hard = 0.0
+    for i in 0..g.stage.event_count { let e = g.stage.events[i.to_usize()]
+        hard = max(hard, match e.kind { E_SLAM => 1.0, E_LAND => 1.0, E_ROAR => 0.7, E_HIT => 0.25 + 0.4 * e.power, E_PUNCH => 0.3, E_BREAK => 0.5, E_BEAT => 0.35, _ => 0.0 }) }
+    if hard > 0.0 && (g.stir <= 0.0 || hard > 0.9) && g.board.tuning.shake > 0 { rumble(g.hands, mut l, hard)
+        g.stir = 0.09 } }
+/// What the score board has to know.
+fn write_board(mut g: Game, dt: f32) {
+    g.board.since += dt
+    g.board.time += dt
+    g.board.dt = dt
+    g.board.hand = if g.asked.hand >= 0 { g.asked.hand } else { g.hands.hand }
+    g.board.at = g.eye.at
+    g.board.yaw = g.eye.yaw
+    g.board.side = atan2(sine(g.eye.fov * 0.5) / cosine(g.eye.fov * 0.5) * g.board.wide / g.board.tall, 1.0)
+    g.board.stick = g.hands.stick
+    g.board.stick_on = g.hands.stick_on
+    g.board.pressed = g.hands.pressed
+    g.board.stands = g.camera.stands
+    g.board.curtain = g.curtain }

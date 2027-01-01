@@ -6,7 +6,8 @@ use crate.face.*
 
 pub const ROOM: i32 = 1400
 const WORDS: i32 = 22400        // ROOM * 16
-pub struct Ink { pub out: [f32; 22400], pub n: i32, pub face: Face, line: [i32; 96], letters: i32 }
+/// `fade` weakens whatever is written from now on; `open_hud` and the screens set it.
+pub struct Ink { pub out: [f32; 22400], pub n: i32, pub fade: f32, pub face: Face, line: [i32; 96], letters: i32 }
 
 // colours, as painted
 pub fn bone() -> vec3 { vec3(0.965, 0.935, 0.875) }
@@ -20,7 +21,7 @@ pub fn night() -> vec3 { vec3(0.030, 0.036, 0.028) }
 /// height), slant, turn, width of the dark rim around it in pixels and how dark, light from above, and where it is held: 0 left end, 0.5 middle, 1 right end.
 @copy pub struct Look { pub size: f32, pub air: f32, pub fat: f32, pub color: vec3, pub alpha: f32, pub slant: f32, pub turn: f32, pub rim: f32, pub dark: f32, pub shine: f32, pub hold: f32 }
 /// Large words.
-pub fn loud(size: f32, color: vec3, hold: f32) -> Look { Look { size: size, air: 0.0, fat: 0.0, color: color, alpha: 1.0, slant: 0.0, turn: 0.0, rim: max(size * 0.16, 5.0), dark: 0.42, shine: 0.35, hold: hold } }
+pub fn loud(size: f32, color: vec3, hold: f32) -> Look { Look { size: size, air: 0.0, fat: 0.0, color: color, alpha: 1.0, slant: 0.0, turn: 0.0, rim: max(size * 0.16, 5.0), dark: 0.42, shine: 0.25, hold: hold } }
 /// Small words: thinner letters with more air.
 pub fn calm(size: f32, color: vec3, hold: f32) -> Look { Look { size: size, air: 11.0, fat: -2.6, color: color, alpha: 1.0, slant: 0.0, turn: 0.0, rim: max(size * 0.55, 4.0), dark: 0.50, shine: 0.0, hold: hold } }
 
@@ -30,9 +31,10 @@ fn close_up(a: i32, b: i32) -> f32 { match a * 256 + b {
 
 impl Ink {
     pub fn push(mut self, at: vec2, half: vec2, b: vec4, color: vec3, alpha: f32, d: vec4) {
-        if self.n >= ROOM || alpha <= 0.002 { return }
+        let a = alpha * self.fade
+        if self.n >= ROOM || a <= 0.002 { return }
         let o = (self.n * 16).to_usize()
-        let v = [at.x, at.y, half.x, half.y, b.x, b.y, b.z, b.w, color.x, color.y, color.z, alpha, d.x, d.y, d.z, d.w]
+        let v = [at.x, at.y, half.x, half.y, b.x, b.y, b.z, b.w, color.x, color.y, color.z, a, d.x, d.y, d.z, d.w]
         for i in 0usize..16usize { self.out[o + i] = v[i] }
         self.n += 1 }
 

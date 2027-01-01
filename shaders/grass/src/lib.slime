@@ -257,7 +257,7 @@ pub fn stalk(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let pixel = max(away, 1.0) * f.up.w * 2.0 * f.size.w
     let head = row > 2.5
     let side = across(way, to, away, 0.8)
-    let off = vec3(side.x, 0.0, side.y) * (u * (if head { max(long * 0.25, pixel * 2.0) } else { max(0.0012 * sat(tall * 60.0), pixel * 0.42 * sat(tall * 60.0)) }))
+    let off = vec3(side.x, 0.0, side.y) * (u * (if head { max(long * 0.31, pixel * 2.0) } else { max(0.0011 * sat(tall * 60.0), pixel * 0.31 * sat(tall * 60.0)) }))
     let up_ = top * (long * high / max(sqrt(dot(top, top)), 0.001))
     let at = at_ + off + up_
     let front = vec3(0.0 - side.y, 0.0, side.x)
@@ -266,7 +266,9 @@ pub fn stalk(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let column = kind - floor(kind * 0.25) * 4.0
     let flip = if v.ink.z * 8.0 - floor(v.ink.z * 8.0) > 0.5 { u } else { 0.0 - u }
     let spot = if head { vec2(0.5 + flip * 0.46, 0.004 + high * 0.488) } else { vec2(0.5, 0.004) }
-    let sere = 0.75 + 0.50 * own
-    Tuft { clip: f.view * vec4(at, 1.0), at: at, n: unit(facing * 0.5 + vec3(0.0, 0.6, 0.0) + vec3(side.x, 0.0, side.y) * (u * 0.3)), ink: vec3(sere, sere * (0.94 + 0.10 * v.ink.y), sere * 0.95) * (0.45 + 0.55 * max(t, high)), low: 0.45 + 0.55 * t,
+    let sere = 0.62 + 0.46 * own
+    // green at the foot, straw at the top
+    let young = vec3(0.50, 0.78, 0.42) + vec3(0.50, 0.22, 0.58) * sat(t * 1.1 - 0.35 + 0.6 * own)
+    Tuft { clip: f.view * vec4(at, 1.0), at: at, n: unit(facing * 0.5 + vec3(0.0, 0.6, 0.0) + vec3(side.x, 0.0, side.y) * (u * 0.3)), ink: vec3(sere, sere * (0.94 + 0.10 * v.ink.y), sere * 0.95) * young * (0.45 + 0.55 * max(t, high)), low: 0.45 + 0.55 * t,
         uv: (vec2(2.0, 4.0) + vec2((column + spot.x) * 0.25, floor(kind * 0.25) * 0.5 + spot.y)) * vec2(0.25, 0.125),
-        now: screen_of(f.still, at), was: screen_of(f.before, was_ + off + past * (long * high / max(sqrt(dot(past, past)), 0.001))), stem: if head { 0.5 } else { 1.0 } } }
+        now: screen_of(f.still, at), was: screen_of(f.before, was_ + off + past * (long * high / max(sqrt(dot(past, past)), 0.001))), stem: if head { 0.25 } else { 1.0 } } }

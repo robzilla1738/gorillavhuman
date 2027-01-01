@@ -39,8 +39,8 @@ impl Grove {
             far[i] = LONG[i].to_f32() + 11.0 * wave(u) }
         for k in 0usize..TICK {
             let y = self.at & 32767usize
-            self.yard_l[y] = b.out_l[k]
-            self.yard_r[y] = b.out_r[k]
+            self.yard_l[y] = tidy(b.out_l[k])
+            self.yard_r[y] = tidy(b.out_r[k])
             let mut sl = 0.0
             let mut sr = 0.0
             if self.trees > 0.0 { for t in 0usize..7usize { let j = (self.at + YARD - TREES[t * 3usize].trunc_i32().to_usize()) & 32767usize

@@ -344,7 +344,7 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     if done >= 0 { o.learnt = o.learnt | (1 << done.to_u32())
         if done == o.hint && o.hint_since < 3.3 { o.hint_since = 3.3 } }
     let t = o.hint_since
-    if (o.hint < 0 || t > 4.1) && o.ask == 0 && s.over == 0 { o.hint = -1
+    if (o.hint < 0 || t > 4.1) && o.ask == 0 && s.over == 0 && s.standing > 10 { o.hint = -1
         for i in 0..HINTS { let bit = 1 << i.to_u32()
             if o.hint >= 0 || (o.learnt | o.hinted) & bit != 0 || o.age < 0.6 + i.to_f32() * 3.7 { continue }
             o.hint = i
@@ -371,7 +371,7 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     // where thumbs cover the lower corners or his strength leaves no room beside it the hint stands high above him, as long as no greater word does
     let above = p.narrow || p.thumbs || p.edge + lead + gap + wide > p.w * 0.5 - (if p.low { 140.0 } else { 215.0 }) * u
     if above && !p.narrow && (b.count.feat != F_NONE && b.count.since < 1.5 || o.deed != W_NONE && o.deed_since < 3.6) { return }
-    let y = if p.narrow { UNDER_BAR * u } else if above { p.h * ABOVE } else { side_line(p) }
+    let y = if p.narrow { UNDER_BAR * u } else if above { max(p.h * ABOVE, 120.0 * u) } else { side_line(p) }
     let x = if above { p.w * 0.5 - (wide + lead + gap) * 0.5 } else { p.edge }
     let _ = hint_sign(mut k, b, sign, x, y, high, a)
     let _ = k.text(what, x + lead + gap, y, c)

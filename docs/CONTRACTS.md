@@ -36,6 +36,7 @@ Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfo
 
 - **With bones** (people, gorilla): `a.x` first line in the bone texture (gorilla 0, man k: 2 + 2k), `a.y` the man's number (-1 gorilla), `a.z` part (0 body, 1 head), `a.w` his seed 0..1;
   `b`: pattern 0..1, grit (sweat), fear, health; `c`: shoes, extra colour, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float.
+  The gorilla: `a.w` which shell 0..1, `b`: metres along the hair, share of the wind, how far hair stands up; `c`: dirt, flash, rage, health.
 - **Without bones**: `a.x = -1`, `b` place and size, `c` turn, `d` and `a.yzw` free.
 
 Slot of a colour in `mat.w` for cloth, denim, leather, rubber (`.sheer(k)`): 0 as painted, 0.4 top, 0.6 bottom, 0.8 shoes, 1.0 extra. Paint such parts near white so the colour can multiply.

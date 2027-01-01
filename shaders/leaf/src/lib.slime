@@ -31,7 +31,7 @@ fn moved(f: Frame, v: Stem, trod: texture2d<f32>, soft: sampler, blown: f32) -> 
     let mut at = turned(v.c, v.p) * v.b.w + v.b.xyz
     if v.comb.w <= 0.004 { return at }
     let sway = v.comb.w * v.d.w * f.wind.z
-    let push = gust(at.xz, blown, f.wind.xy, v.a.z)
+    let push = gust(at.xz, blown, f.wind.xy, v.a.z) + (blasted(at.xz, f.blast[0]) + blasted(at.xz, f.blast[1])) * 1.6
     let quick = sin(blown * 4.1 + v.a.z * 40.0 + v.p.x * 5.0 + v.p.y * 3.0) * 0.5 + sin(blown * 6.7 + v.p.z * 7.0 + v.p.y * 4.0) * 0.5
     at = at + vec3(push.x, (0.0 - abs(push.x) - abs(push.y)) * 0.25, push.y) * sway
     // leaves flutter; a round stalk would only swell

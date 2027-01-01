@@ -1,0 +1,78 @@
+//! Clouds of dust, breath and mist. Eight small clouds are worked out once in space, with the light that reaches them from six sides, and kept as two
+//! pictures: so a cloud can be lit from wherever the sun stands, and turned.
+use common.*
+
+@copy
+pub struct Six { @location(0) pub a: vec4, @location(1) pub b: vec4 }
+/// The cells of the sheet: 4 across, 2 up. 0..3 round and billowing, 4 and 5 torn and flat, 6 and 7 earth flung up in tongues.
+pub const ACROSS: f32 = 4.0
+pub const UP: f32 = 2.0
+
+fn puffed(p: vec3) -> f32 { 1.0 - abs(value3(p) * 2.0 - 1.0) }
+/// How thick cloud `k` is at `p`, which runs from -1 to 1. `fine`: with all its curls, else only its shape, which is enough for shade.
+fn thick_at(p: vec3, k: f32, fine: bool) -> f32 {
+    let s = vec3(k * 7.3, k * 3.1, k * 5.7)
+    if k > 5.5 {
+        // tongues that spread upward from a narrow foot
+        let y = p.y * 0.5 + 0.5
+        let r = sqrt(p.x * p.x + p.z * p.z)
+        let a = atan2(p.x, p.z + 0.0001)
+        let long = 0.45 + 0.60 * value3(vec3(sin(a) * 2.3, cos(a) * 2.3, r * 1.3) + s)
+        let cone = 0.16 + 0.80 * pow(max(y, 0.0), 0.8)
+        let body = (1.0 - r / cone) * 1.5 * ramp(0.0, 0.06, y) * ramp(long, long - 0.45, y + r * 0.25)
+        if !fine { return sat(body) }
+        let g = value3(vec3(p.x * 6.0, p.y * 3.0, p.z * 6.0) + s) * 0.6 + value3(vec3(p.x * 15.0, p.y * 7.0, p.z * 15.0) + s) * 0.4
+        return sat(body + (g - 0.56) * 2.1) * ramp(1.0, 0.85, max(abs(p.x), abs(p.y))) }
+    let flat = if k > 3.5 { vec3(1.0, 1.9, 1.0) } else { vec3(1.0, 1.06, 1.0) }
+    let q = p * flat
+    let r = sqrt(dot(q, q))
+    let low = puffed(q * 1.35 + s)
+    let body = (0.86 - r) * 1.9 + (low - 0.52) * 1.25
+    if !fine { return sat(body) }
+    let curl = puffed(q * 3.1 + s + vec3(low)) * 0.55 + puffed(q * 6.7 + s * 2.0) * 0.28 + value3(q * 14.0 + s) * 0.17
+    sat(body + (curl - 0.55) * (if k > 3.5 { 2.3 } else { 1.5 })) * ramp(1.0, 0.80, r) }
+/// Looks through one cloud from the front. a: light from the right, from above, from the front, and how much the cloud covers. b: from the left,
+/// from below, from behind, and how deep its thick part lies.
+pub fn worked_out(uv: vec2) -> Six {
+    let c = vec2(floor(uv.x * ACROSS), floor(uv.y * UP))
+    let k = c.x + c.y * ACROSS
+    let q = (vec2(uv.x * ACROSS, uv.y * UP) - c) * 2.0 - vec2(1.0)
+    let steps = 18
+    let long = 2.0 / 18.0
+    let dense = if k > 5.5 { 6.0 } else if k > 3.5 { 2.6 } else { 4.2 }
+    let mut left = 1.0
+    let mut so_far = 0.0
+    let mut one = vec3(0.0)
+    let mut two = vec3(0.0)
+    let mut deep = 0.0
+    for i in 0..steps { let p = vec3(q.x, q.y, 1.0 - (i.to_f32() + 0.5) * long)
+        let d = thick_at(p, k, true) * dense
+        if d <= 0.001 { continue }
+        let take = 1.0 - exp(0.0 - d * long)
+        // what stands between this spot and each side
+        let mut r = 0.0
+        let mut l = 0.0
+        let mut t = 0.0
+        let mut b = 0.0
+        for j in 0..3 { let e = 0.10 + j.to_f32() * 0.24
+            let w = if j == 0 { 0.17 } else { 0.24 }
+            r = r + thick_at(p + vec3(e, 0.0, 0.0), k, false) * w
+            l = l + thick_at(p - vec3(e, 0.0, 0.0), k, false) * w
+            t = t + thick_at(p + vec3(0.0, e, 0.0), k, false) * w
+            b = b + thick_at(p - vec3(0.0, e, 0.0), k, false) * w }
+        so_far = so_far + d * long
+        let part = take * left
+        let s = dense * 0.85
+        one = one + vec3(exp(0.0 - r * s), exp(0.0 - t * s), exp(0.0 - so_far * 0.75)) * part
+        two = two + vec3(exp(0.0 - l * s), exp(0.0 - b * s), exp(so_far * 0.75)) * part
+        deep = deep + p.z * part
+        left = left * (1.0 - take) }
+    let all = 1.0 - left
+    let k2 = 1.0 / max(all, 0.0001)
+    Six { a: vec4(one * k2, all), b: vec4(two.xy * k2, two.z * k2 * exp(0.0 - so_far * 0.75), deep * k2 * 0.5 + 0.5) } }
+/// How much light comes off it if it comes from `l` (x right, y up, z toward the eye).
+pub fn from_side(a: vec4, b: vec4, l: vec3) -> f32 {
+    let x = if l.x > 0.0 { a.x } else { b.x }
+    let y = if l.y > 0.0 { a.y } else { b.y }
+    let z = if l.z > 0.0 { a.z } else { b.z }
+    x * l.x * l.x + y * l.y * l.y + z * l.z * l.z }

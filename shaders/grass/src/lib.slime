@@ -20,7 +20,7 @@ pub struct Blade {
 struct Stalk { root: vec3, tall: f32, lean: vec2, wide: f32 }
 /// A spot of a blade `t` along it, as the wind had it at `blown`.
 fn along(f: Frame, s: Stalk, t: f32, own: f32, blown: f32) -> vec3 {
-    let push = gust(s.root.xz, blown, f.wind.xy, own) * f.wind.z
+    let push = gust(s.root.xz, blown, f.wind.xy, own) * f.wind.z + blasted(s.root.xz, f.blast[0]) + blasted(s.root.xz, f.blast[1])
     let l = s.lean + push * 0.55
     let far_ = sqrt(dot(l, l))
     let k = l * (1.0 / (1.0 + 0.5 * far_))

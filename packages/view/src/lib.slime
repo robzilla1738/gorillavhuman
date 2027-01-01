@@ -44,10 +44,14 @@ pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
     open_post(mut v.post, mut l, mut d, pack)
     open_fx(mut v.fx, mut l, mut d, pack)
 }
+/// The air goes on by `dt` without a picture: for a fight that is run ahead.
+pub fn let_by(mut v: View, s: Stage, dt: f32) { live_fx(mut v.fx, s, dt) }
 /// Draws one frame into the canvas, which is `wide` by `tall` pixels. `dt` is how much time of the fight went by.
 pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, wide: i32, tall: i32, dt: f32) {
     d.frame()
     d.size(mut l, wide, tall)
+    live_fx(mut v.fx, s, dt)
+    v.frame.blast = blasts(v.fx)
     let choice = v.steps.choose(v.pace, v.asked, wide, tall)
     v.quality = choice.x.trunc_i32()
     v.scale = choice.y
@@ -75,7 +79,7 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     d.tap(mut l, SLOT_BONES, TEX_BONES)
     gather_land(mut v.land, mut l, mut d, s, v.frame, v.lights, v.quality)
     gather_zoo(mut v.zoo, mut l, mut d, s, v.frame, v.lights)
-    gather_fx(mut v.fx, mut l, mut d, s, v.frame, v.lights, dt)
+    gather_fx(mut v.fx, mut l, mut d, v.frame, v.quality)
     // ---- shadow maps. The third stands still and holds the whole forest: weaker cards draw it only every second or third frame
     let half_ = v.frame.sheet / 2
     v.far_shade -= 1
@@ -103,6 +107,6 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     draw_land(v.land, mut l, mut d, v.frame, PASS_MAIN)
     draw_sky(v.sky, mut l, mut d)
     post_light(mut v.post, mut l, mut d, v.frame, v.lights, v.quality)
-    draw_fx(v.fx, mut l, mut d)
+    draw_fx(v.fx, mut l, mut d, v.quality)
     post_finish(mut v.post, mut l, mut d, v.frame, v.lights, v.quality, e.blur, if v.pace > 0.0 { v.pace } else { 0.0166667 })
 }

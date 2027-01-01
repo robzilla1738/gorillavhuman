@@ -46,3 +46,13 @@ pub fn gust(p: vec2, blown: f32, way: vec2, own: f32) -> vec2 {
     let small = sin(along * 1.9 - blown * 2.9 + over * 0.8 + own * 2.0)
     let push = 0.16 + wave * wave * 0.62 + small * 0.10 * (0.4 + wave)
     way * push + vec2(way.y, 0.0 - way.x) * (0.14 * sin(blown * 2.3 + own * 6.3 + over * 1.1) * (0.3 + wave)) }
+
+/// What pressed air does to something that stands at `p`, as a push along the ground: a front that runs outward from a blow, and the pull that follows it.
+/// `b` is one of `Frame.blast`.
+pub fn blasted(p: vec2, b: vec4) -> vec2 { if b.w <= 0.0 { return vec2(0.0) }
+    let d = p - b.xy
+    let r = sqrt(dot(d, d))
+    let x = r - b.z
+    let front = exp(0.0 - x * x * (if x > 0.0 { 2.6 } else { 0.55 }))
+    let after = exp(0.0 - (x + 2.4) * (x + 2.4) * 0.8)
+    d * ((front - after * 0.45) * b.w * clamp(r * 2.0, 0.0, 1.0) / max(r, 0.1)) }

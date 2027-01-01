@@ -4,6 +4,7 @@
 use common.*
 mod making
 use making.*
+pub use making.{laid}
 
 @gpu(vertex)
 pub fn whole(@builtin(vertex_index) i: u32) -> Screen { sheet(i) }

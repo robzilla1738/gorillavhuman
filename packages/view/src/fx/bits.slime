@@ -1,0 +1,175 @@
+//! Solid bits that fly: blades of grass, leaves, clods, and what is left of broken things. They fall, tumble, bounce, lie and sink away.
+//! Each kind has its own row of places; a new one takes the place of the oldest.
+use kit.*
+use glass.*
+use stage.*
+use crate.frame.{Frame, in_sight}
+use crate.fx.numbers.*
+
+pub const GREENS: i32 = 1100
+pub const CLODS: i32 = 420
+pub const HARDS: i32 = 96
+/// `wide` is half the width of a blade or how flat a clod is, `leaf` 0 a blade .. 1 a leaf (of a clod: 1 if grass still sits on it; of hard things: which model),
+/// `calm` how long it has lain, `on` the clod it grows from plus 1, at `seat`.
+@copy pub struct Bit { pub at: vec3, pub v: vec3, pub turn: vec4, pub spin: vec3, pub size: f32, pub wide: f32, pub leaf: f32, pub curl: f32, pub ink: f32, pub own: f32,
+    pub age: f32, pub life: f32, pub calm: f32, pub on: i32, pub seat: vec3, pub step: vec3, pub old: vec4 }
+pub struct Bits { pub green: [Bit; 1100], pub clod: [Bit; 420], pub hard: [Bit; 96], pub next: [i32; 3], first: [i32; 8], count: [i32; 8] }
+pub fn bit(at: vec3, v: vec3, size: f32, ink: f32, life: f32, mut d: Dice) -> Bit {
+    Bit { at: at, v: v, turn: qnorm(vec4(d.span(-1.0, 1.0), d.span(-1.0, 1.0), d.span(-1.0, 1.0), d.span(0.1, 1.0))), spin: vec3(d.span(-9.0, 9.0), d.span(-9.0, 9.0), d.span(-9.0, 9.0)), size: size, wide: 0.0, leaf: 0.0, curl: 0.0,
+        ink: ink, own: d.unit(), age: 0.0, life: life, calm: 0.0, on: 0, seat: vec3(0.0), step: vec3(0.0), old: vec4(0.0, 0.0, 0.0, 1.0) } }
+impl Bits {
+    pub fn add_green(mut self, b: Bit) { self.green[self.next[0].to_usize()] = b
+        self.next[0] = (self.next[0] + 1) % GREENS }
+    /// Which place it got.
+    pub fn add_clod(mut self, b: Bit) -> i32 { let i = self.next[1]
+        // what grew from the old one is left alone
+        if self.clod[i.to_usize()].leaf > 0.5 { for k in 0usize..GREENS.to_usize() { if self.green[k].on == i + 1 { self.green[k].on = 0 } } }
+        self.clod[i.to_usize()] = b
+        self.next[1] = (i + 1) % CLODS
+        i }
+    pub fn add_hard(mut self, b: Bit) { self.hard[self.next[2].to_usize()] = b
+        self.next[2] = (self.next[2] + 1) % HARDS }
+}
+fn len3(v: vec3) -> f32 { sqrt(dot3(v, v)) }
+fn spun(q: vec4, w: vec3, dt: f32) -> vec4 { qnorm(qmul(vec4(w * (dt * 0.5), 1.0), q)) }
+/// What pressed air does to a light thing near the ground.
+fn swept(f: [vec4; 2], p: vec3, high: f32) -> vec2 { if high > 1.6 { return vec2(0.0) }
+    let q = vec2(p.x, p.z)
+    let mut v = vec2(0.0)
+    for i in 0usize..2usize { let b = f[i]
+        if b.w <= 0.0 { continue }
+        let d = q - b.xy
+        let r = len2(d)
+        let x = abs(r - b.z)
+        if x < 1.1 && r > 0.05 { v = v + d * ((1.1 - x) * b.w * 9.0 / r) } }
+    v * (1.0 - high / 1.6) }
+/// Everything moves on by `dt`. `wind`: how the air goes, in metres a second. `blast` as in `Frame`. Tells of clods that come down hard in `down`: where, how large; returns how many.
+pub fn move_bits(mut g: Bits, blast: [vec4; 2], wind: vec2, dt: f32, mut down: [vec4; 8]) -> i32 {
+    let mut fell = 0
+    for i in 0usize..CLODS.to_usize() { let mut b = g.clod[i]
+        if b.size <= 0.0 { continue }
+        b.age += dt
+        if b.age > b.life { g.clod[i].size = 0.0
+            continue }
+        let from = b.at
+        if b.calm <= 0.0 { b.v = b.v * (1.0 - chase(0.35, dt))
+            b.v.y -= 9.8 * dt
+            b.at = b.at + b.v * dt
+            b.turn = spun(b.turn, b.spin, dt)
+            if b.at.y < 0.8 { let low = ground(b.at.x, b.at.z) + b.size * 0.24
+                if b.at.y < low && b.v.y < 0.0 { b.at.y = low
+                    let hard = 0.0 - b.v.y
+                    if hard > 3.0 && b.size > 0.07 && fell < 8 { down[fell.to_usize()] = vec4(b.at, b.size)
+                        fell += 1 }
+                    if b.leaf < 0.5 && hard > 4.0 { b.size = b.size * 0.84 }
+                    b.v = vec3(b.v.x * 0.55, hard * (if hard > 1.2 { 0.24 } else { 0.0 }), b.v.z * 0.55)
+                    // it rolls the way it goes
+                    b.spin = vec3(b.v.z, 0.0, 0.0 - b.v.x) * (1.6 / max(b.size, 0.03)) * 0.5
+                    if len3(b.v) < 0.55 { b.calm = 0.001 } } } } else { b.calm += dt
+            // under feet it sinks away
+            if b.life - b.age < 0.8 { b.at.y -= b.size * 0.6 * dt } }
+        b.step = b.at - from
+        g.clod[i] = b }
+    for i in 0usize..GREENS.to_usize() { let mut b = g.green[i]
+        if b.size <= 0.0 { continue }
+        b.age += dt
+        if b.age > b.life { g.green[i].size = 0.0
+            continue }
+        let from = b.at
+        if b.on > 0 { let c = g.clod[(b.on - 1).to_usize()]
+            b.at = c.at + qrot(c.turn, b.seat * c.size)
+            b.step = c.step
+            if c.size <= 0.0 { b.size = 0.0 }
+            g.green[i] = b
+            continue }
+        let low = if b.at.y < 1.9 { ground(b.at.x, b.at.z) } else { -0.5 }
+        let high = b.at.y - low
+        let air = swept(blast, b.at, high)
+        let gone = abs(air.x) + abs(air.y)
+        if b.calm > 0.0 { b.calm += dt
+            if gone > 1.6 { b.calm = 0.0
+                b.v = vec3(air.x * 0.5, gone * (0.25 + 0.35 * b.own), air.y * 0.5)
+                b.spin = vec3(air.y, b.own * 8.0 - 4.0, 0.0 - air.x) * 2.5 } } else {
+            // a leaf sails, a blade falls
+            let grip = blend(3.4, 7.0, b.leaf) * (0.8 + 0.4 * b.own)
+            let k = chase(grip, dt)
+            let sink = 9.8 / grip
+            let sway = if b.leaf > 0.3 { 0.9 } else { 0.3 }
+            let want = vec3(wind.x + air.x + sine(b.age * (3.1 + b.own * 2.0) + b.own * 40.0) * sway, 0.0 - sink * (0.75 + 0.25 * sine(b.age * 6.0 + b.own * 20.0)) + gone * 0.25, wind.y + air.y + cosine(b.age * (2.7 + b.own * 2.3) + b.own * 17.0) * sway)
+            b.v = b.v + (want - b.v) * k
+            b.at = b.at + b.v * dt
+            b.spin = b.spin * (1.0 - chase(0.8, dt)) + vec3(sine(b.age * 5.0 + b.own * 9.0), b.own - 0.5, cosine(b.age * 4.3 + b.own * 31.0)) * ((2.0 + 7.0 * b.leaf) * dt)
+            b.turn = spun(b.turn, b.spin, dt)
+            if high < 0.045 && b.v.y < 0.0 { b.at.y = low + 0.02 + 0.045 * b.own
+                b.calm = 0.001
+                b.v = vec3(0.0) } }
+        if b.calm > 0.0 && b.calm < 0.4 { // it comes to lie flat
+            let flat = qmul(arc(qrot(b.turn, vec3(0.0, 1.0, 0.0)), dir3(vec3(b.own - 0.5, 1.6, 0.35 - b.own * 0.6))), b.turn)
+            b.turn = qmix(b.turn, flat, chase(12.0, dt)) }
+        b.step = b.at - from
+        g.green[i] = b }
+    for i in 0usize..HARDS.to_usize() { let mut b = g.hard[i]
+        if b.size <= 0.0 { continue }
+        b.age += dt
+        if b.age > b.life { g.hard[i].size = 0.0
+            continue }
+        let from = b.at
+        b.old = b.turn
+        if b.calm <= 0.0 { b.v.y -= 9.8 * dt
+            b.at = b.at + b.v * dt
+            b.turn = spun(b.turn, b.spin, dt)
+            if b.at.y < 1.0 { // a long thing touches with its end first
+                let end = qrot(b.turn, vec3(1.0, 0.0, 0.0))
+                let half = (if b.leaf == 0.0 { 0.30 } else if b.leaf == 1.0 { 0.16 } else if b.leaf == 2.0 { 0.06 } else { 0.32 }) * b.size
+                let low = ground(b.at.x, b.at.z) + 0.02 + abs(end.y) * half + (if b.leaf == 2.0 { 0.05 * b.size } else { 0.0 })
+                if b.at.y < low && b.v.y < 0.0 { b.at.y = low
+                    let hard = 0.0 - b.v.y
+                    b.v = vec3(b.v.x * 0.6, hard * (if hard > 1.0 { 0.32 } else { 0.0 }), b.v.z * 0.6)
+                    let side = if end.y > 0.0 { -1.0 } else { 1.0 }
+                    // its high end is thrown over
+                    b.spin = b.spin * 0.5 + cross3(end * side, vec3(0.0, 1.0, 0.0)) * (min(hard, 5.0) * 1.1)
+                    if hard < 0.9 && abs(end.y) < 0.25 { b.calm = 0.001
+                        b.v = vec3(0.0) } else if hard < 0.9 { b.spin = cross3(end, vec3(0.0, 1.0, 0.0)) * (if end.y > 0.0 { -3.0 } else { 3.0 }) } } } } else { b.calm += dt
+            if b.life - b.age < 0.8 { b.at.y -= 0.10 * dt } }
+        b.step = b.at - from
+        g.hard[i] = b }
+    fell }
+
+// ---------------------------------------------------------------- to the card
+fn sixteen(mut l: Link, a: vec4, b: vec4, c: vec4, d: vec4) { for v in [a, b, c, d] { l.put(v.x.to_bits())
+        l.put(v.y.to_bits())
+        l.put(v.z.to_bits())
+        l.put(v.w.to_bits()) } }
+pub fn send_four(mut l: Link, a: vec4, b: vec4, c: vec4, d: vec4) { sixteen(mut l, a, b, c, d) }
+fn shrink(b: Bit) -> f32 { b.size * min(min(b.age * 30.0, 1.0), sat((b.life - b.age) * 1.6)) }
+/// How many will be drawn of each kind: what cannot be seen is left out. Runs: 0 greens, 1 clods, 2..5 the models.
+pub fn count_bits(mut g: Bits, f: Frame) -> i32 { let mut n = 0
+    g.first[0] = 0
+    for i in 0usize..GREENS.to_usize() { let b = g.green[i]
+        if b.size > 0.0 && in_sight(f, b.at, 0.3) { n += 1 } }
+    g.count[0] = n
+    g.first[1] = n
+    for i in 0usize..CLODS.to_usize() { let b = g.clod[i]
+        if b.size > 0.0 && in_sight(f, b.at, 0.3) { n += 1 } }
+    g.count[1] = n - g.first[1]
+    for k in 0usize..4usize { g.first[k + 2usize] = n
+        for i in 0usize..HARDS.to_usize() { let b = g.hard[i]
+            if b.size > 0.0 && b.leaf == k.to_f32() && in_sight(f, b.at, 0.6) { n += 1 } }
+        g.count[k + 2usize] = n - g.first[k + 2usize] }
+    n }
+/// The same ones in the same order, into the stream that stands open.
+pub fn send_bits(g: Bits, mut l: Link, f: Frame) {
+    for i in 0usize..GREENS.to_usize() { let b = g.green[i]
+        if b.size > 0.0 && in_sight(f, b.at, 0.3) { sixteen(mut l, vec4(b.at, shrink(b)), b.turn, vec4(b.step, b.ink), vec4(b.wide, b.leaf, b.curl, b.own)) } }
+    for i in 0usize..CLODS.to_usize() { let b = g.clod[i]
+        if b.size > 0.0 && in_sight(f, b.at, 0.3) { sixteen(mut l, vec4(b.at, shrink(b)), b.turn, vec4(b.step, b.ink), vec4(0.55 + 0.45 * b.wide, 0.95 - 0.3 * b.wide, b.leaf, b.own)) } }
+    for k in 0usize..4usize { for i in 0usize..HARDS.to_usize() { let b = g.hard[i]
+            if b.size > 0.0 && b.leaf == k.to_f32() && in_sight(f, b.at, 0.6) { let o = if b.old.w < 0.0 { b.old * -1.0 } else { b.old }
+                sixteen(mut l, vec4(-1.0, b.at - b.step), vec4(b.at, shrink(b)), b.turn, vec4(o.xyz, 30.0 + floor(b.own * 60.0) + 0.3)) } } } }
+pub fn draw_solid(g: Bits, mut l: Link, mut d: Device, main: bool, shadow: i32) {
+    d.sprites(mut l, if main { PIPE_GREEN } else { PIPE_GREEN_SHADOW }, 36, STREAM_BITS, g.first[0], g.count[0])
+    d.sprites(mut l, if main { PIPE_CLOD } else { PIPE_CLOD_SHADOW }, 96, STREAM_BITS, g.first[1], g.count[1])
+    for k in 0..4 { let n = g.count[(k + 2).to_usize()]
+        if n <= 0 { continue }
+        if main { for j in 0..8 { d.tap(mut l, 16 + j, TEX_RUIN + j) } }
+        d.draw(mut l, if main { PIPE_RUIN } else { shadow }, MESH_BIT + k, STREAM_BITS, g.first[(k + 2).to_usize()], n) } }

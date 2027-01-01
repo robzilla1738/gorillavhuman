@@ -1,8 +1,12 @@
 //! How bodies hold themselves. The fight says what somebody is doing and for how long; this says how every bone is turned for it.
+//! Nothing is recorded: acts are key poses joined by smooth curves (`ape_keys`, `man_keys`), limbs are bent so that hands and feet meet their
+//! places (`limb`), and what stands on the ground stays there until it is lifted.
 use kit.*
 use bones.*
 use stage.*
+mod limb
 mod ape
+mod ape_keys
 mod man
 pub use ape.*
 pub use man.*

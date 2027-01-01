@@ -24,3 +24,5 @@ pub fn man_move(mut w: ManWalk, a: ManWant, dt: f32, mut local: [vec4; 24]) -> v
 /// How long it takes and when it lands: blows at the gorilla (S_ATTACK), getting up (S_RISE).
 @copy pub struct ManAct { pub long: f32, pub hit: f32 }
 pub fn man_act(doing: i32, variant: i32) -> ManAct { match doing { 3 => ManAct { long: 0.7, hit: 0.3 }, 8 => ManAct { long: 1.3, hit: 0.0 }, _ => ManAct { long: 1.0, hit: 0.0 } } }
+/// A walk that has not begun, for tests and benches.
+pub fn no_man_walk() -> ManWalk { ManWalk { begun: false, phase: 0.0, yaw: 0.0, lean: vec2(0.0) } }

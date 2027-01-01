@@ -3,7 +3,7 @@
 One silverback against a hundred people, in a clearing of a misty rainforest where an old zoo is being swallowed by the trees. Bodies fly, pile up, cling to him and are shaken off.
 Nobody bleeds and nobody dies: people get knocked out.
 
-![The silverback in the clearing](dist/picture.jpg)
+![Fourteen seconds into a fight](dist/picture.jpg)
 
 **To play**, open [`dist/index.html`](dist/index.html) in a browser of 2023 or later with WebGL 2. It is one file and needs no network.
 

@@ -148,6 +148,16 @@ fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4,
     r.shine = 0.03
     r }
 
+/// What stands between the camera and the gorilla thins out, 0..0.9: in the undergrowth at the rim one would see nothing of the fight.
+fn veils(f: Frame, p: vec3) -> f32 { let way = f.hero.xyz - f.eye.xyz
+    let far_ = max(sqrt(dot(way, way)), 0.1)
+    let u = way * (1.0 / far_)
+    let q = p - f.eye.xyz
+    let t = dot(q, u)
+    let off = q - u * t
+    let wide = f.hero.w * clamp(t / far_, 0.15, 1.0)
+    0.9 * ramp(1.15, 0.65, sqrt(dot(off, off)) / max(wide, 0.05)) * ramp(far_ - f.hero.w * 0.7, far_ - f.hero.w * 1.2, t) * ramp(0.0, 0.3, t) * ramp(15.0, 11.0, far_) }
+
 /// Where the sun only grazes a trunk or a stone, its furrows and bumps lie in each other's shade.
 fn grazed(f: Frame, n: vec3) -> f32 { ramp(-0.04, 0.30, dot(unit(n), f.sun.xyz)) }
 
@@ -208,7 +218,7 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
         let l = lit(f, m, v.at, eye, sun_on(f, v.at, shade, tap) * grazed(f, v.n), sky, soft)
         return paint(l.direct, l.soft, m.n, v.now, v.was) }
     let c = cut(la, soft, v.uv, ux, uy, fract(noise * 7.13 + 0.37))
-    if c.w < 0.5 { discard() }
+    if c.w < 0.5 || veils(f, v.at) > fract(noise * 3.7 + 0.11) { discard() }
     let b = lb.sample_grad(soft, v.uv, ux, uy)
     let g0 = unit(cross(px, py))
     let g = g0 * (if dot(g0, eye) >= 0.0 { 1.0 } else { -1.0 })
@@ -219,7 +229,7 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let ink = c.xyz * v.ink.xyz
     let open = v.ink.w * mix(b.w, 1.0, far_ * 0.3)
     // nor does a whole card flash in the sun like one leaf
-    let wax = v.mat.z * (1.0 - 0.9 * ramp(6.0, 20.0, away))
+    let wax = v.mat.z * 0.6 * (1.0 - 0.92 * ramp(3.0, 15.0, away))
     let l = on_leaf(f, ink, n, v.at, eye, b.z * v.mat.w * (1.0 - 0.4 * far_), wax, open, sun_on(f, v.at, shade, tap), sky, soft)
     paint(l.direct, l.soft, n, v.now, v.was) }
 /// Trunks, logs and stones, which have no holes.
@@ -230,8 +240,10 @@ pub fn hard(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let ry = dpdy(v.rest)
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
+    let noise = grain(v.clip.xy, f.jitter.z)
+    if veils(f, v.at) > fract(noise * 3.7 + 0.11) { discard() }
     let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, away, ga, gb, grit, soft)
-    let l = lit(f, m, v.at, to * (1.0 / away), sunlit(f, v.at, unit(v.n), grain(v.clip.xy, f.jitter.z), shade, tap) * grazed(f, v.n), sky, soft)
+    let l = lit(f, m, v.at, to * (1.0 / away), sunlit(f, v.at, unit(v.n), noise, shade, tap) * grazed(f, v.n), sky, soft)
     paint(l.direct, l.soft, m.n, v.now, v.was) }
 
 // ---------------------------------------------------------------- shadows

@@ -49,7 +49,7 @@ pub fn owner(who: i32, size: f32) -> Owner { let a = hash1(who, 11u32)
     how: Manner, own: Owner, loud: f32, stress: f32, high: f32,
     now: [f32; 3], voice: f32, breath: f32, hiss: f32, hiss_at: f32, hiss_q: f32,
     p: f32, turn: f32, size: f32, chaos: f32, tilt: f32, beat: f32, drift: Sway, flutter: Sway, hold: f32, fade: f32,
-    s: [Sieve; 5], h: Sieve, was: f32, top: f32,
+    m1: vec4, m2: vec4, last: Sieve, shaken: f32, h: Sieve, was: f32, top: f32,
     /// How hard it blows just now: a syllable swells and sinks, and the last one runs out of air. Seconds since this sound began, and how long it is.
     flow: f32, since: f32, sound_long: f32,
     /// A strained voice breaks: for how long still, by how much, and how far it has gone there.
@@ -97,7 +97,10 @@ impl Mouth {
         self.crack = 1.0
         self.air = 0.0
         self.h = sieve()
-        for k in 0usize..5usize { self.s[k] = sieve() } }
+        self.shaken = 1.0
+        self.m1 = vec4(0.0)
+        self.m2 = vec4(0.0)
+        self.last = sieve() }
     /// Adds one sound of `long` times its usual length.
     @no_alloc
     pub fn sound(mut self, c: i32, long: f32, stressed: bool) { if self.count >= 40 { return }
@@ -231,38 +234,61 @@ impl Mouth {
         self.was = v1
         // the false folds above rattle along with a strained voice
         let rattle = (48.0 + 34.0 * hash1(self.who, 5u32) + 20.0 * self.flutter.b * 20.0) * PERIOD
+        self.hold += rattle * TICK.to_f32()
+        self.hold = self.hold - floor(self.hold)
+        let k0 = self.shaken
+        let k1 = 1.0 - sat(rough * 0.85) * (0.5 + 0.5 * wave(self.hold))
+        self.shaken = k1
+        // four of the hollows work side by side, each on what the one before it gave a sample ago
+        let na = vec4(n0.a, n1.a, n2.a, n3.a)
+        let nb = vec4(n0.b, n1.b, n2.b, n3.b)
+        let nc = vec4(n0.c, n1.c, n2.c, n3.c)
+        let mut m1 = self.m1
+        let mut m2 = self.m2
+        let mut last = self.last
+        let mut tilt = self.tilt
+        let mut top = self.top
+        let mut p = self.p
+        let mut d = step * self.turn
+        let mut per = 1.0 / d
+        let mut size_ = self.size
+        let wide = 1.0 / open
+        let noise = self.breath * (0.10 + 0.12 * e)
+        let body = 0.20 - 0.08 * ring
         for i in 0usize..TICK {
-            let d = step * self.turn
-            self.p += d
-            if self.p >= 1.0 { self.p -= 1.0
+            let u = i.to_f32() * PART
+            p += d
+            if p >= 1.0 { p -= 1.0
                 let n = white(mut z)
                 self.chaos = clamp((3.42 + 0.56 * sat(rough * 1.6)) * self.chaos * (1.0 - self.chaos), 0.02, 0.98)
-                self.size = 1.0 - rough * 0.75 * self.chaos + 0.05 * n
-                self.turn = 1.0 + rough * 0.12 * (self.chaos - 0.5) + 0.006 * n }
-            self.hold += rattle
-            if self.hold >= 1.0 { self.hold -= 1.0 }
-            let q = self.p / open
-            let puff = (if q < 1.0 { q * (2.0 - 3.0 * q) } else { 0.0 }) + soft_step((self.p - open) / d)
-            let breeze = if q < 1.0 { 0.3 + 2.8 * q * (1.0 - q) } else { 0.3 }
+                size_ = 1.0 - rough * 0.75 * self.chaos + 0.05 * n
+                self.turn = 1.0 + rough * 0.12 * (self.chaos - 0.5) + 0.006 * n
+                d = step * self.turn
+                per = 1.0 / d }
+            let q = p * wide
+            let (up, breeze) = if q < 1.0 { (q * (2.0 - 3.0 * q), 0.3 + 2.8 * q * (1.0 - q)) } else { (0.0, 0.3) }
+            let puff = up + soft_step((p - open) * per)
             let w = white(mut z)
             let v = v0 + dv * i.to_f32()
-            let shaken = 1.0 - sat(rough * 0.85) * (0.5 + 0.5 * wave(self.hold))
-            self.tilt += ((puff * self.size * shaken + w * air * breeze) * v + w * self.breath * (0.10 + 0.12 * e) - self.tilt) * dull
-            let mut y = through(mut self.s[0], self.tilt, n0)
-            y = through(mut self.s[1], y, n1)
-            y = through(mut self.s[2], y, n2)
-            y = through(mut self.s[3], y, n3)
-            y = through(mut self.s[4], y, n4)
+            tilt += ((puff * size_ * (k0 + (k1 - k0) * u) + w * air * breeze) * v + w * noise - tilt) * dull
+            let y4 = na * vec4(tilt, m1.x, m1.y, m1.z) + nb * m1 + nc * m2
+            m2 = m1
+            m1 = y4
+            let y = through(mut last, y4.w, n4)
             // the hollows above the fifth would lift the top
-            self.top += (y - self.top) * 0.27
-            let g = g0 + (g1 - g0) * i.to_f32() * PART
-            x[i] = bend(y * (0.20 - 0.08 * ring) + (y - self.top) * edge * 0.40) * g * 1.7
-            if hissing { x[i] += mid(mut self.h, w, set) * hiss_g * g } }
-        for k in 0usize..5usize { self.s[k].a = tidy(self.s[k].a)
-            self.s[k].b = tidy(self.s[k].b) }
+            top += (y - top) * 0.27
+            x[i] = bend(y * body + (y - top) * edge * 0.40) * (g0 + (g1 - g0) * u) * 1.7 }
+        if hissing { let mut h = self.h
+            for i in 0usize..TICK { x[i] += mid(mut h, white(mut z), set) * hiss_g * (g0 + (g1 - g0) * i.to_f32() * PART) }
+            self.h = h }
+        self.p = p
+        self.size = size_
+        self.m1 = vec4(tidy(m1.x), tidy(m1.y), tidy(m1.z), tidy(m1.w))
+        self.m2 = vec4(tidy(m2.x), tidy(m2.y), tidy(m2.z), tidy(m2.w))
+        self.last = Sieve { a: tidy(last.a), b: tidy(last.b) }
         self.h.a = tidy(self.h.a)
         self.h.b = tidy(self.h.b)
-        self.tilt = tidy(self.tilt)
-        self.top = tidy(self.top)
+        self.tilt = tidy(tilt)
+        self.top = tidy(top)
         more && self.fade > 0.0 }
 }

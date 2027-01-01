@@ -1,0 +1,262 @@
+//! The keepers' truck: when half of them are out it comes through the gate, horn blaring, four keepers in the back, and drives at the gorilla in a
+//! wide curve. It can leap aside, or meet it: then the truck goes over and rolls. Afterwards it lies there and can be thrown once more.
+use kit.*
+use bones.*
+use stage.*
+use crate.state.*
+use crate.touch.*
+use crate.doll.*
+use crate.rules.*
+use crate.hits.*
+use crate.lumps.*
+
+pub const TRUCK: usize = 36        // its lump
+pub const W_TRUCK: usize = 33      // its wall
+const T: usize = 3                 // SITE_TRUCK
+const HIGH: f32 = 0.98             // its middle above the ground
+const LONG: f32 = 2.45
+const WIDE: f32 = 0.98
+const TOP: f32 = 14.5              // metres a second
+const BED: f32 = 0.74              // where they stand
+const HIRED: i32 = 9               // `post` of who rides on it
+// what it is about, its `many`: at him, past him, round again
+const AT_HIM: i32 = 0
+const PAST: i32 = 1
+const ROUND: i32 = 3
+const COMES_AT: i32 = 52           // when so many are left
+
+pub fn begin_truck(mut g: Sim) { g.place[T].at = vec2(0.4, 58.0)
+    g.place[T].angle = PI }
+fn lies(g: Sim, p: vec2) -> f32 { if len2(p) < 62.0 { lie(g, p.x, p.y).x } else { ground(p.x, p.y) } }
+/// How it stands on the ground.
+fn stance(g: Sim) -> vec4 { let p = g.place[T]
+    let d = from_heading(p.angle)
+    let a = p.at + d * 1.6
+    let b = p.at - d * 1.6
+    let c = p.at + vec2(d.y, 0.0 - d.x) * 0.9
+    let e = p.at - vec2(d.y, 0.0 - d.x) * 0.9
+    let pitch = atan2(lies(g, b) - lies(g, a), 3.2)
+    let roll = atan2(lies(g, c) - lies(g, e), 1.8) + p.way.x
+    euler(pitch, p.angle, roll) }
+/// Who hears it coming gets out of its way.
+pub fn from_truck(g: Sim, k: usize) -> vec2 { let p = g.place[T]
+    if p.step != 1 || p.speed < 4.0 { return vec2(0.0) }
+    let d = from_heading(p.angle)
+    let e = g.man[k].pos - p.at
+    let x = dot2(e, d)
+    let y = cross2(d, e)
+    if x < 1.0 || x > 4.0 + p.speed * 0.65 || abs(y) > 2.1 || hash1(k.to_i32(), g.seed + 9u32) > 0.86 { return vec2(0.0) }
+    vec2(0.0 - d.y, d.x) * ((if y > 0.0 { 1.0 } else { -1.0 }) * g.man[k].pace * 1.25) }
+
+/// Each beat. Gives the wall it has run into at full speed, or -1.
+pub fn truck(mut g: Sim, mut s: Stage, dt: f32) -> i32 { let p = g.place[T]
+    let mut into = -1
+    if p.step == 0 { if g.rule.standing <= COMES_AT && g.rule.standing > 12 && g.rule.over == 0 && p.at.y > 50.0 { come(mut g, mut s) }
+        return -1 }
+    if p.step == 1 { into = drive(mut g, mut s, dt) } else if p.step == 2 { g.place[T].speed = near(p.speed, 0.0, dt * 11.0)
+        if p.since > 0.8 && p.many != 2 { g.place[T].many = 2
+            get_off(mut g, mut s) } } else {
+        if p.step == 3 && g.prop[TRUCK].form == F_ASLEEP && p.since > 1.0 { g.place[T].step = 4 }
+        g.place[T].at = vec2(g.body[PROP0 + TRUCK].x.x, g.body[PROP0 + TRUCK].x.z)
+        return -1 }
+    lead_truck(mut g, mut s, dt)
+    into }
+/// Four who stand far off, keepers first, are the ones who bring it.
+fn come(mut g: Sim, mut s: Stage) { g.place[T].step = 1
+    g.place[T].since = 0.0
+    g.place[T].speed = 11.0
+    g.place[T].many = 0
+    g.place[T].next = 0.0
+    g.place[T].way = vec2(0.0)
+    let p = g.place[T].at
+    shape_prop(mut g, TRUCK, P_TRUCK)
+    let at = vec3(p.x, lies(g, p) + HIGH, p.y)
+    let q = stance(g)
+    g.body[PROP0 + TRUCK].x = at
+    g.body[PROP0 + TRUCK].q = q
+    g.prop[TRUCK].form = F_LED
+    s.prop[TRUCK] = Prop { kind: P_TRUCK, at: at, turn: q, size: 1.0, hurt: 0.0 }
+    for i in 0..4 { let mut best = -1
+        let mut worth = 0.0
+        for k in 0usize..MEN { if g.man[k].gone || g.man[k].form != F_LED || g.man[k].plan > A_TAUNT || g.man[k].crew >= 0 || g.man[k].lift > 0.1 || s.man[k].doing == S_RISE { continue }
+            let off = abs(wrap_angle(heading(g.man[k].pos - g.king.pos) - g.king.eye))
+            let v = g.man[k].away + off * 4.0 + flag(kin(k.to_i32()).keeper) * 30.0
+            if g.man[k].away > 6.0 && v > worth { worth = v
+                best = k.to_i32() } }
+        if best < 0 { continue }
+        let k = best.to_usize()
+        g.man[k].plan = A_RIDE
+        g.man[k].post = HIRED
+        g.man[k].side = i.to_f32()
+        g.man[k].fear = 0.0 }
+    lead_truck(mut g, mut s, 0.0166667)
+    s.tell(E_HORN, at, vec3(0.0, 0.0, -1.0), 0.6, SITE_TRUCK) }
+fn get_off(mut g: Sim, mut s: Stage) { let wave = g.rule.wave
+    let d = from_heading(g.place[T].angle)
+    for k in 0usize..MEN { if g.man[k].plan != A_RIDE || g.man[k].post != HIRED { continue }
+        g.man[k].lift = 0.0
+        g.man[k].post = 0
+        let side = if (g.man[k].side.trunc_i32() & 1) == 0 { 1.0 } else { -1.0 }
+        g.man[k].pos = g.man[k].pos + vec2(d.y, 0.0 - d.x) * (side * 1.3)
+        call(mut g, k, wave)
+        cry(mut g, mut s, k, 0.0, 1.0) } }
+
+fn drive(mut g: Sim, mut s: Stage, dt: f32) -> i32 { let p = g.place[T]
+    let f = from_heading(p.angle)
+    let left = vec2(f.y, 0.0 - f.x)
+    let e = g.king.pos - p.at
+    let far_ = len2(e)
+    g.place[T].next = p.next - dt
+    // first through the gate and out to one side, then at it, then past it and round again
+    let mut goal = g.king.pos + g.king.vel * 0.35
+    if p.at.y > 37.0 { goal = vec2(0.0, 33.0) } else if p.since < 3.0 && far_ > 12.0 { let n = e * (1.0 / far_)
+        goal = goal + vec2(n.y, 0.0 - n.x) * (if dot2(vec2(n.y, 0.0 - n.x), p.at) > 0.0 { -8.0 } else { 8.0 }) }
+    if p.many == PAST { goal = p.at + f * 10.0 }
+    if len2(p.at) > 33.0 && dot2(p.at, f) > 0.0 && p.at.y < 36.0 { goal = vec2(0.0) }
+    let to = goal - p.at
+    let off = wrap_angle(heading(to) - p.angle)
+    if p.many == AT_HIM && far_ < 7.5 && abs(off) > 0.8 { g.place[T].many = PAST
+        g.place[T].next = 0.5 }
+    if p.many == PAST && p.next <= 0.0 && far_ > 6.0 { g.place[T].many = ROUND
+        g.place[T].next = 3.2
+        s.tell(E_SKID, vec3(p.at.x, lies(g, p.at) + 0.3, p.at.y), vec3(f.x, 0.0, f.y), 1.0, SITE_TRUCK) }
+    // it comes about with locked wheels, stands for a moment, and looks at him
+    let round_ = p.many == ROUND
+    if round_ && p.next <= 0.0 { g.place[T].many = AT_HIM }
+    let mut steer_ = clamp(off * 2.4, -1.25, 1.25)
+    if round_ { steer_ = clamp(off * 3.0, -2.3, 2.3) * sat(p.speed / 3.0) }
+    // it goes round what stands
+    for w in 0usize..WALLS { let o = g.wall[w]
+        if w == W_TRUCK || o.r <= 0.0 { continue }
+        let c = on_wall(o, p.at + f * 6.0) - p.at
+        let x = dot2(c, f)
+        let y = dot2(c, left)
+        let room = o.r + 1.75
+        if round_ || x < 0.5 || x > 11.0 || abs(y) > room { continue }
+        steer_ = (if y > 0.0 { -1.0 } else { 1.0 }) * 1.9 * ramp(11.0, 4.0, x) + steer_ * 0.2 }
+    let turned = near(p.way.y, steer_, dt * (if round_ { 9.0 } else { 5.5 }))
+    g.place[T].way = vec2(near(p.way.x, turned * p.speed * 0.008, dt * 0.5), turned)
+    g.place[T].speed = near(p.speed, if round_ { 0.0 } else { TOP - 4.0 * abs(turned) }, dt * 7.0)
+    g.place[T].angle = wrap_angle(p.angle + turned * min(p.speed / 9.0 + (if round_ { 0.6 } else { 0.0 }), 1.0) * dt)
+    let v = from_heading(g.place[T].angle - (if round_ { turned * 0.35 } else { 0.0 })) * g.place[T].speed
+    g.place[T].at = p.at + v * dt
+    let nose = p.at + f * LONG
+    let high = lies(g, p.at)
+    let front = vec3(nose.x, high + 0.9, nose.y)
+    let f3 = vec3(f.x, 0.0, f.y)
+    // horn and tyres
+    let beat = (p.since * 1.1).trunc_i32()
+    if beat != ((p.since - dt) * 1.1).trunc_i32() { if (beat % 3) != 2 && far_ < 40.0 { s.tell(E_HORN, front, f3, sat(1.25 - far_ / 32.0), SITE_TRUCK) }
+        if abs(turned) > 0.75 { s.tell(E_SKID, front - f3 * 4.0, f3, sat(p.speed / 14.0), SITE_TRUCK) } }
+    // whoever did not hear it
+    for k in 0usize..MEN { if g.man[k].form != F_LED || g.man[k].plan == A_RIDE { continue }
+        let d = g.man[k].pos - p.at
+        if abs(dot2(d, f)) > LONG + 0.35 || abs(dot2(d, left)) > WIDE + 0.3 { continue }
+        let side = if dot2(d, left) > 0.0 { 1.0 } else { -1.0 }
+        let m = middle(g, k)
+        let dv = f * (p.speed * 0.75) + left * (side * 4.0)
+        let up = g.dice.span(3.0, 5.5)
+        g.man[k].struck = -1
+        blow(mut g, mut s, k, m, vec3(dv.x, up, dv.y), 0.55, C_PROP) }
+    // something that stands stops it
+    for w in 0usize..WALLS { if w == W_TRUCK || g.wall[w].r <= 0.0 || w == 8usize || w == 9usize { continue }
+        if dist(nose, on_wall(g.wall[w], nose)) > g.wall[w].r + 0.55 { continue }
+        s.tell(E_ROLL, front, f3, 0.5 + 0.5 * sat(p.speed / 12.0), SITE_TRUCK)
+        s.prop[TRUCK].hurt = 0.35
+        let strong = p.speed > 8.0
+        g.place[T].at = p.at - f * 0.3
+        halt(mut g, if strong { 0.0 } else { 2.0 })
+        return if strong { w.to_i32() } else { -1 } }
+    if p.since > 42.0 && round_ && p.speed < 1.0 { halt(mut g, p.speed)
+        return -1 }
+    // and the gorilla
+    let x = dot2(e, f)
+    let y = dot2(e, left)
+    if x < -2.9 || x > LONG + 0.85 || abs(y) > WIDE + 0.72 || g.king.up + g.king.deck > 1.3 || g.king.act == G_CLIMB { return -1 }
+    let meets = g.king.act == G_CHARGE && len2(g.king.vel) > 4.5 || g.king.act == G_SWIPE && g.king.chain == 2
+    if meets { let way = from_heading(g.king.yaw)
+        g.king.vel = g.king.vel * 0.25
+        upset(mut g, mut s, way, 1.0)
+        return -1 }
+    if p.speed < 3.0 || g.king.act == G_HURT || g.king.act == G_FALL { return -1 }
+    g.place[T].many = PAST
+    g.place[T].next = 0.7
+    g.place[T].speed = p.speed * 0.60
+    let side = if y > 0.0 { 1.0 } else { -1.0 }
+    s.tell(E_RUNDOWN, front, f3, sat(p.speed / 13.0), SITE_TRUCK)
+    s.prop[TRUCK].hurt = min(s.prop[TRUCK].hurt + 0.2, 0.8)
+    let hard = p.speed / 14.0
+    wound(mut g, mut s, 0.065 * hard)
+    g.king.freeze = max(g.king.freeze, 0.10)
+    knock_back(mut g, f * (9.0 * hard) + left * (side * 5.0))
+    return -1 }
+fn halt(mut g: Sim, speed: f32) { g.place[T].step = 2
+    g.place[T].since = 0.0
+    g.place[T].many = 0
+    g.place[T].speed = speed }
+
+/// The lump follows, those on it too, and nobody walks through it.
+fn lead_truck(mut g: Sim, mut s: Stage, dt: f32) { let i = PROP0 + TRUCK
+    if g.place[T].step == 2 { let d = from_heading(g.place[T].angle)
+        g.place[T].at = g.place[T].at + d * (g.place[T].speed * dt) }
+    let p = g.place[T]
+    let base = lies(g, p.at)
+    let q = stance(g)
+    let up = qrot(q, vec3(0.0, 1.0, 0.0))
+    let bump = 0.022 * sine(p.since * 23.0) * sat(p.speed / 8.0)
+    let to = vec3(p.at.x, base + bump, p.at.y) + up * HIGH
+    let per = 1.0 / max(dt, 0.001)
+    g.body[i].v = (to - g.body[i].x) * per
+    g.body[i].w = spin_between(g.body[i].q, q, per)
+    let d = from_heading(p.angle)
+    g.wall[W_TRUCK] = Wall { kind: O_WRECK, a: p.at - d * 1.5, way: d, long: 3.0, r: 0.98, top: base + 1.9 }
+    for k in 0usize..MEN { if g.man[k].plan != A_RIDE || g.man[k].post != HIRED { continue }
+        if g.man[k].gone || g.man[k].form != F_LED { g.man[k].post = 0
+            g.man[k].lift = 0.0
+            continue }
+        let n = g.man[k].side.trunc_i32()
+        let x = if (n & 1) == 0 { 0.44 } else { -0.44 }
+        let z = if n < 2 { -0.50 } else { -1.55 }
+        let c = qrot(q, vec3(x, BED, z))
+        g.man[k].pos = p.at + vec2(c.x, c.z)
+        g.man[k].vel = vec2(0.0)
+        g.man[k].shove = vec2(0.0)
+        g.man[k].lift = base + c.y + bump - lies(g, g.man[k].pos)
+        g.man[k].yaw = p.angle
+        if g.man[k].shout_t < 0.0 { cry(mut g, mut s, k, 0.0, 1.0)
+            g.man[k].shout_t = g.dice.span(1.0, 2.5) } } }
+
+/// Over it goes, toward `way`, and all who stood on it fly.
+pub fn upset(mut g: Sim, mut s: Stage, way: vec2, by: f32) { let p = g.place[T]
+    if p.step == 0 || p.step == 3 && p.since < 0.6 { return }
+    let f = from_heading(p.angle)
+    let driven = if p.step < 3 { p.speed } else { 0.0 }
+    g.place[T].step = 3
+    g.place[T].since = 0.0
+    g.place[T].speed = 0.0
+    g.wall[W_TRUCK].r = 0.0
+    g.wall[W_TRUCK].top = -100.0
+    let v = f * (driven * 0.50) + way * (4.5 + 4.0 * by)
+    let at = g.body[PROP0 + TRUCK].x
+    let spin = vec3(way.y, 0.0, 0.0 - way.x) * (3.0 + 1.3 * by)
+    launch_prop(mut g, TRUCK, vec3(v.x, 4.4 + 1.8 * by, v.y), spin)
+    s.prop[TRUCK].hurt = min(s.prop[TRUCK].hurt + 0.35, 1.0)
+    s.tell(E_ROLL, at, vec3(way.x, 0.5, way.y), 1.0, SITE_TRUCK)
+    g.king.freeze = max(g.king.freeze, 0.13)
+    linger(mut g, 0.74, 1.0)
+    for k in 0usize..MEN { if g.man[k].plan != A_RIDE || g.man[k].post != HIRED { continue }
+        g.man[k].post = 0
+        g.man[k].lift = 0.0
+        g.man[k].struck = -1
+        let m = middle(g, k)
+        let a = g.dice.span(0.5, 1.2)
+        let b = g.dice.span(-3.5, 3.5)
+        let up = g.dice.span(5.0, 8.5)
+        blow(mut g, mut s, k, m, vec3(v.x * a + way.y * b, up, v.y * a - way.x * b), 0.9, C_PROP) } }
+/// Both hands under its bumper. True if it was there to be taken.
+pub fn heave(mut g: Sim, mut s: Stage, hand: vec3) -> bool { let p = g.place[T]
+    if !(p.step == 2 || p.step == 4 || p.step == 1 && p.speed < 2.5) || dist(vec2(hand.x, hand.z), on_wall(g.wall[W_TRUCK], vec2(hand.x, hand.z))) > 2.3 { return false }
+    let way = from_heading(g.king.yaw)
+    s.tell(E_GRAB, hand, vec3(way.x, 0.0, way.y), 1.0, -1)
+    upset(mut g, mut s, way, 1.5)
+    true }

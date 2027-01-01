@@ -383,7 +383,7 @@ pub fn make_hair(cut: i32, mut s: Shape) {
         if hat && high - p.z * 1000.0 * 0.20 > 36.0 { continue }
         if round { grow(mut s, mass, cut, p, i, 0.60) } else { grow(mut s, c, cut, p, i, ramp(-6.0, 7.0, h)) } }
     // ---- the fringe is thicker than what grows elsewhere
-    if cut == BOB || cut == SHAG || cut == PIXIE { for i in 0..34 { let p = front_at(bare, (hash1(i, 30u32) * 2.0 - 1.0) * 40.0, 64.0 + 14.0 * hash1(i, 31u32))
+    if cut == BOB || cut == SHAG || cut == PIXIE { for i in 0..52 { let p = front_at(bare, (hash1(i, 30u32) * 2.0 - 1.0) * 43.0, 67.0 + 19.0 * hash1(i, 31u32))
             grow(mut s, c, cut, p, 1000 + i, 1.0) } }
     // ---- seen from the front, past the cheeks, the inside of what hangs behind the neck
     if cut == BOB || cut == LONG || cut == WAVES || cut == SHAG { let low = match cut { 10 => 84.0, 11 => 205.0, 12 => 180.0, _ => 66.0 }

@@ -129,7 +129,7 @@ fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11
     let keeper = who.keeper
     let woman = who.woman
     let body = if keeper { B_KEEPER } else if woman { WOMENS[d.below(15).to_usize()] } else { MENS[d.below(20).to_usize()] }
-    let head = if keeper { 6 } else if woman { 8 + d.below(6) } else { MEN_HEADS[d.below(16).to_usize()] }
+    let head = if keeper { [6, 1, 5, 0, 3][d.below(5).to_usize()] } else if woman { 8 + d.below(6) } else { MEN_HEADS[d.below(16).to_usize()] }
     let h = head.to_usize()
     let cut = if keeper { C_CAP } else { CUTS[h][d.below(8).to_usize()] }
     let tone = PALE[h] + d.below(DARK[h] - PALE[h] + 1)
@@ -152,7 +152,7 @@ fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11
 
 /// How much two people look alike, as somebody sees it who looks over the crowd.
 fn alike(a: Dress, b: Dress) -> f32 { let mut x = 0.0
-    if a.head == b.head { x += 3.0 }
+    if a.head == b.head { x += if a.cut == b.cut { 7.0 } else { 3.0 } }
     if a.cut == b.cut { x += 2.5 + (if a.cut > C_BEANIE { 0.5 } else { 0.0 }) }
     if a.body == b.body { x += 1.0 }
     x + 1.6 * close(a.hair, b.hair) + 1.6 * close(a.top, b.top) + 0.8 * close(a.skin, b.skin) + 0.5 * close(a.bottom, b.bottom) }
@@ -163,7 +163,7 @@ fn close(a: u32, b: u32) -> f32 { let mut x = 0.0
 /// Dresses the hundred one after the other, each so that he differs from those who stand near him when the fight begins: they come in a spiral, so
 /// his neighbours are those so many numbers before him.
 fn dress_all(mut who: [Dress; 100]) { for k in 0..FOLK { let mut best = 1000.0
-        for t in 0..14 { let o = dressed(k, t)
+        for t in 0..18 { let o = dressed(k, t)
             let mut x = t.to_f32() * 0.01
             for n in [1, 2, 3, 5, 8, 13, 21, 34, 55] { if n > k { break }
                 let a = alike(o, who[(k - n).to_usize()])

@@ -86,7 +86,7 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     // what is above 2600 Hz comes a little forward, so that a blow stays crisp in all the din
     let sharp = 1.0 - exp(-16300.0 / v.rate)
     for i in 0usize..128usize { let u = i.to_f32() * 0.0078125
-        let g = (from + (v.level - from) * u) * 0.74
+        let g = (from + (v.level - from) * u) * 0.62
         let h = tune0 + (v.tune - tune0) * u
         v.dark[0] += (v.tape.l_now[i] - v.dark[0]) * w
         v.dark[1] += (v.dark[0] - v.dark[1]) * w
@@ -134,11 +134,12 @@ fn world_tick(mut v: Voice) {
     let n = v.world.mind.now
     // the ear is a part of the way from him to the eye
     let e = ears(n.eye * 0.55 + (n.ape + vec3(0.0, 1.5, 0.0)) * 0.45, n.yaw)
-    v.world.people.tick(e, mut v.bus)
     v.world.forest.tick(e, mut v.world.bank, mut v.bus)
-    // everybody makes way for the blow and for the roar, and for the roar even the blows do
+    // everybody makes way for the blow and for the roar, and for the roar even the blows do; the hotter the fight, the less of the wood
     let heat = sat(1.4 * v.world.beast.heat)
-    fade_bus(mut v.bus, (1.0 - 0.45 * v.world.mind.heat) * (1.0 - 0.72 * v.world.mind.thump) * (1.0 - 0.72 * heat))
+    fade_bus(mut v.bus, 1.0 - 0.55 * v.world.mind.heat)
+    v.world.people.tick(e, mut v.bus)
+    fade_bus(mut v.bus, (1.0 - 0.10 * v.world.mind.heat) * (1.0 - 0.66 * v.world.mind.thump) * (1.0 - 0.66 * heat))
     v.world.gear.tick(e, mut v.world.bank, mut v.bus)
     v.world.bank.tick(e, mut v.bus)
     fade_bus(mut v.bus, 1.0 - 0.74 * heat)

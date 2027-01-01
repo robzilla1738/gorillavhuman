@@ -20,7 +20,7 @@ use living.*
 
 const MOTES: i32 = 620
 /// How often the clouds together may cover the picture, by quality.
-const COVER: [f32; 4] = [1.5, 2.5, 4.0, 6.0]
+const COVER: [f32; 4] = [1.0, 1.8, 3.0, 4.5]
 
 /// A blow whose pressed air is still running.
 @copy struct Blast { at: vec3, age: f32, power: f32 }

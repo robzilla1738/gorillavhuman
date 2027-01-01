@@ -11,9 +11,9 @@ use hud.*
 
 /// Words behind the address.
 @copy pub struct Asked { pub yaw: f32, pub pitch: f32, pub dist: f32, pub up: f32, pub at: vec3, pub fov: f32, pub time: f32, pub wide: i32, pub tall: i32, pub hold: i32, pub still: bool, pub any: bool, pub on: i32, pub seed: u32, pub fight: bool, pub go: bool,
-    pub ape: vec3, pub man: vec3, pub vel: f32, pub screen: i32, pub since: f32, pub hand: i32, pub out: i32, pub life: vec3, pub feat: vec3, pub row: i32, pub cling: i32, pub bare: bool }
+    pub ape: vec3, pub man: vec3, pub vel: f32, pub screen: i32, pub since: f32, pub hand: i32, pub out: i32, pub life: vec3, pub feat: vec3, pub row: i32, pub cling: i32, pub bare: bool, pub quality: f32, pub scale: f32 }
 pub fn nothing_asked() -> Asked { Asked { yaw: 0.0, pitch: -8.0, dist: 7.0, up: 1.2, at: vec3(0.0), fov: 42.0, time: 0.0, wide: 0, tall: 0, hold: 0, still: false, any: false, on: -2, seed: 7u32, fight: false, go: false,
-    ape: vec3(-1.0), man: vec3(-1.0), vel: 0.0, screen: -1, since: 0.0, hand: -1, out: 0, life: vec3(-1.0), feat: vec3(0.0), row: 0, cling: 0, bare: false } }
+    ape: vec3(-1.0), man: vec3(-1.0), vel: 0.0, screen: -1, since: 0.0, hand: -1, out: 0, life: vec3(-1.0), feat: vec3(0.0), row: 0, cling: 0, bare: false, quality: 0.0, scale: 0.0 } }
 
 /// Reads "#name=1.5&other&at=1,2,3" letter by letter.
 pub fn read_words(mut q: Asked, l: Link, e: News) {
@@ -56,6 +56,8 @@ fn word_said(mut q: Asked, name: u32, v: [f32; 3]) {
     else if name == name_hash("at") { q.at = all }
     else if name == name_hash("fov") { q.fov = x }
     else if name == name_hash("t") { q.time = x }
+    else if name == name_hash("q") { q.quality = x + 1.0 }
+    else if name == name_hash("scale") { q.scale = x }
     else if name == name_hash("w") { q.wide = k }
     else if name == name_hash("h") { q.tall = k }
     else if name == name_hash("hold") { q.hold = k }

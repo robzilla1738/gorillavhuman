@@ -8,6 +8,7 @@
 //! Screens: `screen=0` title, 1 fight, 2 pause, 3 end, 4 settings, without any other words of the camera; `since=3` is how long it has been up;
 //! `hand=0` shows the signs for keys, 1 for a pad, 2 for fingers; `out=63` so many people are already out; `life=0.2,1` strength and rage;
 //! `feat=3,7` a great moment (F_*) with its number, `row=14` blows in a row, `cling=5` so many hang on him; `bare` leaves all words away.
+//! Picture: `q=2` holds its quality (0..3) and `scale=0.7` how wide it is drawn against the canvas; else both follow from how long frames take.
 use kit.*
 use glass.*
 use bones.*
@@ -258,6 +259,8 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     shake_pad(mut g, mut l, dt)
     hear_stage(mut g.ear, mut l, g.stage, g.eye, g.board.screen, dt)
     let m = mood(g.camera, g.stage)
+    g.view.pace = if q.hold > 0 { 0.0 } else { dt }
+    g.view.asked = vec2(if q.quality > 0.0 { q.quality } else { (g.board.tuning.picture + 1).to_f32() }, q.scale)
     show(mut g.view, mut l, mut g.device, g.stage, g.eye, m, wide, tall, g.stage.dt)
     write_board(mut g, dt)
     if !q.bare { draw_hud(mut g.hud, mut l, mut g.device, g.stage, g.board, TEX_DEPTH) }

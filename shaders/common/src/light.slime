@@ -211,6 +211,6 @@ pub fn haze_to(f: Frame, p: vec3) -> f32 {
 /// How much of the sun's light the haze sends toward the eye from along `d`: a strong glow toward the sun, little to all sides.
 pub fn haze_glow(f: Frame, d: vec3) -> f32 { let c = dot(d, f.sun.xyz)
     let g = 0.74
-    ((1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5) * 0.0410 + 0.0125) * f.mist.z }
+    ((1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5) * 0.0310 + 0.0125) * f.mist.z }
 /// The colour of the haze looking along `d`: bright toward the sun.
 pub fn haze_ink(f: Frame, d: vec3) -> vec3 { f.air.xyz + f.sun_ink.xyz * (haze_glow(f, d) * 0.6) }

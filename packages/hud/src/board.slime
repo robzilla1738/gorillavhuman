@@ -61,11 +61,12 @@ pub struct Board {
 }
 /// Where things go: `u` is how many pixels a point has.
 @copy pub struct Plan { pub w: f32, pub h: f32, pub u: f32, pub narrow: bool, pub low: bool, pub thumbs: bool, pub edge: f32 }
-pub fn plan(b: Board) -> Plan { let d = max(b.dense, 0.5)
-    let cw = b.wide / d
-    let ch = b.tall / d
+pub fn plan(b: Board) -> Plan { plan_for(b.wide, b.tall, b.dense, b.hand == HAND_TOUCH) }
+pub fn plan_for(wide: f32, tall: f32, dense: f32, thumbs: bool) -> Plan { let d = max(dense, 0.5)
+    let cw = wide / d
+    let ch = tall / d
     let u = clamp(min(cw / 1280.0, ch / 720.0), 0.80, 3.0) * d
-    Plan { w: b.wide, h: b.tall, u: u, narrow: cw < ch * 0.95, low: ch < 460.0, thumbs: b.hand == HAND_TOUCH, edge: max(22.0 * u, min(b.wide, b.tall) * 0.045) } }
+    Plan { w: wide, h: tall, u: u, narrow: cw < ch * 0.95, low: ch < 460.0, thumbs: thumbs, edge: max(22.0 * u, min(wide, tall) * 0.045) } }
 
 // ---------------------------------------------------------------- buttons of the screen
 pub const B_SWIPE: i32 = 0

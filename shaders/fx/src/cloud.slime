@@ -4,7 +4,7 @@ use common.*
 
 @copy
 pub struct Six { @location(0) pub a: vec4, @location(1) pub b: vec4 }
-/// The cells of the sheet: 4 across, 2 up. 0..3 round and billowing, 4 and 5 torn and flat, 6 and 7 earth flung up in tongues.
+/// The cells of the sheet: 4 across, 2 up. 0 and 1 round and billowing, 2 and 3 loose, 4 and 5 torn and flat, 6 and 7 earth flung up in tongues.
 pub const ACROSS: f32 = 4.0
 pub const UP: f32 = 2.0
 
@@ -59,13 +59,15 @@ fn thick_at(p: vec3, k: f32, fine: bool) -> f32 {
         let g = value3(vec3(p.x * 9.0, p.y * 4.5, p.z * 9.0) + s) * 0.5 + value3(vec3(p.x * 24.0, p.y * 13.0, p.z * 24.0) + s) * 0.5
         return sat(body * 1.5 - g * 0.95) * rim }
     let torn = k > 3.5
-    let d = heap(p * (if torn { 0.74 } else { 0.84 }), k)
-    if d > 0.12 { return 0.0 }
-    if !fine { return sat((0.03 - d) * (if torn { 2.6 } else { 5.0 })) }
+    let loose = k > 1.5 && !torn
+    let d = heap(p * (if torn { 0.74 } else if loose { 0.98 } else { 0.84 }), k)
+    if d > 0.26 { return 0.0 }
+    if !fine { return sat((0.03 - d) * (if torn { 2.6 } else if loose { 2.0 } else { 5.0 })) }
     let big = lumps(p * 3.4 + s)
     let small = lumps(p * 7.9 + s * 1.7 + vec3(big * 0.5))
     let dust = value3(p * 19.0 + s)
     let curl = big * 0.52 + small * 0.31 + dust * 0.17
+    if loose { return sat((0.24 - d) * 1.9 - (1.0 - curl) * 1.05 + 0.04) * (0.5 + 0.5 * curl) * rim }
     sat((0.10 - d) * (if torn { 2.9 } else { 4.2 }) - (1.0 - curl) * (if torn { 1.25 } else { 1.30 }) + 0.06) * (0.55 + 0.45 * curl) * rim }
 /// Looks through one cloud from the front. a: light from the right, from above, from the front, and how much the cloud covers. b: from the left,
 /// from below, from behind, and how deep its thick part lies.
@@ -75,7 +77,7 @@ pub fn worked_out(uv: vec2) -> Six {
     let q = (vec2(uv.x * ACROSS, uv.y * UP) - c) * 2.0 - vec2(1.0)
     let steps = 22
     let long = 2.0 / 22.0
-    let dense = if k > 5.5 { 13.0 } else if k > 3.5 { 6.0 } else { 9.0 }
+    let dense = if k > 5.5 { 13.0 } else if k > 3.5 { 6.0 } else if k > 1.5 { 5.0 } else { 9.0 }
     let mut left = 1.0
     let mut so_far = 0.0
     let mut one = vec3(0.0)

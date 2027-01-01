@@ -33,8 +33,9 @@ pub fn blow(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32, c
     if !g.man[k].gone && spared(g) { return }
     let first = g.man[k].struck != g.king.serial
     let by = if g.by > 0 { g.by } else { g.king.serial }
-    // who is falling already, or lies there, goes along with it: only a slam right on top of him tells
-    let harm = if g.man[k].form != F_LED && g.man[k].seat < 0 && harm < 10.0 { harm * 0.3 } else { harm }
+    // who is falling already, or lies there, goes along with it: only a slam right on top of him tells. Who jumps at it is met in the air, and that tells most
+    let loose = g.man[k].form != F_LED && g.man[k].seat < 0
+    let harm = if loose && s.man[k].doing == S_ATTACK { harm * 3.0 } else if loose && harm < 10.0 { harm * 0.3 } else { harm }
     let down = last_straw(g, s, k, harm)
     // the last of them gets everything it has left
     let dv = if g.rule.last > 0 { dv * 1.45 + vec3(0.0, 2.0, 0.0) } else if down { dv } else { tripped(g, k, dv) }

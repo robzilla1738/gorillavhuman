@@ -45,7 +45,7 @@ const KEYS: [str; 26] = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft",
 const CAPS: [usize; 8] = [0, 1, 2, 3, 12, 13, 14, 11]
 
 /// One finger on the glass.
-@copy struct Finger { id: i32, role: i32, from: vec2, at: vec2, looking: bool, on: bool, seen: bool }      // role: -1 looks about, -2 the stick, -3 chose something in a menu, 0.. a button
+@copy struct Finger { id: u32, role: i32, from: vec2, at: vec2, looking: bool, on: bool, seen: bool }      // role: -1 looks about, -2 the stick, -3 chose something in a menu, 0.. a button
 pub struct Hands {
     pub hand: i32,                            // HAND_*
     hash: [u32; 26], down: [bool; 26],
@@ -74,7 +74,8 @@ pub fn open_hands(mut h: Hands, mut l: Link) {
     l.listen(WINDOW, N_BLUR, NEWS_BLUR, false, "")
     l.listen(DOCUMENT, N_VISIBILITYCHANGE, NEWS_HIDDEN, false, "target.hidden")
     l.listen(DOCUMENT, N_POINTERLOCKCHANGE, NEWS_LOCK, false, "target.pointerLockElement")
-    for e in [N_TOUCHSTART, N_TOUCHMOVE, N_TOUCHEND, N_TOUCHCANCEL] { l.listen(WINDOW, e, NEWS_TOUCH, true, "touches.length,touches.0.identifier,touches.0.clientX,touches.0.clientY,touches.1.identifier,touches.1.clientX,touches.1.clientY,touches.2.identifier,touches.2.clientX,touches.2.clientY,touches.3.identifier,touches.3.clientX,touches.3.clientY,touches.4.identifier,touches.4.clientX,touches.4.clientY") }
+    // Safari assigns adjacent IDs large enough to round to the same f32.
+    for e in [N_TOUCHSTART, N_TOUCHMOVE, N_TOUCHEND, N_TOUCHCANCEL] { l.listen(WINDOW, e, NEWS_TOUCH, true, "touches.length,touches.0.identifier:u32,touches.0.clientX,touches.0.clientY,touches.1.identifier:u32,touches.1.clientX,touches.1.clientY,touches.2.identifier:u32,touches.2.clientX,touches.2.clientY,touches.3.identifier:u32,touches.3.clientX,touches.3.clientY,touches.4.identifier:u32,touches.4.clientX,touches.4.clientY") }
     l.listen(WINDOW, N_GAMEPADCONNECTED, NEWS_PAD, false, "gamepad.index")
     l.listen(WINDOW, N_GAMEPADDISCONNECTED, NEWS_PAD_GONE, false, "gamepad.index")
     l.listen(DOCUMENT, N_FULLSCREENCHANGE, NEWS_FULL, false, "target.ownerDocument.fullscreenElement,target.fullscreenElement")
@@ -207,7 +208,7 @@ fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool, can_shake: boo
     let scale = p.w / max(h.wide, 1.0)
     let reach = stick_reach(p) / scale
     for i in 0usize..5usize { h.fingers[i].seen = false }
-    for n in 0..min(l.number(e, 0).trunc_i32(), 5) { let id = l.number(e, 1 + n * 3).trunc_i32()
+    for n in 0..min(l.number(e, 0).trunc_i32(), 5) { let id = l.word(e, 1 + n * 3)
         let at = vec2(l.number(e, 2 + n * 3), l.number(e, 3 + n * 3))
         let mut k = -1
         for i in 0..5 { if h.fingers[i.to_usize()].on && h.fingers[i.to_usize()].id == id { k = i } }

@@ -33,3 +33,7 @@ Newest compiler (`v0.1.0/integration`, 0.0.10). The reference is `docs/` of the 
 ## Tests
 
 `slime test packages/NAME --offline --backend jit`: compiled, a few seconds. Without `--backend jit` the test machine gives up after a hundred million steps, and some tests here (plants finding room, whole fights for the camera, sculpting) need more. Only `packages/sim` needs the plain machine: the compiled one has too little memory for a whole fight.
+
+For changes to touch input, try portrait Safari on an iPhone or its simulator. Push the stick forward until it turns amber. Hold Swipe, lift only the attacking thumb and tap Swipe again. The stick should stay amber and the gorilla should keep running straight through both attacks. Lifting the left thumb should stop the run.
+
+When replaying this in a browser test, use adjacent touch IDs such as `305562807` and `305562808` and swap their order in `touches` mid-swipe. Both IDs round to `305562816` as f32. Small IDs like 0 and 1 miss this regression.

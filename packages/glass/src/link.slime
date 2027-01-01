@@ -36,7 +36,7 @@ impl Link {
         News { kind: (w & 65535u32).to_i32(), count: (w >> 16u32).to_i32(), at: at + 1 }
     }
     pub fn number(self, e: News, i: i32) -> f32 { if i >= e.count { 0.0 } else { f32.from_bits(self.inn[(e.at + i).to_usize()]) } }
-    /// A text that came along arrives as its `kit.name_hash`.
+    /// Reads an exact 32-bit field or the `kit.name_hash` of a text.
     pub fn word(self, e: News, i: i32) -> u32 { if i >= e.count { 0u32 } else { self.inn[(e.at + i).to_usize()] } }
 
     pub fn put(mut self, w: u32) { self.out[self.n.to_usize()] = w
@@ -76,6 +76,7 @@ impl Link {
         self.int(object)
         self.int(kind) }
     /// From now on, `event` on `object` arrives as news of this kind with these fields of it ("clientX,clientY"). `stop` keeps the browser from acting on it.
+    /// Append `:u32` to a field to read all 32 bits with `word`. Other numbers arrive as f32.
     pub fn listen(mut self, object: i32, event: i32, kind: i32, stop: bool, fields: str) { self.head(8u32, 0)
         self.int(object)
         self.int(event)

@@ -98,12 +98,17 @@ const names = [], things = [], presses = [], FIRST = 4096
 const fresh = () => { if (mem !== x.memory.buffer) { mem = x.memory.buffer; u32 = new Uint32Array(mem); f32 = new Float32Array(mem) } }
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0 }
 // What happened, for Slime to read on its next step: a kind and some numbers.
-function tell(kind, values) {
+function tell(kind, values, fields) {
   fresh()
   const at = link >> 2, n = u32[at + 1]
   if (n + values.length + 3 > FIRST) return
   u32[at + 2 + n] = kind | values.length << 16
-  values.forEach((v, i) => { if (typeof v === 'string') u32[at + 3 + n + i] = hash(v); else f32[at + 3 + n + i] = typeof v === 'number' ? v : v ? 1 : 0 })
+  values.forEach((v, i) => {
+    const slot = at + 3 + n + i
+    if (fields?.[i].word) u32[slot] = v
+    else if (typeof v === 'string') u32[slot] = hash(v)
+    else f32[slot] = typeof v === 'number' ? v : v ? 1 : 0
+  })
   u32[at + 1] = n + 1 + values.length
 }
 // The browser's own shortcuts stay its own.
@@ -145,8 +150,18 @@ function carry() {
       case 5: { const v = things[u32[at++]]; tell(u32[at++], [typeof v === 'object' ? !!v : v]); break }
       case 6: { const v = String(things[u32[at++]] ?? ''); tell(u32[at++], [...v].map(c => c.codePointAt(0))); break }
       case 7: { const id = u32[at++]; names[id] = text(); break }
-      case 8: { const o = things[u32[at++]], name = names[u32[at++]], kind = u32[at++], stop = u32[at++], fields = text().split(',').filter(Boolean).map(f => f.split('.'))
-        o?.addEventListener?.(name, e => { if (stop && e.cancelable && !own(e)) e.preventDefault(); tell(kind, fields.map(f => f.reduce((v, k) => v?.[k], e))) }, {passive: !stop}); break }
+      case 8: {
+        const o = things[u32[at++]], name = names[u32[at++]], kind = u32[at++], stop = u32[at++]
+        const fields = text().split(',').filter(Boolean).map(field => {
+          const [path, type] = field.split(':')
+          return {path: path.split('.'), word: type === 'u32'}
+        })
+        o?.addEventListener?.(name, e => {
+          if (stop && e.cancelable && !own(e)) e.preventDefault()
+          tell(kind, fields.map(f => f.path.reduce((v, k) => v?.[k], e)), fields)
+        }, {passive: !stop})
+        break
+      }
       case 9: { const v = things[u32[at++]], kind = u32[at++], out = u32[at++]; Promise.resolve(v).then(r => { if (out) things[out] = r; tell(kind, [v !== undefined]) }, () => tell(kind, [0])); break }
       case 11: { const k = u32[at++]; presses[k] = {o: u32[at++], f: names[u32[at++]], firm: u32[at++]}; break }
       default: throw Error('An unknown call: ' + (head & 255))

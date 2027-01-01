@@ -228,14 +228,14 @@ fn skin_light(f: Frame, s: Scene, slick: vec3, fine: vec3, ink: vec3, thin: f32,
     let fr = 0.028 + 0.972 * pow(1.0 - sat(dot(s.v, h)), 5.0)
     // two layers: the skin itself, dull, and over it a thin film of grease and sweat
     let r1 = mix(0.46, 0.26, sat(gloss + wet * 0.7))
-    let shine = (ggx(nh, nv, k, r1) * (0.30 + 0.5 * gloss + wet) + ggx(nh, nv, k, 0.62) * 0.75) * fr * k
+    let shine = (ggx(nh, nv, k, r1) * (0.18 + 0.42 * gloss + wet) + ggx(nh, nv, k, 0.62) * 0.75) * fr * k
     let direct = (ink * (round * sun + through) * 0.318309886 + vec3(min(shine, 12.0) * s.sun * mix(0.35, 1.0, s.open))) * s.sun_ink
     // from all around: blue and green stay near the surface, so creases are red
     let open = vec3(pow(s.open, 0.62), s.open, pow(s.open, 1.15))
     let r = s.v * -1.0 + slick * (2.0 * dot(slick, s.v))
     let g = gloss_of(0.028, r1 + 0.08, nv)
     let all = vec3(around(f, s.n).x, around(f, fine).yz)
-    let soft_ink = all * vec3(1.10, 1.0, 0.95) * ink * open * (1.0 - g) + mirrored(f, r, r1 + 0.08, sky, soft) * (g * s.open * s.open * (0.55 + 0.6 * gloss + wet * 0.5))
+    let soft_ink = all * vec3(1.10, 1.0, 0.95) * ink * open * (1.0 - g) + mirrored(f, r, r1 + 0.08, sky, soft) * (g * s.open * s.open * (0.34 + 0.5 * gloss + wet * 0.5))
     Lit { direct: direct, soft: soft_ink }
 }
 /// Hair: two highlights across the strands, one white from the surface and one with the hair's colour from inside, and light that comes through.
@@ -311,7 +311,7 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
         let red = blood(q) * (0.55 + 0.75 * luck(seed, 34.0)) * (0.75 + 0.5 * big)
         ink = ink * mix3(vec3(1.0), mix3(vec3(0.97, 0.84, 0.80), vec3(1.0, 0.76, 0.70), light), sat(red))
         let eye = sockets(q)
-        ink = ink * mix3(vec3(1.0), vec3(0.84, 0.755, 0.745), eye.x * (0.45 + 0.35 * own.y)) * mix3(vec3(1.0), vec3(0.88, 0.82, 0.86), eye.y * (0.35 + 0.6 * v.face.x))
+        ink = ink * mix3(vec3(1.0), vec3(0.84, 0.755, 0.745), eye.x * (0.70 + 0.35 * own.y)) * mix3(vec3(1.0), vec3(0.88, 0.82, 0.86), eye.y * (0.35 + 0.6 * v.face.x))
         // the forehead is paler and shines, so does the nose
         gloss = 0.28 + 0.30 * exp(0.0 - sq(x / 24.0) - sq((q.y - 42.0) / 18.0)) + 0.38 * exp(0.0 - sq(x / 10.0) - sq((q.y + 32.0) / 22.0)) + 0.18 * exp(0.0 - sq((x - 42.0) / 10.0) - sq((q.y + 20.0) / 9.0)) - 0.25 * eye.x
         // ---- freckles on some of the fair ones, a few moles on most
@@ -504,7 +504,8 @@ fn shod(p: vec3, foot: f32) -> vec2 {
 /// Where on the cloth a place lies: metres round the body or the arm, metres along it, 1 on a sleeve.
 fn cloth_place(p: vec3) -> vec3 { let x = abs(p.x)
     let down = (x - 0.190) * 0.6304 - (p.y - 1.440) * 0.7763
-    if down > 0.018 && x > 0.196 { let over = (x - 0.190) * 0.7763 + (p.y - 1.440) * 0.6304
+    let over = (x - 0.190) * 0.7763 + (p.y - 1.440) * 0.6304
+    if down > 0.018 && x > 0.196 && over > -0.115 {
         return vec3(atan2(over, p.z + 0.021) * 0.0573, down, 1.0) }
     vec3(atan2(p.x, p.z + 0.012) * 0.150, p.y, 0.0) }
 /// Colour of a printed, striped or woven shirt. `own` holds the man's chance and his pattern: a whole number for its kind, the rest is chance.

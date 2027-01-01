@@ -25,7 +25,7 @@ const COVER: [f32; 4] = [1.5, 2.5, 4.0, 6.0]
 /// A blow whose pressed air is still running.
 @copy struct Blast { at: vec3, age: f32, power: f32 }
 pub struct FxLook { bits: Bits, soft: Soft, living: Living, blast: [Blast; 2], chance: Dice, blown: f32,
-    was: [vec3; 100], went: [f32; 100], king_was: vec3, king_went: f32, breath_t: f32, roar_t: f32, heat_t: f32, warm: bool, painted: bool, wide: i32, tall: i32 }
+    was: [vec3; 100], went: [f32; 100], king_was: vec3, king_went: f32, breath_t: f32, roar_t: f32, heat_t: f32, warm: bool, painted: i32, wide: i32, tall: i32 }
 
 pub fn open_fx(mut g: FxLook, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_GREEN, "fx.lay_green", "fx.green", P_WRITE)
@@ -33,7 +33,7 @@ pub fn open_fx(mut g: FxLook, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_CLOD, "fx.lay_clod", "fx.clod", P_WRITE)
     d.pipe(mut l, pack, PIPE_CLOD_SHADOW, "fx.clod_shadow", "solid.dark", P_WRITE | P_BIAS | P_NO_COLOR)
     d.pipe(mut l, pack, PIPE_WING, "fx.lay_wing", "fx.wing", P_WRITE)
-    d.pipe(mut l, pack, PIPE_WORK_OUT, "fx.whole", "fx.work_out", 0)
+    d.pipe(mut l, pack, PIPE_WORK_OUT, "fx.lay_cell", "fx.work_out", 0)
     d.pipe(mut l, pack, PIPE_PUFF, "fx.lay_puff", "fx.puff", P_MIX)
     d.pipe(mut l, pack, PIPE_SPRAY, "fx.lay_spray", "fx.specks", P_MIX)
     d.pipe(mut l, pack, PIPE_MOTE, "fx.lay_mote", "fx.specks", P_MIX)
@@ -202,16 +202,20 @@ fn trails(mut g: FxLook) { for i in 0usize..CLODS.to_usize() { let b = g.bits.cl
         c.grain = 0.9
         g.soft.add_puff(c) } }
 
+/// The sheet of clouds, a few cells in each of the first frames: all at once would be felt.
+fn paint(mut g: FxLook, mut l: Link, mut d: Device) {
+    if g.painted == 0 { d.texture(mut l, TEX_SIX_A, F_RGBA8, 1024, 512, 0, T_LINEAR)
+        d.texture(mut l, TEX_SIX_B, F_RGBA8, 1024, 512, 0, T_LINEAR)
+        d.target(mut l, TARGET_SIX, [TEX_SIX_A, TEX_SIX_B, -1, -1], -1) }
+    d.pass(mut l, TARGET_SIX, if g.painted == 0 { WIPE_COLOR } else { WIPE_NOTHING }, vec4(0.0))
+    for k in g.painted..min(g.painted + 3, 8) { knobs(mut l, mut d, vec4(k.to_f32(), 0.0, 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
+        d.sprites(mut l, PIPE_WORK_OUT, 6, -1, 0, 1) }
+    g.painted = min(g.painted + 3, 8)
+    d.mips(mut l, TEX_SIX_A)
+    d.mips(mut l, TEX_SIX_B) }
 /// Once a frame, before the first pass: fills its streams. What is in it has been moved by `live_fx`.
 pub fn gather_fx(mut g: FxLook, mut l: Link, mut d: Device, f: Frame, quality: i32) {
-    if !g.painted { g.painted = true
-        d.texture(mut l, TEX_SIX_A, F_RGBA8, 1024, 512, 0, T_LINEAR)
-        d.texture(mut l, TEX_SIX_B, F_RGBA8, 1024, 512, 0, T_LINEAR)
-        d.target(mut l, TARGET_SIX, [TEX_SIX_A, TEX_SIX_B, -1, -1], -1)
-        d.pass(mut l, TARGET_SIX, WIPE_FORGET, vec4(0.0))
-        d.sheet(mut l, PIPE_WORK_OUT)
-        d.mips(mut l, TEX_SIX_A)
-        d.mips(mut l, TEX_SIX_B) }
+    if g.painted < 8 { paint(mut g, mut l, mut d) }
     if g.wide != f.wide || g.tall != f.tall { g.wide = f.wide
         g.tall = f.tall
         d.texture(mut l, TEX_BEHIND, F_RGBA16F, f.wide, f.tall, 1, T_LINEAR)

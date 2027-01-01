@@ -129,6 +129,13 @@ fn sun_at(c: vec4, shade: depth_texture2d, tap: comparison_sampler) -> f32 { if 
 fn room_behind(f: Frame, depth: texture2d<f32>, at: vec2, z: f32) -> f32 { max(far_of(f, depth.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).x) - z, 0.0) }
 
 // ---------------------------------------------------------------- clouds: dust, earth flung up, breath, mist
+/// One cell of the sheet of clouds: the one that `k.a.x` names.
+@gpu(vertex)
+pub fn lay_cell(@builtin(vertex_index) i: u32, @binding(0, 1) @uniform k: Knobs) -> Screen { let q = quad_corner(i) * 0.5 + vec2(0.5)
+    let n = k.a.x
+    let row = floor(n / ACROSS)
+    let uv = vec2((n - row * ACROSS + q.x) / ACROSS, (row + q.y) / UP)
+    Screen { clip: vec4(uv * 2.0 - vec2(1.0), 0.0, 1.0), uv: uv } }
 @gpu(vertex)
 pub fn whole(@builtin(vertex_index) i: u32) -> Screen { sheet(i) }
 @gpu(fragment)

@@ -31,11 +31,11 @@ pub fn mood_of(m: Man, k: i32, look: vec2, glad: bool, mut out: [f32; 11]) {
     let loud = 0.65 + 0.45 * own
     match m.doing {
         S_ATTACK => { // a roar: teeth bared, brows down. Some with jaws shut
-            let roar = if odd < 0.72 { loud * (0.55 + 0.45 * a) } else { 0.10 + 0.15 * a }
+            let roar = if odd < 0.84 { loud * (0.62 + 0.38 * a) } else { 0.10 + 0.15 * a }
             out[F_OPEN] = roar
             out[F_FROWN] = 0.75 + 0.25 * b
             out[F_SNARL] = 0.45 + 0.5 * own
-            out[F_WIDE] = if odd < 0.72 { 0.20 + 0.35 * b } else { 0.75 }
+            out[F_WIDE] = if odd < 0.84 { 0.20 + 0.35 * b } else { 0.75 }
             out[F_SQUINT] = 0.35
             out[F_SHUT] = -0.10 },
         S_CLING => { // strain: teeth clenched, eyes narrow, now and then a cry
@@ -63,14 +63,14 @@ pub fn mood_of(m: Man, k: i32, look: vec2, glad: bool, mut out: [f32; 11]) {
                 out[F_FROWN] = 0.6 } },
         S_DOWN | S_RISE => { // pain
             let up = if m.doing == S_RISE { 0.6 } else { 1.0 }
-            out[F_OPEN] = (0.06 + 0.35 * a * own) * up
+            out[F_OPEN] = (0.10 + 0.55 * a * (0.4 + 0.6 * own)) * up
             out[F_INNER] = 0.75 * up
             out[F_FROWN] = 0.70 * up
             out[F_SNARL] = 0.40 * up
             out[F_WIDE] = 0.50 * up
             out[F_SQUINT] = 0.80 * up
             out[F_SHUT] = (0.45 + 0.5 * b) * up - 0.05 },
-        S_FLEE => { let cry = if own > 0.45 { 0.35 + 0.55 * a } else { 0.15 + 0.15 * a }
+        S_FLEE => { let cry = if own > 0.25 { 0.45 + 0.50 * a } else { 0.20 + 0.20 * a }
             out[F_OPEN] = cry
             out[F_INNER] = 1.0
             out[F_OUTER] = 0.70
@@ -80,11 +80,12 @@ pub fn mood_of(m: Man, k: i32, look: vec2, glad: bool, mut out: [f32; 11]) {
             out[F_OPEN] = 0.14 + 0.14 * own
             out[F_INNER] = 0.15
             out[F_SHUT] = 0.82 + 0.18 * odd },
-        S_RUN => { out[F_OPEN] = 0.16 + 0.12 * a + 0.25 * fear
+        S_RUN => { // most shout as they come
+            out[F_OPEN] = (if odd < 0.70 { loud * (0.34 + 0.50 * ramp(0.25, 0.75, a)) } else { 0.16 + 0.12 * a }) + 0.20 * fear
             out[F_FROWN] = 0.45 * (1.0 - fear)
             out[F_INNER] = 0.75 * fear
             out[F_OUTER] = 0.40 * fear
-            out[F_SNARL] = 0.20 * odd
+            out[F_SNARL] = 0.35 * own * (1.0 - fear)
             out[F_WIDE] = 0.25 + 0.25 * fear
             out[F_SHUT] = 0.0 - 0.15 - 0.55 * fear },
         _ => { // he stands or walks up: wary, grim, doubtful, or with a crooked grin
@@ -117,6 +118,9 @@ pub fn blink(m: Man, k: i32, time: f32) -> f32 { if m.doing == S_OUT || m.doing 
     let at = beat - n
     let a = ramp(0.030, 0.008, abs(at - 0.5))
     if hash1(n.trunc_i32(), k.to_u32()) < 0.25 { max(a, ramp(0.030, 0.008, abs(at - 0.58))) } else { a } }
+/// How far his pose opens his mouth, 0..1: who calls out while he stands there shows it in his face too.
+pub fn calling(s: Stage, k: i32) -> f32 { let i = (k * H_BONES + H_HEAD).to_usize()
+    sat(abs(qmul(qinv(s.man_turn[i]), s.man_turn[i + 1usize]).x) * 5.6) }
 /// Where his eyes have to turn to see `to`: to his left and up, 1 as far as they go.
 pub fn look_at(s: Stage, k: i32, to: vec3) -> vec2 { let i = (k * H_BONES + H_HEAD).to_usize()
     let d = qrot(qinv(s.man_turn[i]), to - s.man_at[i])

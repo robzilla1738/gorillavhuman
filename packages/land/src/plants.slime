@@ -140,9 +140,9 @@ pub fn flowers(k: i32, mut s: Shape) {
 /// Single fallen leaves over two metres square, curled, some standing on edge, and sticks and stones among them.
 pub fn leaf_fall(mut s: Shape) {
     let mut d = dice(2030u32)
-    for i in 0..64 { let at = vec3(d.span(-1.0, 1.0), d.span(0.004, 0.022), d.span(-1.0, 1.0))
+    for i in 0..84 { let at = vec3(d.span(-1.0, 1.0), d.span(0.004, 0.022), d.span(-1.0, 1.0))
         let way = dir3(round(d.span(0.0, TAU)) + vec3(0.0, d.span(-0.05, 0.28), 0.0))
-        let long = d.span(0.085, 0.19)
+        let long = 0.045 + 0.085 * sq(d.unit())
         let b = Bend { droop: d.span(-0.3, 0.35), fold: d.span(-0.3, 0.45), heart: vec3(0.0), round: 0.0, sway: vec2(0.0), shade: vec2(0.85, 1.0) }
         card(mut s, fallen((d.unit() * 3.99).trunc_i32()), at, way, vec3(d.span(-0.4, 0.4), 1.0, d.span(-0.4, 0.4)), long, long * 0.8, 2, b, green(if i % 4 == 0 { 0xffe8c0u32 } else { 0xd8c8b0u32 }, 0.25)) }
     for i in 0..9 { let a = d.span(0.0, TAU)

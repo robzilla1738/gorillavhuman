@@ -27,10 +27,10 @@ pub fn ground_normal(p: vec2) -> vec3 {
 }
 /// How little grows at a place, 0 a thick meadow .. 1 trodden earth and more, from the ground map and two spots of the noise picture. The earth, the
 /// tufts and the blades all go by it, each thinning out over a wide stretch of its own, so that no line shows where one begins.
-pub fn worn_down(place: vec4, close_: vec4, tuft: vec4) -> f32 { place.x * 1.05 + (close_.x - 0.5) * 0.55 + (close_.w - 0.5) * 0.35 - (tuft.x - 0.5) * 0.60 }
+pub fn worn_down(place: vec4, close_: vec4, tuft: vec4) -> f32 { place.x * 0.95 + (close_.x - 0.5) * 0.45 + (close_.w - 0.5) * 0.40 - (tuft.x - 0.5) * 0.70 - (tuft.w - 0.5) * 0.35 }
 /// How high the meadow grows there, in metres: short where feet pass, to the knee where it is lush.
-pub fn grows_to(place: vec4, close_: vec4, tuft: vec4) -> f32 { let lush = clamp(place.z * 0.9 + (tuft.x - 0.5) * 0.9 + (close_.y - 0.5) * 0.3, 0.0, 1.0)
-    0.07 + 0.10 * tuft.y + 0.42 * lush * lush * (0.5 + 0.9 * tuft.x) }
+pub fn grows_to(place: vec4, close_: vec4, tuft: vec4) -> f32 { let lush = clamp(0.18 + place.z * 0.75 - place.x * 0.35 + (tuft.x - 0.5) * 1.5 + (close_.y - 0.5) * 0.6, 0.0, 1.0)
+    0.06 + 0.12 * tuft.y + 0.52 * lush * lush * (0.5 + 0.8 * tuft.w) }
 /// The meadow is never one green: what its colours are multiplied with, and in w how dry it is there.
 pub fn meadow_tint(broad: vec4, close_: vec4) -> vec4 { let t = clamp((broad.y * 0.6 + close_.x * 0.4 - 0.44) * 3.4, 0.0, 1.0)
     let sere = t * t * (3.0 - 2.0 * t)

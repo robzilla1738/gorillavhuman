@@ -20,8 +20,8 @@ const WIDE: [f32; 17] = [7.9, 6.3, 9.3, 4.2, 2.6, 1.1, 0.8, 1.3, 1.5, 1.2, 1.0, 
 /// How far wind moves the tips, in metres.
 const SWAY: [f32; 17] = [0.16, 0.20, 0.12, 0.12, 0.22, 0.13, 0.20, 0.16, 0.32, 0.10, 0.14, 0.24, 0.35, 0.16, 0.16, 0.16, 0.20]
 @copy struct Plant { at: vec3, size: f32, turn: vec4, tint: vec3, own: f32 }
-const MOST: i32 = 5200
-pub struct Grove { plants: [Plant; 5200], from: [i32; 18], solid: [Plant; 16], solids: i32, batch: [Batch; 360], batches: i32 }
+const MOST: i32 = 6400
+pub struct Grove { plants: [Plant; 6400], from: [i32; 18], solid: [Plant; 16], solids: i32, batch: [Batch; 360], batches: i32 }
 @copy struct Batch { pass: i32, pipe: i32, mesh: i32, first: i32, count: i32 }
 
 // ---------------------------------------------------------------- where they stand
@@ -42,6 +42,15 @@ fn left_behind(p: vec2) -> f32 { let mut d = 1000.0
         // the last one is a wall that follows the edge
         d = min(d, if i == 2 { max(dist(p, m) - o.z, abs(len2(p) - len2(m)) - 0.8) } else { dist(p, m) - o.z }) }
     d }
+/// Free of what stands higher than a fern: the lines along which one sees the tower, the merry-go-round and the water of the gorilla house from the clearing.
+fn view_near(p: vec2) -> f32 { let mut d = 1000.0
+    for i in 0..2 { let o = outpost(i)
+        let m = vec2(o.x, o.y)
+        let t = clamp(dot2(p, m) / dot2(m, m), 0.0, 1.0)
+        d = min(d, dist(p, m * t) - 0.8 - 2.6 * t) }
+    d }
+/// How close `p` is to the pool, where only low things grow before the water.
+fn shore_near(p: vec2) -> f32 { seg_dist(p, vec2(-20.0, -32.0), vec2(-14.5, -23.5)) - 2.4 }
 fn facing_up(a: f32, lean: f32, toward: f32) -> vec4 { let y = vec4(0.0, sine(a * 0.5), 0.0, cosine(a * 0.5))
     let x = vec4(sine(lean * 0.5) * cosine(toward), 0.0, sine(lean * 0.5) * sine(toward), cosine(lean * 0.5))
     // first the turn, then the lean
@@ -75,11 +84,12 @@ fn trees_of(mut g: Grove, kind: i32, step: f32, lo: f32, hi: f32, seed: u32) {
                 if top < TALL[k.to_usize()] * size { size = top / TALL[k.to_usize()] }
                 if size < 0.42 { continue } }
             if k == 4 && r > 75.0 { k = 3 }
+            if r < 56.0 && view_near(p) < (if k == 1 { 0.6 } else { 2.4 }) { continue }
             if k == kind { plant(mut g, k, p, size, mut d, 0.07) } } } }
 fn hash_of(i: i32, j: i32, seed: u32) -> u32 { (hash2(i, j, seed) * 16777215.0).trunc_i32().to_u32() + seed }
 /// What grows below: thick under the trees' edge, and wherever something keeps feet away.
 fn plants_of(mut g: Grove, kind: i32) {
-    let step = 1.45
+    let step = 1.32
     let n = (64.0 / step).trunc_i32()
     for j in -n..n + 1 { for i in -n..n + 1 { let mut d = dice(hash_of(i, j, 907u32))
             let p = vec2(i.to_f32() + d.span(-0.48, 0.48), j.to_f32() + d.span(-0.48, 0.48)) * step
@@ -90,20 +100,25 @@ fn plants_of(mut g: Grove, kind: i32) {
             let c = close_to(p)
             if c.d < (if c.kind == O_TREE { 0.9 } else if c.kind == O_KIOSK { 0.7 } else { 0.22 }) || left_behind(p) < 0.3 { continue }
             let drift = noise2(p.x * 0.13 + 40.0, p.y * 0.13 + 11.0, 5u32)
-            let edge = ramp(37.5, 45.5, r + (drift - 0.5) * 11.0)
+            let edge = ramp(36.0, 43.5, r + (drift - 0.5) * 12.0)
             let near_ = match c.kind { 0 => ramp(5.6, 2.0, c.d) * 0.85, 7 => ramp(1.5, 0.4, c.d), 3 => ramp(1.0, 0.3, c.d) * 0.8, 4 => ramp(1.3, 0.7, c.d) * 0.7, _ => ramp(1.5, 0.3, c.d) * 0.95 }
-            let want = max(edge * (0.86 - 0.35 * ramp(54.0, 62.0, r)), near_ * ramp(0.30, 0.52, drift + 0.1))
+            let want = max(edge * (0.94 - 0.55 * ramp(53.0, 61.0, r)), near_ * ramp(0.30, 0.52, drift + 0.1))
             if d.unit() > want { continue }
             let inner = r < 43.0 && edge < 0.6
             let v = valley(p, r)
             let high = noise2(p.x * 0.09 + 7.0, p.y * 0.09 + 3.0, 6u32)
             let pick = d.unit()
-            let mut k = if pick < 0.36 { 0 } else if pick < 0.36 + 0.22 * ramp(0.38, 0.6, high) { 1 } else if pick < 0.64 { 2 } else if pick < 0.80 { 4 } else if pick < 0.86 { 6 } else if pick < 0.93 { 5 } else if pick < 0.975 { 3 } else { 7 }
+            let mut k = if pick < 0.30 { 0 } else if pick < 0.30 + 0.20 * ramp(0.38, 0.6, high) { 1 } else if pick < 0.56 { 2 } else if pick < 0.79 { 4 } else if pick < 0.84 { 6 } else if pick < 0.945 { 5 } else if pick < 0.98 { 3 } else { 7 }
             if inner && (k == 3 || k == 5 || k == 7 || k == 4) { k = if d.luck(0.6) { 0 } else { 6 } }
             if v > 0.25 && (k == 3 || k == 7 || k == 5) { k = if d.luck(0.5) { 0 } else { 4 } }
             if c.d < 1.6 && c.kind != O_TREE && k != 6 { k = if d.luck(0.75) { 0 } else { 2 } }
             if k == 7 && way < 3.0 { k = 0 }
-            if k == kind { plant(mut g, TREES + k, p, d.span(0.72, 1.28) * (if inner { 0.72 } else { 1.0 }), mut d, 0.16) } } }
+            if (k == 3 || k == 5 || k == 7 || k == 4) && view_near(p) < 1.4 || k == 7 && view_near(p) < 4.5 { k = 0 }
+            if shore_near(p) < 0.0 { if d.luck(0.6) { continue }
+                k = 6 }
+            // behind the first rows it stands higher, and closes the view between the trunks
+            let back = ramp(42.0, 50.0, r) * (if k == 7 { 0.0 } else { 0.45 })
+            if k == kind { plant(mut g, TREES + k, p, d.span(0.70, 1.30) * (if inner { 0.72 } else { 1.0 + back }), mut d, 0.16) } } }
     if kind != 0 { return }
     // young ferns on dead wood
     for i in 0..OBSTACLES { let o = obstacle(i)
@@ -121,8 +136,8 @@ fn flowers_of(mut g: Grove, kind: i32) {
             let r = len2(p)
             if r < 9.0 || r > 47.0 || way_near(p) < 0.4 || close_to(p).d < 0.5 || abs(r - 29.0) < 1.3 { continue }
             let drift = noise2(p.x * 0.11 + 3.0, p.y * 0.11 + 60.0, 15u32)
-            let thick = ramp(0.60, 0.76, drift + (d.unit() - 0.5) * 0.10) * ramp(7.0, 22.0, r)
-            if d.unit() > thick * 0.75 { continue }
+            let thick = ramp(0.63, 0.73, drift + (d.unit() - 0.5) * 0.06) * ramp(7.0, 20.0, r)
+            if d.unit() > thick * 0.92 { continue }
             let k = (noise2(p.x * 0.05 + 30.0, p.y * 0.05, 16u32) * 5.0 + d.span(-0.3, 0.3)).trunc_i32() % FLOWERS
             if k == kind { plant(mut g, TREES + PLANTS + k, p, d.span(0.85, 1.25), mut d, 0.0) } } } }
 pub fn open_grove(mut g: Grove, mut l: Link, mut d: Device, pack: [u32]) {
@@ -317,10 +332,10 @@ pub fn draw_grove(g: Grove, mut l: Link, mut d: Device, pass: i32, sky: bool) {
         if b.mesh < 0 { d.sprites(mut l, b.pipe, 6, STREAM_LAND, b.first, b.count) } else { d.draw(mut l, b.pipe, b.mesh, STREAM_LAND, b.first, b.count) } } }
 
 test "everything that grows finds room, and nothing grows in the way in" {
-    let mut g = Grove { plants: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 5200], from: [0; 18], solid: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 16], solids: 0, batch: [Batch { pass: 0, pipe: 0, mesh: 0, first: 0, count: 0 }; 360], batches: 0 }
+    let mut g = Grove { plants: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 6400], from: [0; 18], solid: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 16], solids: 0, batch: [Batch { pass: 0, pipe: 0, mesh: 0, first: 0, count: 0 }; 360], batches: 0 }
     sow(mut g)
-    assert g.from[17] < MOST && g.from[5] > 300
     for k in 0..KINDS { print("{g.from[(k + 1).to_usize()] - g.from[k.to_usize()]} ") }
     println("")
+    assert g.from[17] < MOST && g.from[5] > 300
     for i in 0..g.from[17] { let p = g.plants[i.to_usize()]
         assert way_near(vec2(p.at.x, p.at.z)) > 0.0 || len2(vec2(p.at.x, p.at.z)) > 60.0 } }

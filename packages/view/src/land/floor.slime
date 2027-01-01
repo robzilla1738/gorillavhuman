@@ -1,0 +1,94 @@
+//! The ground around the camera as rings of square pieces, each ring twice as coarse as the one inside it, and the trample map: prints, pressed
+//! grass and craters, which heal slowly.
+use kit.*
+use glass.*
+use bones.*
+use stage.*
+use crate.ids.*
+use crate.frame.{Frame, in_sight, knobs}
+use crate.land.numbers.*
+use crate.land.heap.*
+
+const PRINTS: i32 = 420
+const RINGS: i32 = 6
+const FINE: f32 = 0.125                 // size of a cell in the innermost ring
+const HALF: f32 = 40.0                  // of the trample map, as `Frame.field.y`
+
+pub struct Floor { first: i32, pieces: i32, print: [f32; 6720], prints: i32, healed: f32 }
+
+pub fn open_floor(mut l: Link, mut d: Device, pack: [u32]) {
+    d.pipe(mut l, pack, PIPE_GROUND, "ground.lay", "ground.meadow", P_WRITE | P_BACK)
+    d.pipe(mut l, pack, PIPE_PRESS, "ground.press", "ground.mark", P_MAX)
+    d.pipe(mut l, pack, PIPE_HEAL, "ground.whole", "ground.heal", P_TIMES)
+    d.mesh(mut l, pack, MESH_PLAIN, name_hash("plain"))
+}
+
+// ---------------------------------------------------------------- what presses on the ground
+fn print(mut g: Floor, x: f32, z: f32, long: f32, wide: f32, way: f32, kind: f32, power: f32, own: f32) {
+    if g.prints >= PRINTS || abs(x) > HALF || abs(z) > HALF { return }
+    let mut at = (g.prints * 16).to_usize()
+    for v in [x, z, long, way, kind, power, own, wide, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] { g.print[at] = v
+        at += 1usize }
+    g.prints += 1 }
+/// Something round that lies or stands at `p`, `r` wide, if it is near enough to the ground.
+fn rest_on(mut g: Floor, p: vec3, r: f32, power: f32, reach: f32) { if p.y - ground(p.x, p.z) < reach { print(mut g, p.x, p.z, r, r, 0.0, 0.0, power, 0.0) } }
+/// Draws everybody's weight into the trample map. Once a frame, before the first pass.
+pub fn tread(mut g: Floor, mut l: Link, mut d: Device, s: Stage) {
+    g.prints = 0
+    for i in 0..s.event_count { let e = s.events[i.to_usize()]
+        let own = hash1(i + (s.time * 60.0).trunc_i32() * 7, 3u32)
+        if e.kind == E_SLAM || e.kind == E_LAND { let size = (if e.kind == E_SLAM { 1.25 } else { 0.95 }) * (0.75 + 0.5 * sat(e.power)) * 2.3
+            print(mut g, e.at.x, e.at.z, size, size, own * TAU, 3.0, 0.6 + 0.4 * sat(e.power), own) }
+        if e.kind == E_STEP && e.who >= 0 { let hand = e.who < 2
+            // who: left hand, right hand, left foot, right foot
+            let left = (e.who & 1) == 0
+            let b = ((if hand { A_KNUCKLES } else { A_FOOT }) + (e.who & 1)).to_usize()
+            let p = s.ape_at[b]
+            let ahead = qrot(s.ape_turn[b], vec3(0.0, 0.0, 1.0))
+            let way = heading(vec2(ahead.x, ahead.z))
+            let m = if hand { 0.0 } else { 0.10 }
+            print(mut g, p.x + sine(way) * m, p.z + cosine(way) * m, if hand { 0.17 } else { 0.24 }, (if hand { 0.19 } else { 0.17 }) * (if left { 1.0 } else { -1.0 }), way, if hand { 2.0 } else { 1.0 }, 0.7 + 0.3 * sat(e.power), own) }
+        if e.kind == E_THUD { print(mut g, e.at.x, e.at.z, 0.75, 0.55, own * TAU, 0.0, 0.9, own) } }
+    for b in [A_KNUCKLES, A_KNUCKLES + 1, A_FOOT, A_FOOT + 1, A_TOES, A_TOES + 1] { rest_on(mut g, s.ape_at[b.to_usize()], 0.34, 0.95, 0.30) }
+    if s.ape.doing == G_FALL { for b in [A_PELVIS, A_CHEST, A_HEAD] { rest_on(mut g, s.ape_at[b.to_usize()], 0.9, 1.0, 1.2) } }
+    for k in 0..FOLK { let at = (k * H_BONES).to_usize()
+        let doing = s.man[k.to_usize()].doing
+        if doing == S_CLING || doing == S_HELD { continue }
+        if doing == S_DOWN || doing == S_OUT || doing == S_RISE { for b in [H_PELVIS, H_CHEST, H_HEAD, H_SHIN, H_SHIN + 1] { rest_on(mut g, s.man_at[at + b.to_usize()], if b == H_CHEST { 0.42 } else { 0.32 }, 0.95, 0.38) } }
+        else if doing != S_FLY { for b in [H_FOOT, H_FOOT + 1] { rest_on(mut g, s.man_at[at + b.to_usize()], 0.20, 0.62, 0.16) } } }
+    g.healed += s.dt
+    let heal = g.healed > 0.5
+    if g.prints == 0 && !heal { return }
+    d.pass(mut l, TARGET_TROD, WIPE_NOTHING, vec4(0.0))
+    if heal { let t = g.healed
+        g.healed = 0.0
+        knobs(mut l, mut d, vec4(1.0 - t / 28.0, 1.0 - t / 260.0, 1.0 - t / 220.0, 1.0 - t / 300.0), vec4(0.0), vec4(0.0), vec4(0.0))
+        d.sheet(mut l, PIPE_HEAL) }
+    knobs(mut l, mut d, vec4(HALF, 0.0, 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
+    d.stream(mut l, STREAM_TROD, g.prints * 16)
+    for i in 0usize..(g.prints * 16).to_usize() { l.put(g.print[i].to_bits()) }
+    d.streamed(mut l)
+    d.sprites(mut l, PIPE_PRESS, 6, STREAM_TROD, 0, g.prints)
+}
+
+// ---------------------------------------------------------------- the pieces
+/// Which pieces of ground are to be seen. Ring k has 8 by 8 pieces of 16 cells each, less those the finer ring covers.
+pub fn gather_floor(mut g: Floor, mut h: Heap, f: Frame) {
+    g.first = h.count
+    // the finest pieces lie where the fight is seen, a little ahead of the eye
+    let flat_ = dir2(vec2(f.front.x, f.front.z))
+    let ahead = clamp(f.eye.y * 2.2, 0.0, 6.0)
+    let eye = vec2(f.eye.x, f.eye.z) + flat_ * ahead
+    let mut inner = vec4(0.0, 0.0, -1.0, 0.0)
+    for k in 0..RINGS { let cell = FINE * (1 << k.to_u32()).to_f32()
+        let size = cell * 16.0
+        let mid = vec2(floor(eye.x / (size * 2.0) + 0.5), floor(eye.y / (size * 2.0) + 0.5)) * (size * 2.0)
+        for j in 0..8 { for i in 0..8 { let c = mid + vec2((i - 4).to_f32(), (j - 4).to_f32()) * size
+                let m = c + vec2(size * 0.5)
+                if abs(m.x - inner.x) < inner.z && abs(m.y - inner.y) < inner.z { continue }
+                let high = ground(m.x, m.y)
+                if in_sight(f, vec3(m.x, high, m.y), size * 0.97 + 0.5) { h.add(vec4(c.x, c.y, size, cell), vec4(mid.x, mid.y, size * 4.0, 0.0), vec4(0.0), vec4(0.0)) } } }
+        inner = vec4(mid.x, mid.y, size * 4.0, 0.0) }
+    g.pieces = h.count - g.first
+}
+pub fn draw_floor(g: Floor, mut l: Link, mut d: Device) { d.draw(mut l, PIPE_GROUND, MESH_PLAIN, STREAM_LAND, g.first, g.pieces) }

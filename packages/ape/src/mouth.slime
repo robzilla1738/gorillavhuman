@@ -1,0 +1,62 @@
+//! What shows when it roars, and the eyes: gums, teeth, tongue, two wet balls. All are made with the mouth shut, straight as triangles.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+use crate.head.{EYE, EYE_R}
+
+/// The arch the teeth stand on: `u` 0 in the middle .. 1 at the last of them. Height is that of the gum's edge.
+fn arch(u: f32, y: f32, wide: f32, front: f32) -> vec3 { let a = u * 1.5707964
+    let k = ramp(0.35, 1.0, u)
+    vec3(wide * sine(a) * (1.0 - 0.06 * k), y, front - 0.052 * (1.0 - cosine(a)) - 0.060 * k) }
+
+pub fn mouth(mut s: Shape) {
+    let gum = glaze(0x6b3a3au32, M_MOUTH, A_HEAD).glossy(0.8)
+    let tooth = glaze(0xd9cba4u32, M_TEETH, A_HEAD).glossy(0.75).fade(0x8d6f3eu32, 0.75, 0.0)
+    // ---- upper gums and palate, lower gums
+    for side in 0..2 { let down = side == 1
+        let bone = if down { A_JAW } else { A_HEAD }
+        let y = if down { 1.404 } else { 1.452 }
+        let wide = if down { 0.058 } else { 0.063 }
+        let far = if down { 0.816 } else { 0.823 }
+        let mut nodes: Vec<vec4> = Vec.new()
+        for i in -6..7 { let u = i.to_f32() / 6.0
+            let p = arch(abs(u), y, wide, far)
+            nodes.push(vec4(if u < 0.0 { 0.0 - p.x } else { p.x }, p.y, p.z, 0.0115)) }
+        s.rod(nodes, gum.on(bone), 8, 30)
+        let roof = if down { 1.392 } else { 1.470 }
+        ball(mut s, vec3(0.0, roof, 0.735), vec3(0.060, 0.014, 0.085), gum.on(bone).inked(0x53292bu32), 14, 8)
+        // ---- teeth of one side, from the middle: two incisors, the canine, two small and three great molars
+        let m = s.mark()
+        let up = if down { 1.0 } else { -1.0 }
+        let at = if down { [0.085, 0.235, 0.400, 0.560, 0.675, 0.790, 0.895, 0.990] } else { [0.100, 0.275, 0.450, 0.600, 0.705, 0.810, 0.905, 0.995] }
+        let long = if down { [0.0165, 0.0175, 0.0390, 0.0150, 0.0135, 0.0130, 0.0125, 0.0120] } else { [0.0195, 0.0180, 0.0460, 0.0150, 0.0135, 0.0130, 0.0125, 0.0120] }
+        let fat = if down { [0.0052, 0.0060, 0.0090, 0.0068, 0.0072, 0.0082, 0.0085, 0.0082] } else { [0.0078, 0.0066, 0.0102, 0.0068, 0.0072, 0.0082, 0.0085, 0.0082] }
+        for i in 0usize..8usize { let p = arch(at[i], y + up * 0.006, wide, far + 0.001)
+            let q = arch(min(at[i] + 0.02, 1.0), y + up * 0.006, wide, far + 0.001)
+            let way = dir3(q - p)
+            let out = dir3(cross3(vec3(0.0, 1.0, 0.0), way) * -1.0)
+            let l = long[i]
+            let r = fat[i]
+            let g = tooth.on(bone)
+            if i == 2usize { // a canine bends outward and back
+                s.rod([vec4(p.x, p.y - up * 0.004, p.z, r * 0.95), vec4(p.x + out.x * 0.003, p.y + up * l * 0.35, p.z + out.z * 0.003, r), vec4(p.x + out.x * 0.004, p.y + up * l * 0.75, p.z + out.z * 0.002 - 0.002, r * 0.62), vec4(p.x + out.x * 0.002, p.y + up * l, p.z - 0.006, r * 0.14)], g, 9, 7) }
+            else { let flat = if i < 2usize { 0.55 } else { 0.95 }
+                let mut ring: Vec<vec2> = Vec.new()
+                for k in 0..8 { let a = k.to_f32() / 8.0 * TAU
+                    ring.push(vec2(cosine(a) * (if i < 2usize { 1.0 } else { 0.92 }), sine(a) * flat)) }
+                s.sweep([vec4(p.x, p.y - up * 0.004, p.z, r * 0.82), vec4(p.x, p.y + up * l * 0.45, p.z, r), vec4(p.x, p.y + up * l, p.z, r * (if i < 2usize { 0.96 } else { 0.72 }))], out, ring, false, 0.0, g, 4) } }
+        s.mirror(m, -1) }
+    // ---- the tongue
+    let t = s.mark()
+    s.sweep([vec4(0.0, 1.398, 0.655, 0.020), vec4(0.0, 1.408, 0.700, 0.034), vec4(0.0, 1.411, 0.750, 0.036), vec4(0.0, 1.407, 0.785, 0.029), vec4(0.0, 1.403, 0.802, 0.014)], vec3(0.0, 1.0, 0.0),
+        [vec2(1.0, 0.0), vec2(0.82, 0.24), vec2(0.45, 0.34), vec2(0.0, 0.22), vec2(-0.45, 0.34), vec2(-0.82, 0.24), vec2(-1.0, 0.0), vec2(-0.6, -0.26), vec2(0.0, -0.32), vec2(0.6, -0.26)], false, 0.0,
+        glaze(0x9a5555u32, M_MOUTH, A_JAW).glossy(0.7), 12)
+    s.brush(t, |d| Dab { shade: 0.9, ..d })
+}
+/// Two eyes. `thin` tells the shader how far from the middle of the iris a corner looks: 1 in front, 0 at the side.
+pub fn eyes(mut s: Shape) {
+    let m = s.mark()
+    ball(mut s, EYE, vec3(EYE_R), glaze(0x2b1a12u32, M_EYE, A_EYE).glossy(1.0), 24, 16)
+    s.mirror(m, A_PAIRS)
+}

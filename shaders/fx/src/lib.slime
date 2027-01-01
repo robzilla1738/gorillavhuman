@@ -173,7 +173,8 @@ pub fn lay_puff(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8
     // one map for all of it, or its halves would not fit
     let mid = spot_of(f, a.xyz)
     let k = max(mid.w, 0.0).trunc_i32()
-    let c0 = f.shade[k] * vec4(at, 1.0)
+    // looked up a little nearer to the sun, or every blade of grass would draw a dark line through the dust
+    let c0 = f.shade[k] * vec4(at + f.sun.xyz * 0.55 + vec3(0.0, 0.25, 0.0), 1.0)
     let spot = if mid.w < 0.0 { mid } else { vec4(c0.xy, c0.z - f.deep[k] * f.ball[k].w * 0.005, mid.w) }
     let ink = unpack(b.x)
     // dust throws light on, far more of it ahead than back

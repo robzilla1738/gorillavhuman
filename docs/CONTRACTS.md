@@ -139,7 +139,8 @@ before it, a slam or a landing 12 to 22, a full roar 3 to 10 dB out of the secon
 
 Counted, not timed. A browser that counts sums (one addition, multiplication or the like on one number) and looks into textures drew one frame in the thick of a fight, the gorilla large in the
 picture; the counts are turned into 1920x1080 at full scale. Each cell: millions of sums / millions of looks / millions of pixels worked on, those of leaves that are then cut out included. Quality 1 and 2
-were counted in the third round, quality 3 at its start.
+were counted in the middle of the third round and then corrected by reckoning for what changed after it (far trees cut to their shape, a few programs longer or shorter); quality 3 was counted at its start.
+Quality 0 was never counted at full size.
 
 | Pass | Quality 1 | 2 | 3 |
 |---|---|---|---|
@@ -177,7 +178,7 @@ What that would take, in milliseconds of the card for each step of the pace, if 
 | the same | 3.69 (1440p) | 6 | 7 | 9 | 9 | 11 | 13 | 15 | 17 |
 
 `COST` in `packages/view/src/pace.slime` is the third row against its last step (steps 0 and 1 are guessed from it). Whoever makes a pass much dearer should put a new number there. The dearest views are those through
-leaves close to the eye: near trees then take five times what they take above.
+leaves close to the eye: near trees then take several times what they take above.
 
 Textures in a fight, counted from what the page asks for: 90 MB on a phone, 150 on a card nobody knows, 155 to 200 on one built in today, 370 on a card of its own.
 

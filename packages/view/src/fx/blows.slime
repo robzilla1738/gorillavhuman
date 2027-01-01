@@ -150,7 +150,7 @@ pub fn slam(mut g: Bits, mut h: Soft, p: vec3, power: f32, mut d: Dice) {
 pub fn step(mut g: Bits, mut h: Soft, p: vec3, power: f32, ahead: vec3, speed: f32, mut d: Dice) {
     let s = soil_at(p)
     let k = sat(power) * (0.55 + 0.45 * sat(speed / 6.0))
-    skirt(mut h, p, s, if speed > 4.5 { 4 } else { 3 }, 0.16, 2.4 * k, 0.14, 0.50, 1.15, 0.36 * k + 0.04, ahead * (speed * 0.15), mut d)
+    skirt(mut h, p, s, if speed > 4.5 { 3 } else { 2 }, 0.16, 2.4 * k, 0.14, 0.50, 1.15, 0.36 * k + 0.04, ahead * (speed * 0.15), mut d)
     let back = ahead * (speed * -0.25)
     crumble(mut g, p, 3 + (k * 7.0).trunc_i32(), 0.14, 0.010, 0.045, back, 1.1 + 2.3 * k, mut d)
     tear(mut g, p, s, 5 + (k * 16.0).trunc_i32(), 0.22, back, 1.0 + 2.8 * k, mut d)
@@ -181,7 +181,7 @@ fn g_add(mut h: Soft, c: Puff) { h.add_puff(c) }
 /// A body comes down.
 pub fn thud(mut g: Bits, mut h: Soft, p: vec3, power: f32, way: vec3, mut d: Dice) {
     let s = soil_at(p)
-    skirt(mut h, p, s, 2 + (power * 7.0).trunc_i32(), 0.22, 2.2 + 3.2 * power, 0.20, 0.50 + 0.35 * power, 0.9 + 0.8 * power, 0.36 + 0.26 * power, way * 0.25, mut d)
+    skirt(mut h, p, s, 2 + (power * 5.0).trunc_i32(), 0.22, 2.2 + 3.2 * power, 0.20, 0.50 + 0.35 * power, 0.9 + 0.8 * power, 0.36 + 0.26 * power, way * 0.25, mut d)
     crumble(mut g, p, 1 + (power * power * 10.0).trunc_i32(), 0.3, 0.010, 0.045, way * 0.3, 1.5 + 2.2 * power, mut d)
     tear(mut g, p, s, 2 + (power * power * 26.0).trunc_i32(), 0.5, way * 0.35, 1.6 + 2.6 * power, mut d)
     if power > 0.45 { let o = d.unit()

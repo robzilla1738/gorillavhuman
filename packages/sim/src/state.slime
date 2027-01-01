@@ -112,7 +112,7 @@ pub struct Sim {
     pub phase: i32, pub phase_t: f32, pub wave: i32, pub wave_t: f32, pub last_rush: bool, pub cheered: bool,
     pub muster: f32, pub rally: vec2,        // the last ten come together there for so long before they go in
     pub combo: i32, pub combo_t: f32, pub score: i32, pub kinds: u32, pub over: i32, pub over_t: f32, pub standing: i32,
-    pub lesson: i32, pub plot_t: f32, pub plot_n: i32, pub called: f32,     // how far the beginning has come; when the next deed is due and which; somebody calls them on for so long yet
+    pub lesson: i32, pub plot_t: f32, pub plot_n: i32, pub plot_last: i32, pub called: f32,     // how far the beginning has come; when the next deed is due and which; somebody calls them on for so long yet
 }
 /// What tests want to know afterwards.
 @copy pub struct Log {
@@ -128,7 +128,7 @@ pub fn new_king() -> King { let z = vec2(0.0)
         aim: vec3(0.0, 1.0, 2.0), look: vec3(0.0, 1.5, 8.0), target: -1, chain: 0, chain_t: 0.0, want: 0, want_t: 0.0, swept: 0.0, hold: -1, hold_t: 0.0, throw_yaw: 0.0, throw_pitch: 0.0, winded: 0.0, rampage: 0.0, hoarse: 0.0, health: 1.0, rage: 0.0, weight: 0.0, clinging: 0,
         freeze: 0.0, slow: 0.0, slow_t: 0.0, sore: 0.0, flash: 0.0, dirt: 0.0, mouth: 0.0, alone: 0.0, spin: 0.0, awe: 0.0, eye: 0.0, low: false, idle: 0.0 } }
 pub fn new_rule() -> Rule {
-    Rule { phase: 2, phase_t: 3.0, wave: 1, wave_t: 1.5, last_rush: false, cheered: false, muster: 0.0, rally: vec2(0.0), combo: 0, combo_t: 0.0, score: 0, kinds: 0u32, over: 0, over_t: 0.0, standing: FOLK, lesson: 0, plot_t: 6.0, plot_n: 0, called: 0.0 } }
+    Rule { phase: 2, phase_t: 3.0, wave: 1, wave_t: 1.5, last_rush: false, cheered: false, muster: 0.0, rally: vec2(0.0), combo: 0, combo_t: 0.0, score: 0, kinds: 0u32, over: 0, over_t: 0.0, standing: FOLK, lesson: 0, plot_t: 6.0, plot_n: 0, plot_last: 0, called: 0.0 } }
 pub fn new_log() -> Log {
     Log { beats: 0, near_sum: 0.0, clung_sum: 0.0, most_clung: 0, most_loose: 0, blows: 0, throws: 0, punches: 0, rushes: 0, bowled: 0, walls: 0, broken: 0, best_combo: 0,
         worst_speed: 0.0, worst_sink: 0.0, mended: 0 } }

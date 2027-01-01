@@ -355,11 +355,17 @@ pub fn sitting(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: 
     Two { a: vec4(c.xyz * v.ink.xyz, 1.0), b: vec4(n * 0.5 + vec3(0.5), v.ink.w * b.w) } }
 @copy
 pub struct Away { @builtin(position) pub clip: vec4, @location(0) pub at: vec3, @location(1) pub uv: vec3, @location(2) @interpolate(flat) pub view: vec4, @location(3) @interpolate(flat) pub own: vec4, @location(4) pub now: vec3, @location(5) pub was: vec3 }
-/// The picture of a far tree, turned to the eye. `a`: which tree, its heading, a chance, how much of it shows. `b`: place and size. `c`: half its width, its height. `d`: tint.
+/// The picture of a far tree, turned to the eye. `a`: which tree, its heading, a chance, how much of it shows. `b`: place and size. `c`: half its width, its height, and with `d.w` how wide
+/// it is at nine heights. `d`: tint.
 @gpu(vertex)
 pub fn stand_far(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame) -> Away {
-    let x = if i == 1u32 || i == 2u32 || i == 4u32 { 1.0 } else { -1.0 }
-    let y = if i == 2u32 || i == 4u32 || i == 5u32 { 1.0 } else { 0.0 }
+    // a strip of eight pieces up the tree. Three widths of seven bits lie in each number
+    let step = i >> 1u32
+    let y = step.to_f32() * 0.125
+    let most = if step < 3u32 { c.z } else if step < 6u32 { c.w } else { d.w }
+    let j = step % 3u32
+    let w = floor(most * (if j == 0u32 { 1.0 } else if j == 1u32 { 0.0078125 } else { 0.00006103515625 }))
+    let x = (if (i & 1u32) == 1u32 { 1.0 } else { -1.0 }) * (w - floor(w * 0.0078125) * 128.0) * 0.007874016
     let to = f.eye.xyz - b.xyz
     let l = max(sqrt(to.x * to.x + to.z * to.z), 0.01)
     let u = vec2(to.x, to.z) * (1.0 / l)

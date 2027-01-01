@@ -154,7 +154,7 @@ fn blanket(mut s: Shape, c: Clay, at: fn(f32, f32) -> vec3, n: vec3, wide: f32, 
         let u = r(1)
         let v = r(2)
         // thick at the top, in tongues below, ragged at the sides
-        let k = noise2(u * wide * 1.5, v * tall * 0.9, seed + 1u32) * 0.9 + 0.55 * v - 1.5 * max(abs(u - 0.5) - 0.28, 0.0)
+        let k = noise2(u * wide * 1.5, v * tall * 0.9, seed + 1u32) * 0.9 + 0.55 * v - 3.4 * max(abs(u - 0.5) - 0.30, 0.0)
         if k < 0.50 { continue }
         let t = c.touch(at(u, v) + n * 0.5, n * -1.0)
         let p = if t.hit && dot3(t.at - at(u, v), t.at - at(u, v)) < 0.25 { t.at } else if v > 0.5 { let over = c.touch(at(u, v) + vec3(0.0, 0.7, 0.0) - n * (0.25 + 0.5 * r(8)), vec3(0.0, -1.0, 0.0))

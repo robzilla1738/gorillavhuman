@@ -11,8 +11,8 @@ fn arch(u: f32, y: f32, wide: f32, front: f32) -> vec3 { let a = u * 1.5707964
     vec3(wide * sine(a) * (1.0 - 0.06 * k), y, front - 0.052 * (1.0 - cosine(a)) - 0.060 * k) }
 
 pub fn mouth(mut s: Shape) {
-    let gum = glaze(0x6b3a3au32, M_MOUTH, A_HEAD).glossy(0.8)
-    let tooth = glaze(0xd9cba4u32, M_TEETH, A_HEAD).glossy(0.75).fade(0x8d6f3eu32, 0.75, 0.0)
+    let gum = glaze(0x8a4a4au32, M_MOUTH, A_HEAD).glossy(0.8)
+    let tooth = glaze(0xe0d5b4u32, M_TEETH, A_HEAD).glossy(0.75).fade(0x8d6f3eu32, 0.75, 0.0)
     // ---- upper gums and palate, lower gums
     for side in 0..2 { let down = side == 1
         let bone = if down { A_JAW } else { A_HEAD }
@@ -25,7 +25,7 @@ pub fn mouth(mut s: Shape) {
             nodes.push(vec4(if u < 0.0 { 0.0 - p.x } else { p.x }, p.y, p.z, 0.0115)) }
         s.rod(nodes, gum.on(bone), 8, 30)
         let roof = if down { 1.392 } else { 1.470 }
-        ball(mut s, vec3(0.0, roof, 0.735), vec3(0.060, 0.014, 0.085), gum.on(bone).inked(0x53292bu32), 14, 8)
+        ball(mut s, vec3(0.0, roof, 0.735), vec3(0.060, 0.014, 0.085), gum.on(bone).inked(0x7a3f41u32), 14, 8)
         // ---- teeth of one side, from the middle: two incisors, the canine, two small and three great molars
         let m = s.mark()
         let up = if down { 1.0 } else { -1.0 }

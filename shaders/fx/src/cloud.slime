@@ -60,7 +60,8 @@ fn thick_at(p: vec3, k: f32, fine: bool) -> f32 {
         return sat(body * 1.5 - g * 0.95) * rim }
     let torn = k > 3.5
     let loose = k > 1.5 && !torn
-    let d = heap(p * (if torn { 0.74 } else if loose { 0.98 } else { 0.84 }), k)
+    // small enough that no side of its cell cuts it off straight
+    let d = heap(p * (if torn { 1.0 } else if loose { 1.16 } else { 1.0 }), k)
     if d > 0.26 { return 0.0 }
     if !fine { return sat((0.03 - d) * (if torn { 2.6 } else if loose { 2.0 } else { 5.0 })) }
     let big = lumps(p * 3.4 + s)

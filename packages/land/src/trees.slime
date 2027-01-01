@@ -51,7 +51,7 @@ pub fn crown(k: i32, fine: bool, mut s: Shape) {
         limb_out(mut s, vec3(sine(a) * 0.3, 16.0, cosine(a) * 0.3), q - vec3(0.0, 16.5, 0.0), 8.5, 0.24, 0.05, 0.0, 0.1, 4, if fine { 6 } else { 4 }, g, mut d)
         cloud(mut s, if fine { if k == 0 { spray() } else { whorl() } } else { clump() }, q, vec3(2.5, 1.5, 2.5), if fine { 34 } else { 8 }, if fine { 1.5 } else { 2.9 }, top, if k == 0 { GREENS } else { COOL }, mut d, 15.0, 27.0) }
 }
-/// How tall each kind of the forest's trees is, and half of how wide: also how large its picture from afar is (packages/view/src/land/grove.slime).
+/// One of the forest's kinds: 0 broad, 1 pole, 2 gnarled, 3 young, 4 tree fern. Their sizes are also in packages/view/src/land (grove.slime, making.slime).
 pub fn tree(k: i32, fine: bool, mut s: Shape) { match k {
     0 => broad(fine, mut s),
     1 => pole(fine, mut s),

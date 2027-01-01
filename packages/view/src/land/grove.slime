@@ -196,6 +196,7 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
         g.note(h, PASS_MAIN, PIPE_LEAF, if part == 0 { MESH_DRESS } else { MESH_CROWN + part - 1 }, first) }
     // ---- plants: near ones whole, others coarse, and past that none
     for k in TREES..KINDS { let small = k - TREES
+        let whole = if small < PLANTS { MESH_PLANT + small } else { MESH_FLOWER + small - PLANTS }
         let coarse = if small < 5 { MESH_PLANT_FAR + small } else if small == 7 { MESH_PLANT_FAR + 5 } else { -1 }
         let tall = TALL[k.to_usize()]
         let wide = WIDE[k.to_usize()]
@@ -210,7 +211,7 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
                 let share = if lod == 0 { s } else if s > 0.0 { s - 1.0 } else { 1.0 - ramp(end * 0.85, end, d) }
                 if lod == 0 && s <= 0.0 || lod == 1 && s >= 1.0 { continue }
                 send_one(mut h, p, 0.3, if tall < 2.0 { 4.0 + (if coarse < 0 { 1.0 - ramp(end * 0.85, end, d) } else { share }) } else { share }, SWAY[k.to_usize()]) }
-            g.note(h, PASS_MAIN, PIPE_LEAF, if lod == 0 { MESH_PLANT + small } else { coarse }, first) } }
+            g.note(h, PASS_MAIN, PIPE_LEAF, if lod == 0 { whole } else { coarse }, first) } }
     // ---- loose leaves and sticks around the eye
     let strewn = h.count
     let ex = floor(f.eye.x * 0.5).trunc_i32()
@@ -222,7 +223,7 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
             send_one(mut h, Plant { at: vec3(p.x, ground(p.x, p.y), p.y), size: 1.0, turn: facing_up(own * TAU, 0.0, 0.0), tint: vec3(0.85 + 0.3 * own), own: own }, 0.25, 1.0 - ramp(9.0 * good, 14.0 * good, d), 0.0) } }
     g.note(h, PASS_MAIN, PIPE_LEAF, MESH_LEAVES, strewn)
     // ---- the forest: whole, coarse, and as pictures
-    let n0 = 36.0 * good
+    let n0 = 32.0 * good
     let n1 = 64.0 * good
     for k in 0..TREES { let tall = TALL[k.to_usize()]
         for lod in 0..2 { if lod == 1 && k == 4 { continue }
@@ -282,7 +283,7 @@ fn shadows(mut g: Grove, mut h: Heap, f: Frame, w: Lights, pass: i32, good: f32)
         if wide_ && tall < 3.0 { continue }
         let first = h.count
         for i in g.from[k.to_usize()]..g.from[(k + 1).to_usize()] { let p = g.plants[i.to_usize()]
-            if away(f, p.at) < 60.0 * good && casts(f, w, pass, p.at + vec3(0.0, tall * 0.5, 0.0), tall * 0.7 + 0.3) { send_one(mut h, p, 0.0, if tall < 2.0 { 5.0 } else { 1.0 }, SWAY[k.to_usize()]) } }
+            if away(f, p.at) < (10.0 + 12.0 * tall) * good && casts(f, w, pass, p.at + vec3(0.0, tall * 0.5, 0.0), tall * 0.7 + 0.3) { send_one(mut h, p, 0.0, if tall < 2.0 { 5.0 } else { 1.0 }, SWAY[k.to_usize()]) } }
         g.note(h, pass, PIPE_SHADOW_LEAF, if small < 5 { MESH_PLANT_FAR + small } else if small == 7 { MESH_PLANT_FAR + 5 } else { MESH_PLANT + small }, first) }
 }
 /// Draws what was gathered for `pass`, near and solid things first.

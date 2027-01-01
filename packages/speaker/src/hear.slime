@@ -21,7 +21,7 @@ use crate.arena.*
 use crate.gear.*
 
 const NOW: usize = 25usize
-pub struct Mind { pub now: Now, pub told: bool, again: f32, idle: f32, hoots: i32, gap: f32, flying: f32, hits: f32, storm: f32, falls: f32, bumps: f32,
+pub struct Mind { pub now: Now, pub told: bool, pub luck: u32, again: f32, idle: f32, hoots: i32, gap: f32, flying: f32, hits: f32, storm: f32, falls: f32, bumps: f32,
     /// Everything else ducks for a blow: 1 just now, gone a fifth of a second later.
     pub thump: f32, pub tap: bool,
     /// His hands on his chest: 1 just now; how many in this row, and how long since the last. And 0..1 how deep he is under those who hang on him.
@@ -42,6 +42,14 @@ pub struct World { pub mind: Mind, pub bank: Bank, pub beast: Beast, pub people:
 
 @no_alloc
 fn three(m: [f32], i: usize) -> vec3 { vec3(sane(m[i]), sane(m[i + 1usize]), sane(m[i + 2usize])) }
+/// Where the eye was when the first word came is as good as dice: no two evenings begin with the same bird.
+@no_alloc
+fn shuffle(mut w: World, luck: u32) { w.mind.luck = luck | 1u32
+    w.mind.d.s ^= luck
+    w.arena.d.s ^= luck
+    w.people.d.s ^= luck
+    w.bank.d.s ^= luck
+    w.forest.stir(luck) }
 /// Takes a whole message.
 @no_alloc
 pub fn listen(mut w: World, m: [f32]) { let mut i = 0usize
@@ -53,7 +61,8 @@ pub fn listen(mut w: World, m: [f32]) { let mut i = 0usize
             100 => { let before = w.mind.now.doing
                 w.mind.now = Now { eye: three(m, a), yaw: sane(m[a + 3usize]), ape: three(m, a + 4usize), doing: m[a + 7usize].trunc_i32(), speed: sane(m[a + 8usize]), rage: sane(m[a + 9usize]), breath: sane(m[a + 10usize]), health: sane(m[a + 11usize]), clinging: sane(m[a + 12usize]),
                     standing: sane(m[a + 13usize]), fear: sane(m[a + 14usize]), near_: sane(m[a + 15usize]), running: sane(m[a + 16usize]), middle: three(m, a + 17usize), wide: sane(m[a + 20usize]), combo: sane(m[a + 21usize]), slow: sat(sane(m[a + 22usize])), screen: m[a + 23usize].trunc_i32(), over: m[a + 24usize].trunc_i32() }
-                w.mind.told = true
+                if !w.mind.told { w.mind.told = true
+                    shuffle(mut w, m[a].to_bits() ^ m[a + 2usize].to_bits().wrapping_mul(2654435761u32) ^ m[a + 4usize].to_bits()) }
                 if w.mind.now.doing != before { changed(mut w, w.mind.now.doing) } },
             101 => { let who = m[a].trunc_i32()
                 let at = three(m, a + 1usize)

@@ -71,6 +71,9 @@ pub fn wake_forest(mut f: Forest, seed: u32) { f.d = dice(seed ^ 0x77u32)
         f.cricket[i.to_usize()] = Cricket { seat: seat(vec3(sine(a) * 31.0, 0.3, cosine(a) * 31.0), 9.0, 0.5), f: 3900.0 + 420.0 * i.to_f32() * f.d.span(0.7, 1.2), p: 0.0, t: 0.3 * i.to_f32(), every: f.d.span(0.42, 0.75), now_every: 0.5 + 0.2 * i.to_f32(), pace: 31.0, high: 1.0, beats: 3, now: 0.0 } } }
 
 impl Forest {
+    @no_alloc
+    pub fn stir(mut self, luck: u32) { self.d.s ^= luck
+        self.next = self.d.span(0.4, 5.0) }
     /// Something terrible was heard: the birds stop, and the nearest take wing. `fright` 0..1.
     @no_alloc
     pub fn scare(mut self, mut b: Bank, fright: f32) {

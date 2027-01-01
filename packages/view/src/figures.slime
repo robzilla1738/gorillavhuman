@@ -102,8 +102,9 @@ const CUTS: [[i32; 8]; 14] = [
     [C_WAVES, C_LONG, C_TAIL, C_CURLS, C_WAVES, C_BUN, C_BOB, C_LONG], [C_PIXIE, C_BOB, C_WAVES, C_TAIL, C_BUN, C_LONG, C_CURLS, C_BEANIE]]
 const SKINS: [u32; 8] = [0xab826au32, 0xa2775du32, 0x976b4fu32, 0x855a40u32, 0x6e4730u32, 0x553623u32, 0x3f2819u32, 0x2d1c13u32]
 const DARK_HAIR: [u32; 3] = [0x100d0bu32, 0x18110du32, 0x231811u32]
-const LIGHT_HAIR: [u32; 9] = [0x231811u32, 0x2f2015u32, 0x3a2717u32, 0x49321du32, 0x5c4226u32, 0x6b4d2du32, 0x7e5f38u32, 0x542916u32, 0x18110du32]
+const LIGHT_HAIR: [u32; 12] = [0x231811u32, 0x2f2015u32, 0x3a2717u32, 0x49321du32, 0x5c4226u32, 0x6b4d2du32, 0x7e5f38u32, 0x542916u32, 0x18110du32, 0x2f2015u32, 0x3a2717u32, 0x231811u32]
 const GREY_HAIR: [u32; 3] = [0x3d3a38u32, 0x524f4bu32, 0x6e6a63u32]
+/// The last three are pale: no caps and no hoods of those.
 const TOPS: [u32; 24] = [0x1f2023u32, 0x1f2023u32, 0x2a2d31u32, 0x22304au32, 0x22304au32, 0x47505au32, 0x6a6e73u32, 0x35547au32, 0x2c4a78u32, 0x6b8cabu32, 0x74302bu32, 0x5a222bu32, 0x8f4c2fu32, 0x94753au32, 0x2b4a38u32, 0x565a3au32, 0x28524fu32, 0x776a4cu32, 0x58402eu32, 0x4b3350u32, 0x8f656au32, 0x8b8f90u32, 0xbdbab2u32, 0xa39a84u32]
 const PLAIDS: [u32; 6] = [0x7a2c28u32, 0x2f4a3cu32, 0x324a6cu32, 0x8a6a34u32, 0x5b5d61u32, 0x5e3a28u32]
 const SHIRTS: [u32; 7] = [0xc2c4c4u32, 0x8d9fb6u32, 0x7f97b5u32, 0x56708fu32, 0xb09a98u32, 0x3b4656u32, 0x8a9a8cu32]
@@ -147,7 +148,7 @@ fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11
     let p = d.unit()
     let pattern = match body { 2 => 3.0, 3 => if p < 0.45 { 3.0 } else if p < 0.8 { 4.0 } else { 0.0 }, 4 => if p < 0.2 { 2.0 } else { 0.0 }, 1 => if p < 0.35 { 5.0 } else if p < 0.7 { 1.0 } else { 0.0 }, 5 | 9 => 0.0, 11 => if p < 0.55 { 6.0 } else { 0.0 }, 12 => if p < 0.35 { 7.3 } else if p < 0.47 { 2.0 } else if p < 0.75 { 7.8 } else { 0.0 },
         13 => if p < 0.55 { 4.0 } else if p < 0.7 { 2.0 } else { 0.0 }, 14 => if p < 0.25 { 4.0 } else if p < 0.5 { 6.0 } else { 0.0 }, 15 => if p < 0.35 { 2.0 } else if p < 0.6 { 1.0 } else { 0.0 }, 8 | 10 => if p < 0.13 { 2.0 } else if p < 0.5 { 1.0 } else { 0.0 }, _ => if p < 0.11 { 2.0 } else if p < 0.34 { 1.0 } else if p < 0.56 { 5.0 } else if p < 0.74 { 7.0 } else { 0.0 } }
-    let top = match body { 5 => 0xa08f66u32, 2 => one_of(mut d, PLAIDS), 11 | 14 => one_of(mut d, SHIRTS), 12 => one_of(mut d, TEAMS), 13 => one_of(mut d, FROCKS), 3 => if pattern == 3.0 { one_of(mut d, PLAIDS) } else { one_of(mut d, TOPS) }, _ => one_of(mut d, TOPS) }
+    let top = match body { 5 => 0xa08f66u32, 2 => one_of(mut d, PLAIDS), 11 | 14 => one_of(mut d, SHIRTS), 12 => one_of(mut d, TEAMS), 13 => one_of(mut d, FROCKS), 3 => if pattern == 3.0 { one_of(mut d, PLAIDS) } else { one_of(mut d, TOPS) }, _ => if hood { one_of(mut d, TOPS[0usize..21usize]) } else { one_of(mut d, TOPS) } }
     let bottom = match body { 0 | 3 | 7 | 9 | 15 => one_of(mut d, DENIMS), 11 | 14 => one_of(mut d, SUITS), 12 => one_of(mut d, SPORTS[0usize..4usize]), 1 | 8 | 10 => one_of(mut d, SPORTS), 5 => 0x6a5f43u32, 2 | 6 => one_of(mut d, WORKS), _ => one_of(mut d, CHINOS) }
     let shoes = match body { 2 | 5 | 6 => one_of(mut d, BOOTS), 4 | 11 | 14 => if d.luck(0.5) { 0x4f321fu32 } else { 0x241915u32 }, 1 | 8 | 10 | 12 => one_of(mut d, TRAINERS), _ => one_of(mut d, SNEAKERS) }
     let extra = if body == B_WALKER { one_of(mut d, PACKS) } else if body == B_OFFICE { one_of(mut d, TIES) } else { [0xc2c0b9u32, 0x85888bu32, 0x3a3d42u32, 0x22242au32][d.below(4).to_usize()] }
@@ -155,7 +156,7 @@ fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11
     if body == B_FLANNEL || body == B_SPORT || body == 8 { who.heavy = who.heavy * 0.5 }
     let top_ = dyed(mut d, top, 0.10)
     Dress { kin: who, body: body, head: head, cut: cut, line: line, beard: beard, skin: dyed(mut d, SKINS[tone.to_usize()], 0.05), hair: dyed(mut d, hair, 0.10), top: top_, bottom: dyed(mut d, bottom, 0.12), shoes: dyed(mut d, shoes, 0.08),
-        extra: dyed(mut d, extra, 0.06), hat: if keeper { 0x6a5c3eu32 } else if hood { top_ } else if cut == C_BRIM { one_of(mut d, HATS) } else { one_of(mut d, TOPS) }, pattern: if pattern > 7.0 { pattern } else { pattern + d.unit() * 0.98 } } }
+        extra: dyed(mut d, extra, 0.06), hat: if keeper { 0x6a5c3eu32 } else if hood { top_ } else if cut == C_BRIM { one_of(mut d, HATS) } else { one_of(mut d, TOPS[0usize..21usize]) }, pattern: if pattern > 7.0 { pattern } else { pattern + d.unit() * 0.98 } } }
 
 /// How much two people look alike, as somebody sees it who looks over the crowd.
 fn alike(a: Dress, b: Dress) -> f32 { let mut x = 0.0

@@ -154,8 +154,9 @@ fn leap(mut g: Sim, mut s: Stage, way: f32) {
         let d = p - g.king.pos
         let l = len2(d)
         let off = abs(wrap_angle(heading(d) - way))
-        if l < least || l > most || off > (if high { 0.9 } else { 0.6 }) { continue }
-        let mut v = 1.0 - off * 0.9
+        // from the top of the tower it goes where they stand thickest, whatever side that is
+        if l < least || l > most || off > (if high { PI } else { 0.6 }) { continue }
+        let mut v = 1.0 - off * (if high { 0.5 } else { 0.9 })
         for m in 0usize..MEN { if !g.man[m].gone && dist_sq(place_of(g, m), p) < (if high { 24.0 } else { 7.0 }) { v += 0.5 } }
         if v > worth { worth = v
             best = p } }

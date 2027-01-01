@@ -104,7 +104,7 @@ fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
         if w.kind == W_NONE || w.step < 2 || w.since > 9.0 || c.still < 0.35 { continue }
         let off = wrap_angle(atan2(w.at.x - s.ape.at.x, w.at.z - s.ape.at.z) - c.yaw)
         if abs(off) > 0.45 { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.35, 0.9, c.still) * 1.5 * dt) } }
-    // so it does to the tower while that goes over, and to the truck that comes for him; from the tower it looks over all of them
+    // so it does to the tower while that goes over, and to the truck that comes for him; from below the tower it looks over all of them, with him dark against the sky
     let tower = s.site[SITE_TOWER.to_usize()]
     let truck = s.site[SITE_TRUCK.to_usize()]
     let king = vec2(s.ape.at.x, s.ape.at.z)
@@ -171,11 +171,11 @@ fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let k = sat(c.high.x)
     let low = c.low * (1.0 - k)
     let calm = (1.0 - o) * (1.0 - k)
-    let mut mid = vec3(c.x.x, c.y.x + OVER - 0.5 * low - 4.1 * k * k, c.z.x)
+    let mut mid = vec3(c.x.x, c.y.x + OVER - 0.5 * low - 3.2 * k * k, c.z.x)
     if c.flies > 0.01 && c.flier >= 0 { let d = s.man_at[(c.flier * H_BONES + H_CHEST).to_usize()] - mid
         let l = max(sqrt(dot3(d, d)), 0.1)
         mid = mid + d * (min(0.40, 3.2 / l) * c.flies) }
-    Orbit { mid: mid, yaw: c.yaw + c.swing + TOWARD * calm, pitch: c.pitch * (1.0 - 0.4 * k) + up * (1.0 - k) + 0.20 * k + 0.26 * low - 0.09 * o, dist: c.dist.x + 8.2 * k + 2.3 * o - 1.2 * low - 0.9 * c.flies, fov: fit(c.fov.x + 0.13 * k + 0.07 * c.fall, 0.66, aspect), aside: (if aspect < 0.95 { 0.15 } else { BESIDE }) * calm } }
+    Orbit { mid: mid, yaw: c.yaw + c.swing + TOWARD * calm, pitch: c.pitch * (1.0 - 0.4 * k) + up * (1.0 - k) + 0.20 * k + 0.26 * low - 0.09 * o, dist: c.dist.x + 9.5 * k + 2.3 * o - 1.2 * low - 0.9 * c.flies, fov: fit(c.fov.x + 0.13 * k + 0.07 * c.fall, 0.66, aspect), aside: (if aspect < 0.95 { 0.15 } else { BESIDE }) * calm } }
 /// Low over the ground when he comes down from a leap, and along with somebody who flies while time goes slowly, or whom he has thrown.
 fn with_him(mut c: Camera, s: Stage, dt: f32) {
     let falls = s.ape.doing == G_LEAP && s.ape.since > 0.55

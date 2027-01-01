@@ -31,13 +31,16 @@ fn cap_of(mut c: Clay, g: Glaze, t: f32, up: f32) {
     c.add(egg(mm(52.0, 30.0, -28.0), e3(26.0 + t, 44.0, 48.0)).melt(0.030), g)
     c.add(egg(mm(40.0, -18.0, -46.0), e3(30.0 + t, 34.0, 34.0 + t)).melt(0.030), g)
     c.twin = false
+    c.add(egg(mm(0.0, -26.0, -44.0), e3(44.0, 42.0, 34.0 + t * 0.7)).melt(0.026), g)
 }
 /// Takes away what would lie over the face, the ears and the neck. `high` moves the line over the forehead, `low` is where it ends behind.
 fn line_of(mut c: Clay, high: f32, low: f32, ears: bool) {
     c.cut(egg(mm(0.0, -22.0 + high, 92.0), e3(63.0, 92.0, 62.0)).melt(0.014))
     c.twin = true
     c.cut(egg(mm(52.0, -40.0, 52.0), e3(40.0, 62.0, 34.0)).melt(0.010))
-    if ears { c.cut(egg(mm(80.0, -12.0, -8.0), e3(20.0, 29.0, 20.0)).turned(-0.2, 0.0, 0.0).melt(0.006)) }
+    // the corner of the forehead, and back to the temple
+    c.cut(egg(mm(46.0, 6.0 + high, 78.0), e3(31.0, 55.0, 46.0)).melt(0.016))
+    if ears { c.cut(egg(mm(84.0, -10.0, -6.0), e3(23.0, 31.0, 20.0)).turned(-0.2, 0.0, 0.0).melt(0.006)) }
     c.twin = false
     c.cut(half(mm(0.0, low, -60.0), vec3(0.0, 1.0, 0.25)).melt(0.010))
 }
@@ -85,10 +88,11 @@ pub struct Mop { pub clay: Clay, pub kind: i32, pub size: f32, pub deep: f32 }
 pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
     let mut c = clay(0.0030, H_PAIRS)
     c.hush = 0.04
-    let g = glaze(0xffffffu32, M_HAIR, H_HEAD).glossy(0.5).furred(0.35)
-    let wool = glaze(cloth, M_CLOTH, H_HEAD).glossy(0.25).sheer(1.0)
-    let mut size = 0.010
-    let mut deep = 0.0019
+    // the gloss of hair says how far single hairs stand off it, up to 20 mm
+    let g = glaze(0xffffffu32, M_HAIR, H_HEAD).glossy(match kind { 6 => 0.12, 9 => 0.12, 3 => 0.16, 2 => 0.20, 7 => 0.18, 12 => 0.18, 5 => 0.45, 8 => 0.50, _ => 0.26 }).furred(0.35)
+    let wool = glaze(cloth, M_CLOTH, H_HEAD).glossy(if kind == H_BEANIE { 0.80 } else { 0.25 }).sheer(1.0)
+    let mut size = 0.012
+    let mut deep = 0.0028
     c.open()
     match kind {
         1 => { cap_of(mut c, g, 6.0, 9.0)
@@ -110,8 +114,8 @@ pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
             c.add(egg(mm(0.0, 20.0, -40.0), e3(100.0, 80.0, 84.0)).melt(0.04), g.furred(0.5))
             c.cut(egg(mm(0.0, -34.0, 104.0), e3(70.0, 100.0, 76.0)).melt(0.012))
             c.cut(half(mm(0.0, -52.0, -40.0), vec3(0.0, 1.0, 0.30)).melt(0.030))
-            size = 0.017
-            deep = 0.0065 },
+            size = 0.020
+            deep = 0.0034 },
         6 => { cap_of(mut c, g, 5.0, 3.0)
             line_of(mut c, 9.0, -62.0, true)
             c.add(tube([hn(0.0, 34.0, -98.0, 13.0), hn(0.0, 34.0, -116.0, 13.0), hn(0.0, 10.0, -131.0, 18.0), hn(2.0, -40.0, -128.0, 21.0), hn(-2.0, -100.0, -116.0, 18.0), hn(0.0, -160.0, -112.0, 10.0), hn(0.0, -192.0, -110.0, 3.0)]).melt(0.006), g.furred(0.6))
@@ -122,8 +126,12 @@ pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
             c.add(tube([hn(60.0, 50.0, -40.0, 28.0), hn(70.0, -10.0, -36.0, 24.0), hn(64.0, -70.0, -34.0, 21.0), hn(56.0, -98.0, -30.0, 9.0)]).melt(0.022), g.furred(0.55))
             c.twin = false
             c.add(tube([hn(0.0, 40.0, -78.0, 34.0), hn(0.0, -20.0, -84.0, 30.0), hn(0.0, -72.0, -76.0, 26.0), hn(0.0, -100.0, -66.0, 10.0)]).oval(1.7, 1.0, vec3(0.0, 0.0, 1.0)).melt(0.025), g.furred(0.55))
-            c.cut(egg(mm(0.0, -34.0, 96.0), e3(54.0, 98.0, 62.0)).melt(0.008))
-            c.cut(egg(mm(0.0, -96.0, 30.0), e3(56.0, 70.0, 90.0)).melt(0.006))
+            c.twin = true
+            c.add(tube([hn(74.0, 20.0, -6.0, 15.0), hn(77.0, -30.0, -6.0, 15.0), hn(70.0, -78.0, -4.0, 14.0), hn(62.0, -98.0, -2.0, 7.0)]).melt(0.016), g.furred(0.55))
+            c.twin = false
+            // open over the face up to a fringe just over the brows
+            c.cut(egg(mm(0.0, -52.0, 96.0), e3(57.0, 86.0, 62.0)).melt(0.006))
+            c.cut(egg(mm(0.0, -96.0, 30.0), e3(54.0, 70.0, 90.0)).melt(0.006))
             size = 0.016
             deep = 0.0030 },
         8 => { cap_of(mut c, g.furred(0.5), 20.0, 10.0)
@@ -133,8 +141,8 @@ pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
             c.cut(egg(mm(58.0, -52.0, 56.0), e3(40.0, 62.0, 44.0)).melt(0.012))
             c.twin = false
             c.cut(half(mm(0.0, -82.0, -60.0), vec3(0.0, 1.0, 0.1)).melt(0.025))
-            size = 0.019
-            deep = 0.0085 },
+            size = 0.021
+            deep = 0.0060 },
         9 => { cap_of(mut c, g, 4.5, 3.0)
             line_of(mut c, 9.0, -60.0, true)
             c.add(egg(mm(0.0, 104.0, -74.0), e3(36.0, 31.0, 33.0)).turned(-0.6, 0.0, 0.0).melt(0.007), g.furred(0.5))
@@ -151,7 +159,7 @@ pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
         10 => { // a knitted cap pulled down to the brows, its edge turned up
             cap_of(mut c, wool, 8.0, 14.0)
             c.cut(half(mm(0.0, 34.0, 0.0), vec3(0.0, 1.0, -0.28)))
-            c.add(hoop(mm(0.0, 40.0, -6.0), 0.0815, 0.0070, 0.0210).oval(1.0, 1.23, vec3(0.0)).turned(0.27, 0.0, 0.0).melt(0.004), wool) },
+            c.add(hoop(mm(0.0, 40.0, -6.0), 0.0840, 0.0078, 0.0210).oval(1.0, 1.22, vec3(0.0)).turned(-0.27, 0.0, 0.0).melt(0.004), wool) },
         11 => { // a cap with a bill
             cap_of(mut c, wool, 7.0, 15.0)
             c.cut(half(mm(0.0, 44.0, 0.0), vec3(0.0, 1.0, -0.12)))
@@ -169,14 +177,15 @@ pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
         let t = 2.0 + 5.0 * beard
         let b = g.furred(0.25 + 0.4 * beard).inked(0xe8e0d8u32)
         c.twin = true
-        c.add(tube([hn(57.0, -16.0, 10.0, 9.0), hn(53.5, -62.0, 14.0, 15.0 + t * 0.8), hn(42.0, -88.0, 50.0, 15.0 + t), hn(20.0, -101.0, 80.0, 15.0 + t), hn(0.0, -104.0 - t * 0.6, 88.0, 15.0 + t)]).melt(0.012), b)
-        c.add(egg(mm(33.0, -66.0, 72.0), e3(21.0, 20.0, 18.0) + vec3(t * 0.0005)).melt(0.016), b)
-        c.add(tube([hn(0.0, LINE_UP, 105.5, 3.6), hn(12.0, LINE_UP - 1.5, 103.5, 3.8), hn(25.0, LINE_UP - 9.0, 95.0, 4.2), hn(29.0, LINE_UP - 24.0, 91.0, 5.0)]).melt(0.006), b)
+        c.add(tube([hn(58.0, -14.0, 9.0, 8.0), hn(46.0, -62.0, 12.0, 14.0 + t * 0.8), hn(36.0, -89.0, 46.0, 13.5 + t), hn(18.0, -102.0, 79.0, 14.0 + t), hn(0.0, -104.0 - t * 0.6, 87.0, 14.5 + t)]).melt(0.012), b)
+        c.add(limb(mm(47.0, -66.0, 18.0), mm(27.0, -86.0, 80.0), 0.012 + t * 0.0006, 0.011 + t * 0.0007).melt(0.016), b)
+        c.add(tube([hn(0.0, LINE_UP + 1.0, 106.5, 4.4), hn(12.0, LINE_UP - 0.5, 104.5, 4.8), hn(23.5, LINE_UP - 6.0, 98.5, 5.2), hn(28.5, LINE_UP - 18.0, 93.5, 6.2), hn(24.0, LINE_UP - 32.0, 90.0, 8.0 + t * 0.5)]).melt(0.007), b)
         c.twin = false
         c.add(egg(mm(0.0, -100.0, 92.0), e3(19.0, 15.0, 15.0) + vec3(t * 0.001)).melt(0.012), b)
-        c.cut(egg(mm(0.0, -79.5, 108.0), e3(22.5, 7.6, 18.0)).melt(0.002))
+        c.add(egg(mm(0.0, -93.0, 92.0), e3(13.0, 8.0, 12.0) + vec3(t * 0.0006)).melt(0.006), b)
+        c.cut(egg(mm(0.0, -77.5, 108.0), e3(23.0, 7.2, 18.0)).melt(0.002))
         c.twin = true
-        c.cut(egg(mm(30.0, -28.0, 92.0), e3(30.0, 24.0, 30.0)).turned(0.0, 0.5, -0.35).melt(0.010))
+        c.cut(egg(mm(30.0, -28.0, 92.0), e3(30.0, 25.0, 30.0)).turned(0.0, 0.5, -0.45).melt(0.012))
         c.twin = false
         c.close(0.0) }
     Mop { clay: c, kind: kind, size: size, deep: deep } }
@@ -238,6 +247,7 @@ pub fn hair(mut s: Shape, m: Mop, head: Clay, seed: u32, loose: f32) {
         all[3usize] = (1.0 - h) * 0.6
         all[2usize] = (1.0 - h) * 0.4
         write_bones(mut s, i, p, all, false) }
-    thin_out(mut s, from, loose, 0.35)
+    // the shader draws the strands, so a lot of hair can do with few triangles
+    thin_out(mut s, from, loose * (match kind { 10 | 11 => 0.5, 5 | 8 => 1.5, 7 | 12 => 1.8, _ => 1.0 }), 0.35)
 }
 const LINE_UP: f32 = -62.0

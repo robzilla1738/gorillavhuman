@@ -68,10 +68,11 @@ fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4,
     let stone = mat.x == 32.0
     let along = mat.y > 0.5
     let size = if stone { 0.4545 } else { 0.50 }
-    // a grain that runs up in the picture runs along the trunk
-    let q = if along { vec3(p.y, p.x, p.z) } else { p }
-    let qx = if along { vec3(px.y, px.x, px.z) } else { px }
-    let qy = if along { vec3(py.y, py.x, py.z) } else { py }
+    // a grain that runs up in the picture runs along the trunk, and bark breaks into plates longer than wide
+    let plate = vec3(1.0, if stone { 1.0 } else { 0.55 }, 1.0)
+    let q = (if along { vec3(p.y, p.x, p.z) } else { p }) * plate
+    let qx = (if along { vec3(px.y, px.x, px.z) } else { px }) * plate
+    let qy = (if along { vec3(py.y, py.x, py.z) } else { py }) * plate
     let o = if along { vec3(side.y, side.x, side.z) } else { side }
     let cell = if stone { vec2(1.0, 2.0) } else { vec2(0.0, 2.0) }
     let bend = (grit.sample_level(soft, vec2(q.x + q.z, q.y) * 0.11, 0.0).xy - vec2(0.5)) * 0.35
@@ -121,7 +122,9 @@ fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4,
         let ux = (if abs(side.y) > 0.6 { px.xz } else if abs(side.x) > abs(side.z) { px.zy } else { px.xy }) * 0.9
         let uy = (if abs(side.y) > 0.6 { py.xz } else if abs(side.x) > abs(side.z) { py.zy } else { py.xy }) * 0.9
         let s = coat(ta, tb, soft, vec2(1.0, 1.0), uv, ux, uy)
-        body = mix3(body, s.a.xyz * (0.55 + 0.75 * broad.y), moss)
+        // cushions old and young, brown where they have dried
+        let old = s.a.xyz * (0.38 + 0.66 * broad.y) * (0.55 + 0.90 * close_.y)
+        body = mix3(body, mix3(old, old * vec3(1.5, 0.92, 0.9), ramp(0.55, 0.75, close_.x * 0.6 + broad.x * 0.4)), moss)
         rough = mix(rough, 0.92, moss)
         open = mix(open, 0.35 + 0.65 * s.b.w, moss)
         slope = slope * (1.0 - moss * 0.6) + vec3(s.b.x - 0.5, s.b.y - 0.5, s.b.x - 0.5) * (moss * 0.5) }

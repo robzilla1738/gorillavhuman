@@ -140,7 +140,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let gray = if fract(r.x * 13.7 + r.y * 5.1) < share { 1.0 } else { 0.0 }
     let white = mix(gray, share, fine * 0.8)
     let mut ink = v.ink.xyz * (0.40 + 0.72 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
-    ink = mix3(ink, vec3(0.108, 0.112, 0.120) * (0.35 + 1.25 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
+    ink = mix3(ink, vec3(0.145, 0.150, 0.161) * (0.35 + 1.25 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     if v.state.x > 0.0 { let soil = v.state.x * ramp(0.35, 0.75, value3(v.root * 9.0) + 0.25 * k.own)
         ink = mix3(ink, vec3(0.085, 0.055, 0.032) * (0.6 + 0.8 * r.x), soil * 0.8) }
     // ---- light
@@ -153,7 +153,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let tl = dot(t, l)
     let th = dot(t, h)
     let nl = dot(n, l)
-    let glint = pow(sqrt(max(1.0 - sq(th + 0.10), 0.0)), 90.0) * 0.007
+    let glint = pow(sqrt(max(1.0 - sq(th + 0.10), 0.0)), 90.0) * 0.0035
     let glow = pow(sqrt(max(1.0 - sq(th - 0.16), 0.0)), 16.0)
     let front = ramp(-0.35, 0.65, nl)
     let edge = 1.0 - sat(dot(n, eye))
@@ -161,7 +161,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // the deeper between hairs, the less light comes down; lower where the sun stands low over the skin
     let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.55, 1.0, tuft)
     let sunny = sun_on(f, v.at + l * (0.010 + v.how.y * 0.50) + n * 0.008, side, v.clip.xy, shade, tap)
-    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * 0.34 * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0022)) * glow * 0.17) * (front * deep)
+    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * 0.24 * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0022)) * glow * 0.17) * (front * deep)
         + (ink * 1.6 + vec3(0.020, 0.014, 0.009)) * (through * 2.2 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
     // from all around: what goes into the hair, and the cool sheen of the sky on its back
     let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.55, 1.0, tuft)
@@ -248,7 +248,8 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // a second, sharper lobe: grease and sweat on the tops of the creases
     if coat > 0.0 { let h = unit(f.sun.xyz + eye)
         direct = direct + f.sun_ink.xyz * (sun * coat * 0.10 * pow(sat(dot(n, h)), 90.0) * sat(dot(n, f.sun.xyz) * 4.0)) }
-    let mut glow = v.look.y * 0.5 * vec3(1.0, 0.82, 0.62)
+    let edge = 1.0 - sat(dot(unit(v.n), eye))
+    let mut glow = v.look.y * (0.03 + 0.30 * edge * edge) * vec3(1.0, 0.82, 0.62)
     // the sky in a wet eye, which the brow would keep out: a spark of it is what makes him look alive
     if class < 7.5 { let h = unit(eye * 3.0 + vec3(0.0, 0.55, 0.0) + f.right.xyz * 0.40)
         glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, h)), 150.0) * 0.8) }

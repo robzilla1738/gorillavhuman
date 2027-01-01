@@ -63,7 +63,6 @@ pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
         g.body[APE0 + i].axis = p.axis
         g.body[APE0 + i].half = p.half
         g.body[APE0 + i].r = p.r }
-    g.begun = true
     pose_king(mut g, mut s, 0.0166667)
     for i in 0usize..LIMBS { g.body[APE0 + i].v = vec3(0.0) }
     publish(mut g, mut s)
@@ -98,6 +97,9 @@ fn passing(mut g: Sim, mut s: Stage, dt: f32) -> f32 {
     if g.king.slow_t > 0.0 { g.king.slow_t -= dt
         s.slow = near(s.slow, g.king.slow, dt * 9.0) } else { s.slow = near(s.slow, 0.0, dt * 2.6)
         g.king.slow = 0.0 }
+    // what lights up at a blow fades even while time stands still
+    g.king.flash = max(g.king.flash - dt * 4.0, 0.0)
+    for k in 0usize..MEN { s.man[k].flash = max(s.man[k].flash - dt * 4.0, 0.0) }
     let flow = dt * (1.0 - 0.86 * s.slow)
     if g.king.freeze > 0.0 { let held = min(g.king.freeze, dt)
         g.king.freeze -= dt
@@ -117,8 +119,7 @@ fn beat(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     lie_about(mut g, mut s, dt)
     settle_props(mut g, mut s, dt)
     reckon(mut g, mut s, dt)
-    for k in 0usize..MEN { s.man[k].flash = max(s.man[k].flash - dt * 5.0, 0.0)
-        s.man[k].grit = near(s.man[k].grit, if g.man[k].form == F_LED && len2(g.man[k].vel) > 3.0 { 1.0 } else { 0.25 }, dt * 0.03) } }
+    for k in 0usize..MEN { s.man[k].grit = near(s.man[k].grit, if g.man[k].form == F_LED && len2(g.man[k].vel) > 3.0 { 1.0 } else { 0.25 }, dt * 0.03) } }
 /// One step of everything that is loose.
 fn slice(mut g: Sim, mut s: Stage, dt: f32) {
     g.tick += 1
@@ -160,7 +161,7 @@ fn publish(mut g: Sim, mut s: Stage) {
         s.man[k].health = sat(s.man[k].health) }
     let k = g.king
     let roaring = if k.act == G_ROAR { pulse(k.since / 1.7, 0.25) } else if k.act == G_SLAM || k.act == G_SWIPE { 0.45 * pulse(k.since / 0.6, 0.4) } else if k.act == G_CHARGE { 0.35 } else { 0.0 }
-    g.king.mouth = k.mouth + (max(roaring, flag(k.rampage > 0.0) * 0.25) - k.mouth) * 0.3
+    g.king.mouth = k.mouth + (max(roaring, flag(k.rampage > 0.0) * 0.25) - k.mouth) * chase(22.0, s.dt)
     s.ape = Ape { doing: k.act, since: k.since, at: floor_of(g) + vec3(0.0, k.up, 0.0), yaw: k.yaw, speed: len2(k.vel), health: k.health, rage: k.rage, breath: sat(k.winded + 0.5 * k.weight), clinging: k.clinging, mouth: g.king.mouth, flash: k.flash, dirt: k.dirt }
     s.standing = max(g.rule.standing, 0)
     s.score = g.rule.score

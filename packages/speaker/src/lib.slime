@@ -32,7 +32,7 @@ use arena.*
 use hear.*
 
 /// Filled with zeros before `open`.
-pub struct Voice { rate: f32, world: World, grove: Grove, bus: Bus, tape: Reel, band: Band, disc: Reel, guard: Guard, speed: f32, veil: f32, dark: [f32; 6], clear: [f32; 2], hush: f32, dream: f32, tune: f32, tap: f32, tap_f: f32, tap_p: f32, drop: f32, drop_f: f32, drop_p: f32, was_slow: bool, screen: i32, l: [f32; 128], r: [f32; 128], level: f32, up: f32 }
+pub struct Voice { rate: f32, world: World, grove: Grove, bus: Bus, tape: Reel, band: Band, disc: Reel, guard: Guard, speed: f32, veil: f32, dark: [f32; 6], clear: [f32; 2], hush: f32, dream: f32, tune: f32, tap: f32, tap_f: f32, tap_p: f32, drop: f32, drop_f: f32, drop_p: f32, drops: i32, rest: f32, was_slow: bool, screen: i32, l: [f32; 128], r: [f32; 128], level: f32, up: f32 }
 @export("open")
 pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     let s = seed.wrapping_to_u32()
@@ -87,7 +87,7 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     // what is above 2600 Hz comes a little forward, so that a blow stays crisp in all the din
     let sharp = 1.0 - exp(-16300.0 / v.rate)
     for i in 0usize..128usize { let u = i.to_f32() * 0.0078125
-        let g = (from + (v.level - from) * u) * 0.87
+        let g = (from + (v.level - from) * u) * 0.82
         let h = tune0 + (v.tune - tune0) * u
         v.dark[0] += (v.tape.l_now[i] - v.dark[0]) * w
         v.dark[1] += (v.dark[0] - v.dark[1]) * w
@@ -114,10 +114,14 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
             v.l[i] += y
             v.r[i] += y } } else { v.tap = 0.0
         v.tap_p = 0.0 }
-    // as time runs out of breath the floor gives way: a deep note that falls, with enough above it for small speakers
+    // as time runs out of breath the floor gives way: a deep note that falls, with enough above it for small speakers;
+    // never from the same height twice, and lighter if it has only just done so
     let slow = n.slow > 0.45 && n.screen != 2
-    if slow && !v.was_slow { v.drop = 1.0
-        v.drop_f = 124.0
+    v.rest += t
+    if slow && !v.was_slow { v.drop = 0.40 + 0.60 * sat(v.rest * 0.11)
+        v.rest = 0.0
+        v.drops += 1
+        v.drop_f = 96.0 + 48.0 * hash1(v.drops, 5u32)
         v.drop_p = 0.0 }
     v.was_slow = slow
     if v.drop > 0.001 { let g = v.world.mind.loud * 0.30

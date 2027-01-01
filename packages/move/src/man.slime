@@ -105,7 +105,7 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
     let gap = a.look - a.at
     let close = ramp(8.5, 5.5, sqrt(gap.x * gap.x + gap.z * gap.z))
     w.near = if fresh { close } else { w.near + (close - w.near) * chase(1.5, dt) }
-    let who = Who { doing: a.doing, variant: a.variant, since: a.since, t: w.time, a: hash1(id, 1u32), b: hash1(id, 2u32), c: hash1(id, 3u32), fear: a.fear, tired: a.tired, speed: w.pace, near: w.near }
+    let who = Who { phone: holds_phone(a.seed), doing: a.doing, variant: a.variant, since: a.since, t: w.time, a: hash1(id, 1u32), b: hash1(id, 2u32), c: hash1(id, 3u32), fear: a.fear, tired: a.tired, speed: w.pace, near: w.near }
     let belly = (a.variant & 1) == 1
     let mut p = at_ease()
     match a.doing {
@@ -114,7 +114,7 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
         _ => { let m = w.moving
             if a.doing == S_FLEE && w.going { p.v[D_GAZE] = 0.0 } else { stand_pose(who, mut p) }
             if m > 0.01 { // how much of his guard he keeps up while he goes
-                let keep = if a.fear < -1.5 { 1.0 } else if a.doing == S_FLEE { 0.0 } else if a.doing == S_RUN { if who.b > 0.72 { 0.55 } else { 0.0 } } else if p.habit % 16 < 4 { 0.80 } else { 0.10 }
+                let keep = if a.fear < -1.5 { 1.0 } else if a.doing == S_FLEE { 0.0 } else if a.doing == S_RUN { if who.b > 0.72 { 0.55 } else { 0.0 } } else if p.habit % 32 < 4 { 0.80 } else { 0.10 }
                 let mut q = at_ease()
                 move_arms(who, w.phase, w.run, mut q)
                 for k in 0..2 { let s = if k == 0 { 1.0 } else { -1.0 }

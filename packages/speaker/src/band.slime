@@ -47,6 +47,9 @@ const GLORY_CHORDS: [i32; 60] = [34, 53, 58, 62, 65, 36, 52, 55, 60, 67, 38, 54,
     38, 54, 57, 62, 66, 31, 50, 55, 59, 67, 33, 52, 57, 61, 64, 38, 54, 57, 62, 66]
 const GRIEF: [i32; 30] = [0, 62, 12, 12, 60, 4, 16, 58, 12, 28, 57, 4, 32, 55, 8, 40, 53, 8, 48, 52, 15, 64, 50, 12, 76, 53, 4, 80, 50, 14]
 const GRIEF_CHORDS: [i32; 30] = [38, 50, 53, 57, 62, 31, 50, 55, 58, 62, 34, 50, 53, 58, 62, 33, 49, 52, 57, 61, 34, 46, 50, 53, 58, 38, 45, 50, 53, 57]
+/// So many blows in a row deserve a run of notes, each a little longer and higher than the one before.
+const MARKS: [f32; 7] = [10.0, 25.0, 50.0, 75.0, 100.0, 150.0, 200.0]
+const RUN_UP: [i32; 14] = [62, 65, 67, 69, 72, 74, 77, 79, 81, 84, 86, 89, 91, 93]
 /// A plucked tongue of steel, as on a thumb piano.
 const TONGUE: [f32; 12] = [1.0, 1.0, 1.5, 2.01, 0.20, 0.7, 5.7, 0.20, 0.10, 12.1, 0.07, 0.05]
 /// A plate of bronze as wide as a cart wheel.
@@ -66,6 +69,8 @@ pub struct Band {
     tone: [Tone; 28], drums: Bank, hall: Grove, pub bus: Bus, d: Dice, z: u32, x: [f32; 64],
     /// What is to be played, and what the fight is like: 0..1, how the last ten feel, whether he rages.
     pub piece: i32, pub heat: f32, pub last: f32, pub wild: f32,
+    /// How many blows in a row he has landed, and for how many of the marks on that way (`MARKS`) he has had his run of plucked notes.
+    pub row: f32, marks: i32,
     plays: i32, step: i32, t: f32, rest: f32, was_wild: f32, part: [f32; 6],
 }
 pub fn seat_band(mut b: Band, seed: u32) { b.d = dice(seed ^ 0xbad5u32)
@@ -135,6 +140,14 @@ impl Band {
     @no_alloc
     fn tongue(mut self, key: f32, p: f32, way: f32) { self.drums.brush(vec3(0.0 - way * 3.0, 0.0, 3.0), 30.0, 0.55, p)
         self.drums.strike(0.0, TONGUE, hz(key), 1.0, 0.45, 1.0) }
+
+    /// A run upwards for the mark he has just passed, 1..7.
+    @no_alloc
+    fn praise(mut self, mark: i32) { for i in 0..3 + mark / 2 { let at = i.to_f32()
+            self.drums.brush(vec3(-1.5 + 0.8 * at, 0.0, 2.2), 30.0, 0.6, 0.40)
+            self.drums.pitch = 1.0
+            self.drums.strike(0.065 * at, TONGUE, hz(RUN_UP[(mark - 1 + i).to_usize()].to_f32() + 12.0), 1.0, 0.6, 1.0) }
+        if mark > 2 { self.bronze(0.2 + 0.06 * mark.to_f32()) } }
 
     /// What is due at step `n` of the piece; a step lasts `s` seconds.
     @no_alloc
@@ -255,7 +268,13 @@ impl Band {
             self.step = -1
             self.t = 0.0
             self.part = [0.0; 6]
-            self.rest = match self.piece { PIECE_FIGHT => 0.2, PIECE_WIN => 0.9, PIECE_LOSE => 1.6, _ => 0.4 } }
+            self.rest = match self.piece { PIECE_FIGHT => 0.2, PIECE_WIN => 0.9, PIECE_LOSE => 1.6, _ => 0.4 }
+            if self.piece == PIECE_FIGHT { self.big(0.9)
+                self.bronze(0.8) } }
+        let mut marks = 0
+        for i in 0usize..7usize { if self.row >= MARKS[i] { marks += 1 } }
+        if marks > self.marks && self.plays == PIECE_FIGHT { self.praise(marks) }
+        self.marks = marks
         // rage breaks in at once, on a new round of bars
         if self.wild > 0.5 && self.was_wild <= 0.5 && self.plays == PIECE_FIGHT { self.step = -1
             self.t = 0.0

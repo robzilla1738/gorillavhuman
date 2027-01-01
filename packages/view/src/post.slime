@@ -14,7 +14,7 @@ const TEX_QUARTER: i32 = 45
 const TEX_HAZE: i32 = 46
 const TEX_HAZE2: i32 = 48
 const TEX_KEPT: i32 = 49         // and the next: the smoothed picture of this frame and the last, by turns
-const TEX_PAST: i32 = 51         // and the next: distance and age of its pixels
+const TEX_PAST: i32 = 51         // and the next: distance, age and movement of its pixels
 const TEX_TILE: i32 = 53         // and the next two: the fastest movement in ever larger squares
 const TEX_GLOW: i32 = 56         // and the next five, each half as large
 const TEX_LENS: i32 = 62         // and the next: one pixel, how far the lens is open
@@ -74,7 +74,7 @@ pub fn size_post(mut g: PostLook, mut l: Link, mut d: Device, f: Frame) {
         g.full_tall = f.full_tall
         g.fresh = 0
         for k in 0..2 { d.texture(mut l, TEX_KEPT + k, F_RGBA16F, f.full_wide, f.full_tall, 1, T_LINEAR)
-            d.texture(mut l, TEX_PAST + k, F_RG16F, f.full_wide, f.full_tall, 1, 0)
+            d.texture(mut l, TEX_PAST + k, F_RGBA16F, f.full_wide, f.full_tall, 1, 0)
             d.target(mut l, AT_KEPT + k, [TEX_KEPT + k, TEX_PAST + k, -1, -1], -1) }
         for k in 0..GLOWS { room(mut l, mut d, AT_GLOW + k, TEX_GLOW + k, F_RGBA16F, part(f.full_wide, 2 << k.to_u32()), part(f.full_tall, 2 << k.to_u32()), T_LINEAR) }
         room(mut l, mut d, AT_BLUR, TEX_BLUR, F_RGBA16F, part(f.full_wide, 2), part(f.full_tall, 2), T_LINEAR) }
@@ -123,7 +123,6 @@ pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lig
     let old = 1 - g.turn
     g.turn = old
     // ---- smoothed over time
-    d.tap(mut l, 10, TEX_DEPTH)
     d.tap(mut l, 11, TEX_SCENE)
     d.tap(mut l, 12, TEX_WAY)
     d.tap(mut l, 13, TEX_KEPT + old)
@@ -163,6 +162,6 @@ pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lig
     d.tap(mut l, 12, TEX_TILE + 2)
     d.tap(mut l, 13, TEX_GLOW)
     d.tap(mut l, 15, TEX_LENS + now)
-    over(mut l, mut d, 0, 58, vec4(0.075, taps.to_f32(), if blur > 0.0 { 1.0 } else { 0.0 }, 0.16), vec4(0.0))
+    over(mut l, mut d, 0, 58, vec4(0.05, taps.to_f32(), if blur > 0.0 { 1.0 } else { 0.0 }, 0.18), vec4(0.0))
     g.fresh += 1
 }

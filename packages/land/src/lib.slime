@@ -1,12 +1,60 @@
-//! Trees, rocks and plants. Made once, when the game is built.
+//! Trees, rocks and plants. Made once, when the game is built. packages/view/src/land draws them: model `k` is mesh 150 + k.
+//! cards: leaves cut out of the sheet of leaves. trees: crowns and the forest's kinds. giants: trunks, stones, logs. plants: what is smaller. ridge: mountains.
 use kit.*
 use sculpt.*
 use bones.*
 use stage.*
+mod cards
+mod trees
+mod giants
+mod plants
+mod ridge
+use trees.*
+use giants.*
+use plants.*
+use ridge.*
 
-pub fn land_many() -> i32 { 1 }
-pub fn land_name(k: i32) -> str { "plain" }
-pub fn land_levels(k: i32) -> [f32; 3] { [0.0, 0.0, 0.0] }
-pub fn land_make(k: i32, mut s: Shape) {
-    grid(mut s, vec2(0.5), 16, 16, glaze(0xffffffu32, M_SOIL, 0))
-}
+const NAMES: [str; 44] = ["plain", "turf0", "turf1", "turf2", "ridge", "giant0", "giant1", "dressing", "crown0", "crown1", "dome",
+    "broad", "pole", "gnarled", "young", "treefern", "broad_far", "pole_far", "gnarled_far", "young_far",
+    "fern", "ginger", "elephant", "banana", "bush", "sapling", "tussock", "bamboo", "fern_far", "ginger_far", "elephant_far", "banana_far", "bush_far", "bamboo_far",
+    "balsam", "stars", "daisies", "spires", "leaves", "mushrooms", "boulder0", "boulder1", "trunk", "hulk"]
+pub fn land_many() -> i32 { 44 }
+pub fn land_name(k: i32) -> str { NAMES[k.to_usize()] }
+/// Only what is made of clay has coarser levels of its own.
+pub fn land_levels(k: i32) -> [f32; 3] { match k { 5 | 6 => [0.04, 0.16, 0.0], 40 | 41 => [0.03, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
+pub fn land_make(k: i32, mut s: Shape) { match k {
+    0 => grid(mut s, vec2(0.5), 16, 16, glaze(0xffffffu32, M_SOIL, 0)),
+    1..=3 => turf(k - 1, mut s),
+    4 => ridge(mut s),
+    5 | 6 => giant(k - 5, mut s),
+    7 => dressing(mut s),
+    8 | 9 => crown(k - 8, true, mut s),
+    10 => crown(0, false, mut s),
+    11..=15 => tree(k - 11, true, mut s),
+    16..=19 => tree(k - 16, false, mut s),
+    20..=27 => plant(k - 20, true, mut s),
+    28..=32 => plant(k - 28, false, mut s),
+    33 => plant(7, false, mut s),
+    34..=37 => flowers(k - 34, mut s),
+    38 => leaf_fall(mut s),
+    39 => mushrooms(mut s),
+    40 | 41 => boulder(k - 40, mut s),
+    42 => fallen_trunk(mut s),
+    _ => hulk(mut s) } }
+fn plant(k: i32, fine: bool, mut s: Shape) { match k {
+    0 => fern(fine, mut s),
+    1 => ginger(fine, mut s),
+    2 => elephant_ear(fine, mut s),
+    3 => banana(fine, mut s),
+    4 => bush(fine, mut s),
+    5 => sapling(mut s),
+    6 => tussock(mut s),
+    _ => bamboo_clump(fine, mut s) } }
+
+fn heavy(k: i32) -> i32 { let mut s = shape()
+    land_make(k, mut s)
+    (s.indices.len() / 3usize).to_i32() }
+test "coarse trees and plants are less than half as heavy as fine ones" {
+    for k in 0..4 { assert heavy(16 + k) * 2 < heavy(11 + k) }
+    for k in 0..5 { assert heavy(28 + k) * 2 <= heavy(20 + k) + 8 }
+    assert heavy(33) * 2 < heavy(27) && heavy(43) < 60 }

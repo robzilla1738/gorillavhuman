@@ -1,0 +1,176 @@
+//! What can be thrown about, each in exactly the box of `prop_half` in packages/stage/src/scene.slime, its middle at the origin. Also the bits
+//! that are left of them: `bit_plank` 0.62 by 0.09 by 0.022 m along x, `bit_splinter` 0.34 m along x, `bit_stone` 0.24 m across, `bit_rod` 0.66 m along x.
+use kit.*
+use sculpt.*
+use stage.*
+use crate.parts.*
+use crate.masonry.*
+
+/// A park bench: seven slats on two legs of cast iron. Who sits on it looks along +z.
+pub fn bench(mut s: Shape) {
+    let y = -0.42
+    for i in 0..4 { let z = -0.13 + 0.120 * i.to_f32()
+        board(mut s, vec3(-0.85, y + 0.435 - 0.008 * i.to_f32(), z), vec3(0.85, y + 0.435 - 0.008 * i.to_f32() + 0.006, z), vec3(0.0, 1.0, 0.03), 0.105, 0.030, if i == 3 { vec2(0.0, 0.10) } else { vec2(0.012, 0.012) }, -0.010, painted(0x4f6b4au32, 0.30, 0.55, hash1(i, 3u32)), 4u32 + i.to_u32(), 1.0) }
+    for i in 0..3 { let t = i.to_f32()
+        board(mut s, vec3(0.85, y + 0.555 + 0.115 * t, -0.215 - 0.036 * t), vec3(if i == 1 { -0.35 } else { -0.85 }, y + 0.555 + 0.115 * t, -0.215 - 0.036 * t), vec3(0.0, 0.28, 1.0), 0.100, 0.026, vec2(0.01, if i == 1 { 0.20 } else { 0.01 }), -0.006, painted(0x4f6b4au32, 0.32, 0.35, hash1(i, 5u32)), 14u32 + i.to_u32(), 1.0) }
+    let g = iron(0x24302au32, 0.45, 0.25, 0.3)
+    for x in [-0.62, 0.62] { let at = |h: f32, z: f32| vec3(x, y + h, z)
+        bar(mut s, [at(0.0, -0.27), at(0.16, -0.20), at(0.40, -0.17), at(0.60, -0.235), at(0.84, -0.315)], vec3(1.0, 0.0, 0.0), 0.034, 0.030, g, 8)
+        bar(mut s, [at(0.0, 0.32), at(0.14, 0.255), at(0.40, 0.235)], vec3(1.0, 0.0, 0.0), 0.034, 0.030, g, 6)
+        bar(mut s, [at(0.40, 0.25), at(0.395, 0.0), at(0.40, -0.18)], vec3(1.0, 0.0, 0.0), 0.030, 0.030, g, 4)
+        bar(mut s, [at(0.40, 0.235), at(0.55, 0.27), at(0.64, 0.20), at(0.645, -0.02), at(0.62, -0.235)], vec3(1.0, 0.0, 0.0), 0.034, 0.026, g, 10)
+        bar(mut s, [at(0.12, -0.215), at(0.20, 0.02), at(0.12, 0.255)], vec3(1.0, 0.0, 0.0), 0.022, 0.018, g, 6)
+        for z in [-0.27, 0.315] { box_(mut s, at(0.010, z), vec3(0.040, 0.010, 0.030), no_turn(), g, 0.8) } } }
+/// A signpost: GORILLAS one way, EXIT the other.
+pub fn sign(mut s: Shape) {
+    bar(mut s, [vec3(0.0, -1.15, 0.0), vec3(0.012, 0.0, 0.0), vec3(0.0, 1.10, 0.0)], vec3(0.0, 0.0, 1.0), 0.085, 0.085, wood(0x8a8072u32, 0.45, 0.2), 3)
+    s.gem(vec3(0.0, 1.09, 0.0), vec3(0.0, 1.15, 0.0), 0.058, 4, 0.9, wood(0x8a8072u32, 0.7, 0.2), 5u32)
+    arrow(mut s, 0.74, 1.0, W_GORILLAS, 0.035)
+    arrow(mut s, 0.40, -1.0, W_EXIT, -0.05)
+    for y in [0.70, 0.78, 0.36, 0.44] { s.stud(vec3(0.02, y, 0.060), vec3(0.0, 0.0, 1.0), 0.008, 0.005, iron(0x303030u32, 0.1, 0.0, 0.4), 6)
+        s.stud(vec3(0.02, y, -0.060), vec3(0.0, 0.0, -1.0), 0.008, 0.005, iron(0x303030u32, 0.1, 0.0, 0.4), 6) } }
+/// An arrow of wood with letters on both sides; `k` 1 points to +x.
+fn arrow(mut s: Shape, y: f32, k: f32, part: vec4, tilt: f32) {
+    let m = s.mark()
+    let g = glaze(0x4a3320u32, Z_SIGN, 0).furred(0.25).glossy(0.78).sheer(0.3 + y * 0.5)
+    let long = 1.02
+    let h = 0.122
+    // the board without its point carries the words; u runs from left to right for whoever reads it
+    for f in 0..2 { let n = if f == 0 { 1.0 } else { -1.0 }
+        let first = s.count()
+        for i in 0..7 { let x = -0.5 + i.to_f32() / 6.0
+            let w = h * (1.0 - sat((x * k - 0.335) / 0.165) * 0.985)
+            for j in 0..2 { let e = if j == 0 { -1.0 } else { 1.0 }
+                let v = 0.5 + 0.5 * e * w / h
+                s.leaf(vec3(x * long, e * w + 0.004 * (hash2(i, j, 7u32) - 0.5), n * 0.055), vec3(0.0, 0.0, n), g, 1.0, 0.0, vec2((part.x + part.z * (if f == 0 { 0.5 + x } else { 0.5 - x })) / 1024.0, (part.y + part.w * v) / 1024.0)) } }
+        for i in 0..6 { let c = first + i * 2
+            if f == 0 { s.quad(c, c + 2, c + 3, c + 1) } else { s.quad(c, c + 1, c + 3, c + 2) } } }
+    // the edge all round
+    let tip = 0.5 * long
+    let neck = 0.335 * long
+    let e = [vec2(-0.5 * long * k, -h), vec2(neck * k, -h), vec2(tip * k, 0.0), vec2(neck * k, h), vec2(-0.5 * long * k, h)]
+    for i in 0usize..5usize { let a = e[i]
+        let b = e[(i + 1usize) % 5usize]
+        let d = dir2(b - a)
+        let n = vec3(d.y * k, 0.0 - d.x * k, 0.0)
+        let c = s.count()
+        for q in [vec3(a.x, a.y, 0.055), vec3(a.x, a.y, 0.018), vec3(b.x, b.y, 0.018), vec3(b.x, b.y, 0.055), vec3(a.x, a.y, -0.018), vec3(a.x, a.y, -0.055), vec3(b.x, b.y, -0.055), vec3(b.x, b.y, -0.018)] { s.leaf(q, n, g, 0.9, 0.0, vec2(0.999, 0.999)) }
+        if k > 0.0 { s.quad(c, c + 1, c + 2, c + 3)
+            s.quad(c + 4, c + 5, c + 6, c + 7) } else { s.quad(c, c + 3, c + 2, c + 1)
+            s.quad(c + 4, c + 7, c + 6, c + 5) } }
+    // the two boards have backs, close to the post
+    s.place(m, vec3(k * 0.02, y, 0.0), turn(vec3(0.0, 0.0, 1.0), tilt), 1.0)
+    grain_along(mut s, m, vec3(1.0, tilt, 0.0)) }
+/// A lamppost of cast iron, its lantern half broken.
+pub fn lamp(mut s: Shape) {
+    let g = iron(0x22332cu32, 0.62, 0.30, 0.6)
+    let y = -1.75
+    s.turned(vec3(0.0, y, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.215, 0.0), vec2(0.215, 0.10), vec2(0.17, 0.13), vec2(0.155, 0.20), vec2(0.165, 0.34), vec2(0.13, 0.46), vec2(0.085, 0.55), vec2(0.10, 0.60), vec2(0.07, 0.65)], 12, g)
+    // the shaft has flutes
+    let mut ring: Vec<vec2> = Vec.new()
+    for i in 0..16 { let a = i.to_f32() / 16.0 * TAU
+        let r = if i % 2 == 0 { 1.0 } else { 0.80 }
+        ring.push(vec2(cosine(a) * r, sine(a) * r)) }
+    s.sweep([vec4(0.0, y + 0.64, 0.0, 0.056), vec4(0.006, y + 1.6, 0.0, 0.048), vec4(0.0, y + 2.52, 0.0, 0.040)], vec3(0.0, 0.0, 1.0), ring, false, 0.0, g, 3)
+    s.turned(vec3(0.0, y + 2.50, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.045, 0.0), vec2(0.075, 0.03), vec2(0.045, 0.07), vec2(0.040, 0.14), vec2(0.085, 0.22), vec2(0.12, 0.25), vec2(0.12, 0.27), vec2(0.0, 0.27)], 12, g)
+    for k in [-1.0, 1.0] { rod(mut s, [vec3(0.0, y + 2.30, 0.0), vec3(k * 0.21, y + 2.32, 0.0)], 0.012, g, 6, 1)
+        s.turned(vec3(k * 0.205, y + 2.32, 0.0), vec3(k, 0.0, 0.0), [vec2(0.0, -0.02), vec2(0.022, -0.008), vec2(0.022, 0.004), vec2(0.0, 0.014)], 7, g) }
+    // the lantern: four panes that widen upward under a small roof
+    let lo = y + 2.77
+    let hi = y + 3.18
+    for i in 0..4 { let a = (i.to_f32() + 0.5) * TAU / 4.0
+        let c = vec2(sine(a), cosine(a))
+        let a2 = a + TAU / 4.0
+        let d = vec2(sine(a2), cosine(a2))
+        rod(mut s, [vec3(c.x * 0.125, lo, c.y * 0.125), vec3(c.x * 0.20, hi, c.y * 0.20)], 0.010, g, 5, 1)
+        bar(mut s, [vec3(c.x * 0.20, hi, c.y * 0.20), vec3(d.x * 0.20, hi, d.y * 0.20)], vec3(0.0, 1.0, 0.0), 0.018, 0.022, g, 1)
+        // glass, where there still is some
+        let n = dir3(vec3(c.x + d.x, -0.35, c.y + d.y))
+        let glass = glaze(0x202420u32, Z_GLASS, 0).sheer(hash1(i, 9u32))
+        let p = [vec3(c.x * 0.120, lo, c.y * 0.120), vec3(d.x * 0.120, lo, d.y * 0.120), vec3(d.x * 0.195, hi, d.y * 0.195), vec3(c.x * 0.195, hi, c.y * 0.195)]
+        let cut = if i == 1 { 0.40 } else if i == 2 { 0.72 } else { 1.0 }
+        for f in 0..2 { let k = s.count()
+            let w = if f == 0 { n } else { n * -1.0 }
+            s.corner(p[0], w, glass, 1.0, 0.0)
+            s.corner(p[1], w, glass, 1.0, 0.0)
+            s.corner(p[1] + (p[2] - p[1]) * cut, w, glass, 1.0, 0.0)
+            s.corner(p[0] + (p[3] - p[0]) * (cut * 0.62 + (if cut > 0.9 { 0.38 } else { 0.0 })), w, glass, 1.0, 0.0)
+            if f == 0 { s.quad(k, k + 1, k + 2, k + 3) } else { s.quad(k, k + 3, k + 2, k + 1) } } }
+    bulb(mut s, vec3(0.0, lo - 0.01, 0.0), vec3(0.0, 1.0, 0.0), 0.040, 0.31, 0.9)
+    let roof = [vec2(0.215, 0.0), vec2(0.205, 0.02), vec2(0.13, 0.11), vec2(0.06, 0.16), vec2(0.055, 0.20), vec2(0.025, 0.23), vec2(0.018, 0.27), vec2(0.0, 0.32)]
+    let m = s.mark()
+    s.turned(vec3(0.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), roof, 4, g)
+    s.turned(vec3(0.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.0, 0.0), vec2(0.0001, 0.0), vec2(0.214, 0.0)], 4, g.inked(0x101812u32))
+    s.place(m, vec3(0.0, hi + 0.005, 0.0), turn(vec3(0.0, 1.0, 0.0), TAU / 8.0), 1.0) }
+/// A steel drum, once green, with a dent or two already.
+pub fn barrel(mut s: Shape) {
+    let m = s.mark()
+    let g = iron(0x325a3cu32, 0.56, 0.30, 0.45)
+    let r = 0.288
+    let mut p: Vec<vec2> = Vec.new()
+    for v in [vec2(r, 0.02), vec2(0.298, 0.008), vec2(0.298, 0.030), vec2(r, 0.036), vec2(r, 0.16), vec2(r, 0.272), vec2(0.298, 0.286), vec2(0.298, 0.302), vec2(r, 0.316), vec2(r, 0.44), vec2(r, 0.566), vec2(0.298, 0.580), vec2(0.298, 0.596), vec2(r, 0.610), vec2(r, 0.73), vec2(r, 0.846), vec2(0.298, 0.852), vec2(0.298, 0.876), vec2(0.280, 0.880), vec2(0.276, 0.845)] { p.push(v) }
+    s.turned(vec3(0.0, -0.44, 0.0), vec3(0.0, 1.0, 0.0), p, 28, g)
+    s.turned(vec3(0.0, -0.44, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.277, 0.846), vec2(0.15, 0.848), vec2(0.0, 0.843)], 28, g.glossy(0.3).furred(0.7))
+    s.turned(vec3(0.0, -0.44, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.0, 0.012), vec2(0.15, 0.010), vec2(r, 0.016)], 28, g.glossy(0.2))
+    s.turned(vec3(0.16, 0.404, 0.06), vec3(0.0, 1.0, 0.0), [vec2(0.040, 0.0), vec2(0.036, 0.018), vec2(0.0, 0.020)], 9, g)
+    s.turned(vec3(-0.19, 0.404, -0.05), vec3(0.0, 1.0, 0.0), [vec2(0.022, 0.0), vec2(0.020, 0.014), vec2(0.0, 0.016)], 7, g)
+    // dents
+    let dent = |p: vec3| { let mut q = p
+        for d in [vec4(0.26, -0.20, 0.12, 0.20), vec4(-0.12, 0.17, 0.27, 0.17), vec4(-0.20, -0.02, -0.22, 0.14)] { let v = p - d.xyz
+            let k = ramp(d.w, 0.0, sqrt(dot3(v, v)))
+            q = vec3(q.x * (1.0 - 0.15 * k), q.y, q.z * (1.0 - 0.15 * k)) }
+        q }
+    for i in m.corner..s.count() { let k = (i * 9).to_usize()
+        let q = dent(s.at(i))
+        s.corners[k] = q.x.to_bits()
+        s.corners[k + 2usize] = q.z.to_bits() } }
+/// A crate of boards on a frame. BANANAS.
+pub fn crate_(mut s: Shape) {
+    let h = 0.42
+    box_(mut s, vec3(0.0), vec3(h - 0.042), no_turn(), glaze(0u32, Z_HOLE, 0), 1.0)
+    for f in 0..6 { let m = s.mark()
+        let g = |i: i32| wood(if hash2(i, f, 2u32) > 0.5 { 0xa8926eu32 } else { 0x9a8664u32 }, 0.28, hash2(i, f, 3u32))
+        // five boards, then a frame over them
+        for i in 0..5 { let y = -0.312 + 0.156 * i.to_f32()
+            if f == 2 && i == 3 { board(mut s, vec3(-0.38, y, h - 0.030), vec3(0.08, y - 0.02, h - 0.030), vec3(0.0, 0.0, 1.0), 0.146, 0.018, vec2(0.0, 0.16), 0.0, g(i), 30u32, 0.85)
+                continue }
+            board(mut s, vec3(-0.39, y + 0.004 * (hash2(i, f, 4u32) - 0.5), h - 0.030), vec3(0.39, y, h - 0.030), vec3(0.0, 0.0, 1.0), 0.146, 0.018, vec2(0.0, 0.0), 0.0, g(i), 31u32, 0.85) }
+        let e = h - 0.010
+        for k in [-1.0, 1.0] { board(mut s, vec3(-0.42, k * 0.378, e), vec3(0.42, k * 0.378, e), vec3(0.0, 0.0, 1.0), 0.082, 0.020, vec2(0.0, 0.0), 0.0, g(7 + (k + 1.0).trunc_i32()), 32u32, 1.0)
+            board(mut s, vec3(k * 0.378, -0.336, e), vec3(k * 0.378, 0.336, e), vec3(0.0, 0.0, 1.0), 0.082, 0.020, vec2(0.0, 0.0), 0.0, g(11 + (k + 1.0).trunc_i32()), 33u32, 1.0)
+            for j in [-1.0, 1.0] { s.stud(vec3(k * 0.385, j * 0.368, h - 0.001), vec3(0.0, 0.0, 1.0), 0.007, 0.004, iron(0x282420u32, 0.0, 0.0, 0.2), 5) } }
+        if f == 1 || f == 3 { let d = 0.30
+            board(mut s, vec3(0.0 - d, 0.0 - d, e - 0.001), vec3(d, d, e - 0.001), vec3(0.0, 0.0, 1.0), 0.082, 0.018, vec2(0.0, 0.0), 0.0, g(15), 34u32, 1.0) }
+        if f == 0 || f == 2 { lettered(mut s, vec3(0.0, 0.0, h - 0.0195), vec3(0.0, 0.0, 1.0), vec3(0.02, 1.0, 0.0), vec2(0.64, 0.154), 0.003, W_BANANAS, glaze(0x9a835fu32, Z_SIGN, 0).furred(0.1).glossy(0.62).sheer(0.5), 2, 0.0, 1u32) }
+        let q = match f { 0 => no_turn(), 1 => turn(vec3(0.0, 1.0, 0.0), PI * 0.5), 2 => turn(vec3(0.0, 1.0, 0.0), PI), 3 => turn(vec3(0.0, 1.0, 0.0), PI * -0.5), 4 => turn(vec3(1.0, 0.0, 0.0), PI * -0.5), _ => turn(vec3(1.0, 0.0, 0.0), PI * 0.5) }
+        s.place(m, vec3(0.0), q, 1.0) } }
+pub fn boulder(mut s: Shape) {
+    let mut c = clay(0.022, -1)
+    c.add(rock(vec3(0.0), vec3(0.52, 0.45, 0.49), 17, 0.035, 12u32).chipped(0.26, 0.05, 3u32), stone(0x86847cu32, 0.78, 0.3))
+    c.keep(brick(vec3(0.0), prop_half(P_BOULDER), 0.05))
+    c.fire(mut s, 2600) }
+/// A litter bin: slats of iron round a tin bucket.
+pub fn bin(mut s: Shape) {
+    let y = -0.45
+    let g = iron(0x35583fu32, 0.50, 0.20, 0.8)
+    for i in 0..22 { let a = i.to_f32() / 22.0 * TAU
+        if i == 9 { continue }
+        let d = vec3(sine(a), 0.0, cosine(a))
+        let out = if i == 8 { 0.03 } else { 0.0 }
+        bar(mut s, [d * 0.212 + vec3(0.0, y + 0.02, 0.0), d * (0.216 + out) + vec3(0.0, y + 0.40, 0.0), d * 0.236 + vec3(0.0, y + 0.78, 0.0), d * 0.252 + vec3(0.0, y + 0.875, 0.0)], d, 0.036, 0.006, g, 3) }
+    for h in [vec2(0.216, 0.09), vec2(0.226, 0.46), vec2(0.244, 0.80)] { s.turned(vec3(0.0, y + h.y, 0.0), vec3(0.0, 1.0, 0.0), [vec2(h.x - 0.008, 0.0), vec2(h.x + 0.006, 0.0), vec2(h.x + 0.006, 0.030), vec2(h.x - 0.008, 0.030), vec2(h.x - 0.008, 0.0)], 22, g) }
+    s.turned(vec3(0.0, y + 0.872, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.196, -0.010), vec2(0.246, -0.012), vec2(0.256, 0.0), vec2(0.254, 0.016), vec2(0.240, 0.026), vec2(0.205, 0.022), vec2(0.196, -0.010)], 22, g)
+    let t = glaze(0x8a908cu32, Z_TIN, 0).furred(0.2).glossy(0.35).sheer(0.15)
+    let m = s.mark()
+    s.turned(vec3(0.0, y + 0.03, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.0, 0.0), vec2(0.190, 0.0), vec2(0.208, 0.80)], 18, t)
+    s.turned(vec3(0.0, y + 0.03, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.204, 0.80), vec2(0.196, 0.52), vec2(0.0, 0.50)], 18, t.inked(0x2a2c26u32))
+    grain_along(mut s, m, vec3(0.0, 1.0, 0.0))
+    lettered(mut s, vec3(0.0, y + 0.60, 0.252), vec3(0.0, 0.05, 1.0), vec3(0.0, 1.0, 0.0), vec2(0.30, 0.12), 0.006, W_LITTER, glaze(0x1e4a30u32, Z_PLATE, 0).furred(0.0).glossy(0.72).sheer(0.9), 1, 0.0, 1u32) }
+
+pub fn bit_plank(mut s: Shape) { board(mut s, vec3(-0.31, 0.0, 0.0), vec3(0.31, 0.0, 0.0), vec3(0.0, 1.0, 0.0), 0.09, 0.022, vec2(0.10, 0.14), 0.006, wood(0x9a8666u32, 0.1, 0.4), 3u32, 1.0) }
+pub fn bit_splinter(mut s: Shape) { s.gem(vec3(-0.17, 0.0, 0.0), vec3(0.17, 0.006, 0.0), 0.017, 4, -0.38, wood(0xc8a878u32, 0.0, 0.6), 4u32)
+    grain_along(mut s, Mark { corner: 0, index: 0 }, vec3(1.0, 0.0, 0.0)) }
+pub fn bit_stone(mut s: Shape) { let mut c = clay(0.014, -1)
+    c.add(rock(vec3(0.0), vec3(0.12, 0.09, 0.105), 11, 0.008, 9u32).chipped(0.08, 0.015, 3u32), stone(0x8c8a82u32, 0.35, 0.3))
+    c.fire(mut s, 320) }
+pub fn bit_rod(mut s: Shape) { rod(mut s, [vec3(-0.33, 0.0, 0.0), vec3(-0.05, 0.03, 0.01), vec3(0.14, 0.0, 0.0), vec3(0.33, -0.05, 0.02)], 0.013, iron(0x49654fu32, 0.30, 0.0, 0.5), 6, 8) }

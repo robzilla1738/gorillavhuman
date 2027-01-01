@@ -20,6 +20,8 @@ pub mod king
 pub mod falls
 pub mod minds
 pub mod trial
+pub mod empty
+pub use empty.{no_sim, no_stage}
 pub use trial.play_itself
 use state.*
 use parts.*
@@ -61,7 +63,6 @@ pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
         g.body[APE0 + i].axis = p.axis
         g.body[APE0 + i].half = p.half
         g.body[APE0 + i].r = p.r }
-    g.begun = true
     pose_king(mut g, mut s, 0.0166667)
     for i in 0usize..LIMBS { g.body[APE0 + i].v = vec3(0.0) }
     publish(mut g, mut s)
@@ -75,14 +76,9 @@ fn begin_rules(mut g: Sim, mut s: Stage) {
     s.combo = 0
     s.event_count = 0
     s.standing = FOLK
-    let z = vec2(0.0)
-    let o = vec3(0.0)
-    g.king = King { act: G_MOVE, since: 0.0, variant: 0, serial: 1, struck: 0, told: false, done: false, pos: z, vel: z, yaw: 0.0, turning: 0.0, up: 0.0, up_vel: 0.0, air: 0.0, leap_to: z, jolt: o,
-        aim: vec3(0.0, 1.0, 2.0), look: vec3(0.0, 1.5, 8.0), target: -1, chain: 0, chain_t: 0.0, want: 0, want_t: 0.0, swept: 0.0, hold: -1, throw_yaw: 0.0, throw_pitch: 0.0, winded: 0.0, rampage: 0.0, hoarse: 0.0, health: 1.0, rage: 0.0, weight: 0.0, clinging: 0,
-        freeze: 0.0, slow: 0.0, slow_t: 0.0, sore: 0.0, flash: 0.0, dirt: 0.0, mouth: 0.0, alone: 0.0 }
-    g.rule = Rule { phase: 2, phase_t: 3.0, wave: 1, wave_t: 1.5, heat: 0.0, last_rush: false, shouted: 0.0, combo: 0, combo_t: 0.0, score: 0, kinds: 0u32, over: 0, over_t: 0.0, standing: FOLK }
-    g.log = Log { beats: 0, near_sum: 0.0, rushing_sum: 0.0, clung_sum: 0.0, most_clung: 0, blows: 0, throws: 0, punches: 0, rushes: 0, slams: 0, bowled: 0, walls: 0, broken: 0, worst_speed: 0.0, worst_sink: 0.0, mended: 0, most_touches: 0, most_loose: 0, best_combo: 0,
-        harm_blows: 0.0, harm_cling: 0.0, healed: 0.0, longest_quiet: 0.0, quiet: 0.0, stuck: 0 } }
+    g.king = new_king()
+    g.rule = new_rule()
+    g.log = new_log() }
 
 /// Lets `dt` real seconds pass. What was pressed counts once.
 pub fn fight(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
@@ -101,6 +97,9 @@ fn passing(mut g: Sim, mut s: Stage, dt: f32) -> f32 {
     if g.king.slow_t > 0.0 { g.king.slow_t -= dt
         s.slow = near(s.slow, g.king.slow, dt * 9.0) } else { s.slow = near(s.slow, 0.0, dt * 2.6)
         g.king.slow = 0.0 }
+    // what lights up at a blow fades even while time stands still
+    g.king.flash = max(g.king.flash - dt * 4.0, 0.0)
+    for k in 0usize..MEN { s.man[k].flash = max(s.man[k].flash - dt * 4.0, 0.0) }
     let flow = dt * (1.0 - 0.86 * s.slow)
     if g.king.freeze > 0.0 { let held = min(g.king.freeze, dt)
         g.king.freeze -= dt
@@ -120,8 +119,7 @@ fn beat(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     lie_about(mut g, mut s, dt)
     settle_props(mut g, mut s, dt)
     reckon(mut g, mut s, dt)
-    for k in 0usize..MEN { s.man[k].flash = max(s.man[k].flash - dt * 5.0, 0.0)
-        s.man[k].grit = near(s.man[k].grit, if g.man[k].form == F_LED && len2(g.man[k].vel) > 3.0 { 1.0 } else { 0.25 }, dt * 0.03) } }
+    for k in 0usize..MEN { s.man[k].grit = near(s.man[k].grit, if g.man[k].form == F_LED && len2(g.man[k].vel) > 3.0 { 1.0 } else { 0.25 }, dt * 0.03) } }
 /// One step of everything that is loose.
 fn slice(mut g: Sim, mut s: Stage, dt: f32) {
     g.tick += 1
@@ -163,12 +161,12 @@ fn publish(mut g: Sim, mut s: Stage) {
         s.man[k].health = sat(s.man[k].health) }
     let k = g.king
     let roaring = if k.act == G_ROAR { pulse(k.since / 1.7, 0.25) } else if k.act == G_SLAM || k.act == G_SWIPE { 0.45 * pulse(k.since / 0.6, 0.4) } else if k.act == G_CHARGE { 0.35 } else { 0.0 }
-    g.king.mouth = k.mouth + (max(roaring, flag(k.rampage > 0.0) * 0.25) - k.mouth) * 0.3
+    g.king.mouth = k.mouth + (max(roaring, flag(k.rampage > 0.0) * 0.25) - k.mouth) * chase(22.0, s.dt)
     s.ape = Ape { doing: k.act, since: k.since, at: floor_of(g) + vec3(0.0, k.up, 0.0), yaw: k.yaw, speed: len2(k.vel), health: k.health, rage: k.rage, breath: sat(k.winded + 0.5 * k.weight), clinging: k.clinging, mouth: g.king.mouth, flash: k.flash, dirt: k.dirt }
     s.standing = max(g.rule.standing, 0)
     s.score = g.rule.score
     s.combo = g.rule.combo
-    s.combo_left = sat(g.rule.combo_t / 3.2)
+    s.combo_left = sat(g.rule.combo_t / combo_time(g.rule.combo))
     s.over = g.rule.over }
 
 pub fn still_ape(s: Stage) -> ApeWant { ApeWant { doing: s.ape.doing, since: s.ape.since, variant: 0, at: s.ape.at, yaw: s.ape.yaw, vel: vec3(0.0), up: 0.0, up_vel: 0.0, look: s.ape.at + vec3(sine(s.ape.yaw) * 8.0, 1.5, cosine(s.ape.yaw) * 8.0),
@@ -183,3 +181,17 @@ pub fn stand_man(mut s: Stage, mut w: ManWalk, k: i32, a: ManWant, dt: f32) {
     for b in 0usize..24usize { s.man_turn[k.to_usize() * 24usize + b] = t[b]
         s.man_at[k.to_usize() * 24usize + b] = p[b] }
 }
+
+// Whole fights take the interpreter hours; this is as much as it can play in a few seconds.
+test "a fight begins on its feet" {
+    let mut g = no_sim()
+    let mut s = no_stage()
+    begin_fight(mut g, mut s, 7u32)
+    for _ in 0..3 { let w = play_itself(g, s)
+        fight(mut g, mut s, w, 0.0166667) }
+    for k in 0usize..100usize { let head = s.man_at[k * 24usize + H_HEAD.to_usize()]
+        let up = head.y - ground(head.x, head.z)
+        assert up > 1.0 && up < 2.1 }
+    assert s.standing == 100
+    assert s.over == 0
+    assert g.log.mended == 0 }

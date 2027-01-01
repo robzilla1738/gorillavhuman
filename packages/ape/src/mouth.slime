@@ -16,7 +16,7 @@ pub fn mouth(mut s: Shape) {
     // ---- upper gums and palate, lower gums
     for side in 0..2 { let down = side == 1
         let bone = if down { A_JAW } else { A_HEAD }
-        let y = if down { 1.404 } else { 1.452 }
+        let y = if down { 1.409 } else { 1.450 }
         let wide = if down { 0.058 } else { 0.063 }
         let far = if down { 0.816 } else { 0.823 }
         let mut nodes: Vec<vec4> = Vec.new()
@@ -30,8 +30,8 @@ pub fn mouth(mut s: Shape) {
         let m = s.mark()
         let up = if down { 1.0 } else { -1.0 }
         let at = if down { [0.085, 0.235, 0.400, 0.560, 0.675, 0.790, 0.895, 0.990] } else { [0.100, 0.275, 0.450, 0.600, 0.705, 0.810, 0.905, 0.995] }
-        let long = if down { [0.0165, 0.0175, 0.0390, 0.0150, 0.0135, 0.0130, 0.0125, 0.0120] } else { [0.0195, 0.0180, 0.0460, 0.0150, 0.0135, 0.0130, 0.0125, 0.0120] }
-        let fat = if down { [0.0052, 0.0060, 0.0090, 0.0068, 0.0072, 0.0082, 0.0085, 0.0082] } else { [0.0078, 0.0066, 0.0102, 0.0068, 0.0072, 0.0082, 0.0085, 0.0082] }
+        let long = if down { [0.0235, 0.0245, 0.0430, 0.0150, 0.0135, 0.0130, 0.0125, 0.0120] } else { [0.0270, 0.0255, 0.0520, 0.0150, 0.0135, 0.0130, 0.0125, 0.0120] }
+        let fat = if down { [0.0070, 0.0078, 0.0090, 0.0068, 0.0072, 0.0082, 0.0085, 0.0082] } else { [0.0097, 0.0086, 0.0102, 0.0068, 0.0072, 0.0082, 0.0085, 0.0082] }
         for i in 0usize..8usize { let p = arch(at[i], y + up * 0.006, wide, far + 0.001)
             let q = arch(min(at[i] + 0.02, 1.0), y + up * 0.006, wide, far + 0.001)
             let way = dir3(q - p)
@@ -49,12 +49,12 @@ pub fn mouth(mut s: Shape) {
         s.mirror(m, -1) }
     // ---- the tongue
     let t = s.mark()
-    s.sweep([vec4(0.0, 1.398, 0.655, 0.020), vec4(0.0, 1.408, 0.700, 0.034), vec4(0.0, 1.411, 0.750, 0.036), vec4(0.0, 1.407, 0.785, 0.029), vec4(0.0, 1.403, 0.802, 0.014)], vec3(0.0, 1.0, 0.0),
+    s.sweep([vec4(0.0, 1.400, 0.655, 0.024), vec4(0.0, 1.424, 0.700, 0.038), vec4(0.0, 1.430, 0.745, 0.040), vec4(0.0, 1.425, 0.780, 0.033), vec4(0.0, 1.419, 0.800, 0.017)], vec3(0.0, 1.0, 0.0),
         [vec2(1.0, 0.0), vec2(0.82, 0.24), vec2(0.45, 0.34), vec2(0.0, 0.22), vec2(-0.45, 0.34), vec2(-0.82, 0.24), vec2(-1.0, 0.0), vec2(-0.6, -0.26), vec2(0.0, -0.32), vec2(0.6, -0.26)], false, 0.0,
         glaze(0x9a5555u32, M_MOUTH, A_JAW).glossy(0.7), 12)
     s.brush(t, |d| Dab { shade: 0.9, ..d })
 }
-/// Two eyes. `thin` tells the shader how far from the middle of the iris a corner looks: 1 in front, 0 at the side.
+/// Two eyes. The shader finds the iris by where a place on the ball faces at rest: straight ahead is its middle.
 pub fn eyes(mut s: Shape) {
     let m = s.mark()
     ball(mut s, EYE, vec3(EYE_R), glaze(0x2b1a12u32, M_EYE, A_EYE).glossy(1.0), 24, 16)

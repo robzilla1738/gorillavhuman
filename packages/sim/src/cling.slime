@@ -50,7 +50,7 @@ pub fn spring_at(mut g: Sim, mut s: Stage, k: usize, seat: i32) {
     let king = vec3(g.king.vel.x, 0.0, g.king.vel.y)
     let high = seat < SIDE_SEATS
     let flat = len2(vec2(seat_at(g, i).x - m.x, seat_at(g, i).z - m.z))
-    let t = clamp(flat / (if high { 5.4 } else { 6.8 }), 0.16, 0.55)
+    let t = clamp(flat / (if high { 6.4 } else { 7.4 }), 0.16, 0.55)
     let to = seat_at(g, i) + seat_out(g, i) * 0.25 + king * t + vec3(0.0, if high { -0.15 } else { 0.0 }, 0.0)
     let d = to - m
     loosen(mut g, s, k)
@@ -71,7 +71,8 @@ fn take_hold(mut g: Sim, mut s: Stage, k: usize) {
     let seat = g.man[k].seat.to_usize()
     let p = seat_of(seat)
     let across = dir3(cross3(vec3(0.0, 1.0, 0.0), p.out) + vec3(0.0001, 0.0, 0.0))
-    let force = 620.0 * g.man[k].force
+    // the trunk carries him more gently than arms and legs do
+    let force = (if p.limb < 4usize { 2100.0 } else { 1500.0 }) * g.man[k].force
     let mid = limb_mid(p.limb)
     for side in 0usize..2usize { let b = k * PARTS + Q_FORE + side
         // his left hand goes to the side where his left is when he faces the hold
@@ -91,7 +92,7 @@ fn take_hold(mut g: Sim, mut s: Stage, k: usize) {
     s.tell(E_CLING, at, seat_out(g, seat), 0.5, k.to_i32()) }
 fn bind(mut g: Sim, k: usize, a: usize, b: usize, la: vec3, lb: vec3, most: f32) {
     for t in 0usize..TIES - 1usize { if g.tie[t].live { continue }
-        g.tie[t] = Tie { live: true, man: k.to_i32(), a: a, b: b, la: la, lb: lb, most: most, j: vec3(0.0), ra: vec3(0.0), rb: vec3(0.0), kd: vec3(0.0), ko: vec3(0.0), strain: 0.0, reach: 0.0 }
+        g.tie[t] = Tie { live: true, man: k.to_i32(), a: a, b: b, la: la, lb: lb, most: most, j: vec3(0.0), ra: vec3(0.0), rb: vec3(0.0), kd: vec3(0.0), ko: vec3(0.0), strain: 0.0, age: 0.0 }
         return } }
 
 /// Thrown off: away from its middle and round with its turn.
@@ -101,41 +102,47 @@ pub fn throw_off(mut g: Sim, mut s: Stage, k: usize, speed: f32) {
     let out = dir3(vec3(m.x - c.x, 0.0, m.z - c.z) + vec3(0.001, 0.0, 0.0))
     let_go(mut g, mut s, k)
     let round_ = vec3(out.z, 0.0, 0.0 - out.x) * (if g.dice.luck(0.5) { 1.0 } else { -1.0 })
-    let v = (out * 0.9 + round_ * g.dice.span(0.1, 0.7)) * (speed * g.dice.span(0.8, 1.25)) + vec3(0.0, g.dice.span(2.0, 5.5), 0.0)
-    blow(mut g, mut s, k, m - out * 0.2, v, 0.20 + speed * 0.012, C_SHAKE)
+    let v = (out * 0.9 + round_ * g.dice.span(0.1, 0.7)) * (speed * g.dice.span(0.8, 1.25)) + vec3(0.0, g.dice.span(3.0, 6.5), 0.0)
+    blow(mut g, mut s, k, m - out * 0.2, v, 0.03 + speed * 0.008, C_SHAKE)
     g.man[k].struck = g.king.serial
     s.tell(E_SHAKE, m, out, sat(speed / 9.0), k.to_i32()) }
 /// The shaking itself: one after the other loses his grip, wherever he hangs.
 pub fn shake_off(mut g: Sim, mut s: Stage, u: f32) { for k in 0usize..MEN { if s.man[k].doing != S_CLING { continue }
         let when = 0.05 + 0.80 * hash2(k.to_i32(), g.king.serial, 5u32)
-        if u >= when { throw_off(mut g, mut s, k, 7.8) } } }
+        if u >= when { throw_off(mut g, mut s, k, 10.0) } } }
 
 /// Each beat: who reaches his hold, whose hands fail, and what it costs the gorilla.
 pub fn hang(mut g: Sim, mut s: Stage, dt: f32) {
     let mut n = 0
     for k in 0usize..MEN { if g.man[k].seat < 0 { continue }
         let seat = g.man[k].seat.to_usize()
-        g.man[k].state_t += dt
-        if s.man[k].doing == S_ATTACK { let to = seat_at(g, seat)
+        if s.man[k].doing == S_ATTACK { g.man[k].plan_t += dt let to = seat_at(g, seat)
             let b = k * PARTS
             let l = g.body[b + Q_FORE].x + g.body[b + Q_FORE].a * g.body[b + Q_FORE].half - to
             let r = g.body[b + Q_FORE + 1usize].x + g.body[b + Q_FORE + 1usize].a * g.body[b + Q_FORE + 1usize].half - to
             let c = g.body[b + Q_CHEST].x - to
             let d = min(min(dot3(l, l), dot3(r, r)), dot3(c, c) * 0.6)
-            if d < 0.26 && g.king.act != G_LEAP { take_hold(mut g, mut s, k) } else if g.man[k].plan_t > 0.75 || (g.man[k].plan_t > 0.35 && d > 4.0) { let_go(mut g, mut s, k) } } else if s.man[k].doing == S_CLING { n += 1
+            // he stretches after a back that moves away from him
+            let m = middle(g, k)
+            let want = (to - m) * (1.0 / max(0.5 - g.man[k].plan_t, 0.1))
+            let v = pace_of(g, k)
+            let pull = vec2(want.x - v.x, want.z - v.z)
+            let most = 16.0 * dt
+            let give_ = pull * min(1.0, most / max(len2(pull), 0.001))
+            for p in 0usize..PARTS { g.body[b + p].v = g.body[b + p].v + vec3(give_.x, 0.0, give_.y) }
+            if d < 0.30 && g.king.act != G_LEAP { take_hold(mut g, mut s, k) } else if g.man[k].plan_t > 0.75 || (g.man[k].plan_t > 0.35 && d > 4.0) { let_go(mut g, mut s, k) } } else if s.man[k].doing == S_CLING { n += 1
             // hands that pull too hard for too long open one by one
             let mut hands = 0
             for t in 0usize..TIES { if !g.tie[t].live || g.tie[t].man != k.to_i32() { continue }
-                if g.tie[t].strain > 0.13 * g.man[k].grip + 0.03 { g.tie[t].live = false } else { hands += 1 } }
-            g.man[k].grip = max(g.man[k].grip - dt * 0.035, 0.2)
+                if g.tie[t].strain > 0.30 * g.man[k].grip + 0.03 { g.tie[t].live = false } else { hands += 1 } }
+            g.man[k].grip = max(g.man[k].grip - dt * 0.03, 0.2)
             if hands == 0 || g.man[k].gone { let m = middle(g, k)
                 let v = pace_of(g, k)
                 let_go(mut g, mut s, k)
                 if len3(v) > 3.0 { s.tell(E_SHAKE, m, dir3(v), sat(len3(v) / 9.0), k.to_i32())
                     hurt(mut g, mut s, k, 0.06, m, dir3(v), 0.3, C_SHAKE) } } else {
                 // he beats and pulls at it
-                let bite = HARM_CLING * g.man[k].force * dt * (if g.king.rampage > 0.0 { 0.35 } else { 1.0 })
-                g.log.harm_cling += bite
+                let bite = HARM_CLING / (1.0 + 0.12 * g.king.clinging.to_f32()) * g.man[k].force * dt * (if g.king.rampage > 0.0 { 0.35 } else { 1.0 })
                 wound(mut g, mut s, bite)
                 if g.man[k].wait <= 0.0 { g.man[k].wait = g.dice.span(0.5, 1.4)
                     let at = seat_at(g, seat)

@@ -652,9 +652,9 @@ pub fn folk(v: Folk, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     else if class == 7.0 { l = eye_of(f, w, s, sky, soft) }
     else if class == 8.0 || class == 9.0 { l = mouth_of(f, w, s, sky, soft) }
     else { l = cloth_of(f, w, s, foot, sky, soft, grit, creases) }
-    // a blow lights him up for a moment, most at his edges
-    let hit = v.hair.w * (0.25 + 0.75 * sq(1.0 - sat(dot(n, eye))))
-    paint(l.direct, l.soft * shelter(v.at) + (around(f, n) + f.sun_ink.xyz * 0.12) * hit, n, v.now, v.was)
+    // a blow lights up his edges for a moment; he keeps his colours
+    let hit = v.hair.w * v.hair.w * (0.05 + 0.60 * sq(sq(1.0 - sat(dot(n, eye)))))
+    paint(l.direct, l.soft * shelter(v.at) + (around(f, n) + f.sun_ink.xyz * 0.06) * hit, n, v.now, v.was)
 }
 
 // ---------------------------------------------------------------- shadow maps

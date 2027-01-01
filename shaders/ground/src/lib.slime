@@ -71,13 +71,15 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let relief = ramp(13.0, 7.0, away)
     let broad = grit.sample(soft, p * 0.031)
     let close_ = grit.sample(soft, p * 0.23 + vec2(0.3, 0.1))
+    // where a tuft stands the meadow reaches into the earth (the same noise makes the blades tall there)
+    let tuft = grit.sample(soft, p * 0.47)
     let place = map.sample(soft, p * (0.5 / f.field.x) + vec2(0.5))
     let uv = p * (0.5 / f.field.y) + vec2(0.5)
     let inside = ramp(0.5, 0.47, max(abs(uv.x - 0.5), abs(uv.y - 0.5)))
     let t = trod.sample(soft, uv) * inside
 
     // ---- how much of each material
-    let bare = ramp(0.30, 0.62, place.x + (close_.x - 0.5) * 0.55 + (close_.w - 0.5) * 0.2 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5)
+    let bare = ramp(0.30, 0.62, place.x + (close_.x - 0.5) * 0.55 + (close_.w - 0.5) * 0.2 - (tuft.x - 0.5) * 0.45 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5)
     let leaves = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9) * (1.0 - 0.75 * sat(t.z * 2.0))
     let mossy = ramp(0.52, 0.78, place.z * 0.42 + place.w * 0.55 + (broad.y - 0.5) * 0.9 + (close_.x - 0.5) * 0.35) * (1.0 - sat(t.z * 2.0 + t.x * 0.4))
     let w0 = bare * (1.0 - 0.6 * leaves)
@@ -120,18 +122,22 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     n = unit(n)
 
     // ---- water: mud keeps wet, hollows in it hold puddles
-    let basin = broad.x * 0.62 + close_.x * 0.38 + (broad.w - 0.5) * 0.15
-    let damp = sat(ramp(0.40, 0.62, 1.0 - basin) * (0.35 + 0.65 * w.x) + w.x * 0.30 + place.w * 0.25 + t.y * 4.0)
-    let level_ = ramp(0.52, 0.62, 1.0 - basin) * ramp(0.35, 0.8, bare) * (1.0 - sat(t.z * 3.0))
+    let hollow = grit.sample(soft, p * 0.094 + vec2(0.13, 0.57))
+    let basin = hollow.x * 0.62 + close_.y * 0.26 + broad.y * 0.12
+    let damp = sat(ramp(0.48, 0.64, 1.0 - basin) * (0.35 + 0.65 * w.x) + w.x * 0.22 + place.w * 0.25 + t.y * 4.0)
+    let level_ = ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare) * (1.0 - sat(t.z * 3.0))
     let pool = ramp(0.0, 0.10, level_ * 0.95 - a.w - 0.02)
     let open = b.w * (1.0 - place.w * 0.55) * (1.0 - 0.5 * t.w)
     ink = ink * (1.0 - 0.42 * damp)
-    let mut m = matter(ink, n, mix(b.z, 0.34, damp * 0.75 * (1.0 - w.z)))
-    m.open = open
-    m.shine = 0.03
+    // between blades of grass nothing shines
+    let mut m = matter(ink, n, mix(mix(b.z, 0.46, damp * 0.75 * (1.0 - w.z)), 0.95, 0.7 * w.z))
+    m.open = open * (1.0 - 0.25 * w.z)
+    m.shine = 0.03 * (1.0 - 0.9 * w.z)
     let sun = sunlit(f, v.at, v.n, grain(v.clip.xy, f.jitter.z), shade, tap)
     let l = lit(f, m, v.at, eye, sun, sky, soft)
-    let mut direct = l.direct
+    // crumbled earth does not glare against a low sun, only where it is wet
+    let dull = ink * f.sun_ink.xyz * (sat(dot(n, f.sun.xyz)) * 0.318309886 * sun)
+    let mut direct = mix3(dull, l.direct, 0.12 + 0.80 * sq(damp) * (1.0 - w.z))
     let mut all = l.soft
     let mut face = n
     if pool > 0.0 { let time = f.eye.w
@@ -140,7 +146,12 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
         let r = eye * -1.0 + up * (2.0 * dot(eye, up))
         let ray = unit(vec3(r.x, max(r.y, 0.01), r.z))
         let wood = forest_seen(v.at, ray)
-        let leafy = around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.055, 0.075, 0.030) + f.sun_ink.xyz * vec3(0.020, 0.024, 0.008) * sat(0.25 - dot(unit(vec3(ray.x, 0.0, ray.z)), f.sun.xyz))
+        // crowns light and dark, trunks below them
+        let turn_ = atan2(ray.x, ray.z)
+        let crowns = grit.sample_level(soft, vec2(turn_ * 0.9, ray.y * 1.1) + p * 0.004, 1.5)
+        let trunks = grit.sample_level(soft, vec2(turn_ * 3.1, 0.37), 1.0)
+        let bright = 0.25 + 1.5 * ramp(0.35, 0.70, crowns.x * 0.6 + crowns.y * 0.4) * ramp(0.02, 0.25, ray.y) + 0.35 * ramp(0.58, 0.66, trunks.x)
+        let leafy = (around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.045, 0.060, 0.026) + f.sun_ink.xyz * vec3(0.018, 0.021, 0.008) * sat(0.25 - dot(unit(vec3(ray.x, 0.0, ray.z)), f.sun.xyz))) * bright
         let back = mix3(sky.sample_level(soft, sky_uv(ray), 0.5).xyz, leafy, wood)
         let fresnel = 0.02 + 0.98 * pow(1.0 - sat(dot(eye, up)), 5.0)
         let half = unit(eye + f.sun.xyz)

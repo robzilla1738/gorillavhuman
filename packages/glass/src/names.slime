@@ -163,7 +163,8 @@ pub const N_MATCHES: i32 = 158
 pub const N_HISTORY: i32 = 159
 pub const N_REPLACE_STATE: i32 = 160
 pub const N_BLEND_EQUATION: i32 = 161
-pub const NAMES: i32 = 162
+pub const N_FLOAT32_ARRAY: i32 = 162
+pub const NAMES: i32 = 163
 pub fn name_of(i: i32) -> str { match i {
     0 => "activeTexture",
     1 => "attachShader",
@@ -327,5 +328,6 @@ pub fn name_of(i: i32) -> str { match i {
     159 => "history",
     160 => "replaceState",
     161 => "blendEquation",
+    162 => "Float32Array",
     _ => "",
 } }

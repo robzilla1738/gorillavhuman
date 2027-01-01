@@ -1,0 +1,42 @@
+//! Patches of grass around the eye: close ones small and thick with fine blades, farther ones larger with fewer, wider blades. Where two kinds
+//! meet, blades of one shrink as those of the other grow, so that none pops up.
+use kit.*
+use glass.*
+use stage.*
+use crate.ids.*
+use crate.frame.{Frame, in_sight}
+use crate.land.numbers.*
+use crate.land.heap.*
+
+pub struct Grass { first: [i32; 4] }
+/// Size of a patch, how many lie on each other, how wide the blades are, and the distances between which they come and go.
+@copy struct Ring { size: f32, layers: i32, wide: f32, a: f32, b: f32, c: f32, e: f32 }
+fn ring_of(k: i32, quality: i32) -> Ring {
+    let s = match quality { 3 => 1.0, 2 => 0.8, 1 => 0.62, _ => 0.45 }
+    let thin = if quality >= 2 { 0 } else { 1 }
+    match k { 0 => Ring { size: 1.0, layers: 3 - thin, wide: 1.0, a: -2.0, b: -1.0, c: 5.5 * s, e: 7.5 * s },
+        1 => Ring { size: 2.0, layers: 2, wide: 1.8, a: 5.0 * s, b: 7.2 * s, c: 17.0 * s, e: 23.0 * s },
+        _ => Ring { size: 4.0, layers: 2, wide: 3.3, a: 16.0 * s, b: 22.0 * s, c: 38.0 * s, e: 54.0 * s } } }
+pub fn open_grass(mut l: Link, mut d: Device, pack: [u32]) {
+    d.pipe(mut l, pack, PIPE_GRASS, "grass.blade", "grass.green", P_WRITE)
+    for k in 0..3 { d.mesh(mut l, pack, MESH_TURF + k, name_hash("turf{k}")) }
+}
+pub fn gather_grass(mut g: Grass, mut h: Heap, f: Frame, quality: i32) {
+    let eye = vec2(f.eye.x, f.eye.z)
+    for k in 0..3 { g.first[k.to_usize()] = h.count
+        let r = ring_of(k, quality)
+        let n = (r.e / r.size).trunc_i32() + 1
+        let cx = floor(eye.x / r.size).trunc_i32()
+        let cz = floor(eye.y / r.size).trunc_i32()
+        for j in -n..n + 1 { for i in -n..n + 1 { let c = vec2((cx + i).to_f32(), (cz + j).to_f32()) * r.size
+                let m = c + vec2(r.size * 0.5)
+                let d = dist(m, eye)
+                let wide = r.size * 0.72
+                if d - wide > r.e || d + wide < r.a || len2(m) > 66.0 { continue }
+                if !in_sight(f, vec3(m.x, ground(m.x, m.y) + 0.2, m.y), wide + 0.4) { continue }
+                for v in 0..r.layers { let turn = (hash3(cx + i, cz + j, v, 51u32 + k.to_u32()) * 7.99).trunc_i32()
+                    h.add(vec4(c.x, c.y, r.size, turn.to_f32()), vec4(r.a, r.b, r.c, r.e), vec4(1.0, r.wide, 1.0, 0.0), vec4(0.0)) } } } }
+    g.first[3] = h.count
+}
+pub fn draw_grass(g: Grass, mut l: Link, mut d: Device) { for k in 0..3 { let i = k.to_usize()
+        d.draw(mut l, PIPE_GRASS, MESH_TURF + k, STREAM_LAND, g.first[i], g.first[i + 1usize] - g.first[i]) } }

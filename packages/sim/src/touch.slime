@@ -14,7 +14,7 @@ pub fn lay_place(mut g: Sim) {
         let long = len2(d)
         let mid = (o.a + o.b) * 0.5
         let base = ground(mid.x, mid.y)
-        g.wall[i.to_usize()] = Wall { kind: o.kind, a: o.a, way: if long > 0.01 { d * (1.0 / long) } else { vec2(1.0, 0.0) }, long: long, r: o.r, top: base + o.tall, low: base } } }
+        g.wall[i.to_usize()] = Wall { kind: o.kind, a: o.a, way: if long > 0.01 { d * (1.0 / long) } else { vec2(1.0, 0.0) }, long: long, r: o.r, top: base + o.tall } } }
 /// Height of the ground (x) and how it climbs along x and z (y, z), read from the grid.
 pub fn lie(g: Sim, x: f32, z: f32) -> vec3 {
     let u = clamp((x - PLOT_FROM) / PLOT_STEP, 0.0, 127.99)
@@ -262,8 +262,7 @@ pub fn find_touches(mut g: Sim, s: Stage, dt: f32) {
         for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || !overlap(lo, hi, g.prop[t].lo, g.prop[t].hi) { continue }
             let half = prop_half(s.prop[t].kind) * s.prop[t].size
             for p in 0usize..PARTS { on_box(mut g, t, half, first + p, 0.5, 1000000.0, dt) } } }
-    for t in 0usize..THINGS { if g.prop[t].form == F_LOOSE && s.prop[t].kind != P_NONE { prop_touches(mut g, s, t, dt) } }
-    g.log.most_touches = max(g.log.most_touches, g.touches.to_i32()) }
+    for t in 0usize..THINGS { if g.prop[t].form == F_LOOSE && s.prop[t].kind != P_NONE { prop_touches(mut g, s, t, dt) } } }
 fn own(mut g: Sim, first: usize, a: usize, b: usize, dt: f32) { two_capsules(mut g, first + a, first + b, 0.3, 30.0, dt) }
 
 fn prop_touches(mut g: Sim, s: Stage, t: usize, dt: f32) {

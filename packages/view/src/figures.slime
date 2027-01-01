@@ -136,6 +136,12 @@ fn mesh_of(o: Dress, part: i32, level: i32, main_: bool) -> usize {
     let k = if level < 2 { own } else if part == 0 { if main_ { own } else { SHADE_BODIES[own.to_usize()] } } else if main_ { FAR_HEADS[own.to_usize()] } else { SHADE_HEADS[own.to_usize()] }
     (k * 3 + level).to_usize() }
 
+/// How much is left of a man who stands between the eye and what the picture is about, his waist at `p`: the gorilla is never lost behind a back.
+fn in_the_way(f: Frame, p: vec3) -> f32 { let d = p - f.eye
+    let deep = dot3(d, f.front)
+    if deep > 4.0 || deep < -0.6 || p.y + 0.85 < f.eye.y + f.front.y * deep - 0.35 { return 1.0 }
+    max(ramp(0.45, 0.95, abs(dot3(d, f.right))), max(ramp(3.0, 4.0, deep), 0.12)) }
+
 /// Everything before the first pass: bones to the card, instances into stream 0.
 pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
     // ---- bones: the gorilla's two lines, then the hundred lines whose turn it is
@@ -185,6 +191,11 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
             if !(if main_ { in_sight(f, at, 1.2) } else { in_shade(f, w, pass, at, 1.2) }) { continue }
             let e = want[i]
             who[n] = k
+            let left = if main_ { in_the_way(f, at) } else { 1.0 }
+            if left < 1.0 { share[n] = left
+                lod[n] = e.level
+                n += 1usize
+                continue }
             share[n] = if main_ && e.next > 0.0 { 0.0 - e.next } else { 0.0 }
             // close to where somebody looks the shadows need the same folds as the cloth they fall on
             lod[n] = if main_ { e.level } else if pass == 0 || pass == 3 { max(e.level, 1) } else { 2 }
@@ -213,7 +224,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
         // ---- single hairs over the hair of those that are near
         if main_ && quality > 0 { for i in 0usize..n { let k = who[i]
                 let e = want[k.to_usize()]
-                if lod[i] > 0 || e.far > 1.7 { continue }
+                if lod[i] > 0 || e.far > 1.7 || share[i] > 0.0 { continue }
                 let o = g.who[k.to_usize()]
                 let layers = if quality > 1 { SHELLS } else { 3 }
                 let first = g.count

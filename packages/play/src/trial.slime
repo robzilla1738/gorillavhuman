@@ -80,24 +80,30 @@ fn word_said(mut q: Asked, name: u32, v: [f32; 3]) {
     else if name == name_hash("cling") { q.cling = k }
     else if name == name_hash("bare") { q.bare = true }
 }
-/// Puts the stage and the board into the state that was asked for. Before the first picture.
-pub fn set_trial(q: Asked, mut s: Stage, mut b: Board) {
+/// Keeps the stage in the state that was asked for, whatever the fight has made of it.
+pub fn hold_trial(q: Asked, mut s: Stage) { if q.screen < 0 { return }
     if q.out > 0 { s.standing = max(FOLK - q.out, 0) }
     if q.life.x >= 0.0 { s.ape.health = q.life.x
         s.ape.rage = max(q.life.y, 0.0) }
-    s.combo = q.row
-    s.combo_left = 2.0
-    s.ape.clinging = q.cling
+    if q.row > 0 { s.combo = q.row
+        s.combo_left = 0.7 }
+    if q.cling > 0 { s.ape.clinging = q.cling }
+    if q.screen == SCREEN_END { s.over = if q.go && s.over != 0 { s.over } else if q.out >= FOLK || q.out == 0 { 1 } else { 2 } } }
+/// Puts the stage and the board into the state that was asked for. Before the first picture.
+pub fn set_trial(q: Asked, mut s: Stage, mut b: Board) {
+    // a fight that was played to its end has figures of its own
+    let played = q.go && s.over != 0
+    hold_trial(q, mut s)
+    let own = b.count.tally
     set_count(mut b.count, s)
     b.count.feat = q.feat.x.trunc_i32()
     b.count.many = q.feat.y.trunc_i32()
     b.count.far = q.feat.y
     b.count.since = q.feat.z
     if q.screen == SCREEN_END { let won = q.out >= FOLK || q.out == 0
-        s.over = if won { 1 } else { 2 }
-        b.tally = Tally { time: 161.0, out: if won { FOLK } else { q.out }, throw_: 23.4, combo: 31, hit: 11, won: won, health: 0.44 }
+        b.tally = if played { own } else { Tally { time: 161.0, out: if won { FOLK } else { q.out }, throw_: 23.4, combo: 211, hit: 38, won: won, health: 0.44 } }
         b.fresh = 4 }
-    b.best = Tally { time: 187.0, out: 100, throw_: 19.2, combo: 33, hit: 12, won: true, health: 0.3 } }
+    b.best = Tally { time: 187.0, out: 100, throw_: 19.2, combo: 226, hit: 41, won: true, health: 0.3 } }
 
 /// The camera that the words behind the address ask for.
 pub fn watched(q: Asked, s: Stage) -> Eye {
@@ -126,27 +132,4 @@ pub fn pose(q: Asked, mut s: Stage, mut ape: ApeWalk, mut men: [ManWalk; 100]) {
                 look: vec3(0.0, 1.3, 0.0), at: vec3(at.x, ground(at.x, at.z), at.z), size: m.size, seed: m.seed, fear: m.fear, tired: 0.0 }
             s.man[i].doing = want.doing
             stand_man(mut s, mut men[i], k, want, 0.0166667) } }
-}
-/// A simple player, for the title and for tests: runs at the nearest man and uses everything it has.
-pub fn self_play(s: Stage) -> Wish {
-    let mut best = 999.0
-    let mut to = vec3(0.0, 0.0, 1.0)
-    for k in 0..FOLK { let m = s.man[k.to_usize()]
-        if m.doing == S_OUT || m.doing == S_CLING || m.doing == S_DOWN { continue }
-        let d = s.man_at[(k * H_BONES).to_usize()] - s.ape.at
-        let l = sqrt(d.x * d.x + d.z * d.z)
-        if l < best { best = l
-            to = d } }
-    let mut w = no_wish()
-    w.yaw = atan2(to.x, to.z)
-    w.go = vec2(0.0, if best > 1.6 { 1.0 } else { 0.2 })
-    w.run = best > 6.0
-    let beat = (s.time * 60.0 + 0.5).trunc_i32()
-    w.swipe = best < 3.0 && beat % 24 == 0
-    w.slam = best < 4.0 && beat % 400 == 180
-    w.leap = best > 7.0 && beat % 300 == 90
-    w.grab = best < 2.6 && beat % 250 == 20
-    w.roar = beat % 900 == 600
-    w.shake = s.ape.clinging > 2 && beat % 60 == 30
-    w
 }

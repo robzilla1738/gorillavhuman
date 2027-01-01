@@ -1,0 +1,146 @@
+//! What everything here is put together from: looks, boards with broken ends, bars of iron, sheets of tin, places on the sheet of letters.
+use kit.*
+use sculpt.*
+use stage.*
+
+// classes beside those of packages/stage, known to shaders/ruin/src/wear.slime
+pub const Z_BOARD: i32 = 41      // painted wood
+pub const Z_SIGN: i32 = 42       // painted wood with letters
+pub const Z_PLATE: i32 = 43      // enamelled iron with letters
+pub const Z_TIN: i32 = 44
+pub const Z_GLASS: i32 = 45
+pub const Z_BULB: i32 = 46
+pub const Z_WATER: i32 = 47
+pub const Z_HOLE: i32 = 48       // the dark inside of things
+
+/// Stone: a tint around 0x808080, how much moss, and a number of the block's own that shifts the picture on it.
+pub fn stone(ink: u32, moss: f32, own: f32) -> Glaze { glaze(ink, M_ROCK, 0).furred(moss).glossy(0.0).sheer(own) }
+/// Bare wood, a tint around 0x808080.
+pub fn wood(ink: u32, moss: f32, own: f32) -> Glaze { glaze(ink, M_WOOD, 0).furred(moss).glossy(0.0).sheer(own) }
+/// Painted wood: how much of the paint is left.
+pub fn painted(ink: u32, left: f32, moss: f32, own: f32) -> Glaze { glaze(ink, Z_BOARD, 0).furred(moss).glossy(left).sheer(own) }
+pub fn iron(ink: u32, left: f32, moss: f32, own: f32) -> Glaze { glaze(ink, M_METAL, 0).furred(moss).glossy(left).sheer(own) }
+
+/// Grey stones, some warmer, some greener.
+pub fn stone_ink(k: f32) -> u32 { let t = [0x868480u32, 0x7c7a72u32, 0x8e8878u32, 0x747872u32, 0x807868u32, 0x94918cu32]
+    t[(k * 5.99).trunc_i32().to_usize()] }
+
+/// Sets the way the grain runs for everything since `from`.
+pub fn grain_along(mut s: Shape, from: Mark, way: vec3) { let w = dir3(way)
+    s.brush(from, |d| Dab { comb: w, ..d }) }
+
+/// A board from `a` to `b`, its broad side facing `up`. `torn` is how ragged its two ends are, in metres; `bow` how far its middle has come up.
+pub fn board(mut s: Shape, a: vec3, b: vec3, up: vec3, wide: f32, thick: f32, torn: vec2, bow: f32, g: Glaze, seed: u32, shade: f32) {
+    let m = s.mark()
+    let t = dir3(b - a)
+    let z = dir3(up - t * dot3(up, t))
+    let x = cross3(t, z)
+    let nx = if torn.x + torn.y > 0.0 { 4 } else { 2 }
+    let ny = if bow != 0.0 || nx > 2 { 3 } else { 1 }
+    let mut p: Vec<vec3> = Vec.new()
+    let long = sqrt(dot3(b - a, b - a))
+    for j in 0..ny + 1 { for i in 0..nx + 1 { let u = i.to_f32() / nx.to_f32()
+            let v = j.to_f32() / ny.to_f32()
+            // the ends break off unevenly, the long edges are never quite straight
+            let e = if j == 0 { 0.0 - torn.x * (hash2(i, 1, seed) - 0.15) } else if j == ny { torn.y * (hash2(i, 2, seed) - 0.15) } else { 0.0 }
+            let w = (u - 0.5) * wide * (1.0 - 0.035 * hash2(i * 7, j, seed + 3u32))
+            p.push(a + t * (long * v - e) + x * w + z * (bow * 4.0 * v * (1.0 - v) + bow * 0.6 * (u - 0.5) * (v - 0.5) - abs(u - 0.5) * abs(u - 0.5) * thick * 0.25)) } }
+    let w = nx + 1
+    for f in 0..2 { let k = if f == 0 { 0.5 } else { -0.5 }
+        let first = s.count()
+        for i in 0usize..p.len() { s.corner(p[i] + z * (thick * k), z * (k * 2.0), g, shade, 0.0) }
+        for j in 0..ny { for i in 0..nx { let c = first + j * w + i
+                if f == 0 { s.quad(c, c + 1, c + w + 1, c + w) } else { s.quad(c, c + w, c + w + 1, c + 1) } } } }
+    for e in 0..2 { let n = x * (if e == 0 { -1.0 } else { 1.0 })
+        let first = s.count()
+        for j in 0..ny + 1 { let q = p[(j * w + e * nx).to_usize()]
+            s.corner(q + z * (thick * 0.5), n, g, shade * 0.9, 0.0)
+            s.corner(q - z * (thick * 0.5), n, g, shade * 0.8, 0.0) }
+        for j in 0..ny { let c = first + j * 2
+            if e == 0 { s.quad(c, c + 2, c + 3, c + 1) } else { s.quad(c, c + 1, c + 3, c + 2) } } }
+    for e in 0..2 { let n = t * (if e == 0 { -1.0 } else { 1.0 })
+        let first = s.count()
+        for i in 0..nx + 1 { let q = p[(e * ny * w + i).to_usize()]
+            s.corner(q + z * (thick * 0.5), n, g, shade, 0.0)
+            s.corner(q - z * (thick * 0.5), n, g, shade, 0.0) }
+        for i in 0..nx { let c = first + i * 2
+            if e == 0 { s.quad(c, c + 1, c + 3, c + 2) } else { s.quad(c, c + 2, c + 3, c + 1) } } }
+    grain_along(mut s, m, t)
+}
+/// A bar with a square section through `nodes` (place; the fourth number is not used), `wide` across and `thick` toward `up`.
+pub fn bar(mut s: Shape, nodes: [vec3], up: vec3, wide: f32, thick: f32, g: Glaze, steps: i32) {
+    let mut line: Vec<vec4> = Vec.new()
+    for i in 0usize..nodes.len() { line.push(vec4(nodes[i], wide * 0.5)) }
+    let k = thick / wide
+    let m = s.mark()
+    s.sweep(line, up, [vec2(-1.0, 0.0 - k), vec2(1.0, 0.0 - k), vec2(1.0, k), vec2(-1.0, k)], true, 0.0, g, steps)
+    grain_along(mut s, m, nodes[nodes.len() - 1usize] - nodes[0usize]) }
+/// A round rod.
+pub fn rod(mut s: Shape, nodes: [vec3], r: f32, g: Glaze, sides: i32, steps: i32) {
+    let mut line: Vec<vec4> = Vec.new()
+    for i in 0usize..nodes.len() { line.push(vec4(nodes[i], r)) }
+    s.rod(line, g, sides, steps) }
+/// A box with sharp edges.
+pub fn box_(mut s: Shape, at: vec3, half: vec3, q: vec4, g: Glaze, shade: f32) {
+    let m = s.mark()
+    for a in 0..3 { for e in 0..2 { let k = if e == 0 { -1.0 } else { 1.0 }
+            let n = if a == 0 { vec3(k, 0.0, 0.0) } else if a == 1 { vec3(0.0, k, 0.0) } else { vec3(0.0, 0.0, k) }
+            let u = if a == 0 { vec3(0.0, 1.0, 0.0) } else if a == 1 { vec3(0.0, 0.0, 1.0) } else { vec3(1.0, 0.0, 0.0) }
+            let v = cross3(n, u)
+            let c = s.count()
+            for p in [u * -1.0 - v, u - v, u + v, v - u] { let w = n + p
+                s.corner(vec3(w.x * half.x, w.y * half.y, w.z * half.z), n, g, shade, 0.0) }
+            s.quad(c, c + 1, c + 2, c + 3) } }
+    s.place(m, at, q, 1.0) }
+
+/// A part of the sheet of letters, in its pixels: x, y, width, height. The same numbers as in packages/view/src/zoo/letters.slime.
+pub const W_TICKETS: vec4 = vec4(0.0, 0.0, 1024.0, 196.0)
+pub const W_GORILLAS: vec4 = vec4(0.0, 200.0, 512.0, 122.0)
+pub const W_EXIT: vec4 = vec4(512.0, 200.0, 512.0, 122.0)
+pub const W_NOTICE: vec4 = vec4(0.0, 330.0, 600.0, 400.0)
+pub const W_MAP: vec4 = vec4(610.0, 330.0, 410.0, 290.0)
+pub const W_BANANAS: vec4 = vec4(610.0, 644.0, 300.0, 72.0)
+pub const W_LITTER: vec4 = vec4(610.0, 740.0, 200.0, 80.0)
+pub const W_HOUSE: vec4 = vec4(0.0, 740.0, 600.0, 120.0)
+pub const W_OPEN: vec4 = vec4(0.0, 870.0, 300.0, 90.0)
+/// A flat sign with that part of the sheet on it: middle, the way it faces, up, its size. Its edge and back have the same look without letters.
+pub fn lettered(mut s: Shape, at: vec3, face: vec3, up: vec3, size: vec2, thick: f32, part: vec4, g: Glaze, cells: i32, warp: f32, seed: u32) {
+    let q = facing(face, up)
+    let m = s.mark()
+    let w = cells + 1
+    let bump = |i: i32, j: i32| warp * (hash2(i, j, seed) - 0.5)
+    for f in 0..2 { let first = s.count()
+        let k = if f == 0 { 1.0 } else { -1.0 }
+        for j in 0..3 { for i in 0..w { let u = i.to_f32() / cells.to_f32()
+                let v = j.to_f32() * 0.5
+                let uv = if f == 0 { vec2((part.x + part.z * u) / 1024.0, (part.y + part.w * v) / 1024.0) } else { vec2(0.999, 0.999) }
+                s.leaf(vec3((u - 0.5) * size.x, (v - 0.5) * size.y, thick * 0.5 * k + bump(i, j)), vec3(0.0, 0.0, k), g, 1.0, 0.0, uv) } }
+        for j in 0..2 { for i in 0..cells { let c = first + j * w + i
+                if f == 0 { s.quad(c, c + 1, c + w + 1, c + w) } else { s.quad(c, c + w, c + w + 1, c + 1) } } } }
+    let rim = [vec2(-0.5, -0.5), vec2(0.5, -0.5), vec2(0.5, 0.5), vec2(-0.5, 0.5)]
+    for i in 0usize..4usize { let a = rim[i]
+        let b = rim[(i + 1usize) % 4usize]
+        let n = vec3((a.x + b.x), (a.y + b.y), 0.0)
+        let c = s.count()
+        for e in [vec3(a.x, a.y, 0.5), vec3(a.x, a.y, -0.5), vec3(b.x, b.y, -0.5), vec3(b.x, b.y, 0.5)] { s.leaf(vec3(e.x * size.x, e.y * size.y, e.z * thick), n, g, 1.0, 0.0, vec2(0.999, 0.999)) }
+        s.quad(c, c + 1, c + 2, c + 3) }
+    s.place(m, at, q, 1.0)
+    grain_along(mut s, m, qrot(q, vec3(1.0, 0.0, 0.0))) }
+/// A sheet of corrugated tin from `a` to `b` along its waves, `wide` across toward `side`, which hangs through by `sag` in the middle. `fine`: in how many steps a wave is made, 6 for what is looked at closely.
+pub fn tin(mut s: Shape, a: vec3, b: vec3, side: vec3, wide: f32, sag: f32, g: Glaze, seed: u32, fine: i32) {
+    let m = s.mark()
+    let t = dir3(b - a)
+    let x = dir3(side - t * dot3(side, t))
+    let up = cross3(x, t)
+    let waves = (wide / 0.085 + 0.5).trunc_i32()
+    let curl = hash1(1, seed) - 0.5
+    let form = |u: f32, v: f32| { let k = v * (1.0 - v) * 4.0
+        let rag = (noise2(u * 9.0, v * 2.0, seed) - 0.5) * 0.05 * (1.0 - k)
+        a + (b - a) * v + x * (wide * u) + up * (0.016 * sine(u * waves.to_f32() * TAU) - sag * k * (0.7 + 0.6 * noise2(u * 2.0 + 3.0, v * 2.0, seed + 1u32)) + curl * 0.12 * u * v * v + (noise2(u * 4.0, v * 5.0, seed + 2u32) - 0.5) * 0.03) + t * rag }
+    s.sheet(waves * fine, fine, form, 0.004, g, g, 1)
+    grain_along(mut s, m, b - a) }
+/// A bulb in its socket, at `at`, facing `n`.
+pub fn bulb(mut s: Shape, at: vec3, n: vec3, r: f32, own: f32, alive: f32) {
+    let w = dir3(n)
+    s.turned(at, w, [vec2(r * 0.55, 0.0), vec2(r * 0.55, r * 0.8)], 5, iron(0x2a2a28u32, 0.3, 0.0, own))
+    s.turned(at + w * (r * 0.7), w, [vec2(r * 0.5, 0.0), vec2(r * 0.95, r * 0.75), vec2(r, r * 1.3), vec2(r * 0.68, r * 1.95), vec2(0.0, r * 2.25)], 7, glaze(0xd8c8a0u32, Z_BULB, 0).furred(0.0).glossy(alive).sheer(own)) }

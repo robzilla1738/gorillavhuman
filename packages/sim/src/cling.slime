@@ -45,12 +45,13 @@ pub fn free_seat(g: Sim, k: usize, high: bool) -> i32 {
     best }
 /// He jumps for it: a rag doll with his arms stretched out, thrown by his own legs.
 pub fn spring_at(mut g: Sim, mut s: Stage, k: usize, seat: i32) {
+    g.log.springs += 1
     let i = seat.to_usize()
     let m = middle(g, k)
     let king = vec3(g.king.vel.x, 0.0, g.king.vel.y)
     let high = seat < SIDE_SEATS
     let flat = len2(vec2(seat_at(g, i).x - m.x, seat_at(g, i).z - m.z))
-    let t = clamp(flat / (if high { 5.4 } else { 6.8 }), 0.16, 0.55)
+    let t = clamp(flat / (if high { 6.4 } else { 7.4 }), 0.16, 0.55)
     let to = seat_at(g, i) + seat_out(g, i) * 0.25 + king * t + vec3(0.0, if high { -0.15 } else { 0.0 }, 0.0)
     let d = to - m
     loosen(mut g, s, k)
@@ -68,6 +69,7 @@ pub fn spring_at(mut g: Sim, mut s: Stage, k: usize, seat: i32) {
     set_doing(mut g, mut s, k, S_ATTACK)
     g.man[k].variant = if high { V_JUMP } else { V_TACKLE } }
 fn take_hold(mut g: Sim, mut s: Stage, k: usize) {
+    g.log.holds += 1
     let seat = g.man[k].seat.to_usize()
     let p = seat_of(seat)
     let across = dir3(cross3(vec3(0.0, 1.0, 0.0), p.out) + vec3(0.0001, 0.0, 0.0))
@@ -91,7 +93,7 @@ fn take_hold(mut g: Sim, mut s: Stage, k: usize) {
     s.tell(E_CLING, at, seat_out(g, seat), 0.5, k.to_i32()) }
 fn bind(mut g: Sim, k: usize, a: usize, b: usize, la: vec3, lb: vec3, most: f32) {
     for t in 0usize..TIES - 1usize { if g.tie[t].live { continue }
-        g.tie[t] = Tie { live: true, man: k.to_i32(), a: a, b: b, la: la, lb: lb, most: most, j: vec3(0.0), ra: vec3(0.0), rb: vec3(0.0), kd: vec3(0.0), ko: vec3(0.0), strain: 0.0, reach: 0.0 }
+        g.tie[t] = Tie { live: true, man: k.to_i32(), a: a, b: b, la: la, lb: lb, most: most, j: vec3(0.0), ra: vec3(0.0), rb: vec3(0.0), kd: vec3(0.0), ko: vec3(0.0), strain: 0.0, age: 0.0 }
         return } }
 
 /// Thrown off: away from its middle and round with its turn.

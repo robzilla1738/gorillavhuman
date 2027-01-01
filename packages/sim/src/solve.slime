@@ -183,7 +183,7 @@ fn solve_ties(mut g: Sim, h: f32, s: vec3, mend: bool) { for i in 0usize..TIES {
         let t = g.tie[i]
         let v = speed_at(g.body[t.b], t.rb) - speed_at(g.body[t.a], t.ra)
         let mut sum = if mend {
-            let mut out = g.body[t.b].x + g.body[t.b].dr * 0.0 + qrot(g.body[t.b].q, t.lb) - g.body[t.a].x - qrot(g.body[t.a].q, t.la)
+            let mut out = g.body[t.b].x + qrot(g.body[t.b].q, t.lb) - g.body[t.a].x - qrot(g.body[t.a].q, t.la)
             let far_ = sqrt(dot3(out, out))
             // a hand closes at a hand's speed, however far it still is
             if far_ * s.x > 5.0 { out = out * (5.0 / (far_ * s.x)) }
@@ -191,7 +191,9 @@ fn solve_ties(mut g: Sim, h: f32, s: vec3, mend: bool) { for i in 0usize..TIES {
         let l = sqrt(dot3(sum, sum))
         let most = t.most * h * 1.6
         if l > most { sum = sum * (most / l) }
-        g.tie[i].strain = if l > t.most * h { g.tie[i].strain + h } else { max(g.tie[i].strain - h * 2.0, 0.0) }
+        // while the hand still closes nothing counts as too heavy
+        if mend { g.tie[i].age = t.age + h
+            g.tie[i].strain = if l > t.most * h && t.age > 0.35 { t.strain + h } else { max(t.strain - h * 2.0, 0.0) } }
         let p = sum - t.j
         g.tie[i].j = sum
         push(mut g, t.a, t.ra, p, -1.0)

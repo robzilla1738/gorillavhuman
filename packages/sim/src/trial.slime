@@ -22,6 +22,8 @@ pub fn play_itself(g: Sim, s: Stage) -> Wish {
         let d = vec2(m.x, m.z) - me
         let l = len2(d)
         let up = g.man[k].form == F_LED
+        // nobody sees what is behind him, except now and then
+        if abs(wrap_angle(heading(d) - g.king.yaw)) > 1.25 && hash2(beat / 5, k.to_i32() / 25, g.seed) < 0.75 { continue }
         if up && l < 3.2 { close += 1 }
         if up && l < 5.0 { near_ += 1 }
         // rather those on their feet, rather those in front, rather many together
@@ -29,7 +31,9 @@ pub fn play_itself(g: Sim, s: Stage) -> Wish {
         if l > 4.0 { for o in 0usize..MEN { if g.man[o].form == F_LED && dist_sq(g.man[o].pos, vec2(m.x, m.z)) < 9.0 { v -= 0.4 } } }
         if v < worth { worth = v
             best = k.to_i32() } }
-    if best < 0 { return w }
+    if best < 0 { w.yaw = g.king.yaw + 1.2
+        w.go = vec2(0.0, 1.0)
+        return w }
     let m = middle(g, best.to_usize())
     let d = vec2(m.x, m.z) - me
     let l = len2(d)

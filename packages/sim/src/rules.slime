@@ -7,9 +7,9 @@ use crate.touch.*
 use crate.doll.*
 
 pub const RAMPAGE: f32 = 10.0
-pub const HARM_PUNCH: f32 = 0.0085
-pub const HARM_CLING: f32 = 0.0042 // a second
-const COMBO_TIME: f32 = 3.2
+pub const HARM_PUNCH: f32 = 0.014
+pub const HARM_CLING: f32 = 0.0065 // a second
+pub const COMBO_TIME: f32 = 2.4
 
 // what hurt somebody
 pub const C_FIST: i32 = 0
@@ -41,6 +41,7 @@ pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, 
     s.man[k].flash = 1.0
     s.man[k].dirt = min(s.man[k].dirt + 0.05 + harm * 0.12, 1.0)
     g.log.blows += 1
+    g.log.by[cause.to_usize()] += 1
     if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
     g.man[k].stun = max(g.man[k].stun, 0.7 + harm * 2.2 + g.dice.span(0.0, 0.9))
     g.man[k].last_hit = cause.to_f32()

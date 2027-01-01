@@ -229,7 +229,7 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let ink = c.xyz * v.ink.xyz
     let open = v.ink.w * mix(b.w, 1.0, far_ * 0.3)
     // nor does a whole card flash in the sun like one leaf
-    let wax = v.mat.z * 0.6 * (1.0 - 0.92 * ramp(3.0, 15.0, away))
+    let wax = v.mat.z * 0.8 * (1.0 - 0.92 * ramp(3.0, 15.0, away))
     let l = on_leaf(f, ink, n, v.at, eye, b.z * v.mat.w * (1.0 - 0.4 * far_), wax, open, sun_on(f, v.at, shade, tap), sky, soft)
     paint(l.direct, l.soft, n, v.now, v.was) }
 /// Trunks, logs and stones, which have no holes.

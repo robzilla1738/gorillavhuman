@@ -164,8 +164,6 @@ pub fn floor_of(g: Sim) -> vec3 { vec3(g.king.pos.x, lie(g, g.king.pos.x, g.king
 pub fn before_king(g: Sim, by: f32) -> vec3 { floor_of(g) + ahead(g) * by }
 
 // ---------------------------------------------------------------- blows
-pub fn mass_of(g: Sim, s: Stage, k: usize) -> f32 { let z = s.man[k].size
-    77.0 * z * z * z * g.man[k].bulk }
 /// Flings man `k`: his middle gains `dv`, the parts near `at` more and the far ones less, so that he spins as one does who is struck there.
 pub fn fling(mut g: Sim, s: Stage, k: usize, at: vec3, dv: vec3, focus: f32) {
     loosen(mut g, s, k)

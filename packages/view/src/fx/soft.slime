@@ -115,7 +115,7 @@ pub fn send_soft(g: Soft, mut l: Link, f: Frame) {
             turn_ = 0.0 - dot3(p.v, f.right) * 0.16 }
         // what flies fast is drawn out along its way
         let fast = sqrt(dot3(p.v, p.v))
-        let drawn = if tongue || fast < 0.5 { vec4(0.0) } else { vec4(p.v * (1.0 / fast), sqrt(min((fast - 0.5) * 0.09, 0.8))) }
+        let drawn = if tongue || fast < 0.5 { vec4(0.0) } else { vec4(p.v * (1.0 / fast), sqrt(min((fast - 0.5) * 0.05, 0.38))) }
         send_four(mut l, vec4(at, wide), vec4(p.ink, p.cover * here, (if tongue { 0.1 + 0.75 * t } else { t * 0.85 }), p.cell.to_f32()), vec4(turn_, high, p.grain, p.pass), drawn) }
     for i in 0usize..SPRAYS.to_usize() { let s = g.spray[i]
         if s.age > 0.0 { send_four(mut l, vec4(s.at, s.age), vec4(s.v, s.wild), vec4(s.kind, s.size, s.own, s.life), vec4(s.ink, s.wide, ground(s.at.x, s.at.z), s.cover)) } }

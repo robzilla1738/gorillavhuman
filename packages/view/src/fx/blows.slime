@@ -18,7 +18,7 @@ const WOODY: f32 = 10782838.0           // 0xa48876
 @copy pub struct Soil { pub bare: f32, pub leaves: f32, pub lush: f32, pub dust: f32 }
 pub fn soil_at(p: vec3) -> Soil { let g = laid(vec2(p.x, p.z))
     // over grass the dust is paler and greener
-    Soil { bare: g.x, leaves: g.y, lush: g.z, dust: shade3(blend3(vec3(0.585, 0.565, 0.475), vec3(0.60, 0.525, 0.435), sat(g.x * 1.3))) } }
+    Soil { bare: g.x, leaves: g.y, lush: g.z, dust: shade3(blend3(vec3(0.535, 0.51, 0.42), vec3(0.55, 0.475, 0.385), sat(g.x * 1.3))) } }
 /// A colour as painted, as one number.
 pub fn shade3(c: vec3) -> f32 { floor(sat(c.x) * 255.0) * 65536.0 + floor(sat(c.y) * 255.0) * 256.0 + floor(sat(c.z) * 255.0) }
 fn earth_ink(mut d: Dice) -> f32 { if d.luck(0.4) { EARTH2 } else { EARTH } }
@@ -86,7 +86,7 @@ pub fn skirt(mut g: Soft, p: vec3, s: Soil, n: i32, from: f32, speed: f32, size:
         let q = p + o * from
         let k = d.span(0.75, 1.3)
         let mut c = puff(vec3(q.x, ground(q.x, q.z) + size * 0.35, q.z), v, size * k, grow * d.span(0.7, 1.25), life * d.span(0.7, 1.2), cover * d.span(0.7, 1.15), s.dust, mut d)
-        c.high = d.span(0.62, 0.85)
+        c.high = d.span(0.70, 0.98)
         c.drag = d.span(2.6, 3.6)
         c.rise = d.span(0.10, 0.38)
         c.grain = 0.35 + 0.25 * s.bare

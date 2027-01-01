@@ -150,16 +150,20 @@ pub fn leaf_fall(mut s: Shape) {
         let long = d.span(0.12, 0.42)
         let w = round(a) * long
         s.rod([vec4(at - w + vec3(0.0, d.span(0.0, 0.03), 0.0), 0.005), vec4(at + vec3(0.02, 0.008, 0.015), 0.008), vec4(at + w + round(a + 1.0) * 0.05 + vec3(0.0, d.span(0.0, 0.04), 0.0), 0.004)], timber(0x8a7866u32), 5, 4) }
-    for i in 0..10 { let r = d.span(0.012, 0.045)
-        ball(mut s, vec3(d.span(-0.95, 0.95), r * 0.3, d.span(-0.95, 0.95)), vec3(r * d.span(0.9, 1.5), r * 0.7, r), glaze(if i % 2 == 0 { 0xe8e0d4u32 } else { 0xb4aca0u32 }, M_ROCK, 0), 7, 4) }
+    for i in 0..10 { let r = d.span(0.012, 0.038)
+        ball(mut s, vec3(d.span(-0.95, 0.95), r * 0.1, d.span(-0.95, 0.95)), vec3(r * d.span(0.9, 1.6), r * 0.5, r), glaze(if i % 2 == 0 { 0x8a8276u32 } else { 0x686055u32 }, M_ROCK, 0), 7, 4) }
 }
 /// Brackets and caps on dead wood, over 1 m along x; the wood's top at y = 0.
 pub fn mushrooms(mut s: Shape) {
     let mut d = dice(2032u32)
     let cap = glaze(0xe8b070u32, M_BARK, 0).glossy(0.5)
-    for i in 0..26 { let x = d.span(-0.5, 0.5)
-        let z = d.span(-0.20, 0.24)
-        let r = d.span(0.012, 0.042)
+    // in families, the small ones round the large ones
+    for i in 0..26 { let home = i % 4
+        let wide = d.span(0.0, 1.0)
+        let a = d.span(0.0, TAU)
+        let x = -0.38 + home.to_f32() * 0.27 + sine(a) * wide * 0.10
+        let z = 0.20 * sine(home.to_f32() * 2.3) + cosine(a) * wide * 0.08
+        let r = (0.046 - 0.032 * wide) * (1.0 - 0.13 * home.to_f32())
         let y = 0.0 - z * z * 1.2
         let tall = r * d.span(1.2, 2.4)
         s.turned(vec3(x, y - 0.01, z), vec3(z * 1.2, 1.0, d.span(-0.15, 0.15)), [vec2(r * 0.16, 0.0), vec2(r * 0.14, tall * 0.8), vec2(r * 0.9, tall * 0.86), vec2(r, tall), vec2(r * 0.75, tall + r * 0.42), vec2(r * 0.3, tall + r * 0.60), vec2(0.0, tall + r * 0.62)], 9, cap.fade(0xfff0d8u32, 0.55, 0.15)) }

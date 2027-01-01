@@ -72,7 +72,8 @@ pub fn prepare_joints(mut g: Sim, k: usize, size: f32, h: f32) {
         // muscles: from where the pose wants the far part to where it is
         g.hinge[i].te = turned_by(qmul(qb, qinv(qmul(qa, g.hinge[i].goal))))
         g.hinge[i].tm = 1.0 / (g.body[a].it + g.body[a].id + g.body[b].it + g.body[b].id)
-        g.hinge[i].most = g.link[j].force * size * (0.035 + tone) * h
+        // who flails has no thought for his neck: the head lolls
+        g.hinge[i].most = g.link[j].force * size * (0.035 + tone * (if g.link[j].b == Q_HEAD { 0.3 } else { 1.0 })) * h
         limits(mut g, i, j, a, b, qa, qb) } }
 /// How far each joint is from where it may not go: three rows, each an axis about which the far part has turned too much by `e` (less than nothing: room left).
 fn limits(mut g: Sim, i: usize, j: usize, a: usize, b: usize, qa: vec4, qb: vec4) {

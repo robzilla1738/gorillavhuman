@@ -34,6 +34,10 @@ pub struct Pace {
     patience: f32,         // seconds of ease before it dares a step up
     before: f32,           // how long frames took before the last step down
     vain: i32,             // steps down in a row that did not help
+    deaf: f32,             // for so many seconds late frames are not put down to the picture, as that has just proved wrong
+    doubt: f32,            // and for so long the next time
+    swings: f32,           // how often it lately turned round: up after down or down after up. Fades within a quarter of a minute each
+    last: i32,             // which way the last change went
     raised: bool,          // the last change was a step up
     stuck: i32,            // frames in a row of more than a tenth of a second
     idle: f32,             // not shorter than this whatever is drawn: something else than the picture takes the time, or the screen is slow. 0 if not
@@ -76,6 +80,10 @@ impl Pace {
             return }
         self.since += dt
         self.all += dt
+        self.deaf = max(self.deaf - dt, 0.0)
+        self.swings = max(self.swings - dt / 15.0, 0.0)
+        // now better, now worse whatever is drawn: others take the time
+        if self.swings > 2.0 && !calm && self.deaf <= 0.0 { self.wait() }
         // the first frames after a change make new pictures and say nothing
         if self.since < 0.20 { self.mean = self.goal()
             self.short = self.mean
@@ -94,7 +102,7 @@ impl Pace {
             if least < self.idle * 0.93 { self.idle = 0.0 }
             self.aim = if self.given_up { self.many() } else { 1 } }
         let goal = self.goal()
-        let late = self.missed > 0.2 && self.mean > goal * 1.08
+        let late = self.missed > 0.2 && self.mean > goal * 1.08 && self.deaf <= 0.0
         // ---- the card tells: take the finest step that leaves it some time
         if self.busy > 0.0 && self.since > 0.45 {
             let room = goal * (if calm { EASY } else { 0.60 })
@@ -148,6 +156,7 @@ impl Pace {
         if self.since > 0.7 && self.vain >= 3 || late && self.step == 0 && self.since > 2.0 { if self.mean > self.before * 0.94 { self.poor = false }
             self.vain = 0
             self.before = 0.0
+            self.wait()
             self.slow_down()
             self.change(4)
             self.raised = false
@@ -166,19 +175,27 @@ impl Pace {
         k }
     /// Whether work of that length is done in time for one picture of the screen now, and for the next one then.
     fn wavers(self, time: f32) -> bool { self.aim > 1 && time > self.screen * 0.84 && time < self.screen * 1.14 }
+    /// Lets things be for a while, each time a longer one.
+    fn wait(mut self) { self.doubt = clamp(self.doubt * 2.0, 15.0, 240.0)
+        self.deaf = self.doubt
+        self.patience = max(self.patience, self.doubt * 0.25)
+        self.swings = 0.0 }
     fn change(mut self, by: i32) { let to = clamp(self.step + by, 0, self.roof)
-        if to != self.step { self.changes += 1 }
+        if to != self.step { self.changes += 1
+            let way = if to > self.step { 1 } else { -1 }
+            if way + self.last == 0 { self.swings += 1.0 }
+            self.last = way }
         self.step = to
         self.since = 0.0 }
 }
 /// Filled with zeros, as in the game.
-fn still() -> Pace { Pace { step: 0, begun: false, roof: 0, screen: 0.0, aim: 0, given_up: false, mean: 0.0, short: 0.0, missed: 0.0, busy: 0.0, since: 0.0, all: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false, stuck: 0, idle: 0.0, poor: false, changes: 0 } }
+fn still() -> Pace { Pace { step: 0, begun: false, roof: 0, screen: 0.0, aim: 0, given_up: false, mean: 0.0, short: 0.0, missed: 0.0, busy: 0.0, since: 0.0, all: 0.0, patience: 0.0, before: 0.0, vain: 0, deaf: 0.0, doubt: 0.0, swings: 0.0, last: 0, raised: false, stuck: 0, idle: 0.0, poor: false, changes: 0 } }
 
 // ---------------------------------------------------------------- made-up machines
 /// A card that needs `all` seconds for the finest picture of two million pixels, on a screen of `hertz`. `tells`: its browser says how long the card was busy.
-/// `hot`: how much slower it has become after some minutes. `cpu`: what the processor needs for each frame. `hitch`: how many seconds lie between two long frames.
-struct Machine { all: f32, hertz: f32, tells: bool, hot: f32, cpu: f32, hitch: f32, force: i32, small: bool }
-fn machine(all: f32, hertz: f32, tells: bool, force: i32) -> Machine { Machine { all: all, hertz: hertz, tells: tells, hot: 0.0, cpu: 0.004, hitch: 0.0, force: force, small: false } }
+/// `hot`: how much slower it has become after some minutes. `cpu`: what the processor needs for each frame, and now and then up to `wild` more, when others want it too. `hitch`: how many seconds lie between two long frames.
+struct Machine { all: f32, hertz: f32, tells: bool, hot: f32, cpu: f32, wild: f32, hitch: f32, force: i32, small: bool }
+fn machine(all: f32, hertz: f32, tells: bool, force: i32) -> Machine { Machine { all: all, hertz: hertz, tells: tells, hot: 0.0, cpu: 0.004, wild: 0.0, hitch: 0.0, force: force, small: false } }
 /// What came of it: the step at the end, the share of frames that took longer than those before and after, changes before and after the third second, frames a second.
 struct Run { poor: bool, step: i32, uneven: f32, early: i32, later: i32, rate: f32 }
 fn run(m: Machine, seconds: f32, calm_for: f32) -> Run { let mut p = still()
@@ -192,10 +209,12 @@ fn run(m: Machine, seconds: f32, calm_for: f32) -> Run { let mut p = still()
     let mut next = m.hitch
     let mut was = 0.0
     let mut from = 0.0
+    let mut others = 0.0
     while t < seconds { let v = p.choose(dt, if m.tells { from } else { 0.0 }, t < calm_for, vec2(0.0), 1920, 1080)
         // the true cost is never quite what the table says, and scenes differ
         let busy = m.all * COST[p.step.to_usize()] * (if p.poor { 0.6 } else { 1.0 }) * (1.0 + 0.10 * sine(t * 0.9)) * d.span(0.94, 1.08) * (1.0 + m.hot * ramp(60.0, 240.0, t)) * (if v.x > 2.0 { 1.05 } else { 1.0 })
-        let mut work = max(busy, m.cpu)
+        if d.unit() < 0.02 { others = m.wild * d.unit() }
+        let mut work = max(busy, m.cpu + others * d.unit())
         if m.hitch > 0.0 && t > next { next += m.hitch
             work += 0.07 }
         dt = ceil(work * m.hertz - 0.02) / m.hertz
@@ -245,6 +264,10 @@ test "a screen of thirty pictures a second is not the card's fault, nor is a slo
     let b = run(Machine { cpu: 0.021, ..machine(0.012, 60.0, true, FORCE_FAIR) }, 60.0, 6.0)
     say("  slow processor", b)
     assert b.step >= 6 && b.later <= 6 }
+test "a processor that others keep busy does not make the picture go up and down" {
+    for tells in [true, false] { let a = run(Machine { wild: 0.06, ..machine(0.012, 60.0, tells, FORCE_FAIR) }, 120.0, 5.0)
+        say("  busy processor", a)
+        assert a.later <= 12 } }
 test "a laptop that gets hot sinks a little and does not swing to and fro" {
     for tells in [true, false] { let a = run(Machine { hot: 0.8, ..machine(0.024, 60.0, tells, FORCE_FAIR) }, 420.0, 4.0)
         say("  hot laptop", a)

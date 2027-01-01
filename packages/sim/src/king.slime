@@ -146,7 +146,7 @@ fn whirl_on(mut g: Sim, w: Wish) {
 fn leap(mut g: Sim, mut s: Stage, way: f32) {
     let high = g.king.deck > 0.0
     let most = if high { 17.0 } else { 10.5 - g.king.winded * 4.0 }
-    let least = if high { 6.0 } else { 3.0 }
+    let least = if high { 8.0 } else { 3.0 }
     let mut best = g.king.pos + from_heading(way) * (most * 0.62)
     let mut worth = 0.5
     for k in 0usize..MEN { if g.man[k].gone || s.man[k].doing == S_CLING || s.man[k].doing == S_HELD { continue }

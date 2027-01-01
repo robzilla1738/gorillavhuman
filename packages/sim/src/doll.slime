@@ -80,6 +80,7 @@ pub fn lead(mut g: Sim, mut s: Stage, k: usize, want: ManWant, dt: f32) {
             turn[i] = if p < 0 { qmix(s.man_turn[first], turn[0], m) } else { qmul(turn[p.to_usize()], qmix(qmul(qinv(s.man_turn[first + p.to_usize()]), s.man_turn[first + i]), local[i], m)) } }
         at[0] = blend3(s.man_at[first], at[0], m)
         string(turn, mut at, want.size) }
+    if want.doing == S_RISE { above_ground(g, mut turn, mut at, want.size) }
     aim_muscles(mut g, k, turn, local)
     for b in 0usize..24usize { s.man_turn[first + b] = turn[b]
         s.man_at[first + b] = at[b] }
@@ -162,20 +163,37 @@ fn lifted(q: vec4, way: f32, a: f32) -> vec4 { let axis = cross3(qrot(q, vec3(0.
     if l < 0.2 { q } else { qmul(turn(axis * (1.0 / l), a * ramp(0.2, 0.5, l)), q) } }
 const TOE: vec3 = vec3(0.010, -0.050, 0.205)   // its tip, from the ankle
 /// How far a foot at `at` has to be turned so that its tip lies on the ground.
-fn clear_toe(g: Sim, at: vec3, q: vec4, z: f32) -> vec4 { let d = qrot(q, TOE) * z
-    let tip = at + d
-    let low = lie(g, tip.x, tip.z).x + 0.025
+fn clear_toe(g: Sim, at: vec3, q: vec4, z: f32) -> vec4 { clear_tip(g, at, qrot(q, TOE) * z, qrot(q, vec3(0.0, -0.10, 0.0)), 0.025) }
+/// How far a limb from `at` has to be turned so that its end `d` comes to lie `r` over the ground; `bias` says over which side if it stands straight down.
+fn clear_tip(g: Sim, at: vec3, d: vec3, bias: vec3, r: f32) -> vec4 { let tip = at + d
+    let low = lie(g, tip.x, tip.z).x + r
     if tip.y >= low { return no_turn() }
     let l = sqrt(dot3(d, d))
     let want = min(low - at.y, l * 0.95)
-    // rather stretched than bent toward the shin
-    let way = d + qrot(q, vec3(0.0, -0.10, 0.0))
+    let way = d + bias
     let axis = cross3(way, vec3(0.0, 1.0, 0.0))
     if dot3(axis, axis) < 0.000001 { return no_turn() }
     let flat = vec3(way.x, 0.0, way.z) * (1.0 / sqrt(way.x * way.x + way.z * way.z))
     let is = atan2(d.y, dot3(d, flat))
     turn(dir3(axis), atan2(want, sqrt(max(l * l - want * want, 0.0))) - is) }
-
+/// Getting up he leans on the ground: knees, feet, elbows and hands stay on top of it.
+fn above_ground(g: Sim, mut it: [vec4; 24], mut at: [vec3; 24], z: f32) {
+    let low = lie(g, at[0].x, at[0].z).x + 0.10 * z
+    if at[0].y < low { at[0] = vec3(at[0].x, low, at[0].z) }
+    string(it, mut at, z)
+    for side in 0..2 { for b in [H_ARM, H_FOREARM, H_THIGH, H_SHIN] { let i = (b + side).to_usize()
+            let d = at[i + 2usize] - at[i]
+            // knees give forward, elbows back
+            let bias = qrot(it[i], vec3(0.0, 0.0, if b >= H_THIGH { 0.05 } else { -0.05 }))
+            it[i] = qmul(clear_tip(g, at[i], d, bias, (if b == H_SHIN { 0.085 } else { 0.05 }) * z), it[i])
+            string(it, mut at, z) }
+        let hand = (H_HAND + side).to_usize()
+        it[hand] = qmul(clear_tip(g, at[hand], qrot(it[hand], vec3(0.0, -0.17, 0.0)) * z, qrot(it[hand], vec3(0.0, 0.0, 0.02)), 0.025), it[hand])
+        let foot = (H_FOOT + side).to_usize()
+        let up = clear_toe(g, at[foot], it[foot], z)
+        it[foot] = qmul(up, it[foot])
+        it[foot + 2usize] = qmul(up, it[foot + 2usize]) }
+    string(it, mut at, z) }
 /// A lying man begins to get up: turns his walking self the way the pose needs it.
 pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     let first = k * 24usize

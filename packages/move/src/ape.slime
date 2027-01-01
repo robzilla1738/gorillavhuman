@@ -498,8 +498,8 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     face_bone(wrist, hand, mut t, mut at)
     let fist = sat(p.limb(k, L_FIST))
     let slack = if r.air > 0.5 { 0.3 * sine(sat(r.t) * PI) } else { 0.0 }
-    join(A_KNUCKLES + k, hinge(blend(slack, blend(blend(0.95, 1.9, fist), 0.60, on_chest), free)), mut t, mut at)
-    join(A_TIPS + k, hinge(blend(0.0, blend(blend(-1.75, 0.1, fist), -1.25, on_chest), free)), mut t, mut at)
+    join(A_KNUCKLES + k, hinge(blend(slack, blend(blend(0.95, 1.9, fist), 0.35, on_chest), free)), mut t, mut at)
+    join(A_TIPS + k, hinge(blend(0.0, blend(blend(-1.75, 0.1, fist), -1.70, on_chest), free)), mut t, mut at)
     join(A_THUMB + k, joint(vec3(0.0, side * 0.3 * fist, side * -0.4 * (1.0 - fist)) * free), mut t, mut at)
     strain(mut w, k, free, goal - top, sqrt(dot3(u, u)) + sqrt(dot3(b, b)))
     if k == 1 { // both hands beat the chest in turn

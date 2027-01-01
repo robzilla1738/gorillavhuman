@@ -98,7 +98,7 @@ the second and a half before it and about 15 dB over the bed. The middle of a fi
 
 ## Budgets (a middling laptop, 1080p, 60 frames)
 
-- Triangles in a frame, shadow maps and all: under 2.2 million at quality 3, 1.3 million at quality 2; draws under 300. No shader over 25 KB. Gorilla 40 000 and its shells. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.
+- Triangles in a frame, shadow maps and all: under 2.2 million at quality 3, 1.3 million at quality 2; draws under 300. No shader over 25 KB. Gorilla 40 000 and his hair: at most 44 shells, 360 000 near at quality 3, 75 000 from 4.5 m on at quality 1 and 2, 12 000 from far away. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.
 - The step of the fight under 4 ms, all else on the processor under 3 ms. No memory is ever asked for while playing: fixed arrays only.
 - The page under 12 MB, ready in under five seconds. Shaders that no package asks for stay out of it.
 

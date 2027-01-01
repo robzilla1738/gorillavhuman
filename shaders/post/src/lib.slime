@@ -371,7 +371,7 @@ pub fn risen(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: t
         + img.sample_level(soft, v.uv + e, 0.0).xyz + img.sample_level(soft, v.uv - e, 0.0).xyz + img.sample_level(soft, v.uv + vec2(e.x, 0.0 - e.y), 0.0).xyz + img.sample_level(soft, v.uv - vec2(e.x, 0.0 - e.y), 0.0).xyz
     vec4(c * (k.a.z / 16.0), 1.0)
 }
-/// How far to open the lens: a single number that follows the brightness of the picture's middle, slowly and only half the way.
+/// How far to open the lens: a single number that follows the brightness of the picture's middle, slowly and not all the way.
 /// Knobs a: share of the way to go in this frame, 1 to jump there.
 @gpu(fragment)
 pub fn measured(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: texture2d<f32>, @binding(0, 12) last: texture2d<f32>, @binding(0, 5) soft: sampler) -> @location(0) vec4 {
@@ -382,7 +382,7 @@ pub fn measured(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
             let w = exp(-3.0 * dot(o, o))
             sum = sum + log2(luma(img.sample_level(soft, u, 0.0).xyz) + 0.002) * w
             all = all + w } }
-    let want = clamp(exp2((log2(0.80) - sum / all) * 0.52), 0.58, 3.40) * f.jitter.w
+    let want = clamp(exp2((log2(0.80) - sum / all) * 0.62), 0.50, 3.60) * f.jitter.w
     let was = last.load(vec2i(0, 0), 0).x
     vec4(was + (want - was) * k.a.x, 0.0, 0.0, 1.0)
 }
@@ -426,7 +426,7 @@ fn film(c: vec3, warm: f32, rich: f32, hard: f32) -> vec3 {
     let y = x4 * x2 * 15.5 - x4 * x * 40.14 + x4 * 31.96 - x2 * x * 6.868 + x2 * 0.4298 + x * 0.1191 - vec3(0.00232)
     // the grade: shade leans to the blue of the open sky, light to gold
     let l = luma(y)
-    let tint = mix3(vec3(0.950, 0.990, 1.060), vec3(1.045, 1.000, 0.950), ramp(0.12, 0.75, l))
+    let tint = mix3(vec3(0.950, 0.990, 1.060), vec3(1.035, 1.000, 0.960), ramp(0.12, 0.75, l))
     let y2 = pow(max(y * mix3(vec3(1.0), tint, warm), vec3(0.0)), vec3(hard))
     let l2 = luma(y2)
     let z = vec3(l2) + (y2 - vec3(l2)) * rich
@@ -501,7 +501,7 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     // film sees leaves deeper and less yellow than the eye does
     let leaf = max(min(c.y - c.z, c.y - c.x * 0.80), 0.0) * 0.5
     c = max(c + vec3(-0.90, -0.55, 0.35) * leaf, vec3(0.0))
-    let mut s = film(c * vec3(0.97, 1.0, 1.12), 1.0, 1.12 - 0.22 * slow + 0.10 * rage - 0.25 * hurt, 1.55 + 0.08 * rage + 0.06 * slow)
+    let mut s = film(c * vec3(0.97, 1.0, 1.12), 1.0, 1.08 - 0.20 * slow + 0.10 * rage - 0.25 * hurt, 1.47 + 0.08 * rage + 0.06 * slow)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
     let l = luma(s)

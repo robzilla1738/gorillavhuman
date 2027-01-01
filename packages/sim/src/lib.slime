@@ -28,6 +28,7 @@ pub mod empty
 pub use empty.{no_sim, no_stage}
 pub use trial.play_itself
 pub use last.heap_up
+pub use places.leave_only
 use state.*
 use parts.*
 use solve.*

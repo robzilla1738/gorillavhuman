@@ -210,7 +210,7 @@ pub fn send(f: Frame, w: Lights, mut l: Link, mut d: Device, e: Eye, m: Mood, he
     four(mut l, vec3(e.focus, e.blur, f.shutter), NEAR)
     four(mut l, f.deep.xyz, f.deep.w)
     four(mut l, vec3(f.full_wide.to_f32(), f.full_tall.to_f32(), 1.0 / f.full_wide.to_f32()), 1.0 / f.full_tall.to_f32())
-    four(mut l, w.mist, f.time)
+    four(mut l, w.mist, (2 - d.room).to_f32())
     for i in 0usize..2usize { four(mut l, f.blast[i].xyz, f.blast[i].w) }
     // the patches of sun wander with the crowns that make them
     let right = dir3(vec3(w.sun.z, 0.0, 0.0 - w.sun.x))

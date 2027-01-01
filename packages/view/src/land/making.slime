@@ -33,6 +33,11 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap, turn: i32) { match tur
     4 => leaves(mut l, mut d, mut h),
     _ => far_trees(mut l, mut d, mut h),
 } }
+/// On a card with little room colours stay at half their size, and slopes at half or a quarter: from three metres on a pixel sees no more than that.
+/// Shaders that choose the level themselves know it from `Frame.mist`.
+fn lessen(mut l: Link, mut d: Device, colours: i32, slopes: i32) { d.halve(mut l, colours, 2)
+    d.halve(mut l, slopes, 2)
+    d.halve(mut l, slopes, 1) }
 /// Six materials, two a turn: colours and heights.
 fn materials(mut l: Link, mut d: Device, turn: i32) {
     if turn == 0 { d.texture(mut l, TEX_STUFF_A, F_SRGB8, CELL * 2, CELL * 3, 6, T_LINEAR | T_CRISP)
@@ -59,8 +64,7 @@ fn slopes(mut l: Link, mut d: Device) {
     d.drop_target(mut l, TARGET_ONCE)
     d.drop_target(mut l, TARGET_ONCE + 1)
     d.texture(mut l, TEX_ROUGH, F_R8, 1, 1, 1, 0)
-    d.halve(mut l, TEX_STUFF_A, 1)
-    d.halve(mut l, TEX_STUFF_B, 2)
+    lessen(mut l, mut d, TEX_STUFF_A, TEX_STUFF_B)
 }
 /// Noise, the map of the ground, and that nobody has trodden on it.
 fn places(mut l: Link, mut d: Device) {
@@ -91,8 +95,10 @@ fn places(mut l: Link, mut d: Device) {
     d.streamed(mut l)
     d.sprites(mut l, PIPE_PRESS, 6, STREAM_LAND, 0, OBSTACLES * 2 + 2)
     d.mips(mut l, TEX_MAP)
+    d.drop_target(mut l, TARGET_MAP)
+    d.halve(mut l, TEX_MAP, 1)
     // ---- nothing has happened yet
-    let wide = if d.room < 2 { 1024 } else { 2048 }
+    let wide = match d.room { 0 => 768, 1 => 1024, _ => 2048 }
     d.texture(mut l, TEX_TROD, F_RGBA16F, wide, wide, 1, T_LINEAR)
     d.target(mut l, TARGET_TROD, [TEX_TROD, -1, -1, -1], -1)
     d.pass(mut l, TARGET_TROD, WIPE_COLOR, none)
@@ -119,8 +125,7 @@ fn leaves(mut l: Link, mut d: Device, mut h: Heap) {
     d.mips(mut l, TEX_SPRAY_B)
     d.drop_target(mut l, TARGET_ONCE + 1)
     d.drop_target(mut l, TARGET_ONCE + 2)
-    d.halve(mut l, TEX_SPRAY_A, 1)
-    d.halve(mut l, TEX_SPRAY_B, 2)
+    lessen(mut l, mut d, TEX_SPRAY_A, TEX_SPRAY_B)
 }
 /// Whole trees from four sides.
 fn far_trees(mut l: Link, mut d: Device, mut h: Heap) {
@@ -144,7 +149,6 @@ fn far_trees(mut l: Link, mut d: Device, mut h: Heap) {
     d.mips(mut l, TEX_FAR_B)
     d.drop_target(mut l, TARGET_ONCE + 3)
     d.texture(mut l, TEX_DEEP, F_DEPTH, 1, 1, 1, 0)
-    d.halve(mut l, TEX_FAR_A, 2)
-    d.halve(mut l, TEX_FAR_B, 2)
+    lessen(mut l, mut d, TEX_FAR_A, TEX_FAR_B)
 }
 fn cell(mut l: Link, d: Device, i: i32) { d.window(mut l, (i % 2) * CELL, (i / 2) * CELL, CELL, CELL) }

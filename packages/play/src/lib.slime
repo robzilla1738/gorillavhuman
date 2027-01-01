@@ -5,9 +5,10 @@
 //! `w=960&h=540` sets the size of the picture, `hold=8` stops after eight frames of a sixtieth of a second until the words change, `seed=3` is another fight,
 //! `fight` skips the title, `go` lets the game play the gorilla itself, `ape=1,0.3,0` shows the gorilla in act 1 at 0.3 s, version 0, and
 //! `man=3,0.2,1` all men likewise; `vel=5` says how fast they move meanwhile.
-//! `put=-9,15,-20` begins the fight with the gorilla at x -9, z 15, turned by -20 degrees.
+//! `put=-9,15,-20` begins the fight with the gorilla at x -9, z 15, turned by -20 degrees; with `out=50` only half of them are there.
 //! Screens: `screen=0` title, 1 fight, 2 pause, 3 end, 4 settings, without any other words of the camera; `since=3` is how long it has been up;
-//! `hand=0` shows the signs for keys, 1 for a pad, 2 for fingers; `out=63` so many people are already out; `life=0.2,1` strength and rage;
+//! `hand=0` shows the signs for keys, 1 for a pad, 2 for fingers; `out=63` so many people are already out; `life=0.2,1` strength and rage
+//! (with `go` and `t` he keeps that strength until then, so that a fight can be wound forward to its end);
 //! `feat=3,7` a great moment (F_*) with its number, `row=14` blows in a row, `cling=5` so many hang on him; `bare` leaves all words away.
 //! Picture: `q=2` holds its quality (0..3) and `scale=0.7` how wide it is drawn against the canvas; else both follow from how long frames take.
 use kit.*
@@ -212,6 +213,7 @@ fn lift(mut g: Game) { let q = g.asked
     g.board.since = q.since
     g.board.chosen = menu_line(g.board.screen, 0, g.board.full)
     for _ in 0..(q.time * 60.0).trunc_i32() { let w = if q.screen == SCREEN_TITLE { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else { no_wish() }
+        if q.life.x >= 0.0 { g.sim.king.health = q.life.x }
         fight(mut g.sim, mut g.stage, w, 0.0166667)
         watch(mut g.board.count, g.stage, 0.0166667)
         let_by(mut g.card.view, g.stage, g.stage.dt)
@@ -229,7 +231,8 @@ fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
         g.sim.king.yaw = q.put.z / 57.29578
         g.sim.king.eye = g.sim.king.yaw
         g.stage.ape.at = vec3(q.put.x, ground(q.put.x, q.put.y), q.put.y)
-        g.stage.ape.yaw = g.sim.king.yaw }
+        g.stage.ape.yaw = g.sim.king.yaw
+        if q.out > 0 { leave_only(mut g.sim, mut g.stage, FOLK - q.out) } }
     cut(mut g.camera)
     from_here(mut g) }
 /// The fight counts from now on.
@@ -327,7 +330,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     let q = g.asked
     // the canvas
     // the finished picture is never larger than the card can well fill: a weak one leaves the last step to the browser, which costs nothing
-    let most = if g.card.device.room == 0 { 1250000.0 } else { match g.card.device.force { FORCE_GOOD => 3686400.0, FORCE_FAIR => 2100000.0, _ => 1000000.0 } } * (if g.card.view.steps.poor { 0.5 } else { 1.0 })
+    let most = if g.card.device.room == 0 { 1000000.0 } else { match g.card.device.force { FORCE_GOOD => 3686400.0, FORCE_FAIR => 2100000.0, FORCE_WEAK => 850000.0, _ => 1000000.0 } } * (if g.card.view.steps.poor { 0.5 } else { 1.0 })
     let dense = min(min(max(g.dense, 1.0), 2.0), sqrt(most / max(g.wide.to_f32() * g.tall.to_f32(), 1.0)))
     let wide = max(if q.wide > 0 { q.wide } else { (g.wide.to_f32() * dense).trunc_i32() }, 16)
     let tall = max(if q.tall > 0 { q.tall } else { (g.tall.to_f32() * dense).trunc_i32() }, 16)

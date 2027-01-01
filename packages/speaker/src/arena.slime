@@ -43,6 +43,14 @@ impl Arena {
             let s = self.doing[k.to_usize()]
             if s != S_OUT && s != S_DOWN && s != S_FLY && s != S_HELD { return k } }
         return -1 }
+    /// Who is closest to `at`.
+    @no_alloc
+    pub fn nearest(self, at: vec3) -> i32 { let mut best = 0
+        let mut least = 1000000.0
+        for k in 0..100 { let q = self.at[k.to_usize()] - at
+            if dot3(q, q) < least { least = dot3(q, q)
+                best = k } }
+        best }
     @no_alloc
     pub fn one_says(mut self, mut p: People, what: i32, power: f32) { let k = self.someone()
         if k < 0 { return }
@@ -85,7 +93,7 @@ impl Arena {
                 if many { self.cue_in(0.05, HOLD, 1.5)
                     if power > 0.95 || n.fear > 0.35 { self.cue_in(1.7, U_PANIC, 0.9) } } },
             E_MADE => { self.cue_in(0.15, U_CHEER, 0.8) },
-            E_FOILED => { self.cue_in(0.20, U_PITY, 0.9) },
+            E_FOILED => { if power > 0.0 && who != W_LAST { self.cue_in(0.20, U_PITY, 0.9) } },
             E_TOP => { self.cue_in(0.2, U_AWE, 1.0) },
             E_DIVE => { self.cue_in(0.0, U_GASP, 1.2)
                 self.cue_in(0.30, HOLD, 2.0) },

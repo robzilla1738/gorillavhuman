@@ -1,0 +1,180 @@
+//! The silverback's throat. Three things sound at once: the folds, whose beats follow a rule that tips from even over doubled into chaos the harder he
+//! presses; a cry a good octave and a half above, torn about by them; and breath. All of it goes through hollows a third longer than a man's, which open
+//! with the jaw, is bent by its own loudness, and shakes the ribs below.
+use kit.*
+use crate.tone.*
+use crate.place.*
+
+pub const C_ROAR: i32 = 0
+pub const C_RAMPAGE: i32 = 1
+pub const C_GRUNT: i32 = 2
+pub const C_BARK: i32 = 3
+pub const C_RUMBLE: i32 = 4
+pub const C_HOOT: i32 = 5
+pub const C_PANT: i32 = 6
+pub const C_SCREAM: i32 = 7
+pub const C_HURT: i32 = 8
+pub const C_FALL: i32 = 9
+pub const C_SNORT: i32 = 10
+pub const C_GROWL: i32 = 11
+/// Seconds it lasts, and how much it drowns everything else.
+@no_alloc
+fn about(c: i32) -> vec2 { match c { 0 => vec2(1.95, 1.0), 1 => vec2(2.7, 1.0), 2 => vec2(0.27, 0.25), 3 => vec2(0.46, 0.5), 4 => vec2(1.15, 0.1), 5 => vec2(0.2, 0.15), 6 => vec2(1.0, 0.0), 7 => vec2(1.7, 0.9), 8 => vec2(0.5, 0.5), 9 => vec2(3.4, 0.7), 10 => vec2(0.36, 0.1), _ => vec2(1.5, 0.4) } }
+/// How loud it is beside the roar.
+@no_alloc
+fn weight(c: i32) -> f32 { match c { C_GRUNT => 0.5, C_BARK => 0.72, C_RUMBLE => 0.75, C_HOOT => 0.75, C_PANT | C_SNORT => 0.6, C_GROWL => 0.62, _ => 1.0 } }
+// What the throat does meanwhile. In each line: share of the time, pitch of the folds, loudness, jaw, growl, breath, cry.
+const ROAR: [f32; 56] = [0.0, 58.0, 0.0, 0.10, 0.6, 0.5, 0.0, 0.02, 76.0, 0.6, 0.30, 0.6, 0.5, 0.1, 0.06, 106.0, 1.0, 0.85, 0.7, 0.4, 0.6, 0.28, 124.0, 1.0, 1.0, 0.82, 0.4, 1.0,
+    0.50, 112.0, 0.95, 0.95, 0.88, 0.45, 0.9, 0.68, 92.0, 0.8, 0.8, 0.95, 0.5, 0.5, 0.84, 66.0, 0.5, 0.5, 1.0, 0.55, 0.15, 1.0, 44.0, 0.0, 0.2, 1.0, 0.6, 0.0]
+const RAMPAGE: [f32; 63] = [0.0, 60.0, 0.0, 0.10, 0.7, 0.5, 0.0, 0.02, 84.0, 0.7, 0.35, 0.7, 0.5, 0.1, 0.06, 126.0, 1.0, 0.9, 0.7, 0.4, 0.8, 0.26, 150.0, 1.0, 1.0, 0.85, 0.4, 1.0, 0.42, 118.0, 0.85, 0.75, 0.9, 0.5, 0.5,
+    0.50, 146.0, 1.0, 1.0, 0.88, 0.4, 1.0, 0.68, 120.0, 0.95, 0.95, 0.8, 0.45, 0.8, 0.84, 80.0, 0.65, 0.6, 1.0, 0.55, 0.3, 1.0, 42.0, 0.0, 0.2, 1.0, 0.6, 0.0]
+const GRUNT: [f32; 28] = [0.0, 72.0, 0.0, 0.2, 0.5, 0.5, 0.0, 0.16, 116.0, 1.0, 0.55, 0.5, 0.45, 0.2, 0.5, 94.0, 0.8, 0.5, 0.7, 0.5, 0.1, 1.0, 58.0, 0.0, 0.15, 0.9, 0.6, 0.0]
+const BARK: [f32; 35] = [0.0, 78.0, 0.0, 0.15, 0.5, 0.5, 0.0, 0.12, 128.0, 1.0, 0.75, 0.5, 0.4, 0.6, 0.38, 136.0, 1.0, 0.9, 0.6, 0.4, 0.8, 0.7, 96.0, 0.7, 0.6, 0.8, 0.5, 0.4, 1.0, 60.0, 0.0, 0.2, 1.0, 0.6, 0.0]
+const RUMBLE: [f32; 49] = [0.0, 52.0, 0.0, 0.05, 0.3, 0.1, 0.0, 0.12, 63.0, 0.6, 0.10, 0.25, 0.1, 0.0, 0.34, 56.0, 0.5, 0.06, 0.35, 0.1, 0.0, 0.43, 54.0, 0.1, 0.04, 0.4, 0.15, 0.0, 0.55, 66.0, 0.7, 0.14, 0.25, 0.1, 0.0, 0.8, 55.0, 0.5, 0.08, 0.4, 0.1, 0.0, 1.0, 45.0, 0.0, 0.03, 0.5, 0.2, 0.0]
+const HOOT: [f32; 28] = [0.0, 250.0, 0.0, 0.06, 0.05, 0.4, 0.0, 0.25, 345.0, 1.0, 0.16, 0.08, 0.25, 0.0, 0.6, 330.0, 0.85, 0.14, 0.1, 0.3, 0.0, 1.0, 240.0, 0.0, 0.05, 0.1, 0.5, 0.0]
+const PANT: [f32; 42] = [0.0, 60.0, 0.0, 0.45, 0.6, 0.95, 0.0, 0.14, 62.0, 0.9, 0.6, 0.6, 0.9, 0.0, 0.40, 52.0, 0.0, 0.3, 0.6, 1.0, 0.0, 0.52, 60.0, 0.0, 0.1, 0.0, 1.0, 0.0, 0.76, 60.0, 0.55, 0.22, 0.0, 1.0, 0.0, 1.0, 60.0, 0.0, 0.3, 0.0, 1.0, 0.0]
+const SCREAM: [f32; 49] = [0.0, 90.0, 0.0, 0.3, 0.6, 0.5, 0.2, 0.06, 170.0, 1.0, 0.8, 0.6, 0.4, 0.9, 0.22, 235.0, 1.0, 1.0, 0.7, 0.35, 1.0, 0.45, 205.0, 0.95, 0.9, 0.95, 0.4, 1.0, 0.6, 240.0, 1.0, 1.0, 0.7, 0.35, 1.0, 0.82, 150.0, 0.7, 0.7, 1.0, 0.5, 0.6, 1.0, 70.0, 0.0, 0.2, 1.0, 0.6, 0.0]
+const HURT: [f32; 35] = [0.0, 110.0, 0.0, 0.4, 0.6, 0.5, 0.2, 0.1, 158.0, 1.0, 0.85, 0.7, 0.4, 0.8, 0.4, 142.0, 0.95, 0.8, 0.9, 0.45, 0.7, 0.72, 92.0, 0.5, 0.45, 1.0, 0.6, 0.2, 1.0, 62.0, 0.0, 0.15, 1.0, 0.7, 0.0]
+const FALL: [f32; 56] = [0.0, 84.0, 0.0, 0.3, 0.6, 0.5, 0.1, 0.05, 128.0, 1.0, 0.85, 0.6, 0.4, 0.8, 0.2, 112.0, 0.95, 0.8, 0.75, 0.45, 0.5, 0.38, 84.0, 0.8, 0.6, 0.85, 0.5, 0.2, 0.5, 66.0, 0.6, 0.45, 1.0, 0.6, 0.0, 0.66, 54.0, 0.45, 0.3, 1.0, 0.7, 0.0, 0.82, 44.0, 0.35, 0.25, 1.0, 0.9, 0.0, 1.0, 36.0, 0.0, 0.15, 1.0, 1.0, 0.0]
+const SNORT: [f32; 28] = [0.0, 60.0, 0.0, 0.05, 0.9, 0.9, 0.0, 0.12, 62.0, 1.0, 0.25, 0.9, 0.92, 0.0, 0.45, 54.0, 0.6, 0.18, 0.9, 0.95, 0.0, 1.0, 46.0, 0.0, 0.05, 0.9, 1.0, 0.0]
+const GROWL: [f32; 35] = [0.0, 52.0, 0.0, 0.10, 0.9, 0.5, 0.0, 0.15, 64.0, 0.6, 0.22, 0.9, 0.5, 0.0, 0.5, 72.0, 0.8, 0.34, 0.95, 0.5, 0.05, 0.8, 58.0, 0.6, 0.2, 1.0, 0.55, 0.0, 1.0, 46.0, 0.0, 0.1, 1.0, 0.6, 0.0]
+
+pub struct Beast {
+    pub on: bool, pub what: i32, pub t: f32, long: f32, pub power: f32, high: f32, pub seat: Seat,
+    /// How loud he is just now, 0..1, for all that makes way for him.
+    pub heat: f32,
+    p: f32, turn: f32, size: f32, chaos: f32, c: f32, c_size: f32, purr: f32, tilt: f32, loud: f32, wind: Sway, tear: f32, z: u32,
+    s: [Sieve; 5], ribs: [Sieve; 2], gruff: Sieve, top: f32, late: [f32; 2048], k: usize, x: [f32; 64], y: [f32; 64],
+}
+pub fn open_beast(mut b: Beast, seed: u32) { b.z = seed | 1u32
+    b.seat = seat(vec3(0.0), 30.0, 1.0)
+    b.turn = 1.0
+    b.size = 1.0
+    b.c_size = 1.0
+    b.chaos = 0.4 }
+impl Beast {
+    /// Begins to sound. `power` 0..1 scales how loud and how long.
+    @no_alloc
+    pub fn cry(mut self, what: i32, power: f32) {
+        let a = white(mut self.z)
+        let b = white(mut self.z)
+        self.on = true
+        self.what = what
+        self.power = power
+        self.t = 0.0
+        self.long = about(what).x * (0.8 + 0.25 * power) * (1.0 + 0.10 * a)
+        self.high = (1.06 - 0.08 * power) * (1.0 + 0.06 * b) }
+    /// Whether what he does now may be cut short by `what`.
+    @no_alloc
+    pub fn yields(self, what: i32) -> bool { !self.on || about(what).y >= about(self.what).y || self.t > self.long * 0.75 }
+    @no_alloc
+    fn line(self, rows: [f32], u: f32) -> [f32; 6] { let mut k = 0usize
+        while (k + 2usize) * 7usize < rows.len() && rows[(k + 1usize) * 7usize] < u { k += 1usize }
+        let a = k * 7usize
+        let t = smooth((u - rows[a]) / (rows[a + 7usize] - rows[a]))
+        let mut v = [0.0f32; 6]
+        for i in 0usize..6usize { v[i] = blend(rows[a + 1usize + i], rows[a + 8usize + i], t) }
+        v }
+    @no_alloc
+    fn now(self, u: f32) -> [f32; 6] { match self.what { 0 => self.line(ROAR, u), 1 => self.line(RAMPAGE, u), 2 => self.line(GRUNT, u), 3 => self.line(BARK, u), 4 => self.line(RUMBLE, u), 5 => self.line(HOOT, u),
+        6 => self.line(PANT, u), 7 => self.line(SCREAM, u), 8 => self.line(HURT, u), 9 => self.line(FALL, u), 10 => self.line(SNORT, u), _ => self.line(GROWL, u) } }
+    @no_alloc
+    pub fn tick(mut self, e: Ears, mut bus: Bus) {
+        if !self.on { self.heat += (0.0 - self.heat) * tick_follow(0.25)
+            return }
+        self.t += TICK_T
+        let v = self.now(min(self.t / self.long, 1.0))
+        let wander = self.wind.next(5.0, white(mut self.z))
+        let f0 = v[0] * self.high * (1.0 + 0.045 * wander)
+        let loud = v[1]
+        let jaw = v[2]
+        let growl = v[3]
+        let hiss = v[4]
+        let cry = v[5]
+        self.heat += (loud * about(self.what).y * self.power - self.heat) * tick_follow(if loud * self.power > self.heat { 0.02 } else { 0.3 })
+        let voice = 1.0 - smooth((hiss - 0.6) * 2.5)
+        let wide = 1.0 + hiss
+        let n0 = hollow(max(235.0 + 370.0 * jaw, f0 * 1.05), 75.0 * wide)
+        let n1 = hollow(600.0 + 440.0 * jaw, 105.0 * wide)
+        let n2 = hollow(1620.0 + 280.0 * jaw, 150.0 * wide)
+        let n3 = hollow(2350.0 + 150.0 * jaw, 240.0)
+        let n4 = hollow(3200.0, 320.0)
+        let rib0 = knob(88.0, 1.6)
+        let rib1 = knob(152.0, 2.2)
+        let rasp = knob(1500.0 + 900.0 * jaw, 0.8)
+        let dull = below(900.0 + 5200.0 * loud * (0.35 + 0.65 * jaw))
+        let step = f0 * PERIOD
+        let ratio = 2.85 + 0.25 * wander
+        let purr = (24.0 + 5.0 * wander) * PERIOD
+        let drive = 0.7 + 1.9 * loud * self.power
+        let gain = 0.80 * weight(self.what) * (0.35 + 0.65 * self.power)
+        let from = self.loud
+        let to = loud
+        for i in 0usize..TICK {
+            let d = step * self.turn
+            self.p += d
+            if self.p >= 1.0 { self.p -= 1.0
+                self.chaos = clamp((3.05 + 0.94 * growl) * self.chaos * (1.0 - self.chaos), 0.02, 0.98)
+                self.size = 1.0 - 0.8 * growl * self.chaos
+                self.turn = 1.0 + 0.16 * growl * (self.chaos - 0.55) + 0.010 * white(mut self.z) }
+            let q = self.p / 0.52
+            let puff = (if q < 1.0 { q * (2.0 - 3.0 * q) } else { 0.0 }) + soft_step((self.p - 0.52) / d)
+            let w = white(mut self.z)
+            // the cry is pulled about by every beat of the folds and by the air that tears past it
+            self.tear += (w - self.tear) * 0.02
+            let dc = step * ratio * (1.0 + 0.9 * self.tear * (0.4 + growl) + 0.10 * puff)
+            self.c += dc
+            if self.c >= 1.0 { self.c -= 1.0
+                self.c_size = 1.0 + 0.5 * growl * white(mut self.z) }
+            let o = self.c / 0.45
+            let high_ = (if o < 1.0 { o * (2.0 - 3.0 * o) } else { 0.0 }) + soft_step((self.c - 0.45) / dc)
+            self.purr += purr
+            if self.purr >= 1.0 { self.purr -= 1.0 }
+            let shaken = 1.0 - 0.55 * growl * growl * (0.5 + 0.5 * wave(self.purr))
+            let gust = if q < 1.0 { 0.35 + 2.4 * q * (1.0 - q) } else { 0.35 }
+            let l = (from + (to - from) * i.to_f32() * PART) * shaken
+            let folds = puff * self.size * voice
+            self.tilt += ((folds * 1.1 + high_ * self.c_size * cry * 0.62 + w * hiss * gust * 0.30) * l - self.tilt) * dull
+            let mut y = through(mut self.s[0], self.tilt, n0)
+            y = through(mut self.s[1], y, n1)
+            y = through(mut self.s[2], y, n2)
+            y = through(mut self.s[3], y, n3)
+            y = through(mut self.s[4], y, n4)
+            let torn = mid(mut self.gruff, w, rasp) * hiss * l * gust * (0.5 + 0.5 * self.size) * (0.4 + 0.9 * jaw)
+            let deep = mid(mut self.ribs[0], folds * l, rib0) * 1.0 + mid(mut self.ribs[1], folds * l, rib1) * 0.8 + wave(self.p) * l * voice * 0.08
+            self.top += (y - self.top) * 0.10
+            self.x[i] = bend((y * 0.50 + (y - self.top) * 0.9 + torn * 1.1 + deep) * drive) * gain }
+        self.loud = loud
+        // a second and a third copy, smeared, one to each side: as wide as he is
+        let g = carried(bearing(e, self.seat.at).z, self.seat.reach) * 0.42
+        for i in 0usize..TICK { let k = self.k & 511usize
+            let a0 = self.late[(k + 399usize) & 511usize]
+            let a = self.x[i] - a0 * 0.6
+            self.late[k] = a
+            let a1 = a0 + a * 0.6
+            let b0 = self.late[512usize + ((k + 235usize) & 511usize)]
+            let b = a1 - b0 * 0.6
+            self.late[512usize + k] = b
+            let c0 = self.late[1024usize + ((k + 363usize) & 511usize)]
+            let c = self.x[i] - c0 * 0.6
+            self.late[1024usize + k] = c
+            let c1 = c0 + c * 0.6
+            let d0 = self.late[1536usize + ((k + 171usize) & 511usize)]
+            let d = c1 - d0 * 0.6
+            self.late[1536usize + k] = d
+            let s = ((b0 + b * 0.6) - (d0 + d * 0.6)) * g
+            bus.l[i] += s
+            bus.r[i] -= s
+            self.k += 1usize }
+        self.k = self.k & 511usize
+        place(mut self.seat, self.x, e, mut bus)
+        for k in 0usize..5usize { self.s[k].a = tidy(self.s[k].a)
+            self.s[k].b = tidy(self.s[k].b) }
+        for k in 0usize..2usize { self.ribs[k].a = tidy(self.ribs[k].a)
+            self.ribs[k].b = tidy(self.ribs[k].b) }
+        self.tilt = tidy(self.tilt)
+        self.top = tidy(self.top)
+        self.gruff.a = tidy(self.gruff.a)
+        self.gruff.b = tidy(self.gruff.b)
+        if self.t >= self.long + 0.05 { self.on = false } }
+}

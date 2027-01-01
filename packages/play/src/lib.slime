@@ -281,7 +281,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     let p = plan(g.board)
     let w = if g.board.screen == SCREEN_TITLE && !q.go { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else if g.board.screen == SCREEN_FIGHT && g.stage.over == 0 { wish(g.hands, p, g.camera.yaw, g.camera.pitch) } else { no_wish() }
     play_on(mut g, w, dt)
-    hold_trial(q, mut g.stage)
+    if q.hold > 0 || g.board.screen == q.screen { hold_trial(q, mut g.stage) }
     pose(q, mut g.stage, mut g.poses, mut g.men)
     // the end comes a little after the last blow
     if g.stage.over != 0 && g.board.screen == SCREEN_FIGHT { g.over_for += dt
@@ -292,6 +292,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
         g.camera.stands = q.dist + 1.9 } else { g.camera.turn(turned_, g.board)
         look(mut g, w, dt) }
     shake_pad(mut g, mut l, dt)
+    ear_level(mut g.ear, if g.board.mute { 0.0 } else { g.board.tuning.loud.to_f32() * 0.1 })
     hear_stage(mut g.ear, mut l, g.stage, g.eye, g.board.screen, dt)
     let m = mood(g.camera, g.stage)
     g.view.pace = if q.hold > 0 { 0.0 } else { dt }

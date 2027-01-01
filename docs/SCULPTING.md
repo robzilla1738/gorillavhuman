@@ -78,7 +78,7 @@ c.fire(mut s, 5000)                        // at most this many triangles
 | `c.add(form, glaze)` | join it |
 | `c.carve(form, glaze)` | cut it out; the cut has this look. For mouths, nostrils, eye sockets, button holes |
 | `c.cut(form)` | cut it out, look unchanged |
-| `c.keep(form)` | throw away all that is outside it |
+| `c.keep(form)` | throw away all that is outside it; only the box around a finite form is fired, so that the cell can be finer |
 | `c.paint(form, glaze, amount)` | colour whatever surface lies inside the form, with a clean line |
 | `c.wear(form, glaze, amount)` | press the form's relief into what is there; grooves take the glaze. |
 | `c.shadow(form)` | is not there, but darkens what is near. Put one where a cape or hat will hang |

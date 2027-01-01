@@ -50,6 +50,8 @@ pub fn lay_grotto(mut c: Clay) {
     let dark = stone(0x4c4a46u32, 0.15, 0.37)
     // the mouth, higher than wide, and the way in, which bends
     c.carve(tube([vec4(before(-0.15, 0.85, 6.0), 1.25), vec4(before(-0.15, 0.90, 3.2), 1.28), vec4(before(-0.1, 0.95, 1.4), 1.22), vec4(before(-0.5, 0.90, -0.6), 1.10), vec4(before(-1.5, 0.8, -2.0), 0.8)]).oval(0.95, 1.12, vec3(0.0, 1.0, 0.0)).melt(0.05).chipped(0.45, 0.16, 64u32), dark)
+    // its floor is rock too, trodden hollow
+    c.add(brick(before(-0.3, -0.03, 0.45), vec3(1.45, 0.10, 2.15), 0.06).turned(0.0, yaw + 0.05, 0.0).chipped(0.5, 0.05, 67u32).melt(0.10), stone(0x5c5a52u32, 0.35, 0.37))
     // the basin, and the cleft the water has worn
     c.carve(egg(before(POOL.x, 0.14, POOL.y), vec3(1.35, 0.55, 1.25)).melt(0.10), stone(0x5a5a50u32, 0.35, 0.37))
     c.carve(tube([vec4(before(FALL.x, FALL.y + 0.26, -1.6), 0.24), vec4(before(FALL.x, FALL.y + 0.16, -0.4), 0.25), vec4(before(FALL.x, FALL.y - 0.15, 0.25), 0.30), vec4(before(FALL.x, 1.2, 0.55), 0.45), vec4(before(FALL.x, 0.1, 0.8), 0.62)]).melt(0.10), stone(0x6a6a60u32, 0.25, 0.37))
@@ -70,12 +72,12 @@ pub fn make_grotto(mut s: Shape) {
         let f = 0.6 * v.x + 0.8 * v.z
         let y = d.at.y
         // no light finds its way far into the cave
-        let inside = ramp(1.9, 1.2, abs(r + 0.3)) * ramp(2.6, 2.2, y) * ramp(2.7, -0.2, f)
+        let inside = ramp(1.9, 1.2, abs(r + 0.3)) * ramp(2.6, 2.2, y) * ramp(2.5, -1.5, f)
         // wet where the water runs and sprays
         let a = vec2(r - FALL.x, (f - 1.1) * 0.8)
         let wet = ramp(1.25, 0.25, len2(a) + 0.35 * noise3(d.at * 2.3, 3u32)) * ramp(-1.2, 0.4, f)
         let low = ramp(0.45, 0.10, y) * ramp(2.2, 1.5, dist(vec2(r, f), POOL))
-        Dab { shade: d.shade * (1.0 - 0.93 * inside), look: Look { gloss: max(max(wet, low), 0.55 * inside), fur: d.look.fur * (1.0 - 0.85 * inside) * (1.0 - 0.5 * wet), ..d.look }, ..d } })
+        Dab { shade: d.shade * (1.0 - 0.95 * inside), look: Look { gloss: max(max(wet, low), 0.20 * inside), fur: d.look.fur * (1.0 - 0.85 * inside) * (1.0 - 0.5 * wet), ..d.look }, ..d } })
     // the water; every corner knows how far it is from where the fall comes down
     let w = glaze(0x304030u32, Z_WATER, 0)
     let at = before(POOL.x, 0.0, POOL.y)

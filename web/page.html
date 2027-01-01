@@ -19,7 +19,7 @@ registerProcessor('desk', class extends AudioWorkletProcessor {
     super()
     const x = this.x = new WebAssembly.Instance(new WebAssembly.Module(program), {env: {__slime_print_str() {}}}).exports
     const alloc = n => x.__slime_bump_alloc(n, 16)
-    this.voice = alloc(ROOM_VOICE); this.note = alloc(256); this.pcm = alloc(1024)
+    this.voice = alloc(ROOM_VOICE); this.note = alloc(4096); this.pcm = alloc(1024)
     x.open(this.voice, sampleRate, seed)
     this.port.onmessage = ({data}) => { new Float32Array(x.memory.buffer, this.note, data.length).set(data); x.tell(this.voice, this.note, data.length) }
   }
@@ -114,6 +114,8 @@ try {
     catch (e) { if (e instanceof WebAssembly.RuntimeError) console.log(e.stack); return fail(e instanceof WebAssembly.RuntimeError ? Error('Slime stopped: ' + e.message + ', code ' + new Int32Array(x.memory.buffer)[x.__slime_trap_code?.value >> 2]) : e) }
     requestAnimationFrame(turn)
   }
+  // A page may only begin to sound while something is being pressed, so what makes the sound (object 40) is let go right here.
+  for (const press of ['keydown', 'pointerdown', 'pointerup', 'touchend']) addEventListener(press, () => things[40] && things[40].state !== 'running' && !document.hidden && things[40].resume(), true)
   requestAnimationFrame(turn)
 } catch (e) { fail(e) }
 </script>

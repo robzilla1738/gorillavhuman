@@ -1,0 +1,99 @@
+//! The clearing answers. The nearest trunks throw a sound back one by one, from a fifth of a second on, and behind them the whole forest smears what is
+//! left into a long dark tail: eight echoes that feed each other, drifting a little so that nothing rings.
+use kit.*
+use crate.tone.*
+use crate.place.*
+
+const RING: usize = 8192usize
+const SMEAR: usize = 1024usize
+const YARD: usize = 32768usize
+/// How long each echo is, in samples: no two share a factor.
+const LONG: [i32; 8] = [2903, 3323, 3709, 4091, 4657, 5197, 5813, 6521]
+const EARLY: [i32; 4] = [241, 619, 197, 509]
+// The trunks: samples of way, loudness straight across and to the other side. They stand 12 to 60 m off.
+const TREES: [f32; 21] = [3391.0, 0.24, 0.10, 5227.0, 0.10, 0.26, 7411.0, 0.25, 0.07, 9973.0, 0.08, 0.24, 12743.0, 0.19, 0.12, 15551.0, 0.10, 0.17, 19213.0, 0.12, 0.10]
+
+pub struct Grove {
+    ring: [f32; 65536], smear: [f32; 4096], yard_l: [f32; 32768], yard_r: [f32; 32768], dull: [f32; 8], keep: [f32; 8], bark_l: f32, bark_r: f32, low_l: f32, low_r: f32,
+    at: usize, turn: f32, trees: f32,
+}
+/// `t60` is how many seconds the tail takes to fall silent, `trees` how much the single trunks give back: 0 makes it a hall.
+pub fn plant(mut g: Grove, t60: f32, trees: f32) { g.trees = trees
+    for i in 0usize..8usize { g.keep[i] = exp(-6.907755 * LONG[i].to_f32() / (RATE * t60)) } }
+impl Grove {
+    @no_alloc
+    fn smudge(mut self, k: usize, x: f32) -> f32 {
+        let base = k * SMEAR
+        let d = self.smear[base + ((self.at + SMEAR - EARLY[k].to_usize()) & 1023usize)]
+        let v = x - d * 0.62
+        self.smear[base + (self.at & 1023usize)] = v
+        d + v * 0.62
+    }
+    /// Takes what went out among the trees and lays their answer over what came straight.
+    @no_alloc
+    pub fn answer(mut self, mut b: Bus) {
+        self.turn += 0.00021
+        if self.turn >= 1.0 { self.turn -= 1.0 }
+        let mut far = [0.0f32; 8]
+        for i in 0usize..8usize { let u = self.turn * (2.0 + (i % 3usize).to_f32()) + i.to_f32() * 0.137
+            far[i] = LONG[i].to_f32() + 11.0 * wave(u) }
+        for k in 0usize..TICK {
+            let y = self.at & 32767usize
+            self.yard_l[y] = tidy(b.out_l[k])
+            self.yard_r[y] = tidy(b.out_r[k])
+            let mut sl = 0.0
+            let mut sr = 0.0
+            if self.trees > 0.0 { for t in 0usize..7usize { let j = (self.at + YARD - TREES[t * 3usize].trunc_i32().to_usize()) & 32767usize
+                let p = self.yard_l[j]
+                let q = self.yard_r[j]
+                sl += p * TREES[t * 3usize + 1usize] + q * TREES[t * 3usize + 2usize] * 0.5
+                sr += q * TREES[t * 3usize + 2usize] + p * TREES[t * 3usize + 1usize] * 0.5 } }
+            // bark and leaves give back a dull copy
+            self.bark_l += (sl - self.bark_l) * 0.30
+            self.bark_r += (sr - self.bark_r) * 0.30
+            let j = (self.at + YARD - 1103usize) & 32767usize
+            let into_l = self.yard_l[j] * 0.7 + self.bark_l + 0.0000000001
+            let into_r = self.yard_r[j] * 0.7 + self.bark_r + 0.0000000001
+            let a0 = self.smudge(0usize, into_l)
+            let a = self.smudge(1usize, a0)
+            let b0 = self.smudge(2usize, into_r)
+            let c = self.smudge(3usize, b0)
+            let mut v = [0.0f32; 8]
+            for i in 0usize..8usize {
+                let d = far[i]
+                let whole = d.trunc_i32()
+                let part = d - whole.to_f32()
+                let base = i * RING
+                let p = (self.at + RING - whole.to_usize()) & 8191usize
+                let q = (p + 8191usize) & 8191usize
+                let x = self.ring[base + p] + (self.ring[base + q] - self.ring[base + p]) * part
+                self.dull[i] += (x - self.dull[i]) * 0.36
+                v[i] = self.dull[i] * self.keep[i]
+            }
+            let wl = (v[0] - v[2] + v[4] - v[6]) * 0.30 + self.bark_l
+            let wr = (v[1] - v[3] + v[5] - v[7]) * 0.30 + self.bark_r
+            // the open sky lets the deepest go
+            self.low_l += (wl - self.low_l) * 0.011
+            self.low_r += (wr - self.low_r) * 0.011
+            b.l[k] += (wl - self.low_l * 0.8) * 0.6
+            b.r[k] += (wr - self.low_r * 0.8) * 0.6
+            // Every echo goes into every other: three rounds of sums and differences.
+            for i in 0usize..4usize { let x = v[i]
+                let z = v[i + 4usize]
+                v[i] = x + z
+                v[i + 4usize] = x - z }
+            for h in 0usize..2usize { for i in 0usize..2usize { let n = h * 4usize + i
+                let x = v[n]
+                let z = v[n + 2usize]
+                v[n] = x + z
+                v[n + 2usize] = x - z } }
+            for h in 0usize..4usize { let n = h * 2usize
+                let x = v[n]
+                let z = v[n + 1usize]
+                v[n] = (x + z) * 0.35355338
+                v[n + 1usize] = (x - z) * 0.35355338 }
+            for i in 0usize..8usize { self.ring[i * RING + (self.at & 8191usize)] = v[i] + (if (i & 1usize) == 0usize { a } else { c }) }
+            self.at = (self.at + 1usize) & 32767usize
+        }
+    }
+}

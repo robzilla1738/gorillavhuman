@@ -86,7 +86,7 @@ fn strike_ground(mut g: Sim, mut s: Stage, k: usize, p: usize, t: Touch, speed: 
     let wall = abs(t.n.y) < 0.45
     if g.man[k].thud_t <= 0.0 { g.man[k].thud_t = 0.14
         s.tell(E_THUD, at, t.n, sat(speed / 11.0), k.to_i32())
-        s.man[k].dirt = min(s.man[k].dirt + speed * 0.012, 1.0) }
+        s.man[k].dirt = soiled(s.man[k].dirt, speed * 0.008) }
     if p > Q_HEAD || s.man[k].doing == S_HELD { return }
     let over = speed - (if wall { 4.0 } else { 6.0 })
     if over <= 0.0 || g.man[k].stun < 0.0 { return }
@@ -98,7 +98,6 @@ fn strike_ground(mut g: Sim, mut s: Stage, k: usize, p: usize, t: Touch, speed: 
         hurt(mut g, mut s, k, 0.05 + over * 0.018, at, t.n, speed / 12.0, cause) } else if !g.man[k].gone && g.man[k].walls < 2 { g.man[k].walls += 2
         let harm = over * 0.016
         s.man[k].health -= harm
-        g.log.cost[11] += harm
         if s.man[k].health <= 0.0 { hurt(mut g, mut s, k, 0.05, at, t.n, speed / 14.0, C_FALL) } } }
 
 /// Each beat for everybody who is not on his feet.

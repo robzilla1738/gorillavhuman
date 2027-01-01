@@ -52,8 +52,8 @@ fn finish(kind: i32, uv: vec2, t: texture2d<f32>, s: sampler, texel: f32) -> Pai
         // rain and sun turn it grey; brown stays in the grooves
         let grey = mix3(vec3(0.155, 0.140, 0.118), vec3(0.330, 0.310, 0.275), a.z)
         let brown = vec3(0.110, 0.066, 0.036)
-        let mut ink = mix3(grey, brown, sat(0.30 - fine * 2.6 - wide * 1.3))
-        ink = ink * (1.0 + fine * 2.0) * (1.0 - 0.72 * a.w)
+        let mut ink = mix3(grey, brown, sat(0.30 - fine * 2.0 - wide * 1.1))
+        ink = ink * (1.0 + fine * 1.5) * (1.0 - 0.72 * a.w)
         return Pair { ink: vec4(max(ink, vec3(0.003)), sat(a.y)), form: vec4(mark(slope_of(t, s, uv, texel, vec2(2.4, 0.6), 0.012)), sat(a.x), sat(0.80 + wide * 1.2 + fine * 2.0 - a.w * 0.6)) } }
     // iron: dark brown scale, orange dust where it is fresh
     let mut ink = mix3(vec3(0.046, 0.019, 0.011), vec3(0.165, 0.058, 0.020), ramp(0.2, 0.75, a.z))
@@ -350,7 +350,7 @@ pub fn stand_worn(v: Corner, @binding(0, 0) @uniform f: Frame) -> Worn {
     let old = vec4(v.d.xyz, sqrt(max(1.0 - dot(v.d.xyz, v.d.xyz), 0.0)))
     let was = turned(old, p) * v.b.w + v.a.yzw
     let ground = ground_height(at.xz)
-    Worn { clip: f.view * vec4(at, 1.0), at: at, side: side - lean, ink: vec4(lin(v.ink.xyz), v.ink.w), wear: vec4(v.mat.y, v.mat.z, at.y - ground, hurt), rest: p, spot: v.w.xy, comb: v.comb.xyz,
+    Worn { clip: f.view * vec4(at, 1.0), at: at, side: side - lean, ink: vec4(lin(v.ink.xyz), v.ink.w), wear: vec4(v.mat.y, v.mat.z, at.y - ground, hurt), rest: v.p, spot: v.w.xy, comb: v.comb.xyz,
         kind: vec4(class, v.mat.w, own, hurt), turn: v.c, now: screen_of(f.still, at), was: screen_of(f.before, was) }
 }
 @gpu(fragment)
@@ -393,7 +393,7 @@ pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     m.thin = 0.75
     if v.kind.x == 7.0 {
         // water on its way down: mostly what it mirrors, white where it breaks
-        m = matter(vec3(0.44, 0.47, 0.46) * min(c.y, 1.6), n, 0.35)
+        m = matter(vec3(0.27, 0.30, 0.30) * min(c.y, 1.6), n, 0.28)
         m.thin = 1.2 }
     let sun = sunlit(f, v.at, n, grain(v.clip.xy, f.jitter.z), shade, tap)
     let l = lit(f, m, v.at, eye, sun, sky, soft)

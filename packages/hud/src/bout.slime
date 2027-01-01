@@ -147,7 +147,7 @@ fn trouble(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     for j in 0usize..5usize { let t = o.blow_left[j]
         if t <= 0.0 { continue }
         o.blow_left[j] = t - b.dt * 1.5
-        k.trouble(p.w, p.h, o.blow_from[j], 0.16, 0.30, ember(), 0.62 * ramp(0.0, 0.8, t)) }
+        k.trouble(p.w, p.h, o.blow_from[j], 0.16, 0.30, ember(), 0.48 * ramp(0.0, 0.8, t)) }
     // somebody who rushes up where the camera does not look
     let mut close = [0.0; 12]
     for i in 0..FOLK { let m = s.man[i.to_usize()]
@@ -180,7 +180,8 @@ fn combo(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let u = p.u
     let hit = ramp(0.16, 0.0, o.combo_since)
     let size = (if p.narrow || p.low { 40.0 } else { 54.0 }) * u * (1.0 + 0.28 * hit)
-    let x = p.w - p.edge - 14.0 * u
+    // on a phone held sideways the right is full of buttons
+    let x = if p.low && p.thumbs { p.edge + 150.0 * u } else { p.w - p.edge - 14.0 * u }
     let y = p.h * (if p.narrow { 0.435 } else { 0.40 })
     let gone = ramp(0.0, 0.15, s.combo_left)
     let mut t = loud(size, blend3(bone(), amber(), sat(s.combo.to_f32() / 30.0) + hit * 0.5), 1.0)

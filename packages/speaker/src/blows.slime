@@ -1,0 +1,187 @@
+//! What it sounds like when something strikes something. Every blow is several layers at once: a crack that says when, a body that says how big, a
+//! deep note that says how hard, and what is stirred up by it.
+use kit.*
+use stage.*
+use crate.tone.*
+use crate.place.*
+use crate.bank.*
+
+/// The gorilla's fist meets a man. Here and below `loud` weighs one of many.
+@no_alloc
+pub fn hit(mut b: Bank, at: vec3, power: f32, loud: f32) {
+    let p = 0.35 + 0.65 * power
+    b.brush(at, 8.0, 0.45, 1.8 * p * loud)
+    b.pitch = b.d.span(0.86, 1.18) * (1.14 - 0.2 * power)
+    let crisp = b.d.span(0.6, 1.2)
+    b.air(0.0, 0.0006, 0.003, 0.065, 3000.0, 1700.0, 0.6, MID, 0.85 * crisp)
+    b.air(0.002, 0.0015, 0.012, 0.13, 1150.0, 460.0, 0.7, MID, 1.10)
+    b.air(0.0, 0.0015, 0.012, 0.17, 340.0, 110.0, 0.7, LOW, 0.62)
+    b.boom(0.0, 190.0, 58.0, 0.026, 0.22, 0.8, 0.80)
+    let bone = b.d.span(190.0, 270.0)
+    b.strike(0.0, WOOD, bone, 0.5, 0.35, 0.55)
+    b.air(0.012, 0.012, 0.02, 0.16, 4300.0, 2400.0, 0.6, MID, 0.09)
+    if power > 0.55 { b.boom(0.004, 92.0, 33.0, 0.085, 0.75, 0.35, 0.9 * (power - 0.3))
+        b.air(0.0, 0.002, 0.03, 0.34, 210.0, 70.0, 0.8, LOW, 0.45 * power) } }
+/// A man's fist meets the gorilla: fur and a wall of muscle.
+@no_alloc
+pub fn punch(mut b: Bank, at: vec3, power: f32) {
+    b.brush(at, 5.0, 0.3, 0.14 + 0.18 * power)
+    b.pitch = b.d.span(0.85, 1.25)
+    b.boom(0.0, 135.0, 74.0, 0.018, 0.12, 0.3, 0.6)
+    b.air(0.0, 0.0012, 0.006, 0.07, 620.0, 260.0, 0.8, LOW, 0.5)
+    b.air(0.0, 0.0008, 0.002, 0.035, 1900.0, 1100.0, 0.8, MID, 0.26) }
+/// A body comes down on the forest floor and rolls out in the leaves.
+@no_alloc
+pub fn thud(mut b: Bank, at: vec3, power: f32, loud: f32) {
+    b.brush(at, 6.0, 0.4, (0.10 + 0.40 * power) * loud)
+    b.pitch = b.d.span(0.85, 1.2)
+    b.boom(0.0, 118.0, 52.0, 0.03, 0.17, 0.35, 0.62)
+    b.air(0.0, 0.002, 0.015, 0.15, 300.0, 95.0, 0.7, LOW, 0.7)
+    b.air(0.0, 0.001, 0.004, 0.05, 1100.0, 600.0, 0.7, MID, 0.25)
+    b.spray(0.01, 0.22 + 0.4 * power, 750.0, 1800.0, 8200.0, 0.004, 0.24)
+    b.air(0.03, 0.05, 0.05, 0.35 * power + 0.08, 3600.0, 2300.0, 0.6, MID, 0.05 + 0.05 * power) }
+/// Two bodies meet in the air or on the run.
+@no_alloc
+pub fn crash(mut b: Bank, at: vec3, power: f32, loud: f32) {
+    b.brush(at, 6.0, 0.4, (0.04 + 0.26 * power) * loud)
+    b.pitch = b.d.span(0.9, 1.25)
+    b.boom(0.0, 150.0, 68.0, 0.02, 0.10, 0.4, 0.38)
+    b.air(0.0, 0.001, 0.008, 0.09, 800.0, 350.0, 0.8, MID, 0.5)
+    b.air(0.0, 0.0008, 0.002, 0.04, 2300.0, 1500.0, 0.8, MID, 0.22) }
+/// A hand or foot of the gorilla comes down.
+@no_alloc
+pub fn step(mut b: Bank, at: vec3, power: f32, limb: i32) {
+    b.brush(at, 9.0, 0.3, 0.12 + 0.46 * power)
+    b.pitch = b.d.span(0.9, 1.1) * (if limb < 2 { 1.14 } else { 0.96 })
+    b.boom(0.0, 84.0, 37.0, 0.035, 0.26, 0.3, 0.85)
+    b.air(0.0, 0.003, 0.02, 0.17, 210.0, 68.0, 0.7, LOW, 0.55)
+    b.air(0.0, 0.002, 0.004, 0.045, 760.0, 420.0, 0.7, MID, 0.16)
+    b.spray(0.004, 0.16, 900.0, 900.0, 5200.0, 0.0045, 0.20) }
+/// An arm as thick as a man goes through the air.
+@no_alloc
+pub fn swing(mut b: Bank, at: vec3, power: f32) {
+    b.brush(at, 7.0, 0.15, 0.30 + 0.4 * power)
+    b.pitch = b.d.span(0.85, 1.15)
+    b.air(0.0, 0.085, 0.0, 0.22, 150.0, 520.0, 1.3, MID, 0.75)
+    b.air(0.015, 0.075, 0.0, 0.17, 520.0, 1500.0, 1.1, MID, 0.34)
+    b.air(0.02, 0.07, 0.0, 0.12, 2400.0, 3800.0, 0.8, MID, 0.07) }
+/// Both fists, or all of him, into the ground.
+@no_alloc
+pub fn slam(mut b: Bank, at: vec3, power: f32) {
+    b.brush(at, 16.0, 0.9, 0.85 + 0.9 * power)
+    b.pitch = b.d.span(0.93, 1.07)
+    b.boom(0.0, 155.0, 44.0, 0.03, 0.42, 0.8, 0.85)
+    b.boom(0.0, 74.0, 25.0, 0.17, 1.5, 0.5, 1.15)
+    b.air(0.0, 0.0006, 0.003, 0.07, 2300.0, 1100.0, 0.7, MID, 0.62)
+    b.air(0.0, 0.0015, 0.02, 0.30, 620.0, 140.0, 0.7, LOW, 0.8)
+    b.air(0.01, 0.01, 0.10, 1.5, 130.0, 48.0, 0.9, LOW, 0.75)
+    b.air(0.03, 0.04, 0.05, 0.8, 3200.0, 1300.0, 0.5, MID, 0.07)
+    // what was thrown up comes down again
+    b.spray(0.10, 1.1, 240.0, 420.0, 3000.0, 0.012, 0.42)
+    b.spray(0.35, 1.3, 70.0, 150.0, 620.0, 0.035, 0.45)
+    b.spray(0.20, 1.4, 420.0, 2500.0, 7500.0, 0.004, 0.13) }
+@no_alloc
+pub fn leap(mut b: Bank, at: vec3, power: f32) {
+    step(mut b, at, 1.0, 2)
+    b.brush(at, 8.0, 0.3, 0.6 * power)
+    b.air(0.0, 0.16, 0.05, 0.40, 130.0, 620.0, 1.1, MID, 0.7)
+    b.spray(0.0, 0.35, 500.0, 900.0, 6000.0, 0.005, 0.25) }
+/// A cupped palm on a chest full of air.
+@no_alloc
+pub fn beat(mut b: Bank, at: vec3, power: f32, hand: i32) {
+    b.brush(at, 26.0, 0.8, 1.0 + 0.9 * power)
+    b.pitch = (if hand == 0 { 1.0 } else { 1.09 }) * b.d.span(0.97, 1.03)
+    b.strike(0.0, CHEST, 440.0, 1.0, 0.45, 1.0)
+    b.boom(0.0, 165.0, 94.0, 0.014, 0.13, 0.3, 0.62)
+    b.air(0.0, 0.0007, 0.002, 0.030, 1300.0, 800.0, 0.8, MID, 0.34)
+    b.air(0.0, 0.001, 0.004, 0.06, 420.0, 300.0, 1.2, MID, 0.35) }
+/// Cloth and arms: somebody is caught, or catches hold.
+@no_alloc
+pub fn clutch(mut b: Bank, at: vec3, power: f32) {
+    b.brush(at, 5.0, 0.2, 0.18 + 0.28 * power)
+    b.pitch = b.d.span(0.9, 1.15)
+    b.air(0.0, 0.004, 0.02, 0.09, 2700.0, 1700.0, 0.7, MID, 0.30)
+    b.air(0.0, 0.002, 0.01, 0.08, 480.0, 230.0, 0.8, LOW, 0.5)
+    b.boom(0.0, 120.0, 72.0, 0.02, 0.11, 0.2, 0.45)
+    b.air(0.06, 0.03, 0.02, 0.12, 3800.0, 2600.0, 0.7, MID, 0.10) }
+
+// ---------------------------------------------------------------- things
+/// Something of the zoo is struck or comes down hard.
+@no_alloc
+pub fn knock(mut b: Bank, at: vec3, power: f32, kind: i32) {
+    b.brush(at, 9.0, 0.6, 0.20 + 0.75 * power)
+    b.pitch = b.d.span(0.9, 1.12)
+    let h = 0.35 + 0.5 * power
+    b.boom(0.0, 120.0, 58.0, 0.02, 0.16, 0.3, 0.4)
+    match kind {
+        P_BENCH => { b.strike(0.0, PLANK, 172.0, 1.0, h, 0.8)
+            b.strike(0.003, BAR, 288.0, 0.22, 0.7, 0.28)
+            b.strike(0.045, PLANK, 228.0, 0.8, h, 0.35) },
+        P_SIGN => { b.strike(0.0, PLANK, 246.0, 1.0, h, 0.8)
+            b.strike(0.05, WOOD, 410.0, 1.0, h, 0.35) },
+        P_LAMP => { b.strike(0.0, BAR, 148.0, 0.9, 0.75, 0.75)
+            b.strike(0.0, TIN, 520.0, 1.0, 0.8, 0.3)
+            b.spray(0.03, 0.3, 90.0, 2600.0, 7000.0, 0.05, 0.18) },
+        P_BARREL => { b.strike(0.0, DRUM, 104.0, 1.15, h + 0.2, 1.0)
+            b.strike(0.0, TIN, 330.0, 1.1, 0.7, 0.4) },
+        P_CRATE => { b.strike(0.0, PLANK, 196.0, 0.8, h, 0.8)
+            b.strike(0.02, WOOD, 330.0, 0.9, h + 0.1, 0.5) },
+        P_BOULDER => { b.strike(0.0, ROCK, 265.0, 1.2, 0.5 + 0.4 * power, 0.7)
+            b.boom(0.0, 105.0, 40.0, 0.035, 0.34, 0.5, 0.9)
+            b.air(0.0, 0.0015, 0.02, 0.20, 420.0, 120.0, 0.7, LOW, 0.6)
+            b.spray(0.03, 0.4, 140.0, 700.0, 4200.0, 0.010, 0.25) },
+        P_BIN => { b.strike(0.0, TIN, 236.0, 1.5, h + 0.25, 0.8)
+            b.strike(0.0, DRUM, 176.0, 0.6, h, 0.5)
+            b.strike(0.09, TIN, 280.0, 1.2, 0.7, 0.25) },
+        _ => b.strike(0.0, WOOD, 240.0, 1.0, h, 0.6) } }
+/// And now it is broken to bits.
+@no_alloc
+pub fn shatter(mut b: Bank, at: vec3, power: f32, kind: i32) {
+    knock(mut b, at, 1.0, kind)
+    b.brush(at, 12.0, 0.8, 0.9 * power)
+    b.boom(0.0, 140.0, 48.0, 0.03, 0.34, 0.6, 0.7)
+    if kind == P_LAMP || kind == P_BARREL || kind == P_BIN {
+        for i in 0..4 { let t = 0.05 + 0.11 * i.to_f32() * b.d.span(0.7, 1.4)
+            let f = b.d.span(240.0, 620.0)
+            b.strike(t, TIN, f, 1.1, 0.8, 0.5 - 0.09 * i.to_f32()) }
+        if kind == P_LAMP { for i in 0..5 { let t = 0.01 + 0.05 * i.to_f32() * b.d.span(0.5, 1.5)
+                let f = b.d.span(1500.0, 3600.0)
+                b.strike(t, GLASS, f, 0.7, 0.95, 0.3) }
+            b.spray(0.0, 0.5, 420.0, 2800.0, 11000.0, 0.035, 0.45)
+            b.air(0.0, 0.0006, 0.004, 0.12, 6500.0, 5000.0, 0.7, MID, 0.2) }
+        return }
+    if kind == P_BOULDER { b.spray(0.0, 0.9, 380.0, 300.0, 3600.0, 0.014, 0.7)
+        b.spray(0.1, 1.2, 60.0, 150.0, 500.0, 0.04, 0.5)
+        b.air(0.0, 0.001, 0.03, 0.35, 900.0, 220.0, 0.6, LOW, 0.7)
+        return }
+    // wood gives way in a run of cracks
+    let mut t = 0.0
+    for i in 0..6 { let f = b.d.span(260.0, 980.0)
+        b.strike(t, if (i & 1) == 0 { PLANK } else { WOOD }, f, 0.55, 0.95, 0.75 - 0.09 * i.to_f32())
+        b.air(t, 0.0004, 0.001, 0.022, 3800.0, 2400.0, 0.7, MID, 0.34 - 0.04 * i.to_f32())
+        t += b.d.span(0.008, 0.042) }
+    b.spray(0.03, 0.6, 260.0, 900.0, 5200.0, 0.009, 0.5)
+    b.spray(0.12, 0.8, 50.0, 260.0, 1100.0, 0.030, 0.5) }
+/// Something hard is thrown against what stands: O_* of packages/stage.
+@no_alloc
+pub fn against(mut b: Bank, at: vec3, power: f32, kind: i32) {
+    b.brush(at, 11.0, 0.8, 0.25 + 0.75 * power)
+    b.pitch = b.d.span(0.93, 1.08)
+    match kind {
+        O_TREE | O_LOG => { b.strike(0.0, WOOD, if kind == O_TREE { 78.0 } else { 104.0 }, 1.5, 0.35, 1.0)
+            b.boom(0.0, 96.0, 44.0, 0.04, 0.35, 0.4, 0.7)
+            // the crown shakes off what hangs in it
+            b.air(0.12, 0.25, 0.3, 1.2, 3900.0, 3000.0, 0.5, MID, 0.10 * power)
+            b.spray(0.25, 1.4, 260.0, 2200.0, 7000.0, 0.005, 0.20 * power) },
+        O_CAGE => { for i in 0..4 { let t = 0.021 * i.to_f32() * b.d.span(0.4, 1.6)
+                let f = b.d.span(112.0, 196.0)
+                b.strike(t, BAR, f, 1.0, 0.72, 0.55 - 0.1 * i.to_f32()) }
+            b.spray(0.03, 0.9, 34.0, 700.0, 3400.0, 0.12, 0.35)
+            b.boom(0.0, 88.0, 46.0, 0.03, 0.4, 0.5, 0.6) },
+        O_KIOSK => { b.strike(0.0, PLANK, 122.0, 1.3, 0.5, 0.9)
+            b.strike(0.01, TIN, 168.0, 2.0, 0.7, 0.55)
+            b.strike(0.07, TIN, 214.0, 1.6, 0.7, 0.3) },
+        _ => { b.strike(0.0, ROCK, 205.0, 1.4, 0.5, 0.7)
+            b.boom(0.0, 108.0, 46.0, 0.03, 0.28, 0.5, 0.8)
+            b.air(0.0, 0.001, 0.012, 0.14, 700.0, 190.0, 0.7, LOW, 0.55)
+            b.spray(0.03, 0.6, 130.0, 500.0, 3400.0, 0.012, 0.35) } } }

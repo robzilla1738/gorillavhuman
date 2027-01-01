@@ -1,4 +1,5 @@
-//! Tells the speaker (packages/speaker, in the browser's audio thread) what happens.
+//! Tells the speaker (packages/speaker, in the browser's audio thread) what happens. It only reports facts of the `Stage`; what is to be heard of them
+//! the speaker decides. What a message looks like is explained at the top of packages/speaker/src/hear.slime.
 use kit.*
 use glass.*
 use bones.*
@@ -6,9 +7,168 @@ use stage.*
 use view.{Eye}
 
 // kinds of news this part asks for: 200..299; objects of the page it makes: 40..59
-pub struct Ear { begun: bool }
-/// The player has touched a key or a button: only now may a page make sounds.
-pub fn wake(mut e: Ear, mut l: Link) {}
-pub fn ear_news(mut e: Ear, mut l: Link, n: News) {}
+const NEWS_LOADED: i32 = 200
+const NEWS_HIDDEN: i32 = 201
+const NEWS_STATE: i32 = 202
+const NEWS_THERE: i32 = 203
+/// The page itself lets this one go on when something is pressed: only then may a page make sounds (web/page.html).
+const CONTEXT: i32 = 40
+const WORKLET: i32 = 41
+const PROMISE: i32 = 42
+const NODE: i32 = 43
+const PORT: i32 = 44
+const LETTER: i32 = 45
+
+const MEN: usize = 100usize
+const PAGE: usize = 1000usize
+/// `state`: 0 nothing yet, 1 asked for, 2 the speaker is there, -1 this browser cannot. `runs`: the browser lets it sound; until then it is told nothing,
+/// or all of it would be heard at once later.
+pub struct Ear { state: i32, runs: bool, look: f32, hidden: bool, loud: f32, said_loud: f32, doing: [i32; 100], was: [vec3; 100], page: [f32; 1000], n: usize }
+/// The player has touched a key or a button.
+pub fn wake(mut e: Ear, mut l: Link) { if e.state > 0 && !e.hidden { l.call(CONTEXT, N_RESUME, 0) } }
+/// How loud everything is, 0..1.
+pub fn ear_level(mut e: Ear, loud: f32) { e.loud = loud }
+pub fn ear_news(mut e: Ear, mut l: Link, n: News) {
+    // a page that came over an unsafe line has no worklets: then the game stays silent
+    if n.kind == NEWS_THERE { if l.number(n, 0) < 0.5 { e.state = -1
+            return }
+        l.call_to(WORKLET, N_ADD_MODULE, PROMISE, 1)
+        l.h(DESK)
+        l.wait(PROMISE, NEWS_LOADED, 0) }
+    if n.kind == NEWS_LOADED { if l.number(n, 0) < 0.5 { e.state = -1
+            return }
+        l.make(N_AUDIO_WORKLET_NODE, NODE, 3)
+        l.h(CONTEXT)
+        l.text("desk")
+        l.json("{{\"numberOfInputs\":0,\"outputChannelCount\":[2],\"processorOptions\":{{\"program\":\"@5\",\"seed\":7}}}}")
+        l.get(NODE, N_PORT, PORT)
+        l.get(CONTEXT, N_DESTINATION, LETTER)
+        l.call(NODE, N_CONNECT, 1)
+        l.h(LETTER)
+        e.state = 2
+        e.said_loud = -1.0 }
+    if n.kind == NEWS_STATE { e.runs = l.word(n, 0) == name_hash("running") }
+    if n.kind == NEWS_HIDDEN { e.hidden = l.number(n, 0) > 0.5
+        if e.state > 0 { l.call(CONTEXT, if e.hidden { N_SUSPEND } else { N_RESUME }, 0) } }
+}
+/// Opens the sound device, still silent, and gives it the speaker.
+fn open_ear(mut e: Ear, mut l: Link) { e.state = 1
+    e.loud = 1.0
+    l.make(N_AUDIO_CONTEXT, CONTEXT, 1)
+    l.json("{{\"sampleRate\":48000,\"latencyHint\":\"interactive\"}}")
+    l.get(CONTEXT, N_AUDIO_WORKLET, WORKLET)
+    l.ask(WORKLET, NEWS_THERE)
+    l.listen(DOCUMENT, N_VISIBILITYCHANGE, NEWS_HIDDEN, false, "target.hidden") }
+
+impl Ear {
+    fn put(mut self, v: f32) { if self.n < PAGE { self.page[self.n] = sane(v)
+            self.n += 1usize } }
+    fn put3(mut self, v: vec3) { self.put(v.x)
+        self.put(v.y)
+        self.put(v.z) }
+    /// Begins a record of `n` numbers; sends what there is first if it would not fit.
+    fn record(mut self, mut l: Link, kind: i32, n: usize) { if self.n + n + 1usize > PAGE { self.post(mut l) }
+        self.put(kind.to_f32()) }
+    /// Sends what was written so far, as a copy of its own.
+    fn post(mut self, mut l: Link) { if self.n == 0usize { return }
+        if !self.runs { self.n = 0usize
+            return }
+        l.make(N_FLOAT32_ARRAY, LETTER, 1)
+        l.view(V_F32, self.n.to_i32())
+        for i in 0usize..self.n { l.put(self.page[i].to_bits()) }
+        l.call(PORT, N_POST_MESSAGE, 1)
+        l.h(LETTER)
+        self.n = 0usize }
+}
 /// Once a frame, after the fight's step.
-pub fn hear_stage(mut e: Ear, mut l: Link, s: Stage, eye: Eye, screen: i32, dt: f32) { e.begun = true }
+pub fn hear_stage(mut e: Ear, mut l: Link, s: Stage, eye: Eye, screen: i32, dt: f32) {
+    if e.state == 0 { open_ear(mut e, mut l) }
+    if e.state != 2 || e.hidden { return }
+    e.look -= dt
+    if e.look <= 0.0 { e.look = if e.runs { 1.0 } else { 0.15 }
+        l.get(CONTEXT, N_STATE, LETTER)
+        l.ask(LETTER, NEWS_STATE) }
+    if e.runs && e.loud != e.said_loud { e.said_loud = e.loud
+        let loud = e.loud
+        e.record(mut l, 103, 1usize)
+        e.put(loud) }
+    people(mut e, mut l, s, max(dt, 0.004))
+    things_stand(mut e, mut l, s, eye, screen)
+    for i in 0..s.event_count { let v = s.events[i.to_usize()]
+        e.record(mut l, v.kind, 10usize)
+        e.put3(v.at)
+        e.put3(v.way)
+        e.put(v.power)
+        e.put(v.who.to_f32())
+        e.put(if about_a_man(v.kind) && v.who >= 0 && v.who < FOLK { s.man[v.who.to_usize()].size } else { 1.0 })
+        let hard = v.kind == E_HIT && v.power > 0.5 || v.kind == E_THUD && v.power > 0.35 || v.kind == E_KNOCK
+        e.put(if hard { stands_at(v.at).to_f32() } else { -1.0 }) }
+    e.post(mut l)
+}
+fn about_a_man(kind: i32) -> bool { match kind { E_HIT | E_THROW | E_THUD | E_CRASH | E_PUNCH | E_CLING | E_SHAKE | E_SHOUT | E_OUT | E_GRAB => true, _ => false } }
+/// What kind of thing stands right there, or -1.
+fn stands_at(at: vec3) -> i32 { let p = vec2(at.x, at.z)
+    for i in 0..OBSTACLES { let o = obstacle(i)
+        if seg_dist(p, o.a, o.b) < o.r + 0.42 && at.y < ground(at.x, at.z) + o.tall { return o.kind } }
+    -1 }
+/// Who began to do something else, and where those are who are carried about or fly.
+fn people(mut e: Ear, mut l: Link, s: Stage, dt: f32) {
+    for k in 0usize..MEN { let m = s.man[k]
+        let at = s.man_at[k * 24usize + H_HEAD.to_usize()]
+        let v = (at - e.was[k]) * (1.0 / dt)
+        e.was[k] = at
+        let way = if dot3(v, v) > 2500.0 { vec3(0.0) } else { v }
+        let other = m.doing != e.doing[k]
+        if other { e.doing[k] = m.doing
+            e.record(mut l, 102, 10usize)
+            e.put(k.to_f32())
+            e.put(m.doing.to_f32())
+            e.put(m.size)
+            e.put3(at)
+            e.put3(way)
+            e.put(m.fear) } else if (m.doing == S_FLY || m.doing == S_HELD || m.doing == S_CLING) { e.record(mut l, 101, 7usize)
+            e.put(k.to_f32())
+            e.put3(at)
+            e.put3(way) } } }
+/// How things stand with everybody.
+fn things_stand(mut e: Ear, mut l: Link, s: Stage, eye: Eye, screen: i32) {
+    let mut fear = 0.0
+    let mut close = 0.0
+    let mut running = 0.0
+    let mut count = 0.0
+    let mut sum = vec3(0.0)
+    let mut wide = 0.0
+    for k in 0usize..MEN { let m = s.man[k]
+        if m.doing == S_OUT { continue }
+        count += 1.0
+        fear += m.fear
+        let p = s.man_at[k * 24usize]
+        sum = sum + p
+        let d = p - s.ape.at
+        if d.x * d.x + d.z * d.z < 36.0 { close += 1.0 }
+        if m.doing == S_RUN || m.doing == S_FLEE { running += 1.0 } }
+    let middle = if count > 0.0 { sum * (1.0 / count) } else { s.ape.at }
+    for k in 0usize..MEN { if s.man[k].doing != S_OUT { let d = s.man_at[k * 24usize] - middle
+            wide += sqrt(d.x * d.x + d.z * d.z) } }
+    let a = s.ape
+    let n = max(count, 1.0)
+    e.record(mut l, 100, 25usize)
+    e.put3(eye.at)
+    e.put(eye.yaw)
+    e.put3(a.at)
+    e.put(a.doing.to_f32())
+    e.put(a.speed)
+    e.put(a.rage)
+    e.put(a.breath)
+    e.put(a.health)
+    e.put(a.clinging.to_f32())
+    e.put(count)
+    e.put(fear / n)
+    e.put(close)
+    e.put(running)
+    e.put3(middle)
+    e.put(1.4 * wide / n)
+    e.put(s.combo.to_f32())
+    e.put(s.slow)
+    e.put(screen.to_f32())
+    e.put(s.over.to_f32()) }

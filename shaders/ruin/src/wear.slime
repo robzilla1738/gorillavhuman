@@ -60,12 +60,13 @@ pub fn pool(v: Worn, f: Frame, n: vec3) -> Surface {
     let away = sqrt(dot(d, d))
     let a = hills3(vec3(v.rest.x * 7.0, time * 0.9, v.rest.z * 7.0))
     let b = hills3(vec3(v.rest.z * 15.0, time * 1.7, v.rest.x * 15.0))
-    let ring = cos(away * 38.0 - time * 11.0) * exp2(0.0 - away * 2.2) * 0.32
+    // the falling threads land one after another, so that the rings are never whole
+    let ring = cos(away * 38.0 - time * 11.0 + a.x * 5.0) * exp2(0.0 - away * 2.2) * (0.06 + 0.26 * b.x * a.x)
     let lean = vec3(a.y, 0.0, a.w) * 0.035 + vec3(b.w, 0.0, b.y) * 0.022 + vec3(d.x, 0.0, d.y) * (ring / max(away, 0.05))
     let drift = value2(v.rest.xz * 3.1 + vec2(time * 0.02, 0.0)) * 0.6 + value2(v.rest.xz * 19.0) * 0.4
     let weed = ramp(0.60, 0.66, drift + v.wear.y * 0.28 - exp2(0.0 - away * 2.0) * 0.5)
     let dot_ = value2(v.rest.xz * 160.0)
-    let foam = ramp(0.30, 0.0, away + (b.x - 0.5) * 0.35)
+    let foam = ramp(0.42, 0.0, away + (b.x - 0.5) * 0.45)
     Surface { ink: mix3(mix3(vec3(0.009, 0.014, 0.007), vec3(0.085, 0.140, 0.022) * (0.5 + dot_), weed), vec3(0.34, 0.37, 0.35), foam * 0.7), n: bent(n, mix3(lean, vec3(dot_ - 0.5, 0.0, 0.5 - dot_) * 0.5, weed)), rough: mix(0.05, 0.6, max(weed, foam)), shine: 0.025,
         open: v.ink.w, fuzz: weed * 0.4, thin: 0.0, sun: 1.0, glow: vec3(0.0) } }
 

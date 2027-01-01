@@ -32,6 +32,8 @@ fn line(kind: i32, x: f32, z: f32, x2: f32, z2: f32, r: f32, tall: f32) -> Obsta
 /// What people left beyond the edge, where nobody walks: x, z and how much room it takes. The forest keeps off.
 /// 0 a watch tower, 1 a merry-go-round, 2 the middle of the wall round a sunken enclosure, which follows the edge 48.4 m out.
 pub fn outpost(i: i32) -> vec3 { match i { 0 => vec3(-28.5, 41.5, 3.6), 1 => vec3(48.5, 15.5, 4.8), _ => vec3(7.0, -47.9, 11.0) } }
+/// Where no grass grows though nothing stands there, x, z and how wide: 0 the pool of the grotto, 1 the floor of its cave.
+pub fn bald(i: i32) -> vec3 { if i == 0 { vec3(-20.0, -32.4, 2.6) } else { vec3(-24.3, -31.9, 3.0) } }
 
 // ---------------------------------------------------------------- what can be thrown about: `Stage.prop`
 pub const P_NONE: i32 = 0

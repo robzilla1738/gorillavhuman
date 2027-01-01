@@ -91,8 +91,8 @@ pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
     // the gloss of hair says how far single hairs stand off it, up to 20 mm
     let g = glaze(0xffffffu32, M_HAIR, H_HEAD).glossy(match kind { 6 => 0.12, 9 => 0.12, 3 => 0.16, 2 => 0.20, 7 => 0.18, 12 => 0.18, 5 => 0.45, 8 => 0.50, _ => 0.26 }).furred(0.35)
     let wool = glaze(cloth, M_CLOTH, H_HEAD).glossy(if kind == H_BEANIE { 0.80 } else { 0.25 }).sheer(1.0)
-    let mut size = 0.010
-    let mut deep = 0.0019
+    let mut size = 0.012
+    let mut deep = 0.0028
     c.open()
     match kind {
         1 => { cap_of(mut c, g, 6.0, 9.0)
@@ -114,8 +114,8 @@ pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
             c.add(egg(mm(0.0, 20.0, -40.0), e3(100.0, 80.0, 84.0)).melt(0.04), g.furred(0.5))
             c.cut(egg(mm(0.0, -34.0, 104.0), e3(70.0, 100.0, 76.0)).melt(0.012))
             c.cut(half(mm(0.0, -52.0, -40.0), vec3(0.0, 1.0, 0.30)).melt(0.030))
-            size = 0.017
-            deep = 0.0065 },
+            size = 0.020
+            deep = 0.0034 },
         6 => { cap_of(mut c, g, 5.0, 3.0)
             line_of(mut c, 9.0, -62.0, true)
             c.add(tube([hn(0.0, 34.0, -98.0, 13.0), hn(0.0, 34.0, -116.0, 13.0), hn(0.0, 10.0, -131.0, 18.0), hn(2.0, -40.0, -128.0, 21.0), hn(-2.0, -100.0, -116.0, 18.0), hn(0.0, -160.0, -112.0, 10.0), hn(0.0, -192.0, -110.0, 3.0)]).melt(0.006), g.furred(0.6))
@@ -141,8 +141,8 @@ pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
             c.cut(egg(mm(58.0, -52.0, 56.0), e3(40.0, 62.0, 44.0)).melt(0.012))
             c.twin = false
             c.cut(half(mm(0.0, -82.0, -60.0), vec3(0.0, 1.0, 0.1)).melt(0.025))
-            size = 0.019
-            deep = 0.0085 },
+            size = 0.021
+            deep = 0.0060 },
         9 => { cap_of(mut c, g, 4.5, 3.0)
             line_of(mut c, 9.0, -60.0, true)
             c.add(egg(mm(0.0, 104.0, -74.0), e3(36.0, 31.0, 33.0)).turned(-0.6, 0.0, 0.0).melt(0.007), g.furred(0.5))
@@ -247,6 +247,7 @@ pub fn hair(mut s: Shape, m: Mop, head: Clay, seed: u32, loose: f32) {
         all[3usize] = (1.0 - h) * 0.6
         all[2usize] = (1.0 - h) * 0.4
         write_bones(mut s, i, p, all, false) }
-    thin_out(mut s, from, if kind == H_BEANIE || kind == H_CAP { loose * 0.5 } else { loose }, 0.35)
+    // the shader draws the strands, so a lot of hair can do with few triangles
+    thin_out(mut s, from, loose * (match kind { 10 | 11 => 0.5, 5 | 8 => 1.5, 7 | 12 => 1.8, _ => 1.0 }), 0.35)
 }
 const LINE_UP: f32 = -62.0

@@ -70,7 +70,7 @@ pub fn around(f: Frame, n: vec3) -> vec3 {
         + f.sh[6].xyz * (3.0 * n.z * n.z - 1.0) + f.sh[7].xyz * (n.x * n.z) + f.sh[8].xyz * (n.x * n.x - n.y * n.y), vec3(0.0)) }
 /// How much of that is left at `p`: under the trees around the clearing little sky is to be seen. Part of `lit`.
 pub fn shelter(p: vec3) -> f32 { let r = sqrt(p.x * p.x + p.z * p.z)
-    1.0 - 0.72 * (1.0 - valley(p.xz, r)) * ramp(34.0, 66.0, r) * ramp(27.0, 5.0, p.y - max(r - 44.0, 0.0) * 0.15) }
+    1.0 - 0.64 * (1.0 - valley(p.xz, r)) * ramp(34.0, 66.0, r) * ramp(27.0, 5.0, p.y - max(r - 44.0, 0.0) * 0.15) }
 /// What a mirror of this roughness sees along `r`. The panorama's smaller pictures are what rougher mirrors see; it holds the trees and the ground too.
 pub fn mirrored(f: Frame, r: vec3, rough: f32, sky: texture2d<f32>, soft: sampler) -> vec3 { sky.sample_level(soft, sky_uv(r), rough * 5.0).xyz }
 

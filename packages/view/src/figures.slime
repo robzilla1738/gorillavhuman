@@ -10,9 +10,13 @@ const PIPE_MAN: i32 = 8
 const PIPE_MAN_SHADOW: i32 = 9
 const PIPE_STRAND: i32 = 10
 const PIPE_GRIT: i32 = 11        // paints the noise that skin, hair and cloth are made from, once
+const PIPE_CREASES: i32 = 12     // paints the folds of cloth, once
 const TEX_GRIT: i32 = 16
+const TEX_CREASES: i32 = 17
 const TARGET_GRIT: i32 = 70
+const TARGET_CREASES: i32 = 71
 const SLOT_GRIT: i32 = 17
+const SLOT_CREASES: i32 = 18
 const MESH_BODY: i32 = 10       // four numbers each: the finest, then its levels
 const MESH_HEAD: i32 = 90
 const ROW: i32 = 384            // numbers in a line of the bone texture
@@ -94,6 +98,7 @@ pub fn open_figures(mut g: Figures, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_MAN_SHADOW, "solid.person_shadow", "solid.dark", P_WRITE | P_BIAS | P_NO_COLOR)
     d.pipe(mut l, pack, PIPE_STRAND, "solid.strand", "solid.folk", P_WRITE | P_BACK)
     d.pipe(mut l, pack, PIPE_GRIT, "solid.whole", "solid.grit", 0)
+    d.pipe(mut l, pack, PIPE_CREASES, "solid.whole", "solid.creases", 0)
     g.bodies = 0
     while g.bodies < 20 && fine(mut l, mut d, pack, MESH_BODY + g.bodies * 4, "body{g.bodies}") { g.bodies += 1 }
     g.heads = 0
@@ -121,6 +126,12 @@ fn detail(far_: f32, k: f32) -> Detail {
         if far_ < edge { return Detail { level: i, next: ramp(edge * 0.86, edge, far_), far: far_ } } }
     Detail { level: 2, next: 0.0, far: far_ } }
 
+/// How much is left of a man who stands between the eye and what the picture is about, his waist at `p`: the gorilla is never lost behind a back.
+fn in_the_way(f: Frame, p: vec3) -> f32 { let d = p - f.eye
+    let deep = dot3(d, f.front)
+    if deep > 4.0 || deep < -0.6 || p.y + 0.85 < f.eye.y + f.front.y * deep - 0.35 { return 1.0 }
+    max(ramp(0.45, 0.95, abs(dot3(d, f.right))), max(ramp(3.0, 4.0, deep), 0.12)) }
+
 /// Everything before the first pass: bones to the card, instances into stream 0.
 pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
     // ---- bones: the gorilla's two lines, then the hundred lines whose turn it is
@@ -132,7 +143,12 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
     if fresh { d.texture(mut l, TEX_GRIT, F_RGBA8, 256, 256, 1, T_LINEAR | T_REPEAT)
         d.target(mut l, TARGET_GRIT, [TEX_GRIT, -1, -1, -1], -1)
         d.pass(mut l, TARGET_GRIT, WIPE_FORGET, vec4(0.0))
-        d.sheet(mut l, PIPE_GRIT) }
+        d.sheet(mut l, PIPE_GRIT)
+        d.texture(mut l, TEX_CREASES, F_RGBA8, 512, 512, 0, T_LINEAR | T_REPEAT)
+        d.target(mut l, TARGET_CREASES, [TEX_CREASES, -1, -1, -1], -1)
+        d.pass(mut l, TARGET_CREASES, WIPE_FORGET, vec4(0.0))
+        d.sheet(mut l, PIPE_CREASES)
+        d.mips(mut l, TEX_CREASES) }
     g.turn = 1 - g.turn
     let block = 2 + g.turn * FOLK
     for k in 0..FOLK { let size = s.man[k.to_usize()].size
@@ -165,6 +181,11 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
             if !(if main_ { in_sight(f, at, 1.2) } else { in_shade(f, w, pass, at, 1.2) }) { continue }
             let e = want[i]
             who[n] = k
+            let left = if main_ { in_the_way(f, at) } else { 1.0 }
+            if left < 1.0 { share[n] = left
+                lod[n] = e.level
+                n += 1usize
+                continue }
             share[n] = if main_ && e.next > 0.0 { 0.0 - e.next } else { 0.0 }
             // close to where somebody looks the shadows need the same folds as the cloth they fall on
             lod[n] = if main_ { e.level } else if pass == 0 || pass == 3 { max(e.level, 1) } else { 2 }
@@ -193,7 +214,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
         // ---- single hairs over the hair of those that are near
         if main_ && quality > 0 { for i in 0usize..n { let k = who[i]
                 let e = want[k.to_usize()]
-                if lod[i] > 0 || e.far > 1.7 { continue }
+                if lod[i] > 0 || e.far > 1.7 || share[i] > 0.0 { continue }
                 let o = g.who[k.to_usize()]
                 let layers = if quality > 1 { SHELLS } else { 3 }
                 let first = g.count
@@ -252,7 +273,8 @@ fn batch(mut g: Figures, pass: i32, pipe: i32, mesh: i32, first: i32, count: i32
     g.batch_count += 1 }
 
 pub fn draw_figures(g: Figures, mut l: Link, mut d: Device, pass: i32) {
-    if pass == PASS_MAIN { d.tap(mut l, SLOT_GRIT, TEX_GRIT) }
+    if pass == PASS_MAIN { d.tap(mut l, SLOT_GRIT, TEX_GRIT)
+        d.tap(mut l, SLOT_CREASES, TEX_CREASES) }
     for i in 0..g.batch_count { let b = g.batches[i.to_usize()]
         if b.pass == pass { d.draw(mut l, b.pipe, b.mesh, 0, b.first, b.count) } } }
 test "everybody is somebody" { let mut women = 0

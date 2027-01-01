@@ -199,7 +199,7 @@ pub fn joined(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unifo
 }
 
 // ---------------------------------------------------------------- smoothed over time
-/// Light and how far each pixel's surface is, kept for the next frame.
+/// Light, and of each pixel how far away it is, for how many frames it has been there and how it moved: kept for the next frame.
 @copy
 pub struct Kept { @location(0) pub ink: vec4, @location(1) pub past: vec4 }
 fn to_ycc(c: vec3) -> vec3 { vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))) }
@@ -251,13 +251,14 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mean = wide * (1.0 / 9.0)
     let dev = sqrt(max(wide2 * (1.0 / 9.0) - mean * mean, vec3(0.0)))
     let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
+    let goes = way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0).xy
     let here = v.uv - m
     let fast = sqrt(dot(m * f.full.xy, m * f.full.xy))
     let p = past.sample_level(near, here, 0.0).xy
     // gone over the edge, or the last frame had something nearer there
     let lost = here.x < 0.0 || here.x > 1.0 || here.y < 0.0 || here.y > 1.0 || p.x < z * 0.88 - 0.25 || k.a.x > 0.5
     if lost { let c = from_ycc(mix3(mid, mean, 0.35))
-        return Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, 1.0, 0.0, 0.0) } }
+        return Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, 1.0, goes) } }
     // a sharp look at the old picture: Catmull and Rom's curve out of five soft taps
     let t = here * f.full.xy
     let c1 = floor(t - vec2(0.5)) + vec2(0.5)
@@ -289,7 +290,7 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let share = clamp(max(sure, 0.12) / (age + 1.0), 0.02, 1.0)
     let share2 = max(share, 0.035 + 0.12 * sat(fast * 0.05))
     let c = from_ycc(held + (mid - held) * share2)
-    Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, age + max(sure, 0.12), 0.0, 0.0) }
+    Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, age + max(sure, 0.12), goes) }
 }
 
 // ---------------------------------------------------------------- what moves
@@ -371,7 +372,7 @@ pub fn measured(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
             let w = exp(-3.0 * dot(o, o))
             sum = sum + log2(luma(img.sample_level(soft, u, 0.0).xyz) + 0.002) * w
             all = all + w } }
-    let want = clamp(exp2((log2(0.80) - sum / all) * 0.40), 0.70, 1.70) * f.jitter.w
+    let want = clamp(exp2((log2(0.80) - sum / all) * 0.45), 0.70, 2.30) * f.jitter.w
     let was = last.load(vec2i(0, 0), 0).x
     vec4(was + (want - was) * k.a.x, 0.0, 0.0, 1.0)
 }
@@ -415,7 +416,7 @@ fn film(c: vec3, warm: f32, rich: f32, hard: f32) -> vec3 {
     let y = x4 * x2 * 15.5 - x4 * x * 40.14 + x4 * 31.96 - x2 * x * 6.868 + x2 * 0.4298 + x * 0.1191 - vec3(0.00232)
     // the grade: shade leans to a cool green, light to gold
     let l = luma(y)
-    let tint = mix3(vec3(0.925, 1.000, 1.055), vec3(1.040, 1.000, 0.930), ramp(0.12, 0.75, l))
+    let tint = mix3(vec3(0.930, 1.000, 1.035), vec3(1.040, 1.000, 0.930), ramp(0.12, 0.75, l))
     let y2 = pow(max(y * mix3(vec3(1.0), tint, warm), vec3(0.0)), vec3(hard))
     let l2 = luma(y2)
     let z = vec3(l2) + (y2 - vec3(l2)) * rich
@@ -429,10 +430,11 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     let expo = lens.load(vec2i(0, 0), 0).x
     let px = f.full.zw
     let mut c = img.sample_level(soft, v.uv, 0.0).xyz
-    let m = way.sample_level(near, v.uv, 0.0).xy * f.lens.z
-    let long = sqrt(dot(m * f.full.xy, m * f.full.xy))
+    let here = past.sample_level(near, v.uv, 0.0)
+    // how far this pixel goes while the lens is open, and how far the fastest thing round about, in pixels
+    let own = sqrt(dot(here.zw * f.full.xy, here.zw * f.full.xy)) * f.lens.z
     let n = k.a.y.trunc_i32()
-    if k.a.w > 0.0 && long < 4.0 {
+    if k.a.w > 0.0 && own < 4.0 {
         let a = img.sample_level(soft, v.uv + vec2(px.x, 0.0), 0.0).xyz
         let b = img.sample_level(soft, v.uv - vec2(px.x, 0.0), 0.0).xyz
         let d = img.sample_level(soft, v.uv + vec2(0.0, px.y), 0.0).xyz
@@ -449,22 +451,25 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
         let w = 0.0 - room * k.a.w
         c = untamed(clamp((t0 + (ta + tb + td + te) * w) * (1.0 / (1.0 + 4.0 * w)), vec3(0.0), vec3(0.999)), expo)
     }
-    if n > 0 && long > 1.5 {
-        // never longer than a twentieth of the picture
-        let go = m * min(1.0, 0.05 * f.full.y / long)
-        let z = past.sample_level(near, v.uv, 0.0).x
-        let spin = grain(v.clip.xy, f.jitter.z) - 0.5
-        let mut sum = c
-        let mut all = 1.0
-        for i in 0..n { let t = (i.to_f32() + 0.5 + spin) / k.a.y - 0.5
-            let u = v.uv + go * t
-            let zi = past.sample_level(near, u, 0.0).x
-            // what is nearer smears over this pixel, what lies behind it only fills in
-            let w = sat(1.0 + (z - zi) * 3.0) + 0.25
-            sum = sum + img.sample_level(soft, u, 0.0).xyz * w
-            all = all + w }
-        c = mix3(c, sum * (1.0 / all), ramp(1.5, 4.0, long))
-    }
+    if n > 0 { let m = way.sample_level(near, v.uv, 0.0).xy * f.lens.z
+        let long = sqrt(dot(m * f.full.xy, m * f.full.xy))
+        if long > 1.5 {
+            // never longer than a twentieth of the picture
+            let less = min(1.0, 0.05 * f.full.y / long)
+            let spin = grain(v.clip.xy, f.jitter.z) - 0.5
+            let mut sum = c
+            let mut all = 1.0
+            for i in 0..n { let t = (i.to_f32() + 0.5 + spin) / k.a.y - 0.5
+                let u = v.uv + m * (less * t)
+                let there = past.sample_level(near, u, 0.0)
+                let off = abs(t) * long
+                let goes = sqrt(dot(there.zw * f.full.xy, there.zw * f.full.xy)) * f.lens.z
+                // what is nearer smears over this pixel if it goes that far, what lies behind shows if this pixel does
+                let over = sat(0.5 + (here.x - there.x) * 2.0)
+                let w = over * sat(goes * 0.5 - off + 1.0) + (1.0 - over) * sat(own * 0.5 - off + 1.0)
+                sum = sum + img.sample_level(soft, u, 0.0).xyz * w
+                all = all + w }
+            c = sum * (1.0 / all) } }
     if k.a.z > 0.5 { let b = out_of.sample_level(soft, v.uv, 0.0)
         c = mix3(c, b.xyz, b.w) }
     c = mix3(c, glow.sample_level(soft, v.uv, 0.0).xyz, k.a.x)
@@ -478,7 +483,7 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     c = c * mix3(vec3(1.0), vec3(1.12, 0.86, 0.74), rage * ramp(0.05, 0.42, off))
     c = c + vec3(0.42, 0.012, 0.006) * (hurt * ramp(0.06, 0.46, off)) + vec3(0.10, 0.010, 0.004) * (rage * ramp(0.16, 0.5, off))
     c = c + vec3(1.6, 1.5, 1.3) * (f.mood.w * f.mood.w)
-    let mut s = film(c * vec3(0.90, 1.0, 1.16), 1.0, 1.30 - 0.36 * slow + 0.10 * rage - 0.25 * hurt, 1.28 + 0.10 * rage + 0.10 * slow)
+    let mut s = film(c * vec3(0.935, 1.0, 1.095), 1.0, 1.30 - 0.36 * slow + 0.10 * rage - 0.25 * hurt, 1.28 + 0.10 * rage + 0.10 * slow)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
     let l = luma(s)

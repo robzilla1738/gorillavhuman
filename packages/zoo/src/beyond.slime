@@ -138,7 +138,6 @@ pub fn lamps(mut s: Shape) {
     for x in [10.98, 14.20] { rod(mut s, [vec3(x, b + 0.3, 33.12), vec3(x, b + 2.5, 33.05), vec3(x, b + 4.62, 32.95)], 0.030, iron(0x4a4f48u32, 0.3, 0.2, x), 7, 2) }
     bar(mut s, [vec3(-10.2, ground(-10.2, 38.55) + 1.2, 38.62), vec3(-10.2, ground(-10.2, 38.55) + 3.75, 38.55)], vec3(0.0, 0.0, 1.0), 0.08, 0.08, wood(0x8a8072u32, 0.3, 0.8), 1)
     for k in 0..4 { let mut v: Vec<vec3> = Vec.new()
-        let torn = k == 2
         for i in 0..13 { let t = i.to_f32() / 12.0
             v.push(hanging(k, t)) }
         rod(mut s, v, 0.0085, wire, 4, 26)

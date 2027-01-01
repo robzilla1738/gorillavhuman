@@ -50,3 +50,11 @@ fn plant(k: i32, fine: bool, mut s: Shape) { match k {
     5 => sapling(mut s),
     6 => tussock(mut s),
     _ => bamboo_clump(fine, mut s) } }
+
+fn heavy(k: i32) -> i32 { let mut s = shape()
+    land_make(k, mut s)
+    (s.indices.len() / 3usize).to_i32() }
+test "coarse trees and plants are less than half as heavy as fine ones" {
+    for k in 0..4 { assert heavy(16 + k) * 2 < heavy(11 + k) }
+    for k in 0..5 { assert heavy(28 + k) * 2 <= heavy(20 + k) + 8 }
+    assert heavy(33) * 2 < heavy(27) && heavy(43) < 60 }

@@ -3,7 +3,6 @@
 //! their own middle. How a corner's numbers are meant: shaders/ruin/src/lib.slime.
 use kit.*
 use sculpt.*
-use bones.*
 use stage.*
 mod parts
 mod masonry

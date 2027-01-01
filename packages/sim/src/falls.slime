@@ -125,11 +125,23 @@ pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
         if s.man[k].doing == S_FLY || s.man[k].doing == S_ATTACK { g.man[k].air += dt
             // from flailing to a heap
             let end = if g.man[k].gone { S_OUT } else { S_DOWN }
-            if (high < 0.55 && l < 2.0) || (g.man[k].air > 3.0 && l < 1.0) { set_doing(mut g, mut s, k, end) } } else if high > 1.0 && l > 3.0 { set_doing(mut g, mut s, k, S_FLY) }
+            if (high < 0.55 && l < 2.0) || g.man[k].quiet > 0.4 { set_doing(mut g, mut s, k, end) } } else if high > 1.0 && l > 3.0 { set_doing(mut g, mut s, k, S_FLY) }
+        if high > 1.1 && g.man[k].quiet > 0.3 && !g.man[k].gone && slide_off(mut g, k, vec2(m.x, m.z)) { continue }
         if s.man[k].doing == S_DOWN { g.man[k].tone = near(g.man[k].tone, 0.10, dt)
             try_rise(mut g, mut s, k, dt) }
         if g.man[k].gone { g.man[k].tone = 0.0 }
         if g.man[k].form == F_LOOSE && g.man[k].quiet > (if g.man[k].gone { 0.45 } else { 0.7 }) { sleep(mut g, k) } } }
+/// Who came to lie on a roof or on a wall slides down from it. False if it is only other people he lies on.
+fn slide_off(mut g: Sim, k: usize, p: vec2) -> bool {
+    for i in 0usize..31usize { let w = g.wall[i]
+        let d = p - on_wall(w, p)
+        let l = len2(d)
+        if w.r <= 0.0 || l > w.r + 0.5 { continue }
+        let n = if l > 0.01 { d * (1.0 / l) } else { vec2(w.way.y, 0.0 - w.way.x) }
+        for b in k * PARTS..(k + 1usize) * PARTS { g.body[b].v = g.body[b].v + vec3(n.x * 2.2, 1.2, n.y * 2.2) }
+        g.man[k].quiet = 0.0
+        return true }
+    false }
 fn try_rise(mut g: Sim, mut s: Stage, k: usize, dt: f32) {
     if g.man[k].stun > 0.0 || g.man[k].quiet < 0.10 || s.man[k].doing != S_DOWN { return }
     // not under the gorilla, and not while it stands over him

@@ -5,7 +5,6 @@ use glass.*
 use crate.face.*
 
 pub const ROOM: i32 = 1400
-const WORDS: i32 = 22400        // ROOM * 16
 /// `fade` weakens whatever is written from now on, `rims` only the dark rims round words: the screens set both.
 pub struct Ink { pub out: [f32; 22400], pub n: i32, pub fade: f32, pub rims: f32, pub face: Face, line: [i32; 96], letters: i32 }
 
@@ -14,7 +13,6 @@ pub fn bone() -> vec3 { vec3(0.965, 0.935, 0.875) }
 pub fn ash() -> vec3 { vec3(0.80, 0.78, 0.72) }
 pub fn amber() -> vec3 { vec3(1.0, 0.690, 0.235) }
 pub fn ember() -> vec3 { vec3(1.0, 0.365, 0.215) }
-pub fn leaf() -> vec3 { vec3(0.66, 0.80, 0.42) }
 pub fn night() -> vec3 { vec3(0.030, 0.036, 0.028) }
 
 /// How a line of words looks: height of its capitals in pixels, extra air between letters and how much fatter they are (both in hundredths of that

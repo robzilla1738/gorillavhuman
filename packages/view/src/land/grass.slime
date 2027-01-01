@@ -15,7 +15,7 @@ fn ring_of(k: i32, quality: i32) -> Ring {
     let s = match quality { 3 => 1.0, 2 => 0.8, 1 => 0.62, _ => 0.45 }
     let thin = if quality >= 2 { 0 } else { 1 }
     match k { 0 => Ring { size: 1.0, layers: 2 - thin, wide: 1.0, a: -2.0, b: -1.0, c: 6.5 * s, e: 9.0 * s },
-        1 => Ring { size: 2.0, layers: 3 - thin, wide: 1.55, a: 6.0 * s, b: 8.5 * s, c: 17.0 * s, e: 23.0 * s },
+        1 => Ring { size: 2.0, layers: 2, wide: 1.8, a: 6.0 * s, b: 8.5 * s, c: 17.0 * s, e: 23.0 * s },
         _ => Ring { size: 4.0, layers: 3 - thin, wide: 2.6, a: 16.0 * s, b: 22.0 * s, c: 38.0 * s, e: 54.0 * s } } }
 pub fn open_grass(mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_GRASS, "grass.blade", "grass.green", P_WRITE)

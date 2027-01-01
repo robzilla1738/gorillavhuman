@@ -101,6 +101,7 @@ fn figure(mut s: Shape, pelt: bool) {
     share_more(mut s, n, 16, |p| if abs(p.y - CUFF.y) < 0.03 { 0.030 } else { 0.0 })
     unbend(mut s, 0, A_JAW, AJAR)
     unbend(mut s, 0, A_TIPS, UNFOLD)
+    throat(mut s)
     coat(mut s, n, pelt) }
 /// All is sculpted in the gorilla's own measure and grows at the very end.
 pub fn ape_make(k: i32, mut s: Shape) {

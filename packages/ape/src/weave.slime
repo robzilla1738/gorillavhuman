@@ -111,6 +111,26 @@ pub fn share_more(mut s: Shape, n: Net, rounds: i32, reach: fn(vec3) -> f32) {
                 who[m] = 0usize } }
         s.corners[k + 6usize] = who[0].to_u32() | (who[1].to_u32() << 8u32) | (who[2].to_u32() << 16u32) | (who[3].to_u32() << 24u32)
         s.corners[k + 7usize] = pack_shares(vec4(much[0], much[1], much[2], much[3])) } }
+/// When the jaw drops, the throat has to give way, or fur of breast and neck would come up through the floor of the mouth: it follows the jaw in part.
+pub fn throat(mut s: Shape) {
+    for i in 0..s.count() { let p = s.at(i)
+        let much = 0.65 * ramp(1.13, 1.26, p.y) * ramp(1.42, 1.38, p.y) * ramp(0.17, 0.08, abs(p.x)) * ramp(0.46, 0.57, p.z)
+        if much <= 0.0 { continue }
+        let k = (i * 9).to_usize()
+        let b = s.corners[k + 6usize]
+        let w = split4(s.corners[k + 7usize])
+        let mut who = [b & 255u32, (b >> 8u32) & 255u32, (b >> 16u32) & 255u32, b >> 24u32]
+        let mut all = [w.x, w.y, w.z, w.w]
+        let mut seat = 0usize
+        for j in 1usize..4usize { if all[j] < all[seat] { seat = j } }
+        for j in 0usize..4usize { if who[j] == A_JAW.to_u32() && all[j] > 0.0 { seat = j } }
+        if who[seat] != A_JAW.to_u32() { all[seat] = 0.0
+            who[seat] = A_JAW.to_u32() }
+        for j in 0usize..4usize { all[j] = all[j] * (1.0 - much) }
+        all[seat] = all[seat] + much
+        let sum = all[0] + all[1] + all[2] + all[3]
+        s.corners[k + 6usize] = who[0] | (who[1] << 8u32) | (who[2] << 16u32) | (who[3] << 24u32)
+        s.corners[k + 7usize] = pack_shares(vec4(all[0], all[1], all[2], all[3]) * (1.0 / sum)) } }
 /// Takes back a turn of `angle` about x at the joint of `bone` (and of its twin), as if the bones had carried the corners there.
 pub fn unbend(mut s: Shape, from: i32, bone: i32, angle: f32) {
     let o = a_joint(bone)

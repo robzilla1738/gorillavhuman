@@ -1,0 +1,21 @@
+//! All instances the land draws in one frame, in one stream: sixteen numbers each, four vectors (docs/CONTRACTS.md).
+use glass.*
+use crate.land.numbers.*
+
+pub struct Heap { v: [f32; 128000], pub count: i32 }
+const MOST: i32 = 8000
+impl Heap {
+    pub fn add(mut self, a: vec4, b: vec4, c: vec4, e: vec4) {
+        if self.count >= MOST { return }
+        let mut at = (self.count * 16).to_usize()
+        for q in [a, b, c, e] { self.v[at] = q.x
+            self.v[at + 1usize] = q.y
+            self.v[at + 2usize] = q.z
+            self.v[at + 3usize] = q.w
+            at += 4usize }
+        self.count += 1 }
+    pub fn send(self, mut l: Link, mut d: Device, stream: i32) {
+        d.stream(mut l, stream, self.count * 16)
+        for i in 0usize..(self.count * 16).to_usize() { l.put(self.v[i].to_bits()) }
+        d.streamed(mut l) }
+}

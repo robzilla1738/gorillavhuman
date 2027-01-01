@@ -9,7 +9,7 @@ use crate.doll.*
 pub const RAMPAGE: f32 = 8.0
 pub const HARM_PUNCH: f32 = 0.0175
 pub const HARM_CLING: f32 = 0.0105 // a second, the first of them
-pub const HARM_RAM: f32 = 0.075
+pub const HARM_RAM: f32 = 0.055
 pub const HARM_TOWER: f32 = 0.026
 pub const HARM_MISSILE: f32 = 0.024
 const RAGE_BLOW: f32 = 0.0050
@@ -99,8 +99,8 @@ fn put_out(mut g: Sim, mut s: Stage, k: usize, at: vec3) {
 /// The gorilla is hurt.
 pub fn wound(mut g: Sim, mut s: Stage, full: f32) {
     if g.rule.over != 0 { return }
-    // the first half minute forgives
-    let harm = full * ramp(-4.0, 22.0, s.time)
+    // the first half minute forgives; the fewer are left, the better they know how to hit
+    let harm = full * ramp(-4.0, 22.0, s.time) * (1.20 - 0.003 * s.standing.to_f32())
     g.king.health -= harm
     g.king.sore += harm
     if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + harm * 0.9, 1.0) }

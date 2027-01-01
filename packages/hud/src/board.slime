@@ -55,7 +55,7 @@ pub struct Board {
     pub count: Count,                                                // this fight so far
     pub tally: Tally, pub best: Tally, pub fresh: i32,               // the fight that just ended, the best of all; which lines of it are new bests, a bit each
     pub tuning: Tuning, pub mute: bool,
-    pub stick: vec4, pub stick_on: bool, pub pressed: i32,           // the thumb stick: middle and thumb; buttons of the screen held down, a bit each
+    pub stick: vec4, pub stick_on: bool, pub charging: bool, pub holding: bool, pub pressed: i32,           // the thumb stick: middle and thumb; buttons of the screen held down, a bit each
     pub stands: f32,                                                 // metres from the camera to where the title stands
     pub alone: f32,                                                  // 1 while the picture is of him alone: nothing of the board stands in it
     pub curtain: f32,                                                // 0 open .. 1 dark: between two fights
@@ -82,13 +82,27 @@ pub const B_ROAR: i32 = 4
 pub const B_SHAKE: i32 = 5
 pub const B_PAUSE: i32 = 6
 pub const THUMB_BUTTONS: i32 = 7
-pub const STICK_REACH: f32 = 54.0
-/// Middle and radius of button `i` in pixels of the canvas.
-pub fn thumb_button(p: Plan, i: i32) -> vec3 { let u = p.u / 0.8 * (if p.narrow { 0.94 } else { 1.0 })
-    let x = p.w - 74.0 * u - aside(p)
-    let y = p.h - (if p.narrow { 108.0 } else { 78.0 }) * u
-    match i { 0 => vec3(x, y, 42.0 * u), 1 => vec3(x - 92.0 * u, y + 22.0 * u, 30.0 * u), 2 => vec3(x - 78.0 * u, y - 54.0 * u, 30.0 * u), 3 => vec3(x - 12.0 * u, y - 94.0 * u, 30.0 * u),
-        4 => vec3(x + 30.0 * u - 12.0 * u, y - 168.0 * u, 27.0 * u), 5 => vec3(x - 92.0 * u, y - 134.0 * u, 33.0 * u), _ => vec3(p.w - 34.0 * u - aside(p), 34.0 * u, 20.0 * u) } }
+/// Distance to full deflection. A longer drag carries the stick along.
+pub fn stick_reach(p: Plan) -> f32 { 44.0 * p.u / 0.8 }
+/// Middle and radius in canvas pixels. Leave room for the home bar below and the camera at the side.
+pub fn thumb_button(p: Plan, i: i32) -> vec3 {
+    let unit = p.u / 0.8
+    let side = p.w - aside(p)
+    // On short screens the action buttons need the full height on the right.
+    if i == B_PAUSE {
+        let inset = aside(p) + 38.0 * unit
+        return vec3(if p.low { inset } else { p.w - inset }, (if p.narrow { 60.0 } else { 34.0 }) * unit, 22.0 * unit) }
+    let u = unit * clamp(min(p.w / (370.0 * unit), p.h / (340.0 * unit)), 0.82, 1.0)
+    let x = side - 62.0 * u
+    let y = p.h - (if p.narrow { 94.0 } else { 74.0 }) * u
+    match i {
+        B_SWIPE => vec3(x, y, 42.0 * u),
+        B_GRAB => vec3(x - 84.0 * u, y + 8.0 * u, 32.0 * u),
+        B_SLAM => vec3(x - 78.0 * u, y - 65.0 * u, 32.0 * u),
+        B_LEAP => vec3(x + 2.0 * u, y - 83.0 * u, 32.0 * u),
+        B_ROAR => vec3(x + 6.0 * u, y - 156.0 * u, 31.0 * u),
+        _ => vec3(x - 71.0 * u, y - 139.0 * u, 33.0 * u),
+    } }
 /// Where the stick rests.
 pub fn stick_home(p: Plan) -> vec2 { let u = p.u / 0.8
-    vec2(94.0 * u + aside(p), p.h - (if p.narrow { 124.0 } else { 96.0 }) * u) }
+    vec2(min(p.w * 0.23, 86.0 * u + aside(p)), p.h - (if p.narrow { 112.0 } else { 90.0 }) * u) }

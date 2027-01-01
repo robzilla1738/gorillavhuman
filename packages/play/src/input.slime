@@ -45,7 +45,7 @@ const KEYS: [str; 26] = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft",
 const CAPS: [usize; 8] = [0, 1, 2, 3, 12, 13, 14, 11]
 
 /// One finger on the glass.
-@copy struct Finger { id: i32, role: i32, from: vec2, at: vec2, moved: f32, on: bool, seen: bool }      // role: -1 looks about, -2 the stick, -3 chose something in a menu, 0.. a button
+@copy struct Finger { id: i32, role: i32, from: vec2, at: vec2, looking: bool, on: bool, seen: bool }      // role: -1 looks about, -2 the stick, -3 chose something in a menu, 0.. a button
 pub struct Hands {
     pub hand: i32,                            // HAND_*
     hash: [u32; 26], down: [bool; 26],
@@ -54,7 +54,7 @@ pub struct Hands {
     look: vec2, edge: vec2,                   // how far to turn, in pixels of the mouse; how hard the free mouse pushes at the rim
     pub locked: bool, armed: i32,             // what the next press makes the page do: ARM_*
     pub full: i32, pub caps: [i32; 8],        // the page fills the screen: -1 cannot, 0 no, 1 yes; letters of CAPS
-    fingers: [Finger; 5], pub stick: vec4, pub stick_on: bool, pub pressed: i32,
+    fingers: [Finger; 5], pub stick: vec4, pub stick_on: bool, pub charging: bool, pub pressed: i32,
     pad_here: bool, pad: i32, rumbles: bool, axis: [f32; 4], button: [f32; 16], button_was: [f32; 16], rest: f32,
     // for menus and the loop, each true for one step
     pub pointer: vec2, pub by_mouse: bool,       // the last choice was pointed at, not stepped to
@@ -110,7 +110,7 @@ fn key(mut h: Hands, k: i32) { h.hand = HAND_KEYS
         _ => {},
     } }
 /// One thing that happened, if its kind is 100..199.
-pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool) {
+pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool, can_shake: bool) {
     match e.kind {
         100 => { let w = l.word(e, 0)
             // with the system's own keys it means something else, and its release may never be told
@@ -148,7 +148,7 @@ pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool) {
             if h.locked && !on { h.lost = true }
             h.locked = on
             h.edge = vec2(0.0) },
-        110 => { touches(mut h, l, e, p, fights) },
+        110 => { touches(mut h, l, e, p, fights, can_shake) },
         114 => { h.pad_here = true
             h.pad = clamp(l.number(e, 0).trunc_i32(), 0, 3) },
         117 => { if l.number(e, 0).trunc_i32() != h.pad { return }
@@ -172,6 +172,7 @@ fn rim(x: f32) -> f32 { if x < 0.5 { 0.0 - ramp(0.16, 0.01, x) } else { ramp(0.8
 fn let_go(mut h: Hands) { for i in 0usize..26usize { h.down[i] = false }
     h.left = false
     h.stick_on = false
+    h.charging = false
     h.pressed = 0
     h.edge = vec2(0.0)
     for i in 0usize..5usize { h.fingers[i].on = false }
@@ -198,8 +199,9 @@ fn learn_letter(mut h: Hands, code: u32, letter: u32) { for k in 0usize..8usize 
         for c in 97u32..123u32 { if (2166136261u32 ^ c).wrapping_mul(16777619u32) == letter { letter_is(mut h, k, c.to_i32()) } } } }
 
 // ---------------------------------------------------------------- fingers
-fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool) {
+fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool, can_shake: bool) {
     h.hand = HAND_TOUCH
+    h.edge = vec2(0.0)
     h.touched = true
     let scale = p.w / max(h.wide, 1.0)
     for i in 0usize..5usize { h.fingers[i].seen = false }
@@ -208,14 +210,23 @@ fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool) {
         let mut k = -1
         for i in 0..5 { if h.fingers[i.to_usize()].on && h.fingers[i.to_usize()].id == id { k = i } }
         if k >= 0 { let j = k.to_usize()
-            let d = at - h.fingers[j].at
-            h.fingers[j].moved += abs(d.x) + abs(d.y)
-            // a finger that looks about, or one that strikes and then slides, turns the camera
-            if h.fingers[j].role >= -1 && h.fingers[j].moved > 8.0 * scale { h.look = h.look + d * (2.3 / scale) }
+            let f = h.fingers[j]
+            let delta = at - f.from
+            if f.role == -2 {
+                // Carry the centre along so even a long drag takes only one radius to stop.
+                h.fingers[j].from = stick_centre(f.from, at, stick_reach(p))
+            } else if f.role == -1 || f.role == B_SWIPE {
+                // Aim while holding the claw. Other buttons never pull the camera.
+                let slop = (if f.role == B_SWIPE { 12.0 } else { 3.0 }) * scale
+                if f.looking || len2(delta) > slop {
+                    let d = if f.looking { at - f.at } else { delta - dir2(delta) * slop }
+                    h.look = h.look + vec2(d.x * 4.0, d.y * 1.45) * (1.0 / scale)
+                    h.fingers[j].looking = true } }
             h.fingers[j].at = at
             h.fingers[j].seen = true } else { for i in 0usize..5usize { if h.fingers[i].on { continue }
-                h.fingers[i] = Finger { id: id, role: if fights { role(h, p, at) } else { -3 }, from: at, at: at, moved: 0.0, on: true, seen: true }
+                h.fingers[i] = Finger { id: id, role: if fights { role(p, at, h.stick_on, can_shake) } else { -3 }, from: at, at: at, looking: false, on: true, seen: true }
                 let r = h.fingers[i].role
+                if r == -2 { h.stick_on = true }
                 if r == B_PAUSE { h.pause = true } else if r >= 0 { want(mut h, r) }
                 if r == -3 { h.by_mouse = true
                     h.pointer = vec2(l.number(e, 2 + n * 3), l.number(e, 3 + n * 3))
@@ -228,13 +239,31 @@ fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool) {
         let f = h.fingers[i]
         if f.role >= 0 { h.pressed = h.pressed | (1 << f.role.to_u32()) }
         if f.role == -2 { h.stick_on = true
-            h.stick = vec4(f.from.x, f.from.y, f.at.x, f.at.y) } }
+            h.stick = vec4(f.from.x, f.from.y, f.at.x, f.at.y)
+            h.charging = charge(dist(f.at, f.from) / stick_reach(p), h.charging) } }
+    if !h.stick_on { h.charging = false }
 }
-fn role(h: Hands, p: Plan, at: vec2) -> i32 {
-    for i in 0..THUMB_BUTTONS { let b = thumb_button(p, i)
-        if dist(at, b.xy) < b.z * 1.22 { return i } }
-    if at.x < p.w * 0.45 && at.y > p.h * 0.30 && !h.stick_on { return -2 }
+fn stick_centre(from: vec2, at: vec2, reach: f32) -> vec2 {
+    if dist(at, from) <= reach { from } else { at - dir2(at - from) * reach } }
+/// A little slack keeps the charge going as the thumb rounds a corner.
+fn charge(push: f32, running: bool) -> bool { push >= (if running { 0.74 } else { 0.90 }) }
+fn role(p: Plan, at: vec2, occupied: bool, can_shake: bool) -> i32 {
+    // When two expanded targets meet, take the nearer rim.
+    let mut nearest = 6.0 * p.u / 0.8
+    let mut button = -1
+    for i in 0..THUMB_BUTTONS {
+        if i == B_SHAKE && !can_shake { continue }
+        let b = thumb_button(p, i)
+        let gap = dist(at, b.xy) - b.z
+        if gap < nearest { nearest = gap
+            button = i } }
+    if button >= 0 { return button }
+    if at.x < p.w * 0.48 && at.y > p.h * 0.30 && !occupied { return -2 }
     -1 }
+pub fn aiming(h: Hands) -> bool {
+    for i in 0usize..5usize { let f = h.fingers[i]
+        if f.on && (f.role == -1 || f.looking) { return true } }
+    false }
 
 // ---------------------------------------------------------------- the pad
 /// Asks how the pad is held; the answers come before the next step.
@@ -290,16 +319,19 @@ pub fn hands_done(mut h: Hands) { h.pointed = false
     h.look = vec2(0.0)
     for i in 0usize..8usize { h.wants[i] = false } }
 /// At the start of a frame: the size of the window, and the pad.
-pub fn hands_step(mut h: Hands, mut l: Link, wide: f32, tall: f32, dt: f32) { h.wide = wide
+pub fn hands_step(mut h: Hands, mut l: Link, wide: f32, tall: f32, dt: f32, queued: bool) { h.wide = wide
     h.tall = tall
     pad_step(mut h, dt)
     ask_pad(mut h, mut l)
-    // held down, he strikes again and again
+    // Hold to strike or pound the ground over and over.
     h.strikes = if h.left || h.button[2] > 0.45 || h.button[7] > 0.45 || (h.pressed & 1) == 1 { h.strikes + dt } else { 0.0 }
+    h.pounds = if h.down[12] || h.down[24] || h.button[3] > 0.45 || (h.pressed & 4) == 4 { h.pounds + dt } else { 0.0 }
+    // A held thumb must not replace a deliberate tap while the gorilla finishes a blow.
+    if h.hand == HAND_TOUCH {
+        if queued { return }
+        for i in 0usize..B_PAUSE.to_usize() { if h.wants[i] { return } } }
     if h.strikes > 0.30 { h.strikes = 0.12
         want(mut h, B_SWIPE) }
-    // and pounds the ground again and again
-    h.pounds = if h.down[12] || h.down[24] || h.button[3] > 0.45 || (h.pressed & 4) == 4 { h.pounds + dt } else { 0.0 }
     if h.pounds > 0.55 { h.pounds = 0.35
         want(mut h, B_SLAM) } }
 /// How far the camera shall turn in this frame, in radians: x to the right, y upward.
@@ -309,7 +341,7 @@ pub fn turned(h: Hands, t: Tuning, dt: f32) -> vec2 { let speed = 0.25 + t.look.
     let d = h.look * (0.0023 * speed) + (quick + h.edge * 2.6) * (speed * dt)
     vec2(d.x, if t.invert { d.y } else { 0.0 - d.y }) }
 /// What the player wants in this step.
-pub fn wish(h: Hands, p: Plan, yaw: f32, pitch: f32) -> Wish { let mut w = no_wish()
+pub fn wish(h: Hands, p: Plan, yaw: f32, pitch: f32, facing: f32) -> Wish { let mut w = no_wish()
     w.yaw = yaw
     w.pitch = pitch
     let d = h.down
@@ -318,12 +350,11 @@ pub fn wish(h: Hands, p: Plan, yaw: f32, pitch: f32) -> Wish { let mut w = no_wi
     let s = stick(h.axis[0], h.axis[1], 0.16)
     if len2(s) > len2(go) { go = vec2(s.x, 0.0 - s.y) }
     if h.button[6] > 0.35 || h.button[10] > 0.5 { w.run = true }
-    if h.stick_on { let reach = STICK_REACH * p.u / 0.8
-        let v = vec2(h.stick.z - h.stick.x, h.stick.y - h.stick.w) * (1.0 / reach)
-        let m = len2(v)
-        go = if m < 0.14 { vec2(0.0) } else { v * (1.0 / max(m, 1.0)) }
-        // pushed past the rim he runs
-        if m > 0.97 { w.run = true } }
+    if h.stick_on {
+        let v = vec2(h.stick.z - h.stick.x, h.stick.y - h.stick.w) * (1.0 / stick_reach(p))
+        go = stick(v.x, v.y, 0.09)
+        // Brake on a sharp reversal instead of charging through a wide U-turn.
+        w.run = h.charging && abs(wrap_angle(yaw - heading(go) - facing)) < 1.15 }
     let m = len2(go)
     w.go = if m > 1.0 { go * (1.0 / m) } else { go }
     w.swipe = h.wants[B_SWIPE.to_usize()]
@@ -333,3 +364,27 @@ pub fn wish(h: Hands, p: Plan, yaw: f32, pitch: f32) -> Wish { let mut w = no_wi
     w.roar = h.wants[B_ROAR.to_usize()]
     w.shake = h.wants[B_SHAKE.to_usize()]
     w }
+
+test "a long drag takes only one radius to stop, with slack for turns" {
+    let start = vec2(80.0, 700.0)
+    let tip = vec2(80.0, 570.0)
+    let centre = stick_centre(start, tip, 44.0)
+    assert abs(dist(centre, tip) - 44.0) < 0.01
+    assert dist(stick_centre(centre, vec2(80.0, 645.0), 44.0), centre) < 0.01
+    assert !charge(0.8, false) && charge(0.91, false)
+    assert charge(0.8, true) && !charge(0.7, true)
+}
+
+test "each visible thumb control owns its spot, the hidden shake leaves room to aim" {
+    for size in [vec2(320.0, 568.0), vec2(390.0, 844.0), vec2(568.0, 248.0), vec2(568.0, 320.0), vec2(667.0, 292.0), vec2(844.0, 390.0), vec2(1024.0, 768.0)] {
+        let p = plan_for(size.x * 2.0, size.y * 2.0, 2.0, true)
+        assert role(p, stick_home(p), false, true) == -2
+        assert role(p, stick_home(p), true, true) == -1
+        assert role(p, thumb_button(p, B_SHAKE).xy, false, false) == -1
+        for i in 0..THUMB_BUTTONS {
+            let b = thumb_button(p, i)
+            assert role(p, b.xy, false, true) == i
+            assert b.z >= 44.0 && b.x >= b.z && b.x + b.z <= p.w && b.y >= b.z && b.y + b.z <= p.h
+            for j in 0..i { let a = thumb_button(p, j)
+                assert dist(a.xy, b.xy) > a.z + b.z } } }
+}

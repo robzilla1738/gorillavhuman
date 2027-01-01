@@ -13,30 +13,32 @@ pub fn draw_thumbs(mut t: Thumbs, mut k: Ink, s: Stage, b: Board, p: Plan, meant
     t.stick += ((if b.stick_on { 1.0 } else { 0.0 }) - t.stick) * chase(14.0, b.dt)
     let home = stick_home(p)
     let c = if b.stick_on { vec2(b.stick.x, b.stick.y) } else { home }
-    let way = if b.stick_on { vec2(b.stick.z, b.stick.w) - c } else { vec2(0.0) }
-    let r = STICK_REACH * u
-    let far = len2(way)
-    let push = sat(far / r)
-    let knob = c + (if far > r { way * (r / far) } else { way })
-    let a = 0.55 + 0.45 * t.stick
-    k.slab_at(c.x, c.y, r * 2.0, r * 2.0, r, 0.0, 0.0, night(), 0.26 * a)
-    k.ring_at(c.x, c.y, r, 1.6 * u, 0.0, TAU, bone(), 0.50 * a)
+    let knob = if b.stick_on { vec2(b.stick.z, b.stick.w) } else { home }
+    let r = stick_reach(p)
+    let a = 0.8 + 0.2 * t.stick
+    k.slab_at(c.x, c.y, r * 2.0, r * 2.0, r, 0.0, 0.0, night(), 0.42 * a)
+    k.ring_at(c.x, c.y, r, 1.6 * u, 0.0, TAU, bone(), 0.78 * a)
     // pushed to the rim he runs: that part of the rim lights up
-    if push > 0.9 { k.ring_at(c.x, c.y, r, 4.0 * u, atan2(way.x, 0.0 - way.y) - 0.45, 0.9, amber(), ramp(0.9, 1.0, push)) }
-    k.slab_at(knob.x, knob.y, r * 0.86, r * 0.86, r, 0.0, 0.0, bone(), 0.30 + 0.45 * t.stick)
+    if b.charging { k.ring_at(c.x, c.y, r, 4.0 * u, atan2(knob.x - c.x, c.y - knob.y) - 0.45, 0.9, amber(), 1.0) }
+    k.slab_at(knob.x, knob.y, r * 1.06, r * 1.06, r, 0.0, 0.0, if b.charging { amber() } else { bone() }, 0.52 + 0.35 * t.stick)
     for i in 0..THUMB_BUTTONS { let q = thumb_button(p, i)
         let j = i.to_usize()
         let down = (b.pressed >> i.to_u32() & 1) == 1
         t.warm[j] += ((if down { 1.0 } else { 0.0 }) - t.warm[j]) * (if down { 1.0 } else { chase(9.0, b.dt) })
         let w = t.warm[j]
-        // the last two that matter only sometimes
-        let now = match i { 4 => s.ape.rage >= 0.995, 5 => s.ape.clinging >= 1, _ => i == meant }
-        if i == B_SHAKE && !now && w < 0.02 { continue }
+        if i == B_SHAKE && s.ape.clinging == 0 { continue }
+        let throwing = i == B_GRAB && b.holding
+        let now = i == meant || i == B_SHAKE || throwing || i == B_ROAR && s.ape.rage >= 0.995
         let beat = if now { 0.5 + 0.5 * sine(b.time * 9.0) } else { 0.0 }
-        let r = q.z * (1.0 + 0.10 * w + 0.07 * beat)
-        let ink = if now { amber() } else { bone() }
-        k.slab_at(q.x, q.y, r * 2.0, r * 2.0, r, 0.0, 0.0, if w > 0.3 { amber() } else { night() }, 0.34 + 0.25 * w)
-        k.ring_at(q.x, q.y, r - 1.0 * u, (if now { 3.0 } else { 1.6 }) * u, 0.0, TAU, ink, 0.55 + 0.45 * max(w, beat))
-        k.sign(match i { 0 => SG_CLAW, 1 => SG_HAND, 2 => SG_SLAM, 3 => SG_LEAP, 4 => SG_ROAR, 5 => SG_SHAKE, _ => SG_PAUSE }, q.x, q.y, r * (if i == B_PAUSE { 0.74 } else { 0.92 }), 0.0, ink, 0.92, 3.0 * u) }
+        let r = q.z * (1.0 + 0.06 * w)
+        let ink = if now || down { amber() } else { bone() }
+        k.slab_at(q.x, q.y, r * 2.0, r * 2.0, r, 0.0, 0.0, night(), 0.55 + 0.22 * w)
+        k.ring_at(q.x, q.y, r - u, (if now || down { 3.0 } else { 1.5 }) * u, 0.0, TAU, ink, 0.65 + 0.35 * max(w, beat))
+        if i == B_PAUSE { k.sign(SG_PAUSE, q.x, q.y, r * 0.74, 0.0, ink, 1.0, 3.0 * u)
+            continue }
+        let sign = match i { B_SWIPE => SG_CLAW, B_GRAB => SG_HAND, B_SLAM => SG_SLAM, B_LEAP => SG_LEAP, B_ROAR => SG_ROAR, _ => SG_SHAKE }
+        let name = match i { B_SWIPE => "SWIPE", B_GRAB => if throwing { "THROW" } else { "GRAB" }, B_SLAM => "SLAM", B_LEAP => "LEAP", B_ROAR => "ROAR", _ => "SHAKE" }
+        k.sign(sign, q.x, q.y - r * 0.22, r * 0.72, 0.0, ink, 1.0, 2.0 * u)
+        let _ = k.text(name, q.x, q.y + r * 0.41, calm(max(9.0 * u, r * 0.31), ink, 0.5)) }
     k.fade = 1.0
 }

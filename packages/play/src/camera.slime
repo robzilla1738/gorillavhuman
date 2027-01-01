@@ -36,9 +36,10 @@ pub fn cut(mut c: Camera) { c.view = V_NONE
     c.dist = vec2(0.0)
     c.lift = vec2(0.0)
     c.dip = vec2(0.0) }
+fn rest_pitch(touch: bool) -> f32 { if touch { -0.34 } else { REST } }
 /// Before a new fight: behind him, looking at all of them, who stand where `front` points. It begins higher and farther off.
-pub fn behind_him(mut c: Camera, front: f32) { c.yaw = front
-    c.pitch = REST
+pub fn behind_him(mut c: Camera, front: f32, touch: bool) { c.yaw = front
+    c.pitch = rest_pitch(touch)
     c.open = 0.0
     c.low = 0.0
     c.flier = -1
@@ -70,7 +71,7 @@ impl Camera {
 pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     let aspect = b.wide / max(b.tall, 1.0)
     feel(mut c, s, b, dt)
-    if b.screen == SCREEN_FIGHT { steer(mut c, s, go, dt) }
+    if b.screen == SCREEN_FIGHT { steer(mut c, s, go, dt, b.hand == HAND_TOUCH) }
     ride(mut c, s, b, aspect, dt)
     if b.screen != SCREEN_TITLE { c.open += dt }
     with_him(mut c, s, dt)
@@ -98,15 +99,18 @@ pub fn mood(c: Camera, s: Stage) -> Mood { Mood { rage: s.ape.rage, slow: s.slow
 /// Whether the picture is of him alone, so that no word and no bar belongs in it.
 pub fn alone(c: Camera) -> f32 { if c.view == V_HERO { 1.0 } else { 0.0 } }
 /// Left alone it comes round behind him, unless he runs toward it.
-fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
+fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32, touch: bool) {
     c.still += dt
-    if c.still > 0.9 && len2(go) > 0.3 && s.ape.speed > 1.0 { let off = atan2(go.x, go.y)
+    // With the stick down a camera turn would steer him off course.
+    let steering = touch && len2(go) > 0.15
+    if c.still > 0.9 && len2(go) > 0.3 && s.ape.speed > 1.0 {
         let k = ramp(0.9, 2.2, c.still)
-        c.yaw = wrap_angle(c.yaw - sine(off) * (if go.y < -0.5 { 0.35 } else { 0.85 }) * k * dt)
-        c.pitch += (REST - c.pitch) * chase(0.7 * k, dt) }
+        if !touch { let off = atan2(go.x, go.y)
+            c.yaw = wrap_angle(c.yaw - sine(off) * (if go.y < -0.5 { 0.35 } else { 0.85 }) * k * dt) }
+        c.pitch += (rest_pitch(touch) - c.pitch) * chase((if touch { 1.6 } else { 0.7 }) * k, dt) }
     // what they begin together it turns to, so that one sees it coming; a hand on the mouse stops it
     for p in 0usize..2usize { let w = s.deed[p]
-        if w.kind == W_NONE || w.step < 2 || w.since > 9.0 || c.still < 0.35 { continue }
+        if steering || w.kind == W_NONE || w.step < 2 || w.since > 9.0 || c.still < 0.35 { continue }
         let off = wrap_angle(atan2(w.at.x - s.ape.at.x, w.at.z - s.ape.at.z) - c.yaw)
         if abs(off) > 0.45 { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.35, 0.9, c.still) * 1.5 * dt) } }
     // so it does to the tower while that goes over, and to the truck that comes for him; from below the tower it looks over all of them, with him dark against the sky
@@ -116,6 +120,7 @@ fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
     let falls = (tower.step == 1 || tower.step == 2 || tower.step == 3 && tower.since < 1.2) && s.ape.at.y < 3.0
     let comes = truck.step == 1 && len2(vec2(truck.at.x, truck.at.z) - king) > 6.0
     c.fall = near(c.fall, if falls && len2(vec2(tower.at.x, tower.at.z) - king) < 26.0 { 1.0 } else { 0.0 }, dt * 1.6)
+    if steering { return }
     if c.still > 0.35 && (c.high.x > 0.5 || falls || comes) { let to = if c.high.x > 0.5 && !falls { vec2(0.0) } else if falls { vec2(tower.at.x, tower.at.z) + qrot(tower.turn, vec3(0.0, 5.0, 0.0)).xz } else { vec2(truck.at.x, truck.at.z) }
         let off = wrap_angle(atan2(to.x - king.x, to.y - king.y) - c.yaw)
         if abs(off) > 0.30 { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.35, 0.8, c.still) * (if falls { 2.6 } else { 1.7 }) * dt) } }
@@ -158,7 +163,8 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
     c.high = spring(c.high, if a.doing == G_CLIMB { 0.45 } else if lifted > 6.0 { 1.0 } else if a.doing == G_LEAP && lifted > 2.5 && c.high.x > 0.3 { 0.7 } else { 0.0 }, if a.doing == G_LEAP || lifted > 2.0 { 2.6 } else { 3.6 }, dt)
     // it goes nearer for a roar, but not where that was shown from before already
     let far = FAR + min(a.clinging.to_f32() * 0.16, 1.9) + (if fast { 1.5 } else if a.doing == G_LEAP { 1.6 } else if a.doing == G_ROAR && c.view == V_PLAY && c.view_t > a.since { -1.9 } else { 0.0 }) + s.slow * 1.7 + c.fall * 2.6
-    c.dist = spring(c.dist, far * (if aspect < 0.9 { 1.12 } else { 1.0 }), if fast { 3.0 } else { 4.5 }, dt)
+    let roomier = if b.hand == HAND_TOUCH { 1.14 } else { 1.0 }
+    c.dist = spring(c.dist, far * roomier * (if aspect < 0.9 { 1.12 } else { 1.0 }), if fast { 3.0 } else { 4.5 }, dt)
     c.fov = spring(c.fov, 0.80 + ramp(4.0, 11.0, a.speed) * 0.17, 5.0, dt)
     let rate = wrap_angle(c.yaw - c.last_yaw) / max(dt, 0.001)
     c.last_yaw = c.yaw

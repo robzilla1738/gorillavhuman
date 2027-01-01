@@ -13,15 +13,17 @@ Nobody bleeds and nobody dies: people get knocked out.
 |---|---|---|---|
 | Move, look | W A S D, mouse | left stick, right stick | left thumb, right thumb |
 | Charge | Shift | left trigger | push the stick to its rim |
-| Swipe (hold to go on) | left button | left face button or right trigger | claw |
-| Grab, then throw | right button or E | right face button | hand |
-| Slam the ground | F or middle button | top face button | fists |
+| Swipe (hold to go on) | left button | left face button or right trigger | hold Swipe and drag to aim |
+| Grab, then throw | right button or E | right face button | Grab, then Throw |
+| Slam the ground | F or middle button | top face button | Slam |
 | Leap | Space | bottom face button | leap |
 | Roar, when the amber bar is full | R | right shoulder | roar |
 | Shake them off | Q | left shoulder | shake |
 | Pause, sound off | Esc or P, M | start | the two bars |
 
 Keys count by where they are, not by what is printed on them. The settings hold look speed, inverted look, camera shake, volume, quality, captions and full screen.
+
+On a phone, drag anywhere on the lower left to move. Push until the stick turns amber to charge. The stick follows long drags, so pull back a thumb’s width to stop or a little farther to reverse. Drag on the right to look around. You can also hold **Swipe** and drag to turn while attacking. **Shake** appears when someone hangs on.
 
 ## How to play
 

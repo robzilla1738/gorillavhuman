@@ -128,7 +128,9 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     // fifty to each side of the number; where there is no room, two rows below it
     let gap = size * 1.02
     // the button that stops everything keeps its corner
-    let wing = (p.w * 0.5 - gap - (if p.thumbs { thumb_button(p, B_PAUSE).z * 1.4 + p.w - thumb_button(p, B_PAUSE).x } else { p.edge })) / 50.0
+    let pause = thumb_button(p, B_PAUSE)
+    let inset = if p.thumbs { min(pause.x, p.w - pause.x) + pause.z * 1.4 } else { p.edge }
+    let wing = (p.w * 0.5 - gap - inset) / 50.0
     let rows = wing < 5.2 * u && p.narrow
     let step = if rows { min((p.w - 2.0 * p.edge) / 50.0, 9.0 * u) } else { min(wing, 9.4 * u) }
     let high = step * 1.72
@@ -360,13 +362,20 @@ fn press_this(mut k: Ink, b: Board, p: Plan, key: i32, what: str, ink: vec3, t: 
     w.alpha = a
     k.begin()
     k.add(what)
+    let mut centre = p.w * 0.5
+    if p.low && p.thumbs {
+        let grab = thumb_button(p, B_GRAB)
+        let left = stick_home(p).x + stick_reach(p) + 10.0 * u
+        let right = grab.x - grab.z - 10.0 * u
+        centre = min(centre, (left + right) * 0.5)
+        w.size *= clamp((right - left) / k.width(w), 0.65, 1.0) }
     let wide = k.width(w)
     // the key before it: once to measure, far outside, and once to see
     let keep = k.n
     let sign = key_for(mut k, b, key, 10000000.0, 0.0, high, a)
     k.n = keep
     let lead = if sign > 0.0 { sign + 12.0 * u } else { 0.0 }
-    let x = p.w * 0.5 - (wide + lead) * 0.5
+    let x = centre - (wide + lead) * 0.5
     let _ = k.text(what, x + lead, y, w)
     let grow = 1.0 + 0.10 * beat + 0.5 * ramp(0.16, 0.0, t)
     if sign > 0.0 { let _ = key_for(mut k, b, key, x + sign * 0.5 * (1.0 - grow), y, high * grow, a) } }
@@ -424,8 +433,8 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     if o.hint < 0 || o.ask != 0 || taken_up(b) { return }
     let t = o.hint_since
     let touch = b.hand == HAND_TOUCH
-    let (key, what) = match o.hint { L_GO => (TO_GO, if touch { "LEFT THUMB: RUN AT THEM" } else { "RUN AT THEM" }), L_SWIPE => (B_SWIPE, "SWIPE"), L_SLAM => (B_SLAM, "SLAM THE GROUND"), L_GRAB => (B_GRAB, "GRAB ONE"), L_LEAP => (B_LEAP, "LEAP INTO THEM"), L_CLIMB => (B_LEAP, "LEAP AT THE WATCH TOWER"),
-        _ => (TO_CHARGE, if touch { "STICK TO ITS RIM: CHARGE" } else { "RUN THEM OVER" }) }
+    let (key, what) = match o.hint { L_GO => (TO_GO, if touch { "MOVE WITH LEFT THUMB" } else { "RUN AT THEM" }), L_SWIPE => (B_SWIPE, if touch { "HOLD SWIPE TO ATTACK" } else { "SWIPE" }), L_SLAM => (B_SLAM, "SLAM THE GROUND"), L_GRAB => (B_GRAB, "GRAB ONE"), L_LEAP => (B_LEAP, "LEAP INTO THEM"), L_CLIMB => (B_LEAP, "LEAP AT THE WATCH TOWER"),
+        _ => (TO_CHARGE, if touch { "PUSH TO RIM TO CHARGE" } else { "RUN THEM OVER" }) }
     press_this(mut k, b, p, key, what, if o.hint == L_SWIPE { amber() } else { bone() }, t, if o.hint == L_SWIPE { 0.5 + 0.5 * sine(b.time * 9.0) } else { 0.0 }, ramp(0.0, 0.2, t) * ramp(HINT, HINT - 0.3, t)) }
 const HINT: f32 = 4.2
 /// The button of the screen that the hint of this moment means, -1 for none.

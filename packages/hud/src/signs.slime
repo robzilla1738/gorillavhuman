@@ -51,10 +51,10 @@ fn pad_sign(mut k: Ink, which: i32, x: f32, y: f32, high: f32, alpha: f32) -> f3
 /// Everything he can do, in one quiet row.
 pub fn controls(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) {
     let u = p.u
-    if b.hand == HAND_TOUCH || p.narrow { let mut c = calm(10.5 * u, ash(), 0.5)
+    if b.hand == HAND_TOUCH || p.narrow { let mut c = calm(13.0 * u, bone(), 0.5)
         c.alpha = alpha
-        let _ = k.text("LEFT THUMB RUNS", p.w * 0.5, y, c)
-        let _ = k.text("RIGHT THUMB LOOKS AND STRIKES", p.w * 0.5, y + 20.0 * u, c)
+        let _ = k.text("LEFT THUMB MOVES, RIGHT THUMB LOOKS", p.w * 0.5, y, c)
+        let _ = k.text("HOLD SWIPE AND DRAG TO AIM", p.w * 0.5, y + 20.0 * u, c)
         return }
     // once to measure, once to write
     let mut wide = 0.0

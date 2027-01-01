@@ -183,7 +183,7 @@ fn hear_page(mut g: Game, mut l: Link, pack: [u32]) {
                     if !g.lifted || g.asked.hold > 0 || !same_fight(was, g.asked) { g.lifted = false
                         g.shown = 0 } } },
             6 => { if l.number(e, 0) > 0.5 && !g.store.read { g.board.tuning.shake = 1 } },
-            _ => { if e.kind >= 200 { ear_news(mut g.ear, mut l, e) } else if e.kind >= 100 { hand_news(mut g.hands, mut l, e, p, g.board.screen == SCREEN_FIGHT) } else if e.kind >= NEWS_STORE { store_news(mut g.store, mut l, e, mut g.board) } },
+            _ => { if e.kind >= 200 { ear_news(mut g.ear, mut l, e) } else if e.kind >= 100 { hand_news(mut g.hands, mut l, e, p, g.board.screen == SCREEN_FIGHT, g.stage.ape.clinging > 0) } else if e.kind >= NEWS_STORE { store_news(mut g.store, mut l, e, mut g.board) } },
         } }
     l.clear_news()
 }
@@ -247,7 +247,7 @@ fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
 /// The fight counts from now on.
 fn from_here(mut g: Game) { new_count(mut g.board.count)
     fresh_hud(mut g.card.hud)
-    behind_him(mut g.camera, front_of(g.sim))
+    behind_him(mut g.camera, front_of(g.sim), g.hands.hand == HAND_TOUCH)
     g.over_for = 0.0 }
 fn go_to(mut g: Game, screen: i32) { g.board.screen = screen
     g.board.since = 0.0
@@ -347,7 +347,8 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     g.board.tall = tall.to_f32()
     g.board.dense = if q.wide > 0 { 1.0 } else { dense }
     // the player
-    hands_step(mut g.hands, mut l, g.wide.to_f32(), g.tall.to_f32(), dt)
+    let queued = g.sim.king.want != 0 && g.sim.king.want_t > 0.0
+    hands_step(mut g.hands, mut l, g.wide.to_f32(), g.tall.to_f32(), dt, queued)
     if g.hands.touched { wake(mut g.ear, mut l) }
     if q.hold == 0 || q.screen < 0 { menus(mut g, mut l) }
     let next = about_to(g)
@@ -357,8 +358,14 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     if g.pending != C_NONE { g.curtain += dt * 4.5
         if g.curtain >= 1.0 { g.curtain = 1.0
             change(mut g) } } else { g.curtain = max(g.curtain - dt * 1.7, 0.0) }
+    // A turn and a move from the same touch frame share the new heading.
+    let touch = g.hands.hand == HAND_TOUCH
+    let turned_ = if g.board.screen == SCREEN_FIGHT { turned(g.hands, g.board.tuning, dt) } else { vec2(0.0) }
+    if !q.any && touch {
+        g.camera.turn(turned_, g.board)
+        if aiming(g.hands) { g.camera.still = 0.0 } }
     let p = plan(g.board)
-    let w = if g.board.screen == SCREEN_TITLE && !q.go { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else if g.board.screen == SCREEN_FIGHT && g.stage.over == 0 { wish(g.hands, p, g.camera.yaw, g.camera.pitch) } else { no_wish() }
+    let w = if g.board.screen == SCREEN_TITLE && !q.go { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else if g.board.screen == SCREEN_FIGHT && g.stage.over == 0 { wish(g.hands, p, g.camera.yaw, g.camera.pitch, g.stage.ape.yaw) } else { no_wish() }
     play_on(mut g, w, dt)
     if q.hold > 0 || g.board.screen == q.screen { hold_trial(q, mut g.stage) }
     pose(q, mut g.stage, mut g.poses, mut g.men)
@@ -370,9 +377,9 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
             cut(mut g.camera) }
         if g.over_for > (if g.stage.over == 1 { 5.6 } else { 3.2 }) { finish(mut g, mut l) } }
     // the camera
-    let turned_ = if g.board.screen == SCREEN_FIGHT { turned(g.hands, g.board.tuning, dt) } else { vec2(0.0) }
     if q.any { g.eye = watched(q, g.stage)
-        g.camera.stands = q.dist + 1.9 } else { g.camera.turn(turned_, g.board)
+        g.camera.stands = q.dist + 1.9 } else {
+        if !touch { g.camera.turn(turned_, g.board) }
         // nor does the camera go on by itself while the fight stands
         let on = if stands(g) { 0.0 } else { dt }
         look(mut g, w, on) }
@@ -468,6 +475,8 @@ fn write_board(mut g: Game, dt: f32) {
     g.board.caps = g.hands.caps
     g.board.stick = g.hands.stick
     g.board.stick_on = g.hands.stick_on
+    g.board.charging = g.hands.charging
+    g.board.holding = g.sim.king.hold >= 0
     g.board.pressed = g.hands.pressed
     g.board.stands = g.camera.stands
     g.board.alone = alone(g.camera)

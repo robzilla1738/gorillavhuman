@@ -293,6 +293,8 @@ fn room(site: [Site; 6], mid: vec3, back: vec3, dist: f32) -> f32 {
         let g = vec2(p.x, p.z)
         if len2(g) > MEADOW + 1.0 { return max(t - dist / n.to_f32(), 0.7) }
         for i in 0..OBSTACLES { let o = obstacle_as(site, i)
+            // the bars of the cage go out of the way by themselves (`opened` in shaders/ruin)
+            if o.kind == O_CAGE { continue }
             // he is on it himself
             if o.kind == O_TOWER && len2(vec2(mid.x, mid.z) - o.a) < 3.6 { continue }
             if p.y > ground(o.a.x, o.a.y) + o.tall + 0.25 { continue }
@@ -345,5 +347,6 @@ test "the camera never stands in a tree or behind a wall" {
             assert d >= 0.7 && d <= 8.0
             let p = mid + back * d
             for j in 0..OBSTACLES { let o = obstacle(j)
+                if o.kind == O_CAGE { continue }
                 assert d < 0.8 || p.y > ground(o.a.x, o.a.y) + o.tall || seg_dist(vec2(p.x, p.z), o.a, o.b) > o.r } } }
 }

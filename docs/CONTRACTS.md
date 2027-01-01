@@ -34,7 +34,7 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 
 ## The fight
 
-Blows are counted in shares of a man: each has a `tough` of 1 to 6, half of them below 1.45, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
+Blows are counted in shares of a man: each has a `tough` of 1 to 7, half of them below 1.6, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
 slam, of a landing or of a full turn with something in its fist is out, while a quick swipe mostly knocks over. The words of praise, and the small number beside the great one, count only who is out (`run` in `packages/hud/src/count.slime`).
 
 `packages/sim/src/minds.slime` sets the rhythm. All of them wait as one horseshoe before the gorilla, up to four deep: everybody has his `slot`, an angle off `rule.front`, and his `ring`, how far off; the front turns slowly to where the
@@ -47,6 +47,16 @@ answers it (`power`: how many went down), `E_MADE` when it strikes him. Each has
 rock is taken down, the line is leapt into. A new one needs a number in `packages/stage`, a begin and a beat in `wild.slime`, a name and an answer in `deeds` of `packages/hud/src/bout.slime`.
 
 Whoever lies for good stays as long as it looks like a fight and not like a heap: above `MESS` near the gorilla the eldest limp off to the trees, and where nobody looks they are simply gone.
+
+### The old zoo takes part
+`Stage.site` holds six places (`SITE_*` in `packages/stage/src/scene.slime`, where every `step` is explained): the watch tower, the ticket booth, the merry-go-round, the keepers' truck, the arch of the gate
+and the cage. `packages/sim/src/places.slime` moves them and decides who suffers, `truck.slime` drives; `packages/view/src/zoo.slime` draws them from the site alone. What breaks off is a loose prop like all
+others: the first `ABOUT` of `PROPS` stand about from the start, each of the rest belongs to one thing that can break (`P_ROOF` and up) and has kind 0 until then. Whoever asks what stands in the way asks
+`obstacle_now(stage, i)`, not `obstacle(i)`: a fallen tower is a low wall, a booth in pieces is nothing. Everybody they hit goes through the same door as with the gorilla's blows, so he becomes a rag doll and is counted.
+
+- The gorilla goes up the tower if it leaps at it or keeps walking against it (`G_CLIMB`, `E_CLIMB`, 1.5 s, `E_TOP`), stands `DECK` high, and leaps down with a leap (`E_DIVE`, then `E_BOMB` in place of `E_LAND`).
+- The tower falls after that leap, after a charge or a slam at its legs, or the third swipe: `E_CREAK`, `E_TOPPLE`, two seconds later `E_CRUSH`. Who sees it coming runs out of its shadow.
+- `E_BURST` tells of the booth and the arch, `E_SPIN` and `E_FLUNG` of the merry-go-round, `E_TEAR` of iron. The truck comes when 52 are left: `E_HORN`, `E_SKID`, `E_RUNDOWN` if it hits, `E_ROLL` each time it comes down on its side or roof.
 
 ## Corners and instances
 
@@ -79,6 +89,7 @@ Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)
 Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. Dust also leaves a mark in `TEX_WAY` (`Veil` in `shaders/fx`): where it hides the picture nothing is carried over from the last frame, or its own flow would comb it into streaks. The far shadow map stands still over the clearing and is drawn every
 fourth frame, when the middle one rests, or every sixth on weaker cards, which draw the middle one in every other frame: `Frame.due` says whose turn it is, and nothing is gathered for a map that rests. What casts a shadow asks
 `in_shade_once`: it is left out of a wide map if a finer one shows all of its shadow; shadows take the plainest model. What smears in the last pass is the lesser of two movements, that on the screen and that in the clearing (`TEX_PAST`, z and w): so neither the wood smears when the camera turns nor he when it follows him.
+`dapple` is what the high crowns let through of the sun: patches that wander, the same for the ground, for people, for fur and for the haze, so shafts end in the patches they make.
 Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
 
@@ -97,9 +108,10 @@ middle of the clearing.
 (grass and leaves, clods, splinters of four models, wings) and soft things (clouds sorted from far to near, bursts of specks, bent air, mist, gnats). What each event throws up is in `packages/view/src/fx/blows.slime`.
 - **Pressed air** runs over the ground as a ring: `Frame.blast`, two of them, each where it began (x, z), how far it has come, how strong. `blasted` turns it into a push that grass and leaves add to the wind.
 - **Clouds** are cards that look into one of eight small clouds, worked out on the card in the first three frames with the light that reaches them from six sides (`shaders/fx/src/cloud.slime`); so they can be turned
-  and lit from wherever the sun stands. Three looks into the shadow map along their depth let shafts of sun fall through them. They thin out where they come near to a surface, and close to the eye.
+  and lit from wherever the sun stands. Three looks into the shadow map along their depth let shafts of sun fall through them. They thin out where they come near to a surface, close to the eye and
+  between the eye and him, settle where a puddle lies, and throw shadows of their own into the nearest map (`fx.puff_shadow`).
 - **Specks** are never sent one by one: an instance is a burst of 96, and the card works out where each is from the time that has gone by. Pollen needs no stream at all.
-- Together clouds cover the picture at most 1, 1.8, 3 or 4.5 times over, by quality; the farthest are left out first.
+- Together clouds cover the picture at most 2, 4, 7.5 or 12 times over, by quality; the farthest fade first.
 
 ## How loud things are to each other
 
@@ -132,9 +144,18 @@ catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
 | the audio thread, or its program from one kind of address | the other kind of address, then silence |
 | pointer lock | the rims of the window turn the camera |
 | the browser's store | nothing is kept between visits |
-| room on the card, as in a phone | what has been painted stays at half its size (`halve` in `Device`): about 160 MB of textures instead of 400 |
-| enough time for a frame | smaller and plainer pictures, step by step (`packages/view/src/pace.slime`); phones begin low |
+| room on the card | `Device.room`: 0 a phone or a card that was lost, 1 most machines, 2 a card with memory of its own. What has been painted stays at half its size where there is less (`halve`) |
+| enough time for a frame | smaller and plainer pictures, in ten steps (`packages/view/src/pace.slime`), and for the very weakest a smaller canvas |
+| a name of the card | it counts as weak until it has shown what it can |
+| a clock of the card (`EXT_disjoint_timer_query_webgl2`) | the pace goes by how long frames take, and tries |
 | the graphics card, taken away for a while | all that lies on it is in one struct, `Card` of `packages/play`; the page fills it with zeros and Slime makes it anew, the fight waits in the pause |
+
+**The first picture is a safe one.** `Force` reads the card's name (`packages/glass/src/force.slime`) and sets where the pace begins and how many pixels the canvas may have; while the title stands the pace goes
+to the step that fits, in the fight it only ever moves by one step up. It aims at frames that come evenly, in step with the screen, and leaves the card an eighth of its time.
+
+**Nothing is done for the first time in a fight.** What everything is made of is painted behind the veil, one piece in each frame (`make_ready`), so that the bar moves and no browser takes the card for hung. Then one
+small frame with everything in it is drawn that nobody sees, and `Device.rehearse` draws nothing once with each program and each mesh that was not in it: a browser builds its pipelines only at the first draw.
+Programs are linked, targets asked for and textures made before; what comes later are only targets of another size when the pace changes its step.
 
 A target that was needed once goes with `drop_target`: as long as it is there it keeps its textures on the card, even deleted ones.
 

@@ -26,17 +26,19 @@ fn grown(bone: i32, p: vec3, n: vec3) -> f32 {
     if is_of(bone, A_ARM) { return (0.082 + 0.050 * ramp(1.20, 0.80, p.y)) * (0.60 + 0.55 * back + 0.20 * out) }
     if is_of(bone, A_FOREARM) { return blend(0.050, 0.138, ramp(0.31, 0.52, p.y)) * (0.42 + 0.68 * back + 0.20 * out) }
     if is_of(bone, A_HAND) { return 0.036 * ramp(0.07, 0.26, p.y) * ramp(-0.3, 0.3, n.z + n.x * 0.4) }
-    if is_of(bone, A_THIGH) { return 0.086 * (0.66 + 0.34 * out) }
-    if is_of(bone, A_SHIN) { return blend(0.036, 0.090, ramp(0.16, 0.44, p.y)) * (0.75 + 0.45 * back) }
+    if is_of(bone, A_THIGH) { return 0.098 * (0.66 + 0.34 * out) }
+    if is_of(bone, A_SHIN) { return blend(0.050, 0.108, ramp(0.14, 0.42, p.y)) * (0.75 + 0.45 * back) }
     if is_of(bone, A_FOOT) { return 0.030 * ramp(0.07, 0.15, p.y) * ramp(-0.24, -0.34, p.z) }
     0.0
 }
 /// Which way it lies there.
 fn combed(bone: i32, p: vec3, n: vec3) -> vec3 {
-    if bone == A_PELVIS || bone == A_WAIST { return dir3(vec3(0.10 + 0.25 * sat(n.x), -0.30 - 0.9 * sat(1.0 - n.y), -0.80)) }
-    if bone == A_CHEST { return dir3(vec3(0.22 * sat(n.x) + 0.10, -0.25 - 0.9 * sat(1.0 - n.y), -0.75)) }
+    // along the spine it falls neither left nor right, or there would be a parting
+    let out = ramp(0.0, 0.14, p.x)
+    if bone == A_PELVIS || bone == A_WAIST { return dir3(vec3((0.10 + 0.25 * sat(n.x)) * out, -0.30 - 0.9 * sat(1.0 - n.y), -0.80)) }
+    if bone == A_CHEST { return dir3(vec3((0.22 * sat(n.x) + 0.10) * out, -0.25 - 0.9 * sat(1.0 - n.y), -0.75)) }
     if is_of(bone, A_CLAV) { return dir3(vec3(0.55, -0.55, -0.60)) }
-    if bone == A_NECK { return dir3(vec3(0.20, -0.45, -0.85)) }
+    if bone == A_NECK { return dir3(vec3(0.20 * out, -0.45, -0.85)) }
     if bone == A_HEAD || bone == A_BROW || bone == A_LIP { let crown = ramp(1.62, 1.78, p.y)
         let rear = ramp(0.62, 0.44, p.z)
         return dir3(blend3(vec3(0.22, -0.55, -0.80), vec3(0.10, blend(0.55, -0.45, rear), -0.85), crown)) }
@@ -52,10 +54,10 @@ fn combed(bone: i32, p: vec3, n: vec3) -> vec3 {
 /// into the dark cape of the shoulders, down the flanks, over the rump and as a gray breath onto the thighs.
 fn silver_at(p: vec3, arm: f32) -> f32 {
     let rough = noise3(p * 5.0, 31u32) * 0.16 + noise3(p * 15.0, 32u32) * 0.08 - 0.12
-    let front = ramp(0.06, -0.24, p.z + rough + 0.10 * sq(p.x / 0.3))
-    let low = blend(0.98, 0.72, ramp(-0.05, -0.50, p.z))
-    let down = ramp(low - 0.20, low + 0.22, p.y + rough * 1.2)
-    let rear = 1.0 - 0.45 * ramp(-0.42, -0.62, p.z + rough * 0.5)
+    let front = ramp(-0.12, -0.36, p.z + rough - 0.03 * sq(p.x / 0.3))
+    let low = blend(0.94, 0.74, ramp(-0.05, -0.50, p.z))
+    let down = ramp(low - 0.20, low + 0.16, p.y + rough * 1.2)
+    let rear = 1.0 - 0.72 * ramp(-0.40, -0.60, p.z + rough * 0.7)
     front * down * rear * (1.0 - arm) }
 
 /// On bare skin `thin` says how much of its creases run up and down instead of across: on the lips and the chin.
@@ -113,7 +115,7 @@ pub fn coat(mut s: Shape, n: Net, pelt: bool) {
         let blot = noise3(p * 9.0, 41u32) * 0.6 + noise3(p * 31.0, 42u32) * 0.4
         if mat == M_PELT || mat == M_HIDE { let crown = ramp(1.70, 1.80, p.y + blot * 0.06 - 0.03) * ramp(0.30, 0.44, p.z)
             let nape = ramp(1.36, 1.56, p.y) * (1.0 - crown)
-            let fur = blend3(blend3(ink3(0x1e1d1eu32), ink3(0x2a221eu32), nape * 0.7), ink3(0x412b20u32), crown) * (0.80 + 0.40 * blot)
+            let fur = blend3(blend3(ink3(0x1e1d1eu32), ink3(0x262020u32), nape * 0.7), ink3(0x2f221cu32), crown) * (0.80 + 0.40 * blot)
             let ink = if pelt { fur } else { c.xyz * (0.84 + 0.32 * blot) }
             s.corners[k + 4usize] = pack4(ink.x, ink.y, ink.z, c.w)
             s.corners[k + 5usize] = (if pelt { M_PELT } else { M_HIDE }).to_u32() | (byte(v[at]) << 8u32) | (byte(v[at + 1usize]) << 16u32) | (byte(if pelt { v[at + 2usize] } else { upright(p) }) << 24u32) }

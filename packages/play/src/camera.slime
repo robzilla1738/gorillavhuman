@@ -54,7 +54,7 @@ pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     if b.screen == SCREEN_FIGHT { steer(mut c, s, go, dt) }
     ride(mut c, s, b, aspect, dt)
     let want = if b.screen == SCREEN_TITLE || (b.screen == SCREEN_TUNING && c.view == V_TITLE) { V_TITLE } else if s.over != 0 { V_END } else if c.hero > 0.0 { V_HERO } else { V_PLAY }
-    if want != c.view { c.mix_long = match want { V_TITLE => 0.0, V_PLAY => if c.view == V_TITLE { 1.9 } else if c.view == V_HERO { 0.75 } else { 0.0 }, V_HERO => 0.45, _ => 1.6 }
+    if want != c.view { c.mix_long = match want { V_TITLE => 0.0, V_PLAY => if c.view == V_TITLE { 1.9 } else { 0.0 }, V_HERO => 0.0, _ => 1.6 }
         if c.view == V_NONE { c.mix_long = 0.0 }
         c.from = c.shown
         c.mix_t = 0.0
@@ -110,9 +110,24 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
 fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let up = if s.ape.doing == G_ROAR { 0.16 } else { 0.0 }
     Orbit { mid: vec3(c.x.x, c.y.x + 1.72, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: if aspect < 0.95 { 0.0 } else { 0.42 } } }
+/// From how far to the side of his face he is seen best: nobody stands between, and nothing behind the camera pushes it in.
+fn clear_side(s: Stage) -> f32 {
+    let mut best = 0.5
+    let mut worth = 99.0
+    let chest = s.ape_at[A_CHEST.to_usize()]
+    for i in 0..8 { let side = (i.to_f32() - 3.5) * 0.30
+        let back = ahead(s.ape.yaw + PI + side, 0.27) * -1.0
+        let eye = chest + back * 4.0
+        let mut bad = abs(side) * 0.4 + (4.0 - room(chest, back, 4.0)) * 2.0
+        for k in 0..FOLK { let p = s.man_at[(k * H_BONES + H_CHEST).to_usize()]
+            if p.y < 0.7 { continue }
+            bad += ramp(0.9, 0.4, seg_dist(vec2(p.x, p.z), vec2(chest.x, chest.z), vec2(eye.x, eye.z))) }
+        if bad < worth { worth = bad
+            best = side } }
+    best }
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
-    Orbit { mid: s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.30, 0.0), yaw: s.ape.yaw + PI + c.hero_side * (0.50 - t * 0.10), pitch: 0.30, dist: 3.9 - min(t * 0.35, 0.8), fov: fit(0.84, 0.66, aspect), aside: 0.0 } }
+    Orbit { mid: s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.30, 0.0), yaw: s.ape.yaw + PI + c.hero_side - t * 0.07, pitch: 0.27, dist: 4.0 - min(t * 0.35, 0.8), fov: fit(0.84, 0.66, aspect), aside: 0.0 } }
 /// Slowly round him when all is over; he stands beside the card with the figures, or above it on a phone.
 fn end_shot(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) -> Orbit {
     c.round += dt * 0.13
@@ -151,7 +166,7 @@ fn feel(mut c: Camera, s: Stage, b: Board, dt: f32) {
         if e.kind == E_PUNCH { c.hurt = min(c.hurt + 0.20 + 0.25 * e.power, 1.0) }
         if e.kind == E_SLAM || e.kind == E_LAND { c.flash = max(c.flash, 0.10 * e.power) }
         if e.kind == E_ROAR && e.power > 0.95 { c.hero = 1.75
-            c.hero_side = if wrap_angle(c.yaw - s.ape.yaw) > 0.0 { -1.0 } else { 1.0 } } }
+            c.hero_side = clear_side(s) } }
     c.shock = max(c.shock - dt * 1.25, 0.0)
     c.hurt = max(c.hurt - dt * 1.4, 0.0)
     c.flash = max(c.flash - dt * 0.9, 0.0)
@@ -178,8 +193,8 @@ fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     let back = ahead(o.yaw, o.pitch) * -1.0
     // quickly in, slowly out again
     let free = room(mid, back, o.dist)
-    c.clear = if free < c.clear { c.clear + (free - c.clear) * chase(22.0, dt) } else { min(c.clear + dt * 3.5, free) }
-    if c.view_t < 0.02 && c.mix_long <= 0.0 { c.clear = free }
+    c.clear = if free < c.clear { c.clear + (free - c.clear) * chase(15.0, dt) } else { min(c.clear + dt * 3.5, free) }
+    if c.view_t <= dt && c.mix_long <= 0.0 { c.clear = free }
     let d = min(o.dist, max(c.clear, 1.2))
     let mut at = mid + back * d
     // closer than it wants to be it looks down over his shoulder

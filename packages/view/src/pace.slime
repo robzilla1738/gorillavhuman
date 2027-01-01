@@ -32,8 +32,10 @@ pub struct Pace {
     since: f32,            // seconds since the last change
     all: f32,              // seconds since the beginning
     patience: f32,         // seconds of ease before it dares a step up
-    before: f32,           // how long frames took before the last step down
-    vain: i32,             // steps down in a row that did not help
+    before: f32,           // how long frames took before the canvas was made smaller
+    top: i32,              // where it last began to go down, and how long frames took there
+    above: f32,
+    below: f32,            // how long they took with the plainest picture, while it tries whether a finer one is really no slower. 0 if it does not
     deaf: f32,             // for so many seconds late frames are not put down to the picture, as that has just proved wrong
     doubt: f32,            // and for so long the next time
     swings: f32,           // how often it lately turned round: up after down or down after up. Fades within a quarter of a minute each
@@ -82,6 +84,13 @@ impl Pace {
         self.all += dt
         self.deaf = max(self.deaf - dt, 0.0)
         self.swings = max(self.swings - dt / 15.0, 0.0)
+        // a finer picture was no harm, it thought; but it is: down again, and there it stays
+        if self.below > 0.0 && self.since > 0.8 { let worse = self.mean > self.below * 1.25
+            if worse { self.change(0 - STEPS)
+                self.patience = 25.0
+                self.raised = false }
+            if worse || self.since > 2.0 { self.below = 0.0 }
+            if worse { return } }
         // now better, now worse whatever is drawn: others take the time
         if self.swings > 2.0 && !calm && self.deaf <= 0.0 { self.wait() }
         // the first frames after a change make new pictures and say nothing
@@ -117,7 +126,6 @@ impl Pace {
                 let by = min(to - self.step, if self.step > 0 { -1 } else { 0 })
                 self.change(by)
                 self.patience = min(self.patience * 1.6, 60.0)
-                self.before = 0.0
                 self.raised = false
                 return }
             if !late { let to = self.finest(if self.wavers(self.busy) { goal * FULL } else { room })
@@ -127,42 +135,53 @@ impl Pace {
                     return }
                 if to > self.step && self.since > (if calm { self.patience } else { self.patience * 4.0 + 4.0 }) { let by = if calm { to - self.step } else { 1 }
                     self.change(by)
-                    self.before = 0.0
                     self.raised = true }
                 return }
             // it is late, and the card has had time to spare: a plainer picture would not help
             if self.since > 2.0 { self.slow_down() }
             return }
         // ---- nobody tells: try
-        if late && self.since > 0.7 && self.step > 0 && self.vain < 3 {
+        // the plainest picture is no faster: something else takes the time. Back to where it was good
+        if late && self.step == 0 && self.since > 1.5 && !self.poor && self.above > 0.0 && self.mean > self.above * 0.85 {
+            self.wait()
+            self.slow_down()
+            self.below = self.mean
+            self.above = 0.0
+            let back = self.top - self.step
+            self.change(back)
+            return }
+        if late && self.step > 0 && (self.since > 0.7 || self.since > 0.4 && self.short > goal * 2.2) {
             if self.aim < self.many() && self.step <= FINE { self.aim = self.many()
                 self.given_up = true
                 self.change(2)
                 return }
+            let tried = self.since
             // a step up that failed is not tried again soon; one that went well until the thing got hot, a little later each time
-            if self.raised { self.patience = min(max(self.patience, 2.0) * (if self.since < 6.0 { 3.0 } else { 1.8 }), 180.0) }
-            if !self.raised && self.mean > self.before * 0.94 && self.before > 0.0 { self.vain += 1 } else { self.vain = 0 }
-            self.before = self.mean
-            let by = if self.mean > goal * 1.9 { -2 } else { -1 }
+            if self.raised { self.patience = min(max(self.patience, 2.0) * (if self.since < 6.0 { 3.0 } else { 1.8 }), 180.0) } else { self.patience = max(self.patience, 2.5) }
+            if self.above <= 0.0 { self.top = self.step
+                self.above = if self.short > goal * 2.2 { self.short } else { self.mean } }
+            // a frame waits for the screen, so the card was busy for half a picture of it less: down to what fits by that, not one by one. Only what was just tried is taken back by one
+            let fits = COST[self.step.to_usize()] * goal / max(self.short - self.screen * 0.5, goal)
+            let mut to = self.step - 1
+            while to > 0 && COST[to.to_usize()] > fits && !(self.raised && tried < 6.0) { to -= 1 }
+            let by = to - self.step
             self.change(by)
             self.raised = false
             return }
         // nothing plainer is left but a smaller canvas; if that does not help either it gets its size back
-        if late && self.step == 0 && self.since > 1.5 && !self.poor && self.vain < 3 { self.poor = true
+        if late && self.step == 0 && self.since > 1.5 && !self.poor { self.poor = true
             self.before = self.mean
             self.since = 0.0
             return }
-        // it is not the picture that takes the time: that is its pace, then, and back to where it was good
-        if self.since > 0.7 && self.vain >= 3 || late && self.step == 0 && self.since > 2.0 { if self.mean > self.before * 0.94 { self.poor = false }
-            self.vain = 0
-            self.before = 0.0
+        if late && self.step == 0 && self.since > 2.0 { if self.mean > self.before * 0.94 { self.poor = false }
+            // plainer pictures made it faster, only not fast enough: this is its pace, then
             self.wait()
             self.slow_down()
-            self.change(4)
-            self.raised = false
+            self.since = 0.0
+            self.patience = 25.0
             return }
+        if !late && self.since > 3.0 { self.above = 0.0 }
         if self.mean < goal * 1.05 && self.since > (if calm { self.patience } else { self.patience * 4.0 + 10.0 }) && self.step < self.roof { self.change(1)
-            self.before = 0.0
             self.raised = true }
     }
     /// What takes so long is not the picture.
@@ -189,7 +208,7 @@ impl Pace {
         self.since = 0.0 }
 }
 /// Filled with zeros, as in the game.
-fn still() -> Pace { Pace { step: 0, begun: false, roof: 0, screen: 0.0, aim: 0, given_up: false, mean: 0.0, short: 0.0, missed: 0.0, busy: 0.0, since: 0.0, all: 0.0, patience: 0.0, before: 0.0, vain: 0, deaf: 0.0, doubt: 0.0, swings: 0.0, last: 0, raised: false, stuck: 0, idle: 0.0, poor: false, changes: 0 } }
+fn still() -> Pace { Pace { step: 0, begun: false, roof: 0, screen: 0.0, aim: 0, given_up: false, mean: 0.0, short: 0.0, missed: 0.0, busy: 0.0, since: 0.0, all: 0.0, patience: 0.0, before: 0.0, top: 0, above: 0.0, below: 0.0, deaf: 0.0, doubt: 0.0, swings: 0.0, last: 0, raised: false, stuck: 0, idle: 0.0, poor: false, changes: 0 } }
 
 // ---------------------------------------------------------------- made-up machines
 /// A card that needs `all` seconds for the finest picture of two million pixels, on a screen of `hertz`. `tells`: its browser says how long the card was busy.
@@ -247,6 +266,10 @@ test "a wrong name does no lasting harm" {
         let b = run(machine(0.007, 60.0, tells, FORCE_WEAK), 60.0, 6.0)
         say("  good card under a weak name", b)
         assert b.step >= 7 && b.rate > 58.0 } }
+test "no slide show in the first ten seconds, whatever the name" {
+    for tells in [true, false] { for force in [FORCE_WEAK, FORCE_FAIR, FORCE_GOOD] { for all in [0.060, 0.103] { let r = run(machine(all, 60.0, tells, force), 10.0, 5.0)
+                say("  {(all * 1000.0).round_i32()} ms under name {force}", r)
+                assert r.step <= 2 && r.rate > 47.0 && r.early + r.later <= 4 } } } }
 test "screens of 75, 120 and 144 get frames in step" {
     for tells in [true, false] { for hertz in [75.0, 120.0, 144.0] { for all in [0.0065, 0.012, 0.024] { let r = run(machine(all, hertz, tells, FORCE_FAIR), 90.0, 5.0)
                 say("  {hertz.round_i32()} a second, card of {(all * 10000.0).round_i32()}", r)

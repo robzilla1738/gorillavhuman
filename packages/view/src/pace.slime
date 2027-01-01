@@ -1,0 +1,83 @@
+//! Keeps the picture flowing: from how long frames really take it chooses how finely and with how much of everything they are drawn. Ten steps, from a
+//! small plain picture to all there is.
+use kit.*
+
+const STEPS: i32 = 10
+/// Quality and how wide the picture is drawn against the canvas, for each step.
+fn step_of(k: i32) -> vec2 { match k { 0 => vec2(0.0, 0.45), 1 => vec2(0.0, 0.55), 2 => vec2(1.0, 0.55), 3 => vec2(1.0, 0.66), 4 => vec2(2.0, 0.66), 5 => vec2(2.0, 0.75), 6 => vec2(2.0, 0.85), 7 => vec2(2.0, 1.0), 8 => vec2(3.0, 0.9), _ => vec2(3.0, 1.0) } }
+/// More pixels than this are never drawn, however large the canvas; the steps count from there.
+const ENOUGH: f32 = 2300000.0
+
+pub struct Pace {
+    step: i32, begun: bool,
+    mean: f32,             // smoothed time of a frame
+    since: f32,            // seconds since the last change
+    patience: f32,         // seconds of ease before it dares a step up
+    before: f32,           // how long frames took before the last step down
+    vain: i32,             // steps down in a row that did not help
+    raised: bool,          // the last change was a step up
+}
+impl Pace {
+    /// Once a frame. `dt` is how long the last one took in seconds, 0 to change nothing; `asked` a quality plus 1 and a scale that somebody insists on, or zeros.
+    /// Gives the quality, and how wide to draw.
+    pub fn choose(mut self, dt: f32, asked: vec2, wide: i32, tall: i32) -> vec2 {
+        if !self.begun { self.begun = true
+            self.step = if dt > 0.0 { 6 } else { STEPS - 1 }
+            self.patience = 2.0
+            self.mean = 0.0166667 }
+        if dt > 0.0 && dt < 0.25 { self.weigh(dt) }
+        let mut want = step_of(self.step)
+        if asked.x > 0.0 { want.x = asked.x - 1.0 }
+        if asked.y > 0.0 { return vec2(want.x, asked.y) }
+        vec2(want.x, want.y * min(1.0, sqrt(ENOUGH / max(wide.to_f32() * tall.to_f32(), 1.0))))
+    }
+    fn weigh(mut self, dt: f32) {
+        self.since += dt
+        // the first frames after a change make new pictures and say nothing
+        if self.since < 0.35 { self.mean = self.mean + (0.0166667 - self.mean) * 0.1
+            return }
+        self.mean = self.mean + (dt - self.mean) * chase(3.0, dt)
+        if self.mean > 0.0200 && self.since > 0.9 && self.step > 0 && self.vain < 3 {
+            // a step up that failed is not tried again soon
+            if self.raised && self.since < 6.0 { self.patience = min(self.patience * 2.5, 120.0) }
+            if !self.raised && self.mean > self.before * 0.94 { self.vain += 1 } else { self.vain = 0 }
+            self.before = self.mean
+            let down = if self.mean > 0.033 { -2 } else { -1 }
+            self.change(down)
+            self.raised = false
+            return }
+        // it is not the picture that takes the time, or the screen itself is slow: back to where it was good
+        if self.vain >= 3 { self.vain = 0
+            self.before = 0.0
+            self.change(4)
+            self.raised = false
+            self.since = -20.0
+            return }
+        if self.mean < 0.0178 && self.since > self.patience && self.step < STEPS - 1 { self.change(1)
+            self.before = 0.0
+            self.raised = true }
+    }
+    fn change(mut self, by: i32) { self.step = min(max(self.step + by, 0), STEPS - 1)
+        self.since = 0.0 }
+}
+/// Filled with zeros, as in the game.
+fn still() -> Pace { Pace { step: 0, begun: false, mean: 0.0, since: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false } }
+test "a weak card gets a smaller picture, a strong one everything" {
+    let mut p = still()
+    // a card that needs four times as long for the whole picture as it has
+    let mut v = vec2(0.0)
+    for _ in 0..3000 { v = p.choose(max(0.0166667, 0.060 * v.y * v.y * (0.4 + 0.2 * v.x)), vec2(0.0), 1920, 1080) }
+    assert v.y < 0.8 && v.y > 0.4
+    let mut q = still()
+    for _ in 0..3000 { v = q.choose(0.0083, vec2(0.0), 1920, 1080) }
+    assert v.x == 3.0 && v.y == 1.0
+    // a screen of thirty pictures a second is not the card's fault
+    let mut r = still()
+    let mut sum = 0.0
+    for _ in 0..3000 { v = r.choose(0.0333, vec2(0.0), 1920, 1080)
+        sum += v.x }
+    assert sum / 3000.0 > 1.0
+    let mut s = still()
+    v = s.choose(0.0, vec2(0.0), 1920, 1080)
+    assert v.x == 3.0 && v.y == 1.0
+}

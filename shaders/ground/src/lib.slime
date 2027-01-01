@@ -1,0 +1,242 @@
+//! The ground: earth, fallen leaves, trodden grass and moss, laid over each other by their height, wet where water gathers, and what feet,
+//! bodies and blows do to it. How its materials are made: making.slime.
+//! Slots: 7 ground map (bare, leaves, lush, hidden), 8 trample map (pressed, dent in metres, loose earth, cracks), 16 and 17 materials, 22 noise.
+use common.*
+mod making
+use making.*
+
+@gpu(vertex)
+pub fn whole(@builtin(vertex_index) i: u32) -> Screen { sheet(i) }
+
+@copy
+pub struct Plain { @builtin(position) pub clip: vec4, @location(0) pub at: vec3, @location(1) pub n: vec3, @location(2) pub now: vec3, @location(3) pub was: vec3 }
+/// How far the ground was raised or pressed in at `p`, in metres.
+fn dent(trod: texture2d<f32>, soft: sampler, uv: vec2) -> f32 { let t = trod.sample_level(soft, uv, 0.0)
+    (t.z * 0.07 - t.y - t.w * 0.03) * ramp(0.5, 0.47, max(abs(uv.x - 0.5), abs(uv.y - 0.5))) }
+/// A square piece of ground. `a`: its corner x z, its size, the size of a cell. `b`: middle of its ring of pieces, half that ring's width.
+/// Near the ring's edge every other corner slides onto its neighbour, so that the ring fits the coarser one around it.
+@gpu(vertex)
+pub fn lay(@location(0) p: vec3, @location(7) a: vec4, @location(8) b: vec4, @binding(0, 0) @uniform f: Frame, @binding(0, 8) trod: texture2d<f32>, @binding(0, 5) soft: sampler) -> Plain {
+    let i = floor((p.xz + vec2(0.5)) * (a.z / a.w) + vec2(0.5))
+    let odd = i - floor(i * 0.5) * 2.0
+    let q = a.xy + i * a.w
+    let away = max(abs(q.x - b.x), abs(q.y - b.y)) / b.z
+    let xz = q - odd * (a.w * ramp(0.80, 0.97, away))
+    let y = ground_height(xz) + (if a.w < 0.6 { dent(trod, soft, xz * (0.5 / f.field.y) + vec2(0.5)) } else { 0.0 })
+    let at = vec3(xz.x, y, xz.y)
+    Plain { clip: f.view * vec4(at, 1.0), at: at, n: ground_normal(xz), now: screen_of(f.still, at), was: screen_of(f.before, at) } }
+
+/// Colour and height, slope and surface of a material.
+@copy
+struct Stuff { a: vec4, b: vec4 }
+const MARGIN: f32 = 0.03125
+fn cell_uv(cell: vec2, uv: vec2) -> vec2 { (cell + vec2(MARGIN) + fract(uv) * (1.0 - 2.0 * MARGIN)) * vec2(0.5, 0.333333333) }
+/// One material at `p`, `size` metres wide. It is laid twice, the second time turned and a little larger, and `turn` says which of both shows:
+/// so nobody sees it repeat. `lean` is how far the eye's ray runs sideways for each metre of height; `deep` its relief in metres.
+fn stuff(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, p: vec2, cell: vec2, size: f32, turn: f32, dx: vec2, dy: vec2, lean: vec2, deep: f32) -> Stuff {
+    let k = (1.0 - 2.0 * MARGIN) / size
+    let g = vec2(0.5, 0.333333333) * k
+    let mut one = Stuff { a: vec4(0.0), b: vec4(0.5, 0.5, 1.0, 1.0) }
+    let mut two = one
+    if turn < 0.98 { let mut q = p
+        if deep > 0.0 { let h = ta.sample_grad(soft, cell_uv(cell, q / size), dx * g, dy * g).w
+            q = q + lean * ((h - 0.7) * deep) }
+        let uv = cell_uv(cell, q / size)
+        one = Stuff { a: ta.sample_grad(soft, uv, dx * g, dy * g), b: tb.sample_grad(soft, uv, dx * g, dy * g) } }
+    if turn > 0.02 { let c = 0.7986
+        let s = 0.6018
+        let mut q = vec2(p.x * c + p.y * s, p.y * c - p.x * s) * 0.83 + vec2(0.37, 0.71)
+        let e = vec2(dx.x * c + dx.y * s, dx.y * c - dx.x * s) * 0.83 * g
+        let o = vec2(dy.x * c + dy.y * s, dy.y * c - dy.x * s) * 0.83 * g
+        if deep > 0.0 { let h = ta.sample_grad(soft, cell_uv(cell, q / size), e, o).w
+            q = q + vec2(lean.x * c + lean.y * s, lean.y * c - lean.x * s) * ((h - 0.7) * deep) }
+        let uv = cell_uv(cell, q / size)
+        let b = tb.sample_grad(soft, uv, e, o)
+        let n = b.xy - vec2(0.5)
+        two = Stuff { a: ta.sample_grad(soft, uv, e, o), b: vec4(n.x * c - n.y * s + 0.5, n.y * c + n.x * s + 0.5, b.z, b.w) } }
+    let m = ramp(0.35, 0.65, turn + (two.a.w - one.a.w) * 0.5 * (1.0 - abs(turn * 2.0 - 1.0)))
+    Stuff { a: mix(one.a, two.a, m), b: mix(one.b, two.b, m) } }
+
+@gpu(fragment)
+pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler,
+    @binding(0, 6) sky: texture2d<f32>, @binding(0, 7) map: texture2d<f32>, @binding(0, 8) trod: texture2d<f32>, @binding(0, 16) ta: texture2d<f32>, @binding(0, 17) tb: texture2d<f32>,
+    @binding(0, 22) grit: texture2d<f32>) -> Paint {
+    let p = v.at.xz
+    let dx = dpdx(p)
+    let dy = dpdy(p)
+    let to = f.eye.xyz - v.at
+    let away = sqrt(dot(to, to))
+    let eye = to * (1.0 / away)
+    let lean = eye.xz * (-1.0 / max(eye.y, 0.18))
+    let relief = ramp(13.0, 7.0, away)
+    let broad = grit.sample(soft, p * 0.031)
+    let close_ = grit.sample(soft, p * 0.23 + vec2(0.3, 0.1))
+    let place = map.sample(soft, p * (0.5 / f.field.x) + vec2(0.5))
+    let uv = p * (0.5 / f.field.y) + vec2(0.5)
+    let inside = ramp(0.5, 0.47, max(abs(uv.x - 0.5), abs(uv.y - 0.5)))
+    let t = trod.sample(soft, uv) * inside
+
+    // ---- how much of each material
+    let bare = ramp(0.30, 0.62, place.x + (close_.x - 0.5) * 0.55 + (close_.w - 0.5) * 0.2 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5)
+    let leaves = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9) * (1.0 - 0.75 * sat(t.z * 2.0))
+    let mossy = ramp(0.52, 0.78, place.z * 0.42 + place.w * 0.55 + (broad.y - 0.5) * 0.9 + (close_.x - 0.5) * 0.35) * (1.0 - sat(t.z * 2.0 + t.x * 0.4))
+    let w0 = bare * (1.0 - 0.6 * leaves)
+    let w1 = leaves * (1.0 - 0.7 * mossy)
+    let w3 = mossy * (1.0 - 0.8 * bare)
+    let w2 = max(1.0 - w0 - w1 - w3, 0.0)
+    let turn = ramp(0.38, 0.62, close_.y * 0.5 + broad.x * 0.5)
+    let deep = 0.055 * relief
+    let none = Stuff { a: vec4(0.0), b: vec4(0.5, 0.5, 1.0, 1.0) }
+    let mut s0 = none
+    let mut s1 = none
+    let mut s2 = none
+    let mut s3 = none
+    if w0 > 0.02 { s0 = stuff(ta, tb, soft, p, vec2(0.0, 0.0), 2.4, turn, dx, dy, lean, deep) }
+    if w1 > 0.02 { s1 = stuff(ta, tb, soft, p, vec2(1.0, 0.0), 2.0, turn, dx, dy, lean, deep) }
+    if w2 > 0.02 { s2 = stuff(ta, tb, soft, p, vec2(0.0, 1.0), 1.6, turn, dx, dy, lean, deep * 0.8) }
+    if w3 > 0.02 { s3 = stuff(ta, tb, soft, p, vec2(1.0, 1.0), 1.1, turn, dx, dy, lean, deep * 0.8) }
+    // what stands higher covers what lies deeper
+    let h = vec4(w0 + s0.a.w * 0.5 * min(w0 * 8.0, 1.0), w1 + s1.a.w * 0.7 * min(w1 * 8.0, 1.0), w2 + s2.a.w * 0.5 * min(w2 * 8.0, 1.0), w3 + s3.a.w * 0.6 * min(w3 * 8.0, 1.0))
+    let top = max(max(h.x, h.y), max(h.z, h.w)) - 0.16
+    let k = max(h - vec4(top), vec4(0.0))
+    let w = k * (1.0 / (k.x + k.y + k.z + k.w))
+    let a = s0.a * w.x + s1.a * w.y + s2.a * w.z + s3.a * w.w
+    let b = s0.b * w.x + s1.b * w.y + s2.b * w.z + s3.b * w.w
+    let mut ink = a.xyz * (0.72 + 0.56 * broad.x)
+    // the grass of the meadow is not one green
+    let sere = ramp(0.45, 0.75, broad.y * 0.6 + close_.x * 0.4)
+    ink = mix3(ink, ink * vec3(1.35, 1.12, 0.75), sere * w.z)
+    ink = ink * (1.0 - 0.35 * t.x * w.z)
+
+    // ---- shape
+    let slope = (b.xy - vec2(0.5)) * (2.0 * ramp(60.0, 20.0, away) + 0.5)
+    let mut n = v.n + vec3(slope.x, 0.0, slope.y)
+    if t.x + t.y + t.z > 0.01 { let e = 0.5 / 2048.0 * 2.0
+        let here = vec2(dent(trod, soft, uv + vec2(e, 0.0)) - dent(trod, soft, uv - vec2(e, 0.0)), dent(trod, soft, uv + vec2(0.0, e)) - dent(trod, soft, uv - vec2(0.0, e)))
+        let rise = here * (0.5 / (e * 2.0 * f.field.y))
+        n = n - vec3(rise.x, 0.0, rise.y) * 1.3
+        // fresh earth is darker and crumbles
+        ink = mix3(ink, ink * 0.55, sat(t.z * 0.8 + t.y * 5.0)) }
+    n = unit(n)
+
+    // ---- water: mud keeps wet, hollows in it hold puddles
+    let basin = broad.x * 0.62 + close_.x * 0.38 + (broad.w - 0.5) * 0.15
+    let damp = sat(ramp(0.40, 0.62, 1.0 - basin) * (0.35 + 0.65 * w.x) + w.x * 0.30 + place.w * 0.25 + t.y * 4.0)
+    let level_ = ramp(0.52, 0.62, 1.0 - basin) * ramp(0.35, 0.8, bare) * (1.0 - sat(t.z * 3.0))
+    let pool = ramp(0.0, 0.10, level_ * 0.95 - a.w - 0.02)
+    let open = b.w * (1.0 - place.w * 0.55) * (1.0 - 0.5 * t.w)
+    ink = ink * (1.0 - 0.42 * damp)
+    let mut m = matter(ink, n, mix(b.z, 0.34, damp * 0.75 * (1.0 - w.z)))
+    m.open = open
+    m.shine = 0.03
+    let sun = sunlit(f, v.at, v.n, grain(v.clip.xy, f.jitter.z), shade, tap)
+    let l = lit(f, m, v.at, eye, sun, sky, soft)
+    let mut direct = l.direct
+    let mut all = l.soft
+    let mut face = n
+    if pool > 0.0 { let time = f.eye.w
+        let wind = vec2(close_.w - 0.5, close_.x - 0.5) * 0.02 + vec2(sin(p.x * 31.0 + time * 1.7), sin(p.y * 27.0 - time * 1.3)) * 0.003
+        let up = unit(vec3(wind.x, 1.0, wind.y))
+        let r = eye * -1.0 + up * (2.0 * dot(eye, up))
+        let ray = unit(vec3(r.x, max(r.y, 0.01), r.z))
+        let wood = forest_seen(v.at, ray)
+        let leafy = around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.055, 0.075, 0.030) + f.sun_ink.xyz * vec3(0.020, 0.024, 0.008) * sat(0.25 - dot(unit(vec3(ray.x, 0.0, ray.z)), f.sun.xyz))
+        let back = mix3(sky.sample_level(soft, sky_uv(ray), 0.5).xyz, leafy, wood)
+        let fresnel = 0.02 + 0.98 * pow(1.0 - sat(dot(eye, up)), 5.0)
+        let half = unit(eye + f.sun.xyz)
+        let glint = pow(sat(dot(half, up)), 1800.0) * 90.0
+        let bed = vec3(0.030, 0.021, 0.012)
+        direct = mix3(direct, f.sun_ink.xyz * (sun * (glint * fresnel + 0.006)), pool)
+        all = mix3(all, back * fresnel + around(f, up) * bed * (1.0 - place.w * 0.5), pool)
+        face = unit(mix3(n, up, pool)) }
+    paint(direct, all, face, v.now, v.was)
+}
+
+// ---------------------------------------------------------------- what the fight does to the ground
+@copy
+pub struct Print { @builtin(position) pub clip: vec4, @location(0) pub at: vec2, @location(1) pub b: vec4, @location(2) pub c: vec4, @location(3) pub size: vec2 }
+/// A print in the trample map, or a spot in the ground map. `a`: where x z, half its length, which way it points. `b`: what it is, how strong, a
+/// chance of its own, half its width. `c`: what it adds to the ground map. Knobs a.x: half the size of the map in metres.
+@gpu(vertex)
+pub fn press(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @binding(0, 1) @uniform k: Knobs) -> Print {
+    let q = vec2(if i == 1u32 || i == 2u32 || i == 4u32 { 1.0 } else { -1.0 }, if i == 2u32 || i == 4u32 || i == 5u32 { 1.0 } else { -1.0 })
+    let s = sin(a.w)
+    let d = cos(a.w)
+    let m = q * vec2(b.w, a.z)
+    let p = a.xy + vec2(m.x * d + m.y * s, m.y * d - m.x * s)
+    Print { clip: vec4(p * (1.0 / k.a.x), 0.0, 1.0), at: q, b: b, c: c, size: vec2(b.w, a.z) } }
+fn blob(p: vec2, at: vec2, r: vec2) -> f32 { let d = (p - at) / r
+    sat(1.0 - dot(d, d)) }
+@gpu(fragment)
+pub fn mark(v: Print) -> @location(0) vec4 {
+    let r = sqrt(dot(v.at, v.at))
+    if r >= 1.0 && v.b.x != 1.0 && v.b.x != 2.0 { discard() }
+    let fine = layers2(v.at * 7.0 + vec2(v.b.z * 91.0, v.b.z * 53.0), 4)
+    let power = v.b.y
+    if v.b.x > 9.5 { return v.c * ramp(1.0, 0.35, r + (fine - 0.5) * 0.35) }
+    if v.b.x < 0.5 { return vec4(power * ramp(1.0, 0.35, r), 0.0, 0.0, 0.0) }
+    if v.b.x < 1.5 {
+        // the sole, four toes and the thumb-like big one
+        let p = v.at
+        let mut d = blob(p, vec2(0.0, -0.45), vec2(0.42, 0.50)) + blob(p, vec2(0.05, 0.10), vec2(0.50, 0.55))
+        d = d + blob(p, vec2(-0.78, 0.12), vec2(0.20, 0.36))
+        for i in 0..4 { d = d + blob(p, vec2(-0.32 + i.to_f32() * 0.24, 0.72 - i.to_f32() * 0.06), vec2(0.13, 0.22)) }
+        let m = sat(d * 2.2)
+        return vec4(max(m, power * 0.5 * ramp(1.0, 0.4, r)), m * 0.030 * power, m * 0.45, 0.0) }
+    if v.b.x < 2.5 {
+        // the knuckles of a fist
+        let p = v.at
+        let mut d = blob(p, vec2(0.0, -0.20), vec2(0.70, 0.40)) * 0.5
+        for i in 0..4 { d = d + blob(p, vec2(-0.56 + i.to_f32() * 0.37, 0.30 - abs(i.to_f32() - 1.5) * 0.09), vec2(0.21, 0.34)) }
+        let m = sat(d * 1.9)
+        return vec4(max(m, power * 0.5 * ramp(1.0, 0.4, r)), m * 0.034 * power, m * 0.45, 0.0) }
+    // a crater: a bowl, a torn rim, cracks that run out of it, earth flung in rays
+    let a = atan2(v.at.x, v.at.y)
+    let t = r * 2.3
+    let edge = t + (fine - 0.5) * 0.5
+    let bowl = ramp(1.0, 0.15, edge)
+    let ray = value2(vec2(a * 5.0 + v.b.z * 30.0, r * 1.5)) * 0.6 + value2(vec2(a * 14.0, r * 4.0 + v.b.z * 9.0)) * 0.4
+    let flung = ramp(0.36, 0.72, ray + 0.35 - r * 0.62) * ramp(1.0, 0.55, r) * (0.5 + 0.8 * fine)
+    let rim = ramp(0.62, 0.95, edge) * ramp(1.45, 1.05, edge)
+    let n = 11.0
+    let sector = a / 6.2831853 * n + (value2(vec2(r * 9.0 + v.b.z * 70.0, floor(a / 6.2831853 * n + 0.5) + v.b.z * 20.0)) - 0.5) * 0.9
+    let line = abs(fract(sector) - 0.5) * 6.2831853 * r / n
+    let ring = abs(fract(r * 5.5 + (value2(vec2(a * 4.0, v.b.z * 40.0)) - 0.5) * 1.4) - 0.5) / 5.5
+    let crack = max(ramp(0.018, 0.004, line) * ramp(0.90, 0.5, r), ramp(0.014, 0.003, ring) * ramp(0.62, 0.4, r)) * ramp(0.10, 0.22, r)
+    vec4(max(bowl, ramp(0.95, 0.5, r)) * min(power * 1.5, 1.0), bowl * 0.20 * power, max(max(flung, rim), bowl * 0.75) * min(power * 1.3, 1.0), crack * min(power * 1.4, 1.0)) }
+/// Everything in the trample map dies away: multiplied by knobs a.
+@gpu(fragment)
+pub fn heal(v: Screen, @binding(0, 1) @uniform k: Knobs) -> @location(0) vec4 { k.a }
+
+// ---------------------------------------------------------------- painted once, when the game begins (making.slime)
+/// Paints one cell. Knobs a: which material, how wide the margin round the cell is as a share of it.
+@gpu(fragment)
+pub fn raw(v: Screen, @binding(0, 1) @uniform k: Knobs) -> Pair {
+    let uv = fract((v.uv - vec2(k.a.y)) / (1.0 - 2.0 * k.a.y))
+    let b = material(k.a.x, uv)
+    Pair { a: vec4(b.ink, b.h), b: vec4(b.h, b.rough, 0.0, 0.0) } }
+fn height_at(t: texture2d<f32>, at: vec2i, lo: vec2i, hi: vec2i) -> f32 { t.load(vec2i(clamp(at.x, lo.x, hi.x), clamp(at.y, lo.y, hi.y)), 0).x }
+/// From heights to slopes: which way a spot faces, how rough and how open it is. Knobs b: where the cell begins in pixels, its size;
+/// c.x: height of the relief in pixels.
+@gpu(fragment)
+pub fn slopes(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) heights: texture2d<f32>) -> @location(0) vec4 {
+    let at = vec2i(v.clip.x.trunc_i32(), v.clip.y.trunc_i32())
+    let lo = vec2i(k.b.x.trunc_i32(), k.b.y.trunc_i32())
+    let hi = lo + vec2i(k.b.z.trunc_i32() - 1, k.b.w.trunc_i32() - 1)
+    let here = heights.load(at, 0)
+    let x = height_at(heights, at + vec2i(1, 0), lo, hi) - height_at(heights, at - vec2i(1, 0), lo, hi)
+    let y = height_at(heights, at + vec2i(0, 1), lo, hi) - height_at(heights, at - vec2i(0, 1), lo, hi)
+    let n = unit(vec3(x * k.c.x * -0.5, y * k.c.x * -0.5, 1.0))
+    // how much of what is around stands higher
+    let mut deep = 0.0
+    for i in 0..16 { let a = i.to_f32() * 2.3999632
+        let r = 2.0 + i.to_f32() * 1.4
+        let d = height_at(heights, at + vec2i((cos(a) * r).trunc_i32(), (sin(a) * r).trunc_i32()), lo, hi) - here.x
+        deep = deep + sat(d * k.c.x / r * 0.9) }
+    vec4(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, here.y, 1.0 - sat(deep * 0.085)) }
+/// Four kinds of noise that repeat: broad hills, other broad hills, scattered spots, fine grain.
+@gpu(fragment)
+pub fn mist(v: Screen) -> @location(0) vec4 { let s = stones(v.uv * 12.0, vec2(12.0), 131.0)
+    vec4(hills(v.uv, vec2(4.0), 6, 132.0), hills(v.uv, vec2(5.0), 6, 133.0), sat(s.x), hills(v.uv, vec2(24.0), 4, 134.0)) }
+@gpu(fragment)
+pub fn map(v: Screen, @binding(0, 0) @uniform f: Frame) -> @location(0) vec4 { laid((v.uv * 2.0 - vec2(1.0)) * f.field.x) }

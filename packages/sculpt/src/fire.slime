@@ -39,6 +39,15 @@ impl Clay {
             if self.lumps[i].flip { m.x = 0.0 - m.x }
             lo = vec3(min(lo.x, m.x - r), min(lo.y, m.y - r), min(lo.z, m.z - r))
             hi = vec3(max(hi.x, m.x + r), max(hi.y, m.y + r), max(hi.z, m.z + r)) }
+        // what lies outside a form that the whole is kept in needs no room
+        let mut deep = 0
+        for i in 0usize..self.lumps.len() { if self.lumps[i].op == OPEN { deep += 1 }
+            if self.lumps[i].op == CLOSE { deep -= 1 }
+            if self.lumps[i].op != KEEP || deep > 0 || self.lumps[i].f.kind == HALF { continue }
+            let r = self.lumps[i].f.reach
+            let m = if self.lumps[i].flip { vec3(0.0 - self.lumps[i].f.mid.x, self.lumps[i].f.mid.y, self.lumps[i].f.mid.z) } else { self.lumps[i].f.mid }
+            lo = vec3(max(lo.x, m.x - r), max(lo.y, m.y - r), max(lo.z, m.z - r))
+            hi = vec3(min(hi.x, m.x + r), min(hi.y, m.y + r), min(hi.z, m.z + r)) }
         if hi.x < lo.x { return first }
         let mut cell = self.cell
         let room = (hi.x - lo.x) * (hi.y - lo.y) * (hi.z - lo.z)

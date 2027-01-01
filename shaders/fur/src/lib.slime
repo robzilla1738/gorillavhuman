@@ -151,7 +151,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let tl = dot(t, l)
     let th = dot(t, h)
     let nl = dot(n, l)
-    let glint = pow(sqrt(max(1.0 - sq(th + 0.10), 0.0)), 90.0) * 0.020
+    let glint = pow(sqrt(max(1.0 - sq(th + 0.10), 0.0)), 90.0) * 0.013
     let glow = pow(sqrt(max(1.0 - sq(th - 0.16), 0.0)), 16.0)
     let front = ramp(-0.35, 0.65, nl)
     let edge = 1.0 - sat(dot(n, eye))
@@ -159,7 +159,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // the deeper between hairs, the less light comes down; lower where the sun stands low over the skin
     let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.55, 1.0, tuft)
     let sunny = sun_on(f, v.at + l * (0.010 + v.how.y * 0.50) + n * 0.008, side, v.clip.xy, shade, tap)
-    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * 0.34 * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0035)) * glow * 0.30) * (front * deep)
+    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * 0.34 * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0022)) * glow * 0.27) * (front * deep)
         + (ink * 1.6 + vec3(0.020, 0.014, 0.009)) * (through * 2.2 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
     // from all around: what goes into the hair, and the cool sheen of the sky on its back
     let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.55, 1.0, tuft)
@@ -169,6 +169,11 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
     paint(direct, soft + struck * (0.9 * part), n, v.now, v.was)
 }
+
+/// For the shadow maps: the skin, swollen to about where the hair ends.
+@gpu(vertex)
+pub fn cast(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 2) bones: texture2d<f32>) -> @builtin(position) vec4 {
+    on_tile(f, (k.a.x + 0.5).trunc_i32(), stand_here(v.p + unfold(v.n) * (v.mat.y * LONG * 0.26), v.j, v.w, v.a, v.b, v.c, bones)) }
 
 // ---------------------------------------------------------------- bare skin, and the dark below the hair
 @gpu(vertex)
@@ -238,5 +243,9 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // a second, sharper lobe: grease and sweat on the tops of the creases
     if coat > 0.0 { let h = unit(f.sun.xyz + eye)
         direct = direct + f.sun_ink.xyz * (sun * coat * 0.10 * pow(sat(dot(n, h)), 90.0) * sat(dot(n, f.sun.xyz) * 4.0)) }
-    paint(direct, r.soft + vec3(1.0, 0.82, 0.62) * (v.look.y * 0.5), n, v.now, v.was)
+    let mut glow = v.look.y * 0.5 * vec3(1.0, 0.82, 0.62)
+    // the sky in a wet eye, which the brow would keep out: a spark of it is what makes him look alive
+    if class < 7.5 { let h = unit(eye * 2.0 + vec3(0.0, 0.80, 0.0) + f.right.xyz * 0.30)
+        glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, h)), 420.0) * 0.9) }
+    paint(direct, r.soft + glow, n, v.now, v.was)
 }

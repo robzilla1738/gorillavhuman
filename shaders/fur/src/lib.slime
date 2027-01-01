@@ -248,7 +248,8 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // a second, sharper lobe: grease and sweat on the tops of the creases
     if coat > 0.0 { let h = unit(f.sun.xyz + eye)
         direct = direct + f.sun_ink.xyz * (sun * coat * 0.10 * pow(sat(dot(n, h)), 90.0) * sat(dot(n, f.sun.xyz) * 4.0)) }
-    let mut glow = v.look.y * 0.5 * vec3(1.0, 0.82, 0.62)
+    let edge = 1.0 - sat(dot(unit(v.n), eye))
+    let mut glow = v.look.y * (0.03 + 0.30 * edge * edge) * vec3(1.0, 0.82, 0.62)
     // the sky in a wet eye, which the brow would keep out: a spark of it is what makes him look alive
     if class < 7.5 { let h = unit(eye * 3.0 + vec3(0.0, 0.55, 0.0) + f.right.xyz * 0.40)
         glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, h)), 150.0) * 0.8) }

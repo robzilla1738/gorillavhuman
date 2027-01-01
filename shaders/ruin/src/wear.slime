@@ -52,10 +52,10 @@ pub fn lettered(ground: vec3, w: vec4, left: f32) -> vec3 {
     c = mix3(c, vec3(0.330, 0.028, 0.014), w.y * left)
     c = mix3(c, vec3(0.018, 0.016, 0.014), w.x * left)
     mix3(c, vec3(0.620, 0.560, 0.420), w.z * left) }
-/// The pool under the fall: rings run out from `comb`, duckweed drifts along the edge (`wear.y`).
+/// The pool under the fall: rings run out from where it lands (`spot`: an eighth of the way from there, plus a half), duckweed drifts along the edge (`wear.y`).
 pub fn pool(v: Worn, f: Frame, n: vec3) -> Surface {
     let time = f.eye.w
-    let d = v.rest.xz - v.comb.xz * 4.0
+    let d = (v.spot - vec2(0.5)) * 8.0
     let away = sqrt(dot(d, d))
     let a = hills3(vec3(v.rest.x * 7.0, time * 0.9, v.rest.z * 7.0))
     let b = hills3(vec3(v.rest.z * 15.0, time * 1.7, v.rest.x * 15.0))

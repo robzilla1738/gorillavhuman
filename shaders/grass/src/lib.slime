@@ -64,7 +64,7 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let root = vec3(p.x, ground_height(p) - trod_.y + trod_.z * 0.05 - 0.01, p.y)
     let s = Stalk { root: root, tall: tall, lean: lean, wide: wide }
     let spine = along(f, s, t, own, f.wind.w)
-    let before = along(f, s, t, own, f.wind.w - 0.0233)
+    let before = along(f, s, t, own, f.wind.w - f.field.z)
     // a blade seen on its edge turns a little toward the eye, or it would flicker
     let flat = vec2(way.y, 0.0 - way.x)
     let view = vec2(to.y, 0.0 - to.x) * (1.0 / max(away, 0.1))

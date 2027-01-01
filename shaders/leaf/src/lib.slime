@@ -41,7 +41,7 @@ fn moved(f: Frame, v: Corner, trod: texture2d<f32>, soft: sampler, blown: f32) -
 @gpu(vertex)
 pub fn grow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 8) trod: texture2d<f32>, @binding(0, 5) soft: sampler) -> Grown {
     let at = moved(f, v, trod, soft, f.wind.w)
-    let was = moved(f, v, trod, soft, f.wind.w - 0.0233)
+    let was = moved(f, v, trod, soft, f.wind.w - f.field.z)
     let side = unfold(v.n)
     let class = floor(v.mat.x * 255.0 + 0.5)
     Grown { clip: f.view * vec4(at, 1.0), at: at, n: turned(v.c, side), ink: vec4(lin(v.ink.xyz) * v.d.xyz, v.ink.w), mat: vec4(class, v.mat.y, v.mat.z, v.mat.w), uv: v.w.xy * SPOT, rest: v.p * v.b.w, side: side,
@@ -132,9 +132,9 @@ fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4,
     r }
 
 // ---------------------------------------------------------------- light on leaves
-/// A few taps of the sun's shadow: leaves are many and lie over each other.
-fn sun_on(f: Frame, p: vec3, spin: f32, shade: depth_texture2d, tap: comparison_sampler) -> f32 {
-    let u = vec3(sin(spin * 6.283), cos(spin * 6.283), sin(spin * 6.283 + 2.1)) * 0.055
+/// Two taps of the sun's shadow: leaves are many and lie over each other.
+fn sun_on(f: Frame, p: vec3, shade: depth_texture2d, tap: comparison_sampler) -> f32 {
+    let u = vec3(0.021, 0.034, 0.017)
     let q = p + f.sun.xyz * 0.16
     (sunlit_once(f, q + u, shade, tap) + sunlit_once(f, q - u, shade, tap)) * 0.5 }
 /// Light on one leaf: `thin` lets it through, yellower and greener than what it throws back; `gloss` is its wax.
@@ -174,7 +174,7 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     if hides(if v.own.w > 2.0 { v.own.w - 4.0 } else { v.own.w }, noise) { discard() }
     if v.mat.x != LEAFY {
         let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, away, ga, gb, grit, soft)
-        let l = lit(f, m, v.at, eye, sun_on(f, v.at, noise, shade, tap), sky, soft)
+        let l = lit(f, m, v.at, eye, sun_on(f, v.at, shade, tap), sky, soft)
         return paint(l.direct, l.soft, m.n, v.now, v.was) }
     let c = cut(la, soft, v.uv, ux, uy, fract(noise * 7.13 + 0.37))
     if c.w < 0.5 { discard() }
@@ -187,7 +187,7 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let n = unit(own * (1.0 - 0.72 * far_) + unit(v.n) * (0.35 + 0.65 * far_))
     let ink = c.xyz * v.ink.xyz
     let open = v.ink.w * mix(b.w, 1.0, far_ * 0.3)
-    let l = on_leaf(f, ink, n, v.at, eye, b.z * v.mat.w, v.mat.z * (1.0 - 0.85 * far_), open, sun_on(f, v.at, noise, shade, tap), sky, soft)
+    let l = on_leaf(f, ink, n, v.at, eye, b.z * v.mat.w, v.mat.z * (1.0 - 0.85 * far_), open, sun_on(f, v.at, shade, tap), sky, soft)
     paint(l.direct, l.soft, n, v.now, v.was) }
 /// Trunks, logs and stones, which have no holes.
 @gpu(fragment)

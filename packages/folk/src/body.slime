@@ -673,9 +673,9 @@ pub fn make_body(k: i32, mut s: Shape) {
             cuff(mut c, b, under.glossy(SEWN_KNIT), 0.212, 0.231, 0.022) },
         13 => { // a summer dress that ends at the knee
             f = Cloth { top: 0.5, sleeve: 0.105, legs: 0.5, low: 0.40, hem: 0.500, flare: 0.0, gap: 0.003, skirt: 0.16, neck: 0.085 }
-            arm(mut c, b, skin, 0.080)
             legs(mut c, b, skin)
             c.cut(half(vec3(0.0, 0.520, 0.0), vec3(0.0, -1.0, 0.0)))
+            arm(mut c, b, skin, 0.080)
             trunk(mut c, b, skin, 0.0)
             c.cut(brick(vec3(0.0, 0.960, 0.0), vec3(0.205, 0.400, 0.40), 0.0))
             c.open()
@@ -683,8 +683,8 @@ pub fn make_body(k: i32, mut s: Shape) {
             sleeves(mut c, b, top, 0.009, 0.105, 0.017)
             c.cut(half(vec3(0.0, 1.090, 0.0), vec3(0.0, 1.0, 0.0)))
             wide_skirt(mut c, b, top.glossy(SEWN_SKIRT).on(H_WAIST), 1.120, f.hem, 0.205)
-            neck_hole(mut c, r + 0.020, 0.040)
-            sewn.push(Trim { kind: T_RIM, g: top, r: r + 0.020, deep: 0.040, open: 0.0 })
+            neck_hole(mut c, r + 0.014, 0.036)
+            sewn.push(Trim { kind: T_RIM, g: top, r: r + 0.014, deep: 0.036, open: 0.0 })
             c.close(0.0)
             sewn.push(Trim { kind: T_SASH, g: top, r: 1.098, deep: 0.0, open: 0.0 }) },
         14 => { // a blouse and a skirt over the knee

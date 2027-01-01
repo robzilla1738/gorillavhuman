@@ -182,10 +182,12 @@ pub fn open_figures(mut g: Figures, mut l: Link, mut d: Device, pack: [u32]) {
 pub fn apart(s: Stage, k: i32, b: i32, much: f32) -> vec3 { if b < H_CLAV || b >= H_THIGH { return vec3(0.0) }
     let x = (if b % 2 == 0 { much } else { 0.0 - much }) * (if b < H_ARM { 0.5 } else { 1.0 })
     qrot(s.man_turn[(k * H_BONES + H_CHEST).to_usize()], vec3(x, 0.0, 0.0)) }
-/// A mesh and its two coarser levels, under the numbers that follow. Where a level is missing the one before it stands in.
-fn three_of(mut l: Link, mut d: Device, pack: [u32], id: i32, name: str) -> bool {
+/// A mesh and its coarser levels, under the numbers that follow. Where a level is missing the one before it stands in.
+pub fn fine(mut l: Link, mut d: Device, pack: [u32], id: i32, name: str) -> bool { levels(mut l, mut d, pack, id, name, 4) }
+fn three_of(mut l: Link, mut d: Device, pack: [u32], id: i32, name: str) -> bool { levels(mut l, mut d, pack, id, name, 3) }
+fn levels(mut l: Link, mut d: Device, pack: [u32], id: i32, name: str, many: i32) -> bool {
     if !d.mesh(mut l, pack, id, name_hash(name)) { return false }
-    for k in 1..3 { d.level(mut l, pack, id + k, name_hash("{name}_{k}"), id) }
+    for k in 1..many { d.level(mut l, pack, id + k, name_hash("{name}_{k}"), id) }
     true }
 pub fn level(d: Device, id: i32, want: i32) -> i32 { let mut k = want
     while k > 0 && !d.meshes[(id + k).to_usize()].made { k -= 1 }

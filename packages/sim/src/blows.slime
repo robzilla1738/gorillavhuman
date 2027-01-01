@@ -106,7 +106,7 @@ fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
         let at = vec3(m.x - out.x * 0.2 - side.x * 0.2, if low { m.y } else { base.y + height }, m.z - out.y * 0.2 - side.y * 0.2)
         // the first in its way takes the most
         let share = max(1.0 - 0.07 * g.king.struck.to_f32(), 0.65)
-        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if round_ { 1.00 } else if third { 0.80 } else { 0.30 }) + flag(club >= 0) * 0.35 + flag(wild) * 0.25) * share, if club >= 0 { C_CLUB } else { C_FIST })
+        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if round_ { 1.00 } else if third { 0.62 } else { 0.22 }) + flag(club >= 0) * 0.35 + flag(wild) * 0.25) * share, if club >= 0 { C_CLUB } else { C_FIST })
         if club >= 0 { wear_club(mut g, mut s, club, 0.10) } }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
         let p = g.body[PROP0 + t].x
@@ -158,7 +158,7 @@ fn shock(mut g: Sim, mut s: Stage, at: vec3, from: f32, to: f32, far_: f32, forc
         let up = (3.0 + 6.0 * sqrt(near_) + wild * 1.5) * force * g.dice.span(0.80, 1.20)
         let side = (4.0 + 4.5 * near_ + wild * 1.5) * force * g.dice.span(0.75, 1.30)
         // it empties a circle; at the rim they are only swept off their feet
-        let harm = if near_ > 0.55 { 2.0 } else if near_ > 0.22 { 0.95 } else { 0.10 }
+        let harm = if near_ > 0.58 { 2.6 } else if near_ > 0.38 { 1.35 } else { 0.10 }
         if g.man[k].gone && g.man[k].form == F_ASLEEP && l > 3.0 { continue }
         blow(mut g, mut s, k, vec3(m.x - out.x * 0.3, at.y + 0.1, m.z - out.y * 0.3), vec3(out.x * side, up, out.y * side), harm * force, C_SLAM) }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
@@ -200,7 +200,7 @@ fn plough(mut g: Sim, mut s: Stage, dt: f32, wide: f32, force: f32) {
         // the lane it ploughs: to both sides, and over its shoulders
         let dv = f * (speed * g.dice.span(0.70, 1.10)) + vec3(f.z, 0.0, 0.0 - f.x) * (to * speed * 0.75) + vec3(0.0, 2.8 + speed * g.dice.span(0.14, 0.52), 0.0)
         let on = vec3(m.x, m.y + g.dice.span(-0.4, 0.25), m.z) - f * 0.2
-        blow(mut g, mut s, k, on, dv, (0.20 + 0.065 * speed) * force, C_RUN)
+        blow(mut g, mut s, k, on, dv, (0.12 + 0.055 * speed) * force, C_RUN)
         g.king.vel = g.king.vel * 0.985 }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
         let p = g.body[PROP0 + t].x
@@ -327,7 +327,7 @@ fn hurl(mut g: Sim, mut s: Stage) {
         g.man[k].struck = g.king.serial
         g.man[k].walls = 0
         g.man[k].tone = 0.3
-        hurt(mut g, mut s, k, 0.55, from, way, 0.6, C_THROW) } else { let spin = g.dice.span(2.0, 6.0)
+        hurt(mut g, mut s, k, 1.5, from, way, 0.6, C_THROW) } else { let spin = g.dice.span(2.0, 6.0)
         launch_prop(mut g, (h - FOLK).to_usize(), v, vec3(way.z, 0.0, 0.0 - way.x) * spin) } }
 /// Who is in its fist when the fist comes down has a bad day.
 fn smash_held(mut g: Sim, mut s: Stage) { let h = g.king.hold

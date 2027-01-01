@@ -99,6 +99,14 @@ pub fn fight(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
         for _ in 0..beats { beat(mut g, mut s, w, now / beats.to_f32()) } }
     publish(mut g, mut s)
 }
+/// It stands with its back to all of them, for the picture behind the title. Right after `begin_fight`.
+pub fn turn_its_back(mut g: Sim, mut s: Stage) { g.king.yaw = wrap_angle(g.rule.front + PI)
+    for _ in 0..30 { pose_king(mut g, mut s, 0.0166667) }
+    publish(mut g, mut s) }
+/// And now it turns round to them.
+pub fn turn_to_them(mut g: Sim) { g.king.about = 2.5 }
+/// Where the middle of the crowd is, seen from it.
+pub fn front_of(g: Sim) -> f32 { g.rule.front }
 /// As long as this is called in every step they only gather and come nearer.
 pub fn only_gather(mut g: Sim) { g.rule.since = 0.0 }
 /// Real time made into play time: a big blow stops it for a moment, a great one slows it.

@@ -76,6 +76,7 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     g.king.sore = max(g.king.sore - dt * 0.025, 0.0)
     g.king.awe = max(g.king.awe - dt, 0.0)
     g.king.eye = w.yaw
+    g.king.about = max(g.king.about - dt, 0.0)
     g.king.idle = if len2(g.king.vel) < 0.8 && (g.king.act == G_MOVE || g.king.act == G_HOLD) { g.king.idle + dt } else { 0.0 }
     if g.king.rampage > 0.0 { g.king.rampage -= dt
         g.king.rage = max(g.king.rampage / RAMPAGE, 0.0) }
@@ -202,6 +203,7 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let running = w.run && ease_ > 0.4 && (act == G_MOVE || act == G_CHARGE || act == G_HOLD)
     // how much of its legs each act leaves it
     let legs = match act { G_MOVE => 1.0, G_CHARGE => 1.0, G_HOLD => 0.92, G_SWIPE => 0.42, G_GRAB => 0.45, G_THROW => 0.3, G_SHAKE => 0.35, G_HURT => 0.25, _ => 0.0 }
+    let legs = if g.king.spin > 0.0 { 1.0 } else { legs }
     let top = (if running { RUN - 1.4 * g.king.winded } else { WALK }) * strong * legs * ease_
     let speed = len2(g.king.vel)
     let charging = act == G_CHARGE
@@ -217,6 +219,8 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
                 if g.king.struck > 4 { s.tell(E_FOILED, at, vec3(0.0, 1.0, 0.0), g.king.struck.to_f32(), W_ROUND) } } } }
     else if act == G_THROW { // it winds up toward where it will throw
         if g.king.since < ape_act(G_THROW, 0).hit_from { g.king.yaw = turn_to(g.king.yaw, g.king.throw_yaw, 15.0 * dt) } }
+    else if g.king.about > 0.0 && ease_ < 0.15 && act == G_MOVE { let left = abs(wrap_angle(g.rule.front - g.king.yaw))
+        g.king.yaw = turn_to(g.king.yaw, g.rule.front, (1.2 + 2.6 * ramp(0.0, 0.9, left)) * dt) }
     else if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
         // it turns on the spot in an instant and leans into a charge
         let rate = if charging { 3.4 } else if act == G_SWIPE || act == G_GRAB { 2.5 } else { 11.0 - min(speed, 6.0) * 0.8 }

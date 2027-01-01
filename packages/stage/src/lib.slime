@@ -61,6 +61,19 @@ pub const G_HURT: i32 = 10
 pub const G_FALL: i32 = 11       // beaten
 
 @copy pub struct Man { pub doing: i32, pub since: f32, pub size: f32, pub seed: f32, pub build: i32, pub health: f32, pub fear: f32, pub flash: f32, pub dirt: f32, pub grit: f32 }
+/// What man number `k` looks like, the same for the fight and for the picture: his height against 1.80 m, how heavy he is (-1 slim .. 1.3 stout), how
+/// strong, and how many metres each of his shoulders is farther out than on the model.
+@copy pub struct Kin { pub woman: bool, pub keeper: bool, pub size: f32, pub heavy: f32, pub strong: f32, pub broad: f32 }
+pub fn kin(k: i32) -> Kin { let keeper = k % 20 == 7
+    let woman = !keeper && hash1(k, 501u32) < 0.42
+    // most are near the middle, few are very tall or short
+    let tall = hash1(k, 502u32) + hash1(k, 503u32) + hash1(k, 504u32) * 0.6 - 1.3
+    let u = hash1(k, 505u32)
+    let v = hash1(k, 506u32)
+    let heavy = if u < 0.30 { -0.40 - 0.55 * v } else if u < 0.70 { 0.50 * v - 0.30 } else if u < 0.89 { 0.35 + 0.40 * v } else { 0.85 + 0.45 * v }
+    let strong = hash1(k, 507u32) * 1.6 - (if woman { 1.0 } else { 0.6 })
+    Kin { woman: woman, keeper: keeper, size: clamp((if woman { 0.920 } else { 0.985 }) + 0.072 * tall, 0.83, 1.09), heavy: heavy, strong: strong,
+        broad: (if woman { -0.016 } else { 0.0 }) + 0.008 * strong + 0.004 * max(heavy, 0.0) } }
 @copy pub struct Ape { pub doing: i32, pub since: f32, pub at: vec3, pub yaw: f32, pub speed: f32, pub health: f32, pub rage: f32, pub breath: f32, pub clinging: i32, pub mouth: f32, pub flash: f32, pub dirt: f32 }
 
 // ---------------------------------------------------------------- what just happened

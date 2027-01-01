@@ -54,7 +54,7 @@ const EYE: vec3 = vec3(0.0315, 1.683, 0.0765)
 /// Where a man's corner stands now and stood a frame ago, and how its surroundings are turned. The men have two blocks of a hundred lines in the
 /// bone texture, filled in turns, so the other one holds the last frame.
 @copy
-struct Posed { pub at: vec3, pub was: vec3, pub turn: vec4 }
+struct Posed { pub at: vec3, pub was: vec3, pub turn: vec4, pub bend: f32 }
 fn row_of(t: texture2d<f32>, line: i32, j: vec4u, w: vec4, k: i32) -> vec4 {
     let mut r = t.load(vec2i(j.x.to_i32() * 3 + k, line), 0) * w.x
     if w.y > 0.0 { r = r + t.load(vec2i(j.y.to_i32() * 3 + k, line), 0) * w.y
@@ -63,12 +63,14 @@ fn row_of(t: texture2d<f32>, line: i32, j: vec4u, w: vec4, k: i32) -> vec4 {
     r
 }
 /// The bones' turns mixed. They lie behind the rows, one texel each, and neighbours never differ in sign.
-fn turn_of(t: texture2d<f32>, line: i32, j: vec4u, w: vec4) -> vec4 {
+fn turn_of(t: texture2d<f32>, line: i32, j: vec4u, w: vec4) -> vec4 { let q = mixed(t, line, j, w)
+    q * (1.0 / sqrt(max(dot(q, q), 0.000001))) }
+fn mixed(t: texture2d<f32>, line: i32, j: vec4u, w: vec4) -> vec4 {
     let mut q = t.load(vec2i(j.x.to_i32() + 72, line), 0) * w.x
     if w.y > 0.0 { q = q + t.load(vec2i(j.y.to_i32() + 72, line), 0) * w.y
         if w.z > 0.0 { q = q + t.load(vec2i(j.z.to_i32() + 72, line), 0) * w.z
             if w.w > 0.0 { q = q + t.load(vec2i(j.w.to_i32() + 72, line), 0) * w.w } } }
-    q * (1.0 / sqrt(max(dot(q, q), 0.000001)))
+    q
 }
 /// A point carried by a mix of turns about the point `c`, which the bones agree on: joints keep their thickness however far they bend.
 fn carried(t: texture2d<f32>, line: i32, j: vec4u, w: vec4, q: vec4, p: vec3, c: vec3, size: f32) -> vec3 {
@@ -76,9 +78,11 @@ fn carried(t: texture2d<f32>, line: i32, j: vec4u, w: vec4, q: vec4, p: vec3, c:
     vec3(dot(row_of(t, line, j, w, 0), h), dot(row_of(t, line, j, w, 1), h), dot(row_of(t, line, j, w, 2), h)) + turned(q, p - c) * size
 }
 fn posed(t: texture2d<f32>, line: i32, j: vec4u, w: vec4, p: vec3, c: vec3, size: f32) -> Posed {
-    let q = turn_of(t, line, j, w)
+    let m = mixed(t, line, j, w)
+    let long = sqrt(max(dot(m, m), 0.000001))
+    let q = m * (1.0 / long)
     let past = if line > 101 { line - 100 } else { line + 100 }
-    Posed { at: carried(t, line, j, w, q, p, c, size), was: carried(t, past, j, w, turn_of(t, past, j, w), p, c, size), turn: q }
+    Posed { at: carried(t, line, j, w, q, p, c, size), was: carried(t, past, j, w, turn_of(t, past, j, w), p, c, size), turn: q, bend: sat(sqrt(max(1.0 - long, 0.0)) * 3.2) }
 }
 fn posed_here(t: texture2d<f32>, line: i32, j: vec4u, w: vec4, p: vec3, c: vec3, size: f32) -> vec3 { carried(t, line, j, w, turn_of(t, line, j, w), p, c, size) }
 /// Where a corner of a head is when the mouth is `open` and the lids are `shut` (below 0: wide open, with raised brows).
@@ -100,6 +104,31 @@ fn own_face(p: vec3, seed: f32) -> vec3 {
     let nose = ramp(0.024, 0.008, abs(p.x)) * ramp(-0.066, -0.050, y) * ramp(0.016, -0.014, y) * ramp(0.088, 0.100, p.z)
     let head = ramp(-0.170, -0.110, y)
     vec3(p.x * (1.0 + head * (0.035 * k.x + 0.060 * k.y * ramp(-0.020, -0.085, y)) + 0.16 * nose * k.w), p.y + head * 0.07 * min(y, 0.0) * k.z - 0.0035 * nose * k.x, p.z + nose * 0.0045 * k.y) }
+/// A place on a body at rest, for a man who is heavier (below 0 slimmer) and stronger than its model. `arm` and `leg`: the place's share of each;
+/// `trunk`: its share of the trunk. Hands, feet and neck stay as they are.
+pub fn figured(p: vec3, arm: f32, leg: f32, trunk: f32, heavy: f32, strong: f32) -> vec3 {
+    let out = if p.x < 0.0 { -1.0 } else { 1.0 }
+    let x = abs(p.x)
+    let fade = ramp(1.47, 1.38, p.y)
+    let belly = ramp(0.26, 0.0, abs(p.y - 1.06))
+    let wide = (heavy * (0.070 + 0.055 * belly) + strong * 0.045 * ramp(1.16, 1.30, p.y)) * fade
+    let a = vec3(p.x * wide, 0.0, p.z * wide * 1.15 + belly * max(heavy, 0.0) * 0.052 * ramp(-0.04, 0.09, p.z))
+    // a leg grows about its middle, and less toward the other one
+    let thigh = ramp(0.45, 0.75, p.y)
+    let big = (heavy * mix(0.070, 0.145, thigh) + strong * 0.035) * ramp(0.10, 0.22, p.y)
+    let side = x - 0.110 + 0.020 * thigh
+    let b = vec3(side * (if side > 0.0 { 1.0 } else { 0.35 }) * big * out, 0.0, p.z * big)
+    let q = vec3(x - 0.190, p.y - 1.440, p.z + 0.020)
+    let down = q.x * 0.6304 - q.y * 0.7763
+    let round = vec3((q.x - 0.6304 * down) * out, q.y + 0.7763 * down, q.z)
+    let fore = ramp(0.20, 0.38, down)
+    let c = round * ((heavy * mix(0.130, 0.060, fore) + strong * mix(0.120, 0.080, fore)) * ramp(0.53, 0.44, down))
+    p + a * trunk + b * leg + c * arm }
+/// What a bone's share of a place counts as: arm, leg, trunk.
+fn limb_of(j: u32, w: f32) -> vec3 { let b = j.to_i32()
+    if b < 8 { vec3(0.0, 0.0, w) } else if b < 12 { vec3(w, 0.0, 0.0) } else if b > 15 && b < 20 { vec3(0.0, w, 0.0) } else { vec3(0.0) } }
+fn figure_of(p: vec3, j: vec4u, w: vec4, heavy: f32, strong: f32) -> vec3 { let m = limb_of(j.x, w.x) + limb_of(j.y, w.y) + limb_of(j.z, w.z) + limb_of(j.w, w.w)
+    figured(p, m.x, m.y, m.z, heavy, strong) }
 fn pivot_of(p: vec3, comb: vec4) -> vec3 { p + comb.xyz * PIVOT }
 
 // ---------------------------------------------------------------- what a pixel of a man is made of
@@ -112,7 +141,7 @@ pub struct Folk {
     @location(3) pub mat: vec4,       // class, fur, gloss, thin or slot
     @location(4) pub rest: vec3,
     @location(5) pub side: vec3,      // which way it faces at rest
-    @location(6) pub comb: vec4,      // which way hair lies at rest; how far this level of him has come in (below 0: gone out)
+    @location(6) pub comb: vec4,      // which way hair lies at rest, or how far the joint bends that cloth lies on (x); how far this level of him has come in (below 0: gone out)
     @location(7) pub now: vec3,
     @location(8) pub was: vec3,
     @location(9) pub own: vec4,       // seed, pattern, sweat, dirt
@@ -406,6 +435,16 @@ fn printed(ink: vec3, p: vec3, side: vec3, seed: f32, pattern: f32, foot: f32, s
         let vein = ramp(0.012, 0.03, abs(e.x)) 
         let b = if light > 0.16 { mix3(ink * 0.12, vec3(0.30, 0.05, 0.04), step(0.6, k)) } else { mix3(vec3(0.55, 0.50, 0.38), vec3(0.45, 0.20, 0.08), step(0.6, k)) }
         return mix3(ink, b, ramp(0.03 + foot * 20.0, 0.0 - foot * 20.0, leaf) * mix(1.0, vein, seen(0.004, foot)) * 0.9) }
+    if kind > 5.5 && kind < 6.5 { // fine lines down a shirt for the office, or a small check
+        let size = mix(0.0075, 0.0140, luck(seed, 9.0))
+        let down = line_at((fract(u.x / size) - 0.5) * size, size * 0.11, foot)
+        let over = if k > 0.6 { line_at((fract(u.y / size) - 0.5) * size, size * 0.11, foot) } else { 0.0 }
+        let b = if light > 0.25 { vec3(0.10, 0.16, 0.34) } else { vec3(0.55, 0.55, 0.56) }
+        return mix3(ink, b, max(down, over) * 0.62) }
+    if kind > 6.5 { // two colours: sleeves, or a band across the chest
+        let b = if light > 0.20 { mix3(vec3(0.020, 0.030, 0.060), vec3(0.17, 0.045, 0.045), step(0.5, luck(seed, 10.0))) } else { mix3(vec3(0.52, 0.50, 0.46), vec3(0.24, 0.26, 0.29), step(0.5, luck(seed, 10.0))) }
+        if k < 0.5 { return mix3(ink, b, ramp(-0.035 - foot, -0.035 + foot, (abs(p.x) - 0.190) * 0.6304 - (p.y - 1.440) * 0.7763 - (1.44 - p.y) * 0.35) * ramp(1.27, 1.29, p.y + u.z)) }
+        return mix3(ink, b, ramp(0.055 + foot, 0.055 - foot, abs(u.y - 1.285)) * (1.0 - u.z)) }
     // a picture on the chest, worn by washing
     if side.z < 0.1 || u.z > 0.5 { return ink }
     let q = vec2(p.x, p.y - 1.315) * (1.0 / 0.085)
@@ -443,6 +482,8 @@ fn seams(v: Folk, side: vec3, sewn: f32, top: bool, foot: f32) -> vec2 {
             deep = max(deep, max(line_at(x - 0.0165, 0.0011, foot), line_at(x - 0.0140, 0.0005, foot) * 0.4))
             thread = max(thread, line_at(x - 0.0135, 0.0005, foot)) }
         return vec2(deep, thread) }
+    if is_skirt(sewn) { let s = p.z + 0.004
+        return vec2(max(deep, line_at(s, 0.0013, foot) * ramp(0.6, 0.9, abs(side.x))), thread) }
     // trousers: seams outside and inside of each leg, the fly, pockets in front and behind, the waistband
     let out = ramp(0.55, 0.85, abs(side.x)) * ramp(1.0, 0.97, p.y)
     let s = p.z + 0.002
@@ -482,6 +523,7 @@ fn soiled(v: Folk, side: vec3, soft: sampler, grit: texture2d<f32>) -> vec2 { le
     vec2(ramp(0.08, 0.75, much * 1.35 + n * 0.9) * 0.62, ramp(0.32, 0.78, much * 0.85 + n * 1.25)) }
 /// Laid over a colour.
 fn dirty(ink: vec3, mud: vec2) -> vec3 { mix3(mix3(ink, vec3(0.215, 0.155, 0.098), mud.x), vec3(0.062, 0.042, 0.026), mud.y * 0.88) }
+fn is_skirt(sewn: f32) -> bool { sewn > 0.625 && sewn < 0.665 }
 /// How cloth lies at a place: its direction at rest with all folds, and how high it stands there, 0 in a valley .. 1.
 @copy
 struct Fold { pub n: vec3, pub high: f32 }
@@ -506,6 +548,12 @@ fn folded(v: Folk, side: vec3, top: bool, sewn: f32, foot: f32, soft: sampler, c
     else { u = vec2(atan2((x - 0.104) * out, p.z + 0.004) * 0.159155, p.y * 1.7)
         press = 0.13 + 0.85 * ramp(0.30, 0.10, p.y) + 0.75 * ramp(0.13, 0.03, abs(p.y - 0.50)) * ramp(0.6, -0.4, side.z) + 0.60 * ramp(0.10, 0.03, abs(p.y - 0.90)) * ramp(0.16, 0.08, x)
         hang = 0.35 * ramp(0.30, 0.45, p.y) }
+    // a skirt hangs from the waist in folds all round
+    if is_skirt(sewn) { u = vec2(atan2(p.x, p.z) * 0.318310, p.y * 0.5)
+        press = 0.06
+        hang = 0.55 * ramp(1.00, 0.80, p.y) }
+    // where a joint bends, cloth is pushed together (the turns of two bones that differ leave their mix short)
+    press = press + 0.95 * v.comb.x
     // hats sit tight
     if p.y > 1.57 { press = 0.0
         hang = 0.0 }
@@ -535,7 +583,7 @@ fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: 
     let mut metal = 0.0
     let blot = cloud(grit, soft, v.rest * 26.0 + vec3(v.own.x * 31.0)).x
     if class == 3.0 || class == 4.0 {
-        if slot == 2.0 && sewn < 0.75 && v.rest.y > 0.80 && v.rest.y < 1.53 { ink = printed(ink, v.rest, side, v.own.x, v.own.y, foot, soft, grit) }
+        if slot == 2.0 && sewn < 0.75 && v.rest.y < 1.53 { ink = printed(ink, v.rest, side, v.own.x, v.own.y, foot, soft, grit) }
         // small wrinkles between the big folds
         let lie = folded(v, side, top, sewn, foot, soft, creases)
         let w2 = bumps(grit, soft, v.rest * vec3(105.0, 80.0, 105.0) + vec3(v.own.x * 17.0))
@@ -565,8 +613,18 @@ fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: 
             let thigh = ramp(0.20, 0.0, abs(v.rest.y - 0.74)) * ramp(-0.2, 0.8, side.z) + 0.7 * ramp(0.10, 0.0, abs(v.rest.y - 0.50)) * ramp(0.2, 0.9, side.z) + 0.5 * ramp(0.12, 0.0, abs(v.rest.y - 0.90)) * ramp(0.0, -0.8, side.z)
             let worn = sat(thigh * (0.30 + 0.45 * luck(v.own.x, 12.0)) + ramp(0.84, 1.0, v.ink.w) * 0.22 + (blot - 0.5) * 0.30 + (w2.x - 0.5) * 0.15 + (lie.high - 0.55) * 0.55 + wear * 0.3)
             ink = mix3(ink, ink * 1.75 + vec3(0.040, 0.050, 0.060), worn)
+            // and the thread it is woven from is thick and thin
+            let yarn = cloud(grit, soft, vec3(atan2((abs(v.rest.x) - 0.104), v.rest.z) * 9.0 + v.rest.x * 40.0, v.rest.y * 9.0, 7.0)).y - 0.5
+            ink = ink * (1.0 + yarn * 0.34 * seen(0.010, foot))
             fuzz = 0.6 }
-        if sewn > 0.45 && sewn < 0.55 { fuzz = 1.7 } }
+        if sewn > 0.45 && sewn < 0.55 { fuzz = 1.7 }
+        // sweat comes through under the arms, on the chest and down the back
+        if slot == 2.0 && v.own.z > 0.25 && v.rest.y > 0.90 { let p = v.rest
+            let pit = ramp(0.125, 0.02, sqrt(sq(abs(p.x) - 0.185) + sq(p.y - 1.325)))
+            let back = ramp(0.11, 0.0, abs(p.x) * 1.1) * ramp(1.02, 1.20, p.y) * ramp(1.44, 1.38, p.y) * (if side.z < 0.0 { 1.0 } else { 0.7 })
+            let wet = ramp(0.32, 0.60, (max(pit, back * 0.9) + (blot - 0.5) * 0.5) * ramp(0.25, 0.85, v.own.z))
+            ink = ink * (1.0 - 0.42 * wet)
+            rough = rough - 0.16 * wet } }
     if slot == 4.0 && v.rest.y < 0.16 && seen(0.004, foot) > 0.0 { let q = shod(v.rest, foot)
         ink = ink * (1.0 - 0.60 * q.x) + vec3(0.10, 0.095, 0.085) * q.y
         s.open = s.open * (1.0 - 0.4 * q.x) }
@@ -605,7 +663,7 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
     // shells of hair stand off the mass and bend the way it lies
     let long = v.mat.z * 0.020 * v.b.x
     let q = if head && !hairy { grimace(v.p, v.comb, v.b.z, v.b.w) } else if shell > 0.0 { v.p + unfold(v.n) * (long * shell) + v.comb.xyz * (long * shell * shell * 0.9) } else { v.p }
-    let p = if head { own_face(q, v.a.w) } else { q }
+    let p = if head { own_face(q, v.a.w) } else { figure_of(q, v.j, v.w, v.b.z, v.b.w) }
     let s = posed(bones, (v.a.x + 0.5).trunc_i32(), v.j, v.w, p, if head { p } else { pivot_of(v.p, v.comb) }, abs(v.a.z))
     let mut ink = lin(v.ink.xyz)
     let hair = unpack(v.d.y)
@@ -613,7 +671,7 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
     else if hairy { ink = ink * hair }
     else if class >= 3.0 && class <= 6.0 {
         if slot == 2.0 { ink = ink * unpack(v.d.z) } else if slot == 3.0 { ink = ink * unpack(v.d.w) } else if slot == 4.0 { ink = ink * unpack(v.c.x) } else if slot == 5.0 { ink = ink * unpack(v.c.y) } }
-    Folk { clip: f.view * vec4(s.at, 1.0), at: s.at, turn: s.turn, ink: vec4(ink, v.ink.w), mat: vec4(class, v.mat.yzw), rest: v.p, side: unfold(v.n), comb: vec4(if hairy { v.comb.xyz } else { vec3(0.0) }, if shell > 0.0 { 0.0 } else { v.a.y }),
+    Folk { clip: f.view * vec4(s.at, 1.0), at: s.at, turn: s.turn, ink: vec4(ink, v.ink.w), mat: vec4(class, v.mat.yzw), rest: v.p, side: unfold(v.n), comb: vec4(if hairy { v.comb.xyz } else { vec3(s.bend, 0.0, 0.0) }, if shell > 0.0 { 0.0 } else { v.a.y }),
         now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: vec4(floor(v.a.w * 1024.0) * 0.0009765625, floor(v.b.x * 256.0) * 0.00390625, v.b.y, v.c.z), hair: vec4(hair, v.c.w) }
 }
 @gpu(vertex)
@@ -668,8 +726,8 @@ pub fn shadow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unifo
 /// The same for people, who are carried in their own way.
 @gpu(vertex)
 pub fn person_shadow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 2) bones: texture2d<f32>) -> @builtin(position) vec4 {
-    let p = if v.a.z < 0.0 { own_face(v.p, v.a.w) } else { v.p }
-    let c = if v.a.z < 0.0 { p } else { pivot_of(p, v.comb) }
+    let p = if v.a.z < 0.0 { own_face(v.p, v.a.w) } else { figure_of(v.p, v.j, v.w, v.b.z, v.b.w) }
+    let c = if v.a.z < 0.0 { p } else { pivot_of(v.p, v.comb) }
     on_tile(f, (k.a.x + 0.5).trunc_i32(), posed_here(bones, (v.a.x + 0.5).trunc_i32(), v.j, v.w, p, c, abs(v.a.z))) }
 @gpu(fragment)
 pub fn dark() -> @location(0) vec4 { vec4(0.0) }

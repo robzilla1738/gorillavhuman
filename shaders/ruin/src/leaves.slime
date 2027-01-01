@@ -24,7 +24,7 @@ pub fn cut(kind: vec4, uv: vec2, at: vec3, time: f32) -> vec3 {
         let q = vec2(x, (y - (if k == 0.0 { 0.34 } else { 0.24 })) * 2.0)
         let r = sqrt(dot(q, q))
         let a = abs(atan2(q.x, q.y))
-        let edge = if k == 0.0 { 0.26 + max(max(lobe(a, 0.0, 0.72, 1.0), lobe(a, 1.12, 0.62, 0.72)), lobe(a, 2.12, 0.60, 0.42)) }
+        let edge = if k == 0.0 { 0.36 + max(max(lobe(a, 0.0, 0.80, 0.92), lobe(a, 1.12, 0.70, 0.62)), lobe(a, 2.12, 0.70, 0.36)) }
             else { let t = a * 0.318309886
                 // a heart: a long point, full shoulders, a notch where the stalk sits
                 (0.42 + 0.34 * sin(min(t * 3.6, 2.2))) * (1.0 - 0.55 * ramp(0.86, 1.0, t)) + 1.06 * sq(sq(1.0 - t)) * (1.0 - 0.3 * t) }

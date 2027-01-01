@@ -34,7 +34,7 @@ fn tower(mut s: Shape) {
             board(mut s, vec3(-1.35 + 0.45 * i.to_f32(), deck + 1.02, 1.47), vec3(-1.35 + 0.45 * i.to_f32(), deck - 0.1, 1.47), vec3(0.0, 0.0, 1.0), 0.15, 0.025, vec2(0.05, 0.15), 0.0, g(i + side * 11), 8u32 + i.to_u32(), 1.0) }
         // the roof: four sheets of tin that meet in a point
         for i in 0..2 { let x = if i == 0 { -0.95 } else { 0.95 }
-            tin(mut s, vec3(x * 0.15, deck + 3.55, 0.12), vec3(x, deck + 2.25 - 0.1 * hash2(i, side, 13u32), 1.95), vec3(1.0, 0.0, 0.0), 1.75, 0.10, glaze(0x8e958fu32, Z_TIN, 0).furred(0.6).glossy(0.25).sheer(hash2(i, side, 14u32)), 15u32 + (i + side * 2).to_u32()) }
+            tin(mut s, vec3(x * 0.15, deck + 3.55, 0.12), vec3(x, deck + 2.25 - 0.1 * hash2(i, side, 13u32), 1.95), vec3(1.0, 0.0, 0.0), 1.75, 0.10, glaze(0x8e958fu32, Z_TIN, 0).furred(0.6).glossy(0.25).sheer(hash2(i, side, 14u32)), 15u32 + (i + side * 2).to_u32(), 3) }
         s.place(k, vec3(0.0), q, 1.0) }
     for i in 0..18 { let z = -1.48 + 0.174 * i.to_f32()
         if i == 6 || i == 7 || i == 13 { continue }

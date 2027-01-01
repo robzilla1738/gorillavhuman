@@ -125,7 +125,7 @@ fn wood_relief(uv: vec2) -> vec4 {
     let split = ramp(0.085, 0.0, abs(fract(row) - 0.5) / max(gape, 0.05)) * step_(0.02, gape)
     let fine = ramp(0.35, 0.62, hills(uv, vec2(9.0, 120.0), 39.0))
     let knot = exp2(0.0 - sq(kn.x * 15.0)) * eye
-    let h = 0.52 + soft_ * 0.20 + fibre * 0.16 + coarse * 0.10 - split * 0.55 - fine * 0.16 + knot * 0.12
+    let h = 0.52 + soft_ * 0.12 + fibre * 0.20 + coarse * 0.14 - split * 0.55 - fine * 0.16 + knot * 0.12
     // paint lasts in long scales, first lost along the grooves
     let scale = points(uv + vec2(0.0, wave * 0.01), vec2(16.0, 34.0), 40.0)
     let keep = 0.5 + range(uv, vec2(3.0, 8.0), 5, 41.0) * 0.85 + (scale.z - 0.5) * 0.14 + fibre * 0.12 + coarse * 0.10 - split * 0.4 - fine * 0.12 - ramp(0.10, 0.0, scale.y) * 0.16

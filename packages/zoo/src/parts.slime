@@ -99,7 +99,7 @@ pub const W_GORILLAS: vec4 = vec4(0.0, 200.0, 512.0, 122.0)
 pub const W_EXIT: vec4 = vec4(512.0, 200.0, 512.0, 122.0)
 pub const W_NOTICE: vec4 = vec4(0.0, 330.0, 600.0, 400.0)
 pub const W_MAP: vec4 = vec4(610.0, 330.0, 410.0, 290.0)
-pub const W_BANANAS: vec4 = vec4(610.0, 630.0, 300.0, 100.0)
+pub const W_BANANAS: vec4 = vec4(610.0, 644.0, 300.0, 72.0)
 pub const W_LITTER: vec4 = vec4(610.0, 740.0, 200.0, 80.0)
 pub const W_HOUSE: vec4 = vec4(0.0, 740.0, 600.0, 120.0)
 pub const W_OPEN: vec4 = vec4(0.0, 870.0, 300.0, 90.0)
@@ -126,8 +126,8 @@ pub fn lettered(mut s: Shape, at: vec3, face: vec3, up: vec3, size: vec2, thick:
         s.quad(c, c + 1, c + 2, c + 3) }
     s.place(m, at, q, 1.0)
     grain_along(mut s, m, qrot(q, vec3(1.0, 0.0, 0.0))) }
-/// A sheet of corrugated tin from `a` to `b` along its waves, `wide` across toward `side`, which hangs through by `sag` in the middle.
-pub fn tin(mut s: Shape, a: vec3, b: vec3, side: vec3, wide: f32, sag: f32, g: Glaze, seed: u32) {
+/// A sheet of corrugated tin from `a` to `b` along its waves, `wide` across toward `side`, which hangs through by `sag` in the middle. `fine`: in how many steps a wave is made, 6 for what is looked at closely.
+pub fn tin(mut s: Shape, a: vec3, b: vec3, side: vec3, wide: f32, sag: f32, g: Glaze, seed: u32, fine: i32) {
     let m = s.mark()
     let t = dir3(b - a)
     let x = dir3(side - t * dot3(side, t))
@@ -137,7 +137,7 @@ pub fn tin(mut s: Shape, a: vec3, b: vec3, side: vec3, wide: f32, sag: f32, g: G
     let form = |u: f32, v: f32| { let k = v * (1.0 - v) * 4.0
         let rag = (noise2(u * 9.0, v * 2.0, seed) - 0.5) * 0.05 * (1.0 - k)
         a + (b - a) * v + x * (wide * u) + up * (0.016 * sine(u * waves.to_f32() * TAU) - sag * k * (0.7 + 0.6 * noise2(u * 2.0 + 3.0, v * 2.0, seed + 1u32)) + curl * 0.12 * u * v * v + (noise2(u * 4.0, v * 5.0, seed + 2u32) - 0.5) * 0.03) + t * rag }
-    s.sheet(waves * 6, 6, form, 0.004, g, g, 1)
+    s.sheet(waves * fine, fine, form, 0.004, g, g, 1)
     grain_along(mut s, m, b - a) }
 /// A bulb in its socket, at `at`, facing `n`.
 pub fn bulb(mut s: Shape, at: vec3, n: vec3, r: f32, own: f32, alive: f32) {

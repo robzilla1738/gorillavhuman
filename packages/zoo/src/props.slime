@@ -105,7 +105,7 @@ pub fn lamp(mut s: Shape) {
 /// A steel drum, once green, with a dent or two already.
 pub fn barrel(mut s: Shape) {
     let m = s.mark()
-    let g = iron(0x3f6a48u32, 0.52, 0.30, 0.45)
+    let g = iron(0x325a3cu32, 0.56, 0.30, 0.45)
     let r = 0.288
     let mut p: Vec<vec2> = Vec.new()
     for v in [vec2(r, 0.02), vec2(0.298, 0.008), vec2(0.298, 0.030), vec2(r, 0.036), vec2(r, 0.16), vec2(r, 0.272), vec2(0.298, 0.286), vec2(0.298, 0.302), vec2(r, 0.316), vec2(r, 0.44), vec2(r, 0.566), vec2(0.298, 0.580), vec2(0.298, 0.596), vec2(r, 0.610), vec2(r, 0.73), vec2(r, 0.846), vec2(0.298, 0.852), vec2(0.298, 0.876), vec2(0.280, 0.880), vec2(0.276, 0.845)] { p.push(v) }
@@ -129,7 +129,7 @@ pub fn crate_(mut s: Shape) {
     let h = 0.42
     box_(mut s, vec3(0.0), vec3(h - 0.042), no_turn(), glaze(0u32, Z_HOLE, 0), 1.0)
     for f in 0..6 { let m = s.mark()
-        let g = |i: i32| wood(if hash2(i, f, 2u32) > 0.5 { 0xa08a6au32 } else { 0x94805fu32 }, 0.28, hash2(i, f, 3u32))
+        let g = |i: i32| wood(if hash2(i, f, 2u32) > 0.5 { 0xa8926eu32 } else { 0x9a8664u32 }, 0.28, hash2(i, f, 3u32))
         // five boards, then a frame over them
         for i in 0..5 { let y = -0.312 + 0.156 * i.to_f32()
             if f == 2 && i == 3 { board(mut s, vec3(-0.38, y, h - 0.030), vec3(0.08, y - 0.02, h - 0.030), vec3(0.0, 0.0, 1.0), 0.146, 0.018, vec2(0.0, 0.16), 0.0, g(i), 30u32, 0.85)
@@ -141,7 +141,7 @@ pub fn crate_(mut s: Shape) {
             for j in [-1.0, 1.0] { s.stud(vec3(k * 0.385, j * 0.368, h - 0.001), vec3(0.0, 0.0, 1.0), 0.007, 0.004, iron(0x282420u32, 0.0, 0.0, 0.2), 5) } }
         if f == 1 || f == 3 { let d = 0.30
             board(mut s, vec3(0.0 - d, 0.0 - d, e - 0.001), vec3(d, d, e - 0.001), vec3(0.0, 0.0, 1.0), 0.082, 0.018, vec2(0.0, 0.0), 0.0, g(15), 34u32, 1.0) }
-        if f == 0 || f == 2 { lettered(mut s, vec3(0.0, -0.02, h - 0.0195), vec3(0.0, 0.0, 1.0), vec3(0.04, 1.0, 0.0), vec2(0.60, 0.20), 0.003, W_BANANAS, glaze(0x9a835fu32, Z_SIGN, 0).furred(0.1).glossy(0.62).sheer(0.5), 2, 0.0, 1u32) }
+        if f == 0 || f == 2 { lettered(mut s, vec3(0.0, 0.0, h - 0.0195), vec3(0.0, 0.0, 1.0), vec3(0.02, 1.0, 0.0), vec2(0.64, 0.154), 0.003, W_BANANAS, glaze(0x9a835fu32, Z_SIGN, 0).furred(0.1).glossy(0.62).sheer(0.5), 2, 0.0, 1u32) }
         let q = match f { 0 => no_turn(), 1 => turn(vec3(0.0, 1.0, 0.0), PI * 0.5), 2 => turn(vec3(0.0, 1.0, 0.0), PI), 3 => turn(vec3(0.0, 1.0, 0.0), PI * -0.5), 4 => turn(vec3(1.0, 0.0, 0.0), PI * -0.5), _ => turn(vec3(1.0, 0.0, 0.0), PI * 0.5) }
         s.place(m, vec3(0.0), q, 1.0) } }
 pub fn boulder(mut s: Shape) {

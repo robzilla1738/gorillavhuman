@@ -90,6 +90,12 @@ as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096
 - **Specks** are never sent one by one: an instance is a burst of 96, and the card works out where each is from the time that has gone by. Pollen needs no stream at all.
 - Together clouds cover the picture at most 1.5, 2.5, 4 or 6 times over, by quality; the farthest are left out first.
 
+## How loud things are to each other
+
+The crowd, the wood and the music are the bed, and the bed makes way: `world_tick` and `tune` in `packages/speaker/src/lib.slime` turn it down while he roars, for an instant at each heavy blow, and the more the
+hotter the fight is. Measured over a minute of a real fight: a strong hit stands 9 dB out of the quarter second before it, with its weight below 120 Hz and a click above 2 kHz; a full roar 8 to 10 dB out of
+the second and a half before it and about 15 dB over the bed. The middle of a fight lies near -17 LUFS, its quiet tenth near -23. Whoever adds a sound should keep those distances, rather than turn things up.
+
 ## Budgets (a middling laptop, 1080p, 60 frames)
 
 - Triangles in a frame, shadow maps and all: under 2.2 million at quality 3, 1.3 million at quality 2; draws under 300. No shader over 25 KB. Gorilla 40 000 and its shells. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.

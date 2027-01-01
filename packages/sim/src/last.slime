@@ -1,0 +1,79 @@
+//! The end of it: the very last man, who looks round, finds himself alone and thinks better of it, and how all of them lie when the gorilla has won.
+use kit.*
+use bones.*
+use stage.*
+use crate.state.*
+use crate.touch.*
+use crate.doll.*
+use crate.rules.*
+
+// how far the last one has come with himself
+pub const L_NOBODY: i32 = 0
+pub const L_LOOKS: i32 = 1         // where are the others?
+pub const L_HANDS: i32 = 2         // hands up, and slowly backward
+pub const L_FAINTS: i32 = 3
+
+/// Man `k` is all that is left of them. False as long as he is still about something else.
+pub fn last_man(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> bool {
+    if g.man[k].form != F_LED || s.man[k].doing == S_RISE || g.man[k].seat >= 0 { return false }
+    let to = g.king.pos - g.man[k].pos
+    let l = len2(to)
+    let was = g.rule.last
+    g.rule.last_t += dt
+    match was {
+        L_NOBODY => { g.rule.last = L_LOOKS
+            g.man[k].fear = 0.3
+            g.man[k].tough = 0.3
+            if s.man[k].doing == S_ATTACK { set_doing(mut g, mut s, k, S_STAND) } },
+        L_LOOKS => { if g.rule.last_t > 2.4 || l < 3.5 { g.rule.last = L_HANDS
+                cry(mut g, mut s, k, 1.0, 1.0) } },
+        L_HANDS => { g.man[k].fear = 1.3
+            // it comes near, or it roars at him, or he cannot bear it any longer
+            let roared = g.king.act == G_ROAR && g.king.since > 0.4 && l < 20.0
+            if (g.rule.last_t > 0.7 && l < 3.4 && g.king.act != G_SWIPE && g.king.act != G_SLAM && g.king.act != G_GRAB) || roared || g.rule.last_t > 15.0 { g.rule.last = L_FAINTS
+                loosen(mut g, s, k)
+                let n = to * (1.0 / max(l, 0.1))
+                for p in [Q_CHEST, Q_HEAD] { g.body[k * PARTS + p].v = vec3(n.x * -0.9, 0.0, n.y * -0.9) }
+                let at = g.body[k * PARTS + Q_CHEST].x
+                let way = vec3(0.0 - n.x, 0.0, 0.0 - n.y)
+                s.tell(E_FOILED, at, way, 1.0, W_LAST)
+                hurt(mut g, mut s, k, 9.0, at, way, 0.1, C_FALL) } },
+        _ => {},
+    }
+    if g.rule.last != was { g.rule.last_t = 0.0 }
+    true }
+/// Where he would like to go, which is not toward it.
+pub fn last_way(g: Sim, k: usize) -> vec2 { let d = g.man[k].pos - g.king.pos
+    let l = max(len2(d), 0.1)
+    if g.rule.last != L_HANDS || l > 12.0 || len2(g.man[k].pos) > MEADOW - 6.0 { return vec2(0.0) }
+    d * ((if l < 6.0 { 1.9 } else { 1.0 }) / l) }
+/// What he looks at, and how he holds himself (`fear` of `ManWant`).
+pub fn last_look(g: Sim, k: usize, ape: vec3) -> vec4 {
+    if g.rule.last != L_LOOKS { return vec4(ape.x, ape.y, ape.z, if g.rule.last == L_HANDS { -2.0 } else { 1.0 }) }
+    let t = g.rule.last_t
+    // over one shoulder, over the other, and back to the gorilla
+    let a = g.man[k].yaw + (if t < 0.25 { 0.0 } else if t < 1.0 { 1.4 } else if t < 1.8 { -1.4 } else { 0.0 })
+    let e = from_heading(a) * 6.0
+    vec4(g.man[k].pos.x + e.x, ape.y - 0.4, g.man[k].pos.y + e.y, 0.2) }
+
+/// All who lie about are laid round the gorilla, as thick as they can lie, the nearest two deep. Only for a moment when the picture jumps to another place.
+pub fn heap_up(mut g: Sim, mut s: Stage) {
+    let mut n = 0
+    for k in 0usize..MEN { if !g.man[k].gone || g.man[k].form == F_LED { continue }
+        let b = k * PARTS
+        let m = middle(g, k)
+        // from the inside outward; the first ones come back once more as a second layer
+        let layer = if n >= 46 { 1 } else { 0 }
+        let i = (if layer == 1 { n - 46 } else { n }).to_f32()
+        let r = sqrt(sq(1.9 + 0.45 * layer.to_f32()) + i * 0.33)
+        let spot = g.king.pos + from_heading(i * 2.399963 + layer.to_f32() * 0.9) * r
+        n += 1
+        let by = vec3(spot.x - m.x, lie(g, spot.x, spot.y).x - lie(g, m.x, m.z).x + layer.to_f32() * 0.34, spot.y - m.z)
+        for p in b..b + PARTS { g.body[p].x = g.body[p].x + by }
+        g.man[k].pos = spot
+        g.man[k].away = r
+        g.man[k].lo = g.man[k].lo + by
+        g.man[k].hi = g.man[k].hi + by
+        if layer == 1 { loosen(mut g, s, k) }
+        show_doll(g, mut s, k) }
+}

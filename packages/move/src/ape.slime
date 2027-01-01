@@ -443,7 +443,11 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     let on_chest = sat(p.limb(k, L_CHEST))
     let over = a.at + vec3(0.0, a.up, 0.0) + qrot(facing, spot)
     let away = blend3(over, carried(A_CHEST, spot, t, at), on_chest)
-    let goal = blend3(planted, away, free)
+    // a hand that passes its shoulder goes round it in front, else the elbow would snap from one side to the other
+    let straight = blend3(planted, away, free)
+    let off = straight - top
+    let near = (0.50 - sqrt(dot3(off, off))) * (1.0 - on_chest)
+    let goal = if near > 0.0 { straight + qrot(facing, vec3(side * 0.35, -0.25, 1.0)) * near } else { straight }
     let axes = qmix(facing, t[A_CHEST.to_usize()], 0.5 * free)
     let b = a_rest(wrist) - a_rest(elbow)
     let u = a_rest(elbow) - a_rest(shoulder)

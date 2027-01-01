@@ -127,7 +127,7 @@ pub fn man_move(mut w: ManWalk, a: ManWant, real_dt: f32, mut local: [vec4; 24])
 
     // ---- steps
     steps(mut w, a, p, front, left, rate, share, legs, fresh, dt)
-    w.lean.x += (clamp(dot3(push, front) * 0.016, -0.30, 0.30) + 0.046 * w.pace * w.moving * sign_of(dot3(w.vel, front)) * sat(1.0 - side) - w.lean.x) * chase(9.0, dt)
+    w.lean.x += (clamp(dot3(push, front) * 0.016, -0.30, 0.30) + (0.046 + 0.018 * who.a) * w.pace * w.moving * sign_of(dot3(w.vel, front)) * sat(1.0 - side) - w.lean.x) * chase(9.0, dt)
     w.lean.y += (clamp(w.spin * w.pace * -0.030 + dot3(push, left) * -0.010, -0.35, 0.35) - w.lean.y) * chase(9.0, dt)
     w.yaw = a.yaw
     w.at = a.at

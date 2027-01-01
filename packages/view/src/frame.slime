@@ -12,9 +12,9 @@ pub const FAR: f32 = 1400.0
 /// Where the picture is taken from.
 @copy
 pub struct Eye { pub at: vec3, pub yaw: f32, pub pitch: f32, pub roll: f32, pub fov: f32, pub focus: f32, pub blur: f32 }   // yaw 0 looks along +z; fov is the height of the view in radians
-/// Things the game adds to the picture's mood.
+/// Things the game adds to the picture's mood. `hero`: 1 while the picture is of him alone, near and from before: the roar, the last one, the end.
 @copy
-pub struct Mood { pub rage: f32, pub slow: f32, pub hurt: f32, pub flash: f32 }
+pub struct Mood { pub rage: f32, pub slow: f32, pub hurt: f32, pub flash: f32, pub hero: f32 }
 
 pub struct Lights {
     pub sun: vec3, pub low: f32,            // direction to it; how high it stands as far as colour goes, as a sine

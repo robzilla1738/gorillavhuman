@@ -78,7 +78,7 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     let tune0 = v.tune
     v.tune += (tune - v.tune) * (1.0 - exp(0.0 - t / 0.03))
     for i in 0usize..128usize { let u = i.to_f32() * 0.0078125
-        let g = (from + (v.level - from) * u) * 1.05
+        let g = (from + (v.level - from) * u) * 0.92
         let h = tune0 + (v.tune - tune0) * u
         v.dark[0] += (v.tape.l_now[i] - v.dark[0]) * w
         v.dark[1] += (v.dark[0] - v.dark[1]) * w

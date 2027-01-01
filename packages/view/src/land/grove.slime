@@ -328,10 +328,12 @@ fn cosine_of(q: vec4) -> f32 { 1.0 - 2.0 * (q.y * q.y + q.z * q.z) }
 fn sine_of(q: vec4) -> f32 { 2.0 * (q.x * q.z - q.w * q.y) }
 fn shadows(mut g: Grove, mut h: Heap, f: Frame, w: Lights, pass: i32, good: f32) {
     let wide_ = pass == 2
-    for k in 0..2 { let first = h.count
-        for i in 0..g.solids { let p = g.solid[i.to_usize()]
-            if p.own < 10.0 && i % 2 == k && casts(f, w, pass, p.at + vec3(0.0, 9.0 * p.size, 0.0), 10.5 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.0) } }
-        g.note(h, pass, PIPE_SHADOW_LEAF, MESH_GIANT_FAR + k * 2 + (if pass == 1 || wide_ { 1 } else { 0 }), first)
+    for k in 0..2 {
+        // the trunk that throws the shadow is the one that is seen: a coarser one stands out of it here and there and would draw black plates on it
+        for lod in 0..2 { let first = h.count
+            for i in 0..g.solids { let p = g.solid[i.to_usize()]
+                if p.own < 10.0 && i % 2 == k && (if away(f, p.at) < 50.0 * good { 0 } else { 1 }) == lod && casts(f, w, pass, p.at + vec3(0.0, 9.0 * p.size, 0.0), 10.5 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.0) } }
+            g.note(h, pass, PIPE_SHADOW_LEAF, MESH_GIANT_FAR + k * 2 + lod, first) }
         let rocks = h.count
         for i in 0..g.solids { let p = g.solid[i.to_usize()]
             if p.own >= 60.0 && p.own < 70.0 && i % 2 == k && casts_once(f, w, pass, p.at, 1.8 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.0) } }

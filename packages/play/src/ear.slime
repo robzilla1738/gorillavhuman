@@ -47,7 +47,10 @@ pub fn ear_news(mut e: Ear, mut l: Link, n: News) {
         l.h(LETTER)
         e.state = 2
         e.said_loud = -1.0 }
-    if n.kind == NEWS_STATE { e.runs = l.word(n, 0) == name_hash("running") }
+    if n.kind == NEWS_STATE { let runs = l.word(n, 0) == name_hash("running")
+        // whoever was there before is told about once more
+        if runs && !e.runs { for k in 0usize..MEN { e.doing[k] = -1 } }
+        e.runs = runs }
     if n.kind == NEWS_HIDDEN { e.hidden = l.number(n, 0) > 0.5
         if e.state > 0 { l.call(CONTEXT, if e.hidden { N_SUSPEND } else { N_RESUME }, 0) } }
 }
@@ -71,8 +74,6 @@ impl Ear {
         self.put(kind.to_f32()) }
     /// Sends what was written so far, as a copy of its own.
     fn post(mut self, mut l: Link) { if self.n == 0usize { return }
-        if !self.runs { self.n = 0usize
-            return }
         l.make(N_FLOAT32_ARRAY, LETTER, 1)
         l.view(V_F32, self.n.to_i32())
         for i in 0usize..self.n { l.put(self.page[i].to_bits()) }
@@ -88,7 +89,8 @@ pub fn hear_stage(mut e: Ear, mut l: Link, s: Stage, eye: Eye, screen: i32, dt: 
     if e.look <= 0.0 { e.look = if e.runs { 1.0 } else { 0.15 }
         l.get(CONTEXT, N_STATE, LETTER)
         l.ask(LETTER, NEWS_STATE) }
-    if e.runs && e.loud != e.said_loud { e.said_loud = e.loud
+    if !e.runs { return }
+    if e.loud != e.said_loud { e.said_loud = e.loud
         let loud = e.loud
         e.record(mut l, 103, 1usize)
         e.put(loud) }

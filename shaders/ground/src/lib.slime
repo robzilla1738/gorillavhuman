@@ -139,7 +139,7 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let l = lit(f, m, v.at, eye, sun, sky, soft)
     // crumbled earth does not glare against a low sun, only where it is wet
     let dull = ink * f.sun_ink.xyz * (sat(dot(n, f.sun.xyz)) * 0.318309886 * sun)
-    let mut direct = mix3(dull, l.direct, 0.12 + 0.80 * sq(damp) * (1.0 - w.z))
+    let mut direct = mix3(dull, l.direct, 0.10 + 0.65 * sq(damp) * (1.0 - w.z))
     let mut all = l.soft
     let mut face = n
     if pool > 0.0 { let time = f.eye.w

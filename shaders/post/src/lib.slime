@@ -289,7 +289,7 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let goes = smears(f, v.uv, own, mine.xy) * (1.0 - dust)
     let here = v.uv - m
     let fast = sqrt(dot(m * f.full.xy, m * f.full.xy))
-    let p = past.sample_level(near, here, 0.0).xy
+    let p = past.sample_level(near, here, 0.0)
     // gone over the edge, or the last frame had something nearer there
     let lost = here.x < 0.0 || here.x > 1.0 || here.y < 0.0 || here.y > 1.0 || p.x < z * 0.88 - 0.25 || k.a.x > 0.5
     if lost { let c = from_ycc(mix3(mid, mean, 0.35))
@@ -305,18 +305,22 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let over = abs(out) / half_
     let far = max(over.x, max(over.y, over.z))
     let held = if far > 1.0 { c2 + out * (1.0 / far) } else { ho }
+    // what ran there a moment ago does not run now, or the other way round: that was somebody else, and he may not leave a ghost
+    let ran = p.zw * f.full.xy
+    let runs = goes * f.full.xy
+    let other = ramp(1.2, 3.5, abs(sqrt(dot(ran, ran)) - sqrt(dot(runs, runs)))) * (1.0 - dust)
     // new light counts as much as the frames that were mixed before it, later about a fifteenth; where little of this pixel was drawn in this frame, less
     let age = min(p.y * (if far > 1.0 { clamp(1.4 / far, 0.35, 1.0) } else { 1.0 }), 14.0 / zoom)
     let share = clamp(max(sure, 0.12) / (age + 1.0), 0.02, 1.0)
     let share2 = max(share, max(0.035 + 0.12 * sat(fast * 0.05), dust * 0.85))
-    let c = from_ycc(held + (mid - held) * share2)
-    Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, age + max(sure, 0.12), goes) }
+    let c = from_ycc(mix3(held + (mid - held) * share2, mix3(mid, mean, 0.25), other))
+    Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, age * (1.0 - other) + max(sure, 0.12), goes) }
 }
 
 // ---------------------------------------------------------------- what moves
 /// How much of the movement `m` of a pixel `z` away smears. Eyes follow what the camera does, and it follows him: only what moves on the screen
-/// and in the clearing as well is blurred, by the lesser of the two. Only asked where the picture is going to be smeared at all.
-fn smears(f: Frame, uv: vec2, z: f32, m: vec2) -> vec2 { if f.field.w < 1.5 { return m }
+/// and in the clearing as well is blurred, by the lesser of the two. Two frames of it side by side tell as well where somebody has just gone away.
+fn smears(f: Frame, uv: vec2, z: f32, m: vec2) -> vec2 {
     let p = vec4(f.eye.xyz + eye_dir(f, uv) * z, 1.0)
     let b = f.before * p
     if b.w < 0.05 { return vec2(0.0) }

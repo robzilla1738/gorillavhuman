@@ -117,3 +117,15 @@ pub fn tyre(mut s: Shape, at: vec3, q: vec4, r: f32) {
     let g = glaze(0x2a2a28u32, M_METAL, 0).furred(0.55).glossy(0.93).sheer(0.4)
     s.turned(vec3(0.0, 0.0, -0.10), vec3(0.0, 0.0, 1.0), [vec2(r * 0.56, 0.02), vec2(r * 0.72, -0.01), vec2(r * 0.93, 0.02), vec2(r, 0.055), vec2(r, 0.145), vec2(r * 0.93, 0.18), vec2(r * 0.72, 0.21), vec2(r * 0.56, 0.18), vec2(r * 0.62, 0.15), vec2(r * 0.84, 0.13), vec2(r * 0.84, 0.07), vec2(r * 0.62, 0.05), vec2(r * 0.56, 0.02)], 26, g)
     s.place(m, at, q, 1.0) }
+
+/// The door of the cage, P_DOOR: a frame, bars, and a bolt that held nothing.
+pub fn cage_door(mut s: Shape) { let h = prop_half(P_DOOR)
+    let g = cage_paint(0.33, 0.44)
+    let z = vec3(0.0, 0.0, 1.0)
+    for x in [-h.x + 0.03, h.x - 0.03] { bar(mut s, [vec3(x, -h.y, 0.0), vec3(x, h.y, 0.0)], z, 0.06, 0.05, g, 1) }
+    for y in [-h.y + 0.03, -0.15, h.y - 0.03] { bar(mut s, [vec3(-h.x, y, 0.0), vec3(h.x, y, 0.0)], z, 0.055, 0.045, g, 1) }
+    for i in 1..9 { let x = -h.x + 0.03 + 0.14 * i.to_f32()
+        let b = if i == 3 || i == 6 { 0.05 } else { 0.0 }
+        rod(mut s, [vec3(x, -h.y + 0.03, 0.0), vec3(x + b * 0.4, 0.0, b), vec3(x, h.y - 0.03, 0.0)], 0.0165, g, 6, if b > 0.0 { 6 } else { 1 }) }
+    box_(mut s, vec3(h.x - 0.10, 0.05, 0.035), vec3(0.07, 0.09, 0.022), no_turn(), iron(0x2c302cu32, 0.3, 0.1, 0.7), 1.0)
+    for y in [-0.9, 0.9] { rod(mut s, [vec3(-h.x - 0.005, y - 0.07, 0.0), vec3(-h.x - 0.005, y + 0.07, 0.0)], 0.030, g, 7, 1) } }

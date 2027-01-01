@@ -1,5 +1,6 @@
 //! Blows and everything short: a hundred slots, each playing one layer. Set the brush (`brush`: where and how loud), then lay layers over each other:
-//! `air` shaped hiss, `boom` a falling deep tone, `strike` struck matter that rings in its own ways, `spray` many tiny shocks.
+//! `air` shaped hiss, `boom` a falling deep tone, `strike` struck matter that rings in its own ways, `spray` many tiny shocks, `groan` matter that
+//! gives under a load, sticking and slipping.
 //! A layer's gain is about as loud whatever its pitch and width, so layers can be weighed against each other by their numbers alone.
 use kit.*
 use crate.tone.*
@@ -11,6 +12,7 @@ const AIR: i32 = 1
 const BOOM: i32 = 2
 const STRUCK: i32 = 3
 const SPRAY: i32 = 4
+const GROAN: i32 = 5
 
 // ---------------------------------------------------------------- what things are made of
 // Three numbers for each way a thing rings: pitch, loudness, seconds to die away.
@@ -21,7 +23,7 @@ pub const DRUM: [f32; 30] = [1.0, 1.0, 0.55, 1.42, 0.8, 0.60, 2.09, 0.85, 0.48, 
 pub const TIN: [f32; 30] = [1.0, 0.6, 0.20, 1.37, 0.7, 0.22, 1.91, 0.8, 0.19, 2.44, 0.7, 0.17, 3.33, 0.75, 0.15, 4.12, 0.6, 0.13, 5.6, 0.5, 0.10, 7.2, 0.4, 0.08, 9.6, 0.25, 0.06, 12.8, 0.14, 0.04]
 pub const ROCK: [f32; 21] = [1.0, 1.0, 0.060, 1.62, 0.9, 0.055, 2.37, 0.8, 0.042, 3.41, 0.7, 0.034, 4.90, 0.5, 0.026, 6.73, 0.35, 0.020, 9.1, 0.22, 0.014]
 pub const GLASS: [f32; 24] = [1.0, 0.6, 0.28, 2.32, 0.85, 0.24, 2.36, 0.5, 0.22, 4.25, 0.8, 0.17, 6.63, 0.55, 0.12, 6.71, 0.4, 0.11, 9.38, 0.35, 0.08, 12.3, 0.2, 0.055]
-pub const CHEST: [f32; 18] = [1.0, 1.0, 0.16, 1.53, 0.7, 0.11, 2.31, 0.34, 0.07, 0.24, 0.8, 0.22, 0.43, 0.5, 0.14, 4.1, 0.1, 0.03]
+pub const CHEST: [f32; 18] = [1.0, 1.0, 0.13, 1.47, 0.75, 0.10, 2.31, 0.34, 0.06, 0.27, 0.34, 0.16, 0.56, 0.42, 0.13, 4.1, 0.1, 0.03]
 
 @copy pub struct Layer {
     kind: i32, wait: i32, spot: usize,
@@ -139,6 +141,26 @@ impl Bank {
             self.v[k].y2[i] = 0.0
             self.v[k].b[i] = 0.0
             self.v[k].c[i] = 0.0 } }
+    /// Something made of `what`, whose lowest note is `f`, groans for `long` seconds: it slips `r0` times a second at first and `r1` times at the end.
+    @no_alloc
+    pub fn groan(mut self, t: f32, long: f32, what: [f32], f: f32, r0: f32, r1: f32, gain: f32) {
+        let k = self.slot(GROAN, t, gain)
+        self.v[k].du = 1.0 / (long * 0.3 * RATE)
+        self.v[k].hold = (long * 0.5 * RATE).trunc_i32()
+        self.v[k].r = fade(long * 0.5)
+        self.v[k].f = r0
+        self.v[k].to = r1
+        self.v[k].glide = tick_follow(long * 0.45)
+        self.v[k].left = 0.0
+        let many = min(what.len() / 3usize, 7usize)
+        self.v[k].modes = many.to_i32()
+        for i in 0usize..many { let w = min(f * self.pitch * what[i * 3usize] * PERIOD, 0.45)
+            let r = fade(what[i * 3usize + 2usize] * 0.55)
+            self.v[k].b[i] = 2.0 * r * wave(w + 0.25)
+            self.v[k].c[i] = 0.0 - r * r
+            self.v[k].g[i] = what[i * 3usize + 1usize] * wave(w) * 0.5
+            self.v[k].y1[i] = 0.0
+            self.v[k].y2[i] = 0.0 } }
     /// How many layers sound.
     pub fn busy(self) -> i32 { let mut n = 0
         for i in 0usize..SLOTS { if self.v[i].kind != IDLE { n += 1 } }
@@ -152,11 +174,11 @@ impl Bank {
             if self.v[i].wait >= 64 { self.v[i].wait -= 64
                 continue }
             match self.v[i].kind { AIR => hiss(mut self.v[i], mut self.x, mut self.z), BOOM => drop(mut self.v[i], mut self.x),
-                STRUCK => ring(mut self.v[i], mut self.x), _ => shower(mut self.v[i], mut self.x, mut self.z) }
+                STRUCK => ring(mut self.v[i], mut self.x), GROAN => slip(mut self.v[i], mut self.x, mut self.z), _ => shower(mut self.v[i], mut self.x, mut self.z) }
             let k = self.v[i].spot
             for j in 0usize..TICK { self.spot[k].x[j] += self.x[j] }
             self.v[i].wait = 0
-            if self.v[i].u >= 1.0 && self.v[i].a < 0.0008 { self.v[i].kind = IDLE
+            if self.v[i].u >= 1.0 && (self.v[i].a < 0.0008 || self.v[i].a * self.v[i].gain < 0.0002) { self.v[i].kind = IDLE
                 self.spot[k].layers -= 1
                 if self.spot[k].layers == 0 { place(mut self.spot[k].seat, self.spot[k].x, e, mut bus) } } }
         for k in 0usize..SPOTS { if self.spot[k].layers > 0 { place(mut self.spot[k].seat, self.spot[k].x, e, mut bus) } } }
@@ -176,37 +198,73 @@ fn next_loud(mut v: Layer) -> f32 {
         return 1.0 }
     v.a *= v.r
     v.a }
+/// How loud it is at each sample of this tick.
+@no_alloc
+fn louds(mut v: Layer, from: usize, mut g: [f32; 64]) {
+    // what only dies away goes in a straight line through the tick
+    if v.u >= 1.0 && v.hold <= 0 && from == 0usize { let r2 = v.r * v.r
+        let r4 = r2 * r2
+        let r8 = r4 * r4
+        let r16 = r8 * r8
+        let r32 = r16 * r16
+        let a = v.a
+        let b = a * r32 * r32
+        let d = (b - a) * PART
+        for i in 0usize..TICK { g[i] = a + d * i.to_f32() }
+        v.a = b
+        return }
+    for i in from..TICK { g[i] = next_loud(mut v) } }
 @no_alloc
 fn hiss(mut v: Layer, mut x: [f32; 64], mut z: u32) { let from = lead_in(v, mut x)
     v.f = v.f * exp(log(v.to / v.f) * v.glide)
     let set = knob(v.f, v.q)
     let g = v.gain * evened(v.f, v.q, v.how)
     let mut s = v.s
-    for i in from..TICK { let w = white(mut z)
-        let y = if v.how == LOW { low(mut s, w, set) } else { mid(mut s, w, set) }
-        x[i] = y * g * next_loud(mut v) }
+    let mut e = [0.0f32; 64]
+    louds(mut v, from, mut e)
+    if v.how == LOW { for i in from..TICK { x[i] = low(mut s, white(mut z), set) * g * e[i] } } else { for i in from..TICK { x[i] = mid(mut s, white(mut z), set) * g * e[i] } }
     v.s = s }
 @no_alloc
 fn drop(mut v: Layer, mut x: [f32; 64]) { let from = lead_in(v, mut x)
     let even = v.gain / bend(v.heat)
-    for i in from..TICK { v.f += (v.to - v.f) * v.glide
-        v.p += v.f
-        if v.p > 1.0 { v.p -= 1.0 }
-        x[i] = bend(wave(v.p) * next_loud(mut v) * v.heat) * even } }
+    let mut e = [0.0f32; 64]
+    louds(mut v, from, mut e)
+    let mut f = v.f
+    let mut p = v.p
+    let to = v.to
+    let glide = v.glide
+    let heat = v.heat
+    for i in from..TICK { f += (to - f) * glide
+        p += f
+        if p > 1.0 { p -= 1.0 }
+        x[i] = p }
+    for i in from..TICK { x[i] = bend(wave(x[i]) * e[i] * heat) * even }
+    v.f = f
+    v.p = p }
 @no_alloc
 fn ring(mut v: Layer, mut x: [f32; 64]) { let from = lead_in(v, mut x)
     for i in from..TICK { x[i] = 0.0
         v.a *= v.r }
-    for m in 0usize..v.modes.to_usize() { let mut y1 = v.y1[m]
+    let g = v.gain
+    let mut m = 0usize
+    while m < v.modes.to_usize() { let mut y1 = v.y1[m]
         let mut y2 = v.y2[m]
         let b = v.b[m]
         let c = v.c[m]
-        for i in from..TICK { x[i] += y1 * v.gain
+        for i in from..TICK { x[i] += y1 * g
             let y = b * y1 + c * y2
             y2 = y1
             y1 = y }
-        v.y1[m] = tidy(y1)
-        v.y2[m] = tidy(y2) } }
+        v.y1[m] = y1
+        v.y2[m] = y2
+        // a note that has died away makes room for the last one
+        if abs(y1) + abs(y2) < 0.00003 { let n = (v.modes - 1).to_usize()
+            v.modes -= 1
+            v.y1[m] = v.y1[n]
+            v.y2[m] = v.y2[n]
+            v.b[m] = v.b[n]
+            v.c[m] = v.c[n] } else { m += 1usize } }
+    if v.modes == 0 { v.a = 0.0 } }
 @no_alloc
 fn shower(mut v: Layer, mut x: [f32; 64], mut z: u32) { let from = lead_in(v, mut x)
     for i in from..TICK { v.left -= 1.0
@@ -230,3 +288,25 @@ fn shower(mut v: Layer, mut x: [f32; 64], mut z: u32) { let from = lead_in(v, mu
         x[i] = y }
     for k in 0usize..4usize { v.y1[k] = tidy(v.y1[k])
         v.y2[k] = tidy(v.y2[k]) } }
+@no_alloc
+fn slip(mut v: Layer, mut x: [f32; 64], mut z: u32) { let from = lead_in(v, mut x)
+    v.f += (v.to - v.f) * v.glide
+    // when it slips within this tick, and how hard
+    let mut hit = [0.0f32; 64]
+    for i in from..TICK { v.left -= 1.0
+        x[i] = 0.0
+        let loud = next_loud(mut v)
+        if v.left <= 0.0 { let u = white(mut z)
+            v.left = RATE / max(v.f, 2.0) * (1.0 + 0.45 * u)
+            hit[i] = loud * (0.45 + 0.55 * abs(white(mut z))) * v.gain } }
+    for m in 0usize..v.modes.to_usize() { let mut y1 = v.y1[m]
+        let mut y2 = v.y2[m]
+        let b = v.b[m]
+        let c = v.c[m]
+        let g = v.g[m]
+        for i in from..TICK { let y = b * y1 + c * y2 + hit[i] * g
+            x[i] += y
+            y2 = y1
+            y1 = y }
+        v.y1[m] = tidy(y1)
+        v.y2[m] = tidy(y2) } }

@@ -47,27 +47,27 @@ impl Pose {
         self.v[c + 2usize] = a.z }
     pub fn limb(self, k: i32, c: usize) -> f32 { self.v[C_LIMBS + k.to_usize() * LIMB + c] }
     pub fn limb3(self, k: i32, c: usize) -> vec3 { self.get3(C_LIMBS + k.to_usize() * LIMB + c) }
-    fn hips(mut self, x: f32, y: f32, z: f32) { self.set3(C_HIPS, vec3(x, y, z)) }
+    pub fn hips(mut self, x: f32, y: f32, z: f32) { self.set3(C_HIPS, vec3(x, y, z)) }
     /// How pelvis, waist and chest are turned, each against the one before.
-    fn trunk(mut self, pelvis: vec3, waist: vec3, chest: vec3) { self.set3(C_PELVIS, pelvis)
+    pub fn trunk(mut self, pelvis: vec3, waist: vec3, chest: vec3) { self.set3(C_PELVIS, pelvis)
         self.set3(C_WAIST, waist)
         self.set3(C_CHEST, chest) }
-    fn head(mut self, neck: vec3, head: vec3, gaze: f32) { self.set3(C_NECK, neck)
+    pub fn head(mut self, neck: vec3, head: vec3, gaze: f32) { self.set3(C_NECK, neck)
         self.set3(C_HEAD, head)
         self.v[C_GAZE] = gaze }
-    fn face(mut self, jaw: f32, lip: f32, brow: f32) { self.v[C_JAW] = jaw
+    pub fn face(mut self, jaw: f32, lip: f32, brow: f32) { self.v[C_JAW] = jaw
         self.v[C_LIP] = lip
         self.v[C_BROW] = brow }
-    fn shoulder(mut self, k: i32, up: f32, ahead: f32) { self.v[C_SHRUG + k.to_usize()] = up
+    pub fn shoulder(mut self, k: i32, up: f32, ahead: f32) { self.v[C_SHRUG + k.to_usize()] = up
         self.v[C_REACH + k.to_usize()] = ahead }
-    fn free(mut self, k: i32, free: f32, at: vec3, turned: vec3, fist: f32) { let c = C_LIMBS + k.to_usize() * LIMB
+    pub fn free(mut self, k: i32, free: f32, at: vec3, turned: vec3, fist: f32) { let c = C_LIMBS + k.to_usize() * LIMB
         self.set3(c + L_AT, at)
         self.set3(c + L_TURN, turned)
         self.v[c + L_FREE] = free
         self.v[c + L_FIST] = fist }
-    fn on_chest(mut self, k: i32) { self.v[C_LIMBS + k.to_usize() * LIMB + L_CHEST] = 1.0 }
-    fn out(mut self, k: i32, way: vec3) { self.set3(C_LIMBS + k.to_usize() * LIMB + L_OUT, way) }
-    fn home(mut self, k: i32, x: f32, z: f32) { let c = C_LIMBS + k.to_usize() * LIMB + L_HOME
+    pub fn on_chest(mut self, k: i32) { self.v[C_LIMBS + k.to_usize() * LIMB + L_CHEST] = 1.0 }
+    pub fn out(mut self, k: i32, way: vec3) { self.set3(C_LIMBS + k.to_usize() * LIMB + L_OUT, way) }
+    pub fn home(mut self, k: i32, x: f32, z: f32) { let c = C_LIMBS + k.to_usize() * LIMB + L_HOME
         self.v[c] = x
         self.v[c + 1usize] = z }
     /// Left for right.
@@ -207,7 +207,7 @@ fn sweep(i: i32, a: Aim, mut p: Pose) { for k in 2..4 { p.home(k, if k == 2 { 0.
             p.face(0.2, 0.5, 0.7) },
         _ => {} } }
 /// Both arms alike, as the left one is told.
-fn both(mut p: Pose, free: f32, at: vec3, turned: vec3, fist: f32, out: vec3, up: f32, ahead: f32) { p.free(0, free, at, turned, fist)
+pub fn both(mut p: Pose, free: f32, at: vec3, turned: vec3, fist: f32, out: vec3, up: f32, ahead: f32) { p.free(0, free, at, turned, fist)
     p.free(1, free, vec3(0.0 - at.x, at.y, at.z), vec3(turned.x, 0.0 - turned.y, 0.0 - turned.z), fist)
     p.out(0, out)
     p.out(1, vec3(0.0 - out.x, out.y, out.z))

@@ -11,7 +11,7 @@ use crate.mend.*
 use crate.mask.*
 use crate.head.{unrolled, facing_of, pack_spot}
 
-pub const HAIRS: i32 = 16
+pub const HAIRS: i32 = 18
 const CROP: i32 = 0       // short, brushed forward and up
 const PART: i32 = 1       // parted at the side
 const SLICK: i32 = 2      // combed back from a high forehead
@@ -28,6 +28,9 @@ const WAVES: i32 = 12
 const BUN: i32 = 13       // low behind
 const PIXIE: i32 = 14
 const BEARD: i32 = 15     // worn with any of the others; it goes with the jaw, by how much is told in the fourth number of `mat`: 0.5 not, 1 whole
+
+const BRIM: i32 = 16      // a hat with a brim all round
+const HOOD: i32 = 17      // the hood of a jumper, drawn up
 
 fn e3(x: f32, y: f32, z: f32) -> vec3 { vec3(x * 0.001, y * 0.001, z * 0.001) }
 fn bump(x: f32) -> f32 { let k = max(1.0 - x * x * 0.30, 0.0)
@@ -269,6 +272,21 @@ fn mop(cut: i32) -> Clay { let mut c = clay(0.0030, H_PAIRS)
             cap_of(mut c, wool, 8.0, 14.0)
             c.cut(half(mm(0.0, 34.0, 0.0), vec3(0.0, 1.0, -0.28)))
             c.add(hoop(mm(0.0, 40.0, -6.0), 0.0840, 0.0078, 0.0210).oval(1.0, 1.22, vec3(0.0)).turned(-0.27, 0.0, 0.0).melt(0.004), wool) },
+        16 => { // felt or straw: a tall crown with a dent, a ribbon, a brim as wide as his shoulders are deep
+            cap_of(mut c, wool, 7.0, 34.0)
+            c.cut(half(mm(0.0, 46.0, 0.0), vec3(0.0, 1.0, -0.10)))
+            c.cut(egg(mm(0.0, 158.0, -2.0), e3(17.0, 22.0, 62.0)).melt(0.016))
+            c.add(hoop(mm(0.0, 53.0, -5.0), 0.0830, 0.0062, 0.0125).oval(1.0, 1.24, vec3(0.0)).turned(-0.10, 0.0, 0.0).melt(0.002), wool.inked(0x4a4540u32))
+            c.add(hoop(mm(0.0, 44.0, -5.0), 0.1210, 0.0420, 0.0042).oval(1.0, 1.13, vec3(0.0)).turned(-0.10, 0.0, 0.0).melt(0.006), wool) },
+        17 => { // it falls in one from the crown to the shoulders and leaves the face free
+            let warm = wool.glossy(0.50)
+            cap_of(mut c, warm, 15.0, 16.0)
+            c.add(egg(mm(0.0, 36.0, 22.0), e3(89.0, 90.0, 92.0)).melt(0.03), warm)
+            c.add(egg(mm(0.0, -34.0, -26.0), e3(93.0, 96.0, 92.0)).melt(0.04), warm)
+            c.add(egg(mm(0.0, -112.0, -30.0), e3(104.0, 62.0, 92.0)).melt(0.04), warm)
+            c.add(egg(mm(0.0, 62.0, -104.0), e3(30.0, 34.0, 28.0)).melt(0.05), warm)
+            c.cut(egg(mm(0.0, -18.0, 84.0), e3(69.0, 99.0, 88.0)).melt(0.010))
+            c.cut(half(mm(0.0, -146.0, 0.0), vec3(0.0, 1.0, 0.0)).melt(0.010)) },
         _ => { // with a bill
             cap_of(mut c, wool, 7.0, 15.0)
             c.cut(half(mm(0.0, 41.0, 0.0), vec3(0.0, 1.0, -0.06)))
@@ -322,15 +340,15 @@ fn solid(mut s: Shape, c: Clay, cut: i32, head: Clay) {
     thin_out(mut s, from, if hairy { 0.0021 } else { 0.00060 }, 0.35) }
 
 /// Strips stay strips however few corners they have; a round mass does not.
-pub fn hair_levels(cut: i32) -> [f32; 3] { match cut { 7 | 8 => [0.0026, 0.0080, 0.0], 4 => [0.0045, 0.0095, 0.0], 3 => [0.0070, 0.016, 0.0], 9 | 10 | 13 => [0.0095, 0.018, 0.0], 11 | 12 => [0.0110, 0.027, 0.0], _ => [0.0056, 0.018, 0.0] } }
+pub fn hair_levels(cut: i32) -> [f32; 3] { match cut { 7 | 8 | 16 | 17 => [0.0026, 0.0080, 0.0], 4 => [0.0045, 0.0095, 0.0], 3 => [0.0070, 0.016, 0.0], 9 | 10 | 13 => [0.0078, 0.015, 0.0], 11 | 12 => [0.0090, 0.022, 0.0], _ => [0.0044, 0.0092, 0.0] } }
 pub fn make_hair(cut: i32, mut s: Shape) {
     let bare = first_clay()
     let c = in_the_way()
-    let hat = cut == BEANIE || cut == CAP
+    let hat = cut == BEANIE || cut == CAP || cut == BRIM || cut == HOOD
     let round = cut == CURLS || cut == AFRO
     let net = first_net(bare)
     if hat || round { solid(mut s, mop(cut), cut, bare) }
-    if !round && cut != BEARD { under(mut s, net, cut) }
+    if !round && cut != BEARD && cut != HOOD { under(mut s, net, cut) }
     if cut == BEARD { for i in 0..1100 { let y = 1.0 - (i.to_f32() + 0.5) * 2.0 / 1100.0
             let r = sqrt(max(1.0 - y * y, 0.0))
             let a = i.to_f32() * 2.3999632
@@ -357,6 +375,7 @@ pub fn make_hair(cut: i32, mut s: Shape) {
                 s.corners[o + 5usize] = (s.corners[o + 5usize] & 0xffffffu32) | (byte(0.5) << 24u32)
                 s.corners[o + 6usize] = pack_spot(p.x, p.y - EYES) } }
         return }
+    if cut == HOOD { return }
     // ---- roots spread evenly over the head, each with its lock
     let mass = if round { mop(cut) } else { first_clay() }
     let many = match cut { 0 => 520, 5 => 360, 14 => 440, 10 => 320, 11 | 12 => 250, 3 => 400, 4 => 420, 7 | 8 => 520, _ => 430 }

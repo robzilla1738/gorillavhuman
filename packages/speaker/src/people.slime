@@ -1,5 +1,6 @@
 //! A hundred people. Two dozen throats for those who have something to say just now, and behind them the sound of a crowd: eight who never stop talking,
-//! each heard seven times over from different places and a little out of tune, which makes fifty; and the noise of their feet.
+//! each heard again as six others, who are larger or smaller than he is and say it later, which makes fifty; and the noise of their feet.
+//! Now and then all of them do the same: they gasp, they groan, they go at him with one cry, or they hold their breath (`all`, `hold`).
 use kit.*
 use crate.tone.*
 use crate.place.*
@@ -16,21 +17,43 @@ pub const U_GROAN: i32 = 6
 pub const U_EFFORT: i32 = 7
 pub const U_HELD: i32 = 8
 pub const U_CHEER: i32 = 9
+pub const U_LAUGH: i32 = 10
+pub const U_COUGH: i32 = 11
+pub const U_GASP: i32 = 12
+pub const U_LIFT: i32 = 13      // heave ...
+pub const U_STEP: i32 = 14      // ... ho!
+pub const U_WAR: i32 = 15       // one cry of many
+pub const U_AWE: i32 = 16       // ooh
+pub const U_PITY: i32 = 17      // aww
+pub const U_LEAD: i32 = 18      // one who tells the others what to do
+pub const U_QUIT: i32 = 19      // one who has had enough
+pub const U_ALONE: i32 = 20     // what is said into a silence
+const SAYS: i32 = 21
 @no_alloc
-fn many(what: i32) -> i32 { match what { 0 => 14, 1 => 8, 2 => 8, 3 => 10, 4 => 10, 5 => 7, 6 => 7, 7 => 6, 8 => 6, _ => 6 } }
+fn many(what: i32) -> i32 { match what { 0 => 16, 1 => 14, 2 => 10, 3 => 11, 4 => 11, 5 => 12, 6 => 10, 7 => 7, 8 => 9, 9 => 6, 10 => 4, 11 => 3, 12 => 3, 13 => 2, 14 => 2, 15 => 4, 16 => 4, 17 => 3, 18 => 6, 19 => 7, _ => 7 } }
 /// The words, in the spelling of `throat.phone`.
 @no_alloc
 fn line(what: i32, i: i32) -> str { match what * 16 + i {
-    0 => "g'Et i:m", 1 => "k@m 'O:n", 2 => "gou gou g'ou:", 3 => "tS'A:rdJ", 4 => "r'A::::", 5 => "hj'A:::", 6 => "t'Eik im d'A:un", 7 => "lEts g'ou:", 8 => "'A:l t@g'Ed3", 9 => "n'A:u", 10 => "@t'a::k", 11 => "w'a::::", 12 => "g'Et hIz l'Egz", 13 => "nA:u n'A:u",
-    16 => "h'E:i", 17 => "'ou:v3 h'i:3", 18 => "k@m 'O:n b'Ig gA:i", 19 => "ju w'Ant s@m", 20 => "l'uk @t m'i:", 21 => "h'A h'A h'A", 22 => "'u::", 23 => "hi z j'u:3z",
-    32 => "w'AtS 'A:ut", 33 => "l'uk 'A:ut", 34 => "m'u:v", 35 => "gEt b'a::k", 36 => "hi z k'UmIN", 37 => "ou n'ou:", 38 => "bak 'Up", 39 => "bihA'ind ju",
-    48 => "r'U::n", 49 => "nou nou n'ou:", 50 => "h'E::lp", 51 => "'A::::", 52 => "'a:::::", 53 => "gEt m'i 'A:ut", 54 => "ou mA:i g'A:d", 55 => "h'Elp m'i::", 56 => "'i::A::", 57 => "'a:: 'a:::",
-    64 => "'U:f", 65 => "'A:u", 66 => "h'U:g", 67 => "'O:f", 68 => "w'U:f", 69 => "'E:n", 70 => "h'A:k", 71 => "'a:g", 72 => "h'Om", 73 => "'ou:",
-    80 => "'A::::::::", 81 => "w'ou:::::::", 82 => "n'ou:::::::", 83 => "'a::::::::", 84 => "w'A::o::A:::", 85 => "j'A:::::A:::", 86 => "'i:::A:::::",
-    96 => "m'O::", 97 => "'U::n", 98 => "'O::u", 99 => "mA:i b'a:k", 100 => "'U:: 'U:", 101 => "ou m'A::n", 102 => "h'@::",
-    112 => "h'A:", 113 => "hj'a:", 114 => "h'U:", 115 => "'E:g", 116 => "j'A:", 117 => "h'E:i",
-    128 => "lEt g'ou::", 129 => "put m'i d'A:un", 130 => "nou nou nou n'ou:", 131 => "h'E:lp", 132 => "'A::a::A::", 133 => "gEt Of m'i:",
-    _ => match i { 0 => "j'E:::s", 1 => "hur'E::i", 2 => "w'i: d'Id it", 3 => "w'u::::", 4 => "j'E:::A", _ => "h'A:: h'A:" } } }
+    0 => "g'Et i:m", 1 => "k@m 'O:n", 2 => "gou gou g'ou:", 3 => "tS'A:rdJ", 4 => "r'A::::", 5 => "hj'A:::", 6 => "t'Eik im d'A:un", 7 => "lEts g'ou:", 8 => "'A:l t@g'Ed3", 9 => "n'A:u", 10 => "@t'a::k", 11 => "w'a::::", 12 => "g'Et hIz l'Egz", 13 => "nA:u n'A:u", 14 => "hi k'ant g'Et @s 'O:l", 15 => "fO D@ z'u:::",
+    16 => "h'E:i", 17 => "'ou:v3 h'i:3", 18 => "k@m 'O:n b'Ig gA:i", 19 => "ju w'Ant s@m", 20 => "l'uk @t m'i:", 21 => "h'A h'A h'A", 22 => "'u::", 23 => "hi z j'u:3z", 24 => "m'Ist m'i", 25 => "w'Ant @ b@n'a:n@", 26 => "Iz D'at 'O:l", 27 => "bIg f'U:ri b'Ebi", 28 => "ai kUd d'u DIs Ol d'Ei", 29 => "'ou: s'E:z h'u",
+    32 => "w'AtS 'A:ut", 33 => "l'uk 'A:ut", 34 => "m'u:v", 35 => "gEt b'a::k", 36 => "hi z k'UmIN", 37 => "ou n'ou:", 38 => "bak 'Up", 39 => "bihA'ind ju", 40 => "d'U:k", 41 => "hiz l'uking @t 'U:s",
+    48 => "r'U::n", 49 => "nou nou n'ou:", 50 => "h'E::lp", 51 => "'A::::", 52 => "'a:::::", 53 => "gEt m'i 'A:ut", 54 => "ou mA:i g'A:d", 55 => "h'Elp m'i::", 56 => "'i::A::", 57 => "'a:: 'a:::", 58 => "m'A:mi:::",
+    64 => "'U:f", 65 => "'A:u", 66 => "h'U:g", 67 => "'O:f", 68 => "w'U:f", 69 => "'E:n", 70 => "h'A:k", 71 => "'a:g", 72 => "h'Om", 73 => "'ou:", 74 => "h'U:p",
+    80 => "'A::::::::", 81 => "w'ou:::::::", 82 => "n'ou:::::::", 83 => "'a::::::::", 84 => "w'A::o::A:::", 85 => "j'A:::::A:::", 86 => "'i:::A:::::", 87 => "nAt @g'E::::n", 88 => "'A:i k@n fl'A:::i::", 89 => "m'A:m'A:::::", 90 => "w'i:::::::", 91 => "'A::U::A::U::A::",
+    96 => "m'O::", 97 => "'U::n", 98 => "'O::u", 99 => "mA:i b'a:k", 100 => "'U:: 'U:", 101 => "ou m'A::n", 102 => "h'@::", 103 => "A:im ou k'E:i", 104 => "ai wAnt t@ gou h'ou::m", 105 => "nAt D@ f'E:s",
+    112 => "h'A:", 113 => "hj'a:", 114 => "h'U:", 115 => "'E:g", 116 => "j'A:", 117 => "h'E:i", 118 => "h'O:",
+    128 => "lEt g'ou::", 129 => "put m'i d'A:un", 130 => "nou nou nou n'ou:", 131 => "h'E:lp", 132 => "'A::a::A::", 133 => "gEt Of m'i:", 134 => "nA:is m'UNki nA:is m'UNki", 135 => "ai t'E:ist b'a::d", 136 => "nAt m'i: h'I:m",
+    144 => "j'E:::s", 145 => "hur'E::i", 146 => "w'i: d'Id it", 147 => "w'u::::", 148 => "j'E:::A", 149 => "h'A:: h'A:",
+    160 => "h'A h'A hA hA h@", 161 => "h'E h'E hE hE", 162 => "h'ou hou hou h@", 163 => "hi h'i hi hi hi",
+    176 => "k+h@ k+h'U:", 177 => "k+h@ k+h@ k+h'U", 178 => "@k+h'U:",
+    192 => "h+h+h+", 193 => "h+h+", 194 => "h+h+'A:",
+    208 => "h'i:::v", 209 => "h'i::::v", 224 => "h'ou:", 225 => "h'ou::",
+    240 => "'A::::::", 241 => "j'A:::::", 242 => "r'A:::a::", 243 => "'U:A::::",
+    256 => "'u::::", 257 => "w'ou::::", 258 => "'ou::::", 259 => "'O::::",
+    272 => "'O::::", 273 => "'A:::@:", 274 => "n'ou:::",
+    288 => "'O:l @v ju n'A::u", 289 => "fAlou m'i:::", 290 => "s@r'A:und hI::m", 291 => "k@m 'O:n hi z t'A:i3d", 292 => "w'U:n m'O:::", 293 => "t@g'Ed3:::",
+    304 => "n'ou:p", 305 => "A:im 'A:ut", 306 => "ai kw'I:t", 307 => "nAt w'3T It", 308 => "ou n'ou nou nou", 309 => "ai hav @ k'at", 310 => "s'O:ri s'O:ri",
+    320 => "w'A:u", 321 => "'u:k'E:i", 322 => "Iz hi g'O:n", 323 => "s'U:mbAdi d'u: s'UmTIN", 324 => "@m", 325 => "j'u: gou f'3st", _ => "'u:ps" } }
 /// How it is said, for somebody whose own pitch counts as 1, and how much it matters that it is heard.
 @no_alloc
 fn manner(what: i32, power: f32) -> Manner { match what {
@@ -43,22 +66,39 @@ fn manner(what: i32, power: f32) -> Manner { match what {
     6 => Manner { from: 1.1, top: 1.25, to: 0.8, turn: 0.25, effort: 0.3, rough: 0.35, breath: 0.6, pace: 0.85, shake: 0.03 },
     7 => Manner { from: 1.6, top: 2.0, to: 1.3, turn: 0.3, effort: 0.85, rough: 0.35, breath: 0.35, pace: 1.5, shake: 0.0 },
     8 => Manner { from: 2.4, top: 3.6, to: 2.6, turn: 0.4, effort: 1.0, rough: 0.46, breath: 0.3, pace: 1.35, shake: 0.06 },
+    10 => Manner { from: 2.3, top: 2.5, to: 1.3, turn: 0.15, effort: 0.6, rough: 0.12, breath: 0.45, pace: 1.25, shake: 0.0 },
+    11 => Manner { from: 1.2, top: 1.3, to: 0.9, turn: 0.2, effort: 0.45, rough: 0.5, breath: 0.95, pace: 1.6, shake: 0.0 },
+    12 => Manner { from: 1.5, top: 1.9, to: 1.8, turn: 0.8, effort: 0.55, rough: 0.0, breath: 0.9, pace: 0.9, shake: 0.0 },
+    13 => Manner { from: 1.3, top: 1.9, to: 2.0, turn: 0.8, effort: 0.75, rough: 0.3, breath: 0.15, pace: 1.0, shake: 0.0 },
+    14 => Manner { from: 2.3, top: 2.2, to: 1.3, turn: 0.1, effort: 0.95, rough: 0.4, breath: 0.2, pace: 1.1, shake: 0.0 },
+    15 => Manner { from: 1.6, top: 2.7, to: 2.0, turn: 0.35, effort: 1.0, rough: 0.5, breath: 0.15, pace: 0.9, shake: 0.01 },
+    16 => Manner { from: 1.3, top: 2.3, to: 1.3, turn: 0.35, effort: 0.55, rough: 0.05, breath: 0.35, pace: 1.0, shake: 0.0 },
+    17 => Manner { from: 2.0, top: 2.0, to: 1.05, turn: 0.05, effort: 0.5, rough: 0.1, breath: 0.4, pace: 0.9, shake: 0.01 },
+    18 => Manner { from: 1.8, top: 2.6, to: 2.0, turn: 0.5, effort: 0.95, rough: 0.30, breath: 0.1, pace: 0.95, shake: 0.01 },
+    19 => Manner { from: 1.7, top: 2.2, to: 1.2, turn: 0.3, effort: 0.6, rough: 0.15, breath: 0.3, pace: 1.2, shake: 0.02 },
+    20 => Manner { from: 1.15, top: 1.35, to: 0.95, turn: 0.3, effort: 0.3, rough: 0.05, breath: 0.35, pace: 1.0, shake: 0.0 },
     _ => Manner { from: 2.0, top: 3.0, to: 2.4, turn: 0.4, effort: 0.95, rough: 0.15, breath: 0.1, pace: 0.95, shake: 0.02 } } }
 @no_alloc
-fn worth(what: i32) -> f32 { match what { 0 => 0.55, 1 => 0.35, 2 => 0.45, 3 => 0.6, 4 => 0.8, 5 => 1.0, 6 => 0.3, 7 => 0.4, 8 => 0.9, _ => 0.5 } }
+fn worth(what: i32) -> f32 { match what { 0 => 0.55, 1 => 0.35, 2 => 0.45, 3 => 0.6, 4 => 0.8, 5 => 1.0, 6 => 0.3, 7 => 0.4, 8 => 0.9, 10 | 20 => 0.3, 11 => 0.35, 13 | 14 => 0.7, 18 => 0.95, _ => 0.5 } }
 
 const SPEAKERS: usize = 24usize
 const TALKERS: usize = 8usize
 const AGAIN: usize = 65536usize
-/// Where the talkers are heard again: samples later, left, right.
-const PLACES: [f32; 18] = [5303.0, 0.55, 0.20, 11909.0, 0.18, 0.52, 19997.0, 0.46, 0.26, 29009.0, 0.22, 0.46, 40031.0, 0.40, 0.28, 53003.0, 0.26, 0.38]
+/// The six others each talker also is: samples later, left, right, how much higher and smaller, 1 as he is.
+const PLACES: [f32; 24] = [5303.0, 0.55, 0.20, 0.86, 11909.0, 0.18, 0.52, 1.13, 19997.0, 0.46, 0.26, 0.93, 29009.0, 0.22, 0.46, 1.22, 37031.0, 0.40, 0.28, 1.07, 49003.0, 0.26, 0.38, 0.81]
+/// What is heard at a time by one of them is drawn out or pressed together over so many samples, then begins again further on.
+const SPAN: f32 = 9600.0
 
 /// How things stand with the people as a whole.
 @copy pub struct Crowd { pub standing: f32, pub fear: f32, pub stir: f32, pub running: f32, pub middle: vec3, pub wide: f32, pub level: f32 }
 pub struct People {
-    m: [Mouth; 24], t: [Mouth; 8], rest: [f32; 8], pub d: Dice, z: u32, x: [f32; 64], own: [f32; 64], back_l: [f32; 65536], back_r: [f32; 65536], at: usize, bend_: f32,
+    m: [Mouth; 24], t: [Mouth; 8], rest: [f32; 8], pub d: Dice, z: u32, x: [f32; 64], own: [f32; 64], back_l: [f32; 65536], back_r: [f32; 65536], at: usize, slide: [f32; 6],
     /// How much each has to give way to the others: twenty who scream are not twenty times as loud.
     pub press: f32,
+    /// What was said lately, one bit for each line: nothing comes again before all the others have had their turn.
+    said: [u32; 21],
+    /// All of them together: how long they still hold their breath, and how still they are; what they cry, and how much of it is left.
+    pub held: f32, quiet: f32, rush: f32, rush_f: f32, pipe: [Pipe; 2],
     pub crowd: Crowd, mass: [Sieve; 4], mass_sway: [Sway; 2], feet: [Sieve; 4], left: f32, dark_l: f32, dark_r: f32, bed: Bus,
 }
 pub fn gather_people(mut p: People, seed: u32) { p.d = dice(seed ^ 0x9e1u32)
@@ -85,7 +125,7 @@ impl People {
                 weak = i } }
         if spare < 3 && least < w { self.m[weak].hush() }
         if free == 99usize { return }
-        let n = self.d.below(many(what))
+        let n = self.pick(what)
         let o = owner(who, size)
         // the higher somebody speaks anyway, the less he can rise
         let mut h = manner(what, power)
@@ -95,13 +135,60 @@ impl People {
         h.top = (1.0 + (h.top - 1.0) * soften) * lean * self.d.span(0.95, 1.1)
         h.to = (1.0 + (h.to - 1.0) * soften) * lean
         h.pace = h.pace * self.d.span(0.88, 1.15)
-        h.rough = h.rough * self.d.span(0.5, 1.5)
-        let reach = match what { U_OOF | U_EFFORT | U_GROAN => 6.0, _ => 9.0 }
-        let loud = match what { U_GROAN => 0.30, U_OOF => 0.5 + 0.3 * power, U_EFFORT => 0.42, U_FLY => 0.80, U_PANIC => 0.75, _ => 0.66 } * self.d.span(0.22, 0.42)
+        // one has a smooth voice and one a file in his throat
+        h.rough = h.rough * (0.35 + 1.3 * hash1(who, 14u32)) * self.d.span(0.8, 1.2)
+        h.breath = h.breath * (0.5 + 1.2 * hash1(who, 15u32))
+        let reach = match what { U_OOF | U_EFFORT | U_GROAN => 6.0, U_LEAD | U_FLY => 13.0, U_ALONE | U_COUGH => 12.0, _ => 9.0 }
+        let loud = match what { U_GROAN => 0.20, U_OOF => 0.32 + 0.2 * power, U_EFFORT => 0.28, U_FLY => 0.46, U_PANIC => 0.42, U_LEAD => 0.6, U_LAUGH => 0.3, U_COUGH => 0.34, U_ALONE => 0.26, U_LIFT | U_STEP => 0.5, _ => 0.44 } * self.d.span(0.24, 0.42)
         self.m[free].begin(who, o, h, loud, w, seat(at, reach, 0.6))
         self.m[free].vel = vel
         self.m[free].loose = what == U_FLY
         self.m[free].words(line(what, n)) }
+    /// One of the lines of this kind that were not heard lately.
+    @no_alloc
+    fn pick(mut self, what: i32) -> i32 { let n = many(what)
+        let k = what.to_usize()
+        let whole = (1u32 << n.to_u32()).wrapping_sub(1u32)
+        if (self.said[k] & whole) == whole { self.said[k] = 0u32 }
+        let mut i = self.d.below(n)
+        while (self.said[k] & (1u32 << i.to_u32())) != 0u32 { i = (i + 1) % n }
+        self.said[k] = self.said[k] | (1u32 << i.to_u32())
+        i }
+    /// The whole crowd does the same at once, each in his own time within `apart` seconds: U_WAR, U_AWE, U_PITY, U_GASP, U_PANIC, U_CHEER, U_LIFT, U_STEP.
+    @no_alloc
+    pub fn all(mut self, what: i32, loud: f32, apart: f32) {
+        self.held = 0.0
+        // who cries with all he has is loud enough by himself
+        let loud = if what == U_WAR || what == U_PANIC { 0.66 * loud } else { loud }
+        self.rush = loud
+        self.rush_f = match what { U_WAR | U_PANIC | U_CHEER => 820.0, U_PITY | U_AWE | U_STEP => 520.0, U_GASP => 1500.0, _ => 420.0 }
+        let c = self.crowd
+        for i in 0usize..TALKERS { if i.to_f32() * 12.5 >= c.standing { continue }
+            let o = owner(200 + i.to_i32() * 7 + self.d.below(3), 1.0)
+            let mut h = manner(what, 1.0)
+            let soften = if o.pitch > 170.0 { 0.62 } else { 0.9 }
+            let lean = self.d.span(0.85, 1.18)
+            h.from = (1.0 + (h.from - 1.0) * soften) * lean
+            h.top = (1.0 + (h.top - 1.0) * soften) * lean
+            h.to = (1.0 + (h.to - 1.0) * soften) * lean
+            h.pace = h.pace * self.d.span(0.85, 1.15)
+            let a = self.d.span(0.0, TAU)
+            let r = c.wide * sqrt(self.d.unit())
+            let at = c.middle + vec3(sine(a) * r, 1.5, cosine(a) * r)
+            self.t[i].begin(200 + i.to_i32(), o, h, 0.8 * loud, 1.0, seat(at, 11.0, 0.5))
+            let wait = self.d.span(0.0, apart) / 0.045 * h.pace
+            self.t[i].sound(32, wait, false)
+            let n = self.d.below(many(what))
+            self.t[i].words(line(what, n)) } }
+    /// They hold their breath for so long.
+    @no_alloc
+    pub fn hold(mut self, long: f32) { self.held = max(self.held, long)
+        for i in 0usize..TALKERS { if self.t[i].worth < 0.5 { self.t[i].hush() } } }
+    /// Somebody whistles on two fingers: `how` 0 a long call, 1 up and down after something fine.
+    @no_alloc
+    pub fn whistle(mut self, how: i32, at: vec3, loud: f32) { let k = if self.pipe[0].on { 1usize } else { 0usize }
+        let high = self.d.span(0.9, 1.15)
+        self.pipe[k] = Pipe { on: true, how: how, t: 0.0, p: 0.0, now: 0.0, high: high, loud: loud, s: sieve(), seat: seat(at, 20.0, 0.9) } }
     /// Whoever he is, he has nothing more to say.
     @no_alloc
     pub fn silence(mut self, who: i32) -> bool { let mut did = false
@@ -129,7 +216,7 @@ impl People {
         let a = self.d.span(0.0, TAU)
         let r = c.wide * sqrt(self.d.unit()) * 1.2
         let at = c.middle + vec3(sine(a) * r, 1.5, cosine(a) * r)
-        self.t[i].begin(200 + i.to_i32(), o, h, 0.5 + 0.35 * e, 0.0, seat(at, 9.0, 0.3))
+        self.t[i].begin(200 + i.to_i32(), o, h, 0.34 + 0.20 * e, 0.0, seat(at, 9.0, 0.3))
         let vowels = [65, 97, 69, 73, 105, 79, 85, 111, 117, 64]
         let sounds = [103, 100, 98, 116, 107, 110, 109, 108, 114, 119, 104, 115, 106, 102]
         if self.d.luck(0.15 + 0.5 * f * c.stir) { // some only cry out
@@ -169,48 +256,70 @@ impl People {
             if !self.m[i].tick(mut self.x, mut self.z) { self.m[i].on = false }
             for k in 0usize..TICK { self.x[k] *= self.press }
             place(mut self.m[i].seat, self.x, e, mut bus) }
+        for i in 0usize..2usize { if self.pipe[i].on { blow(mut self.pipe[i], mut self.x, mut self.z)
+                place(mut self.pipe[i].seat, self.x, e, mut bus) } }
         self.murmur(e, mut bus)
         self.trample(e, mut bus) }
     @no_alloc
     fn murmur(mut self, e: Ears, mut bus: Bus) {
         let c = self.crowd
         empty_bus(mut self.bed)
+        self.held -= TICK_T
+        self.quiet += ((if self.held > 0.0 { 1.0 } else { 0.0 }) - self.quiet) * tick_follow(if self.held > 0.0 { 0.06 } else { 0.5 })
+        self.rush -= self.rush * TICK_T * 1.1
         for i in 0usize..TALKERS {
             if self.t[i].on { if !self.t[i].tick(mut self.x, mut self.z) { self.t[i].on = false
                     self.rest[i] = self.d.span(0.05, 1.6 - 1.2 * c.stir) }
                 place(mut self.t[i].seat, self.x, e, mut self.bed)
                 continue }
             self.rest[i] -= TICK_T
-            if self.rest[i] <= 0.0 && i.to_f32() * 12.5 < c.standing { self.chatter(i) } }
-        self.bend_ += 0.00013
-        if self.bend_ >= 1.0 { self.bend_ -= 1.0 }
-        let mut far = [0.0f32; 6]
-        for k in 0usize..6usize { far[k] = PLACES[k * 3usize] + 190.0 * wave(self.bend_ * (1.0 + (k % 3usize).to_f32()) + k.to_f32() * 0.19) }
-        let g = c.level * sqrt(c.standing * 0.01)
+            if self.rest[i] <= 0.0 && i.to_f32() * 12.5 < c.standing && self.held <= 0.0 { self.chatter(i) } }
+        // two heads read for each of the others, one fading in where the other has to jump
+        let mut far = [0.0f32; 12]
+        let mut part = [0.0f32; 12]
+        let mut run = [0.0f32; 6]
+        for k in 0usize..6usize { let fast = 1.0 - PLACES[k * 4usize + 3usize]
+            run[k] = fast
+            self.slide[k] += fast * TICK.to_f32() / SPAN
+            self.slide[k] = self.slide[k] - floor(self.slide[k])
+            for h in 0usize..2usize { let u0 = self.slide[k] + 0.5 * h.to_f32()
+                let u = u0 - floor(u0)
+                far[k * 2usize + h] = PLACES[k * 4usize] + SPAN * u
+                part[k * 2usize + h] = sqrt(0.5 - 0.5 * wave(u + 0.25)) } }
+        let g = c.level * sqrt(c.standing * 0.01) * (1.0 - 0.94 * self.quiet)
         // a whole crowd at once has no words: only the middle of a voice, swelling
         let a = self.mass_sway[0].next(1.3, white(mut self.z))
         let b = self.mass_sway[1].next(1.1, white(mut self.z))
         let w = bearing(e, c.middle)
-        let roar = g * c.stir * c.stir * 0.10 * carried(max(w.z - c.wide * 0.5, 0.0), 14.0)
-        let n0 = knob(560.0 + 260.0 * c.fear + 90.0 * a, 1.1)
+        let roar = g * (c.stir * c.stir * 0.10 + self.rush * 0.16) * carried(max(w.z - c.wide * 0.5, 0.0), 14.0)
+        let n0 = knob(blend(560.0 + 260.0 * c.fear, self.rush_f, sat(self.rush * 1.5)) + 90.0 * a, 1.1)
         let n1 = knob(1180.0 + 350.0 * c.fear + 160.0 * b, 1.4)
         let gl = roar * (1.0 + 0.45 * a) * (1.0 - 0.3 * w.x)
         let gr = roar * (1.0 + 0.45 * b) * (1.0 + 0.3 * w.x)
-        for i in 0usize..TICK { let k = self.at & 65535usize
-            self.back_l[k] = self.bed.l[i] + 0.0000000001
-            self.back_r[k] = self.bed.r[i] + 0.0000000001
-            let mut l = self.bed.l[i] * 0.6
-            let mut r = self.bed.r[i] * 0.6
-            for t in 0usize..6usize { let whole = far[t].trunc_i32()
-                let part = far[t] - whole.to_f32()
-                let p = (self.at + AGAIN - whole.to_usize()) & 65535usize
+        let at = self.at & 65535usize
+        for i in 0usize..TICK { self.back_l[at + i] = self.bed.l[i] + 0.0000000001
+            self.back_r[at + i] = self.bed.r[i] + 0.0000000001
+            self.bed.l[i] *= 0.6
+            self.bed.r[i] *= 0.6 }
+        for t in 0usize..12usize { if part[t] < 0.03 { continue }
+            let k = (t / 2usize) * 4usize
+            let gl = PLACES[k + 1usize] * 1.5 * part[t]
+            let gr = PLACES[k + 2usize] * 1.5 * part[t]
+            let fast = run[t / 2usize]
+            // those on even places stand on the other side
+            let other = (t & 2usize) != 0usize
+            let mut d = far[t] - fast * 64.0
+            for i in 0usize..TICK { d += fast
+                let whole = d.trunc_i32()
+                let over = d - whole.to_f32()
+                let p = (at + i + AGAIN - whole.to_usize()) & 65535usize
                 let q = (p + 65535usize) & 65535usize
-                // those on even places stand on the other side
-                let y = if (t & 1usize) == 0usize { self.back_l[p] + (self.back_l[q] - self.back_l[p]) * part } else { self.back_r[p] + (self.back_r[q] - self.back_r[p]) * part }
-                l += y * PLACES[t * 3usize + 1usize] * 1.5
-                r += y * PLACES[t * 3usize + 2usize] * 1.5 }
-            self.dark_l += (l - self.dark_l) * 0.5
-            self.dark_r += (r - self.dark_r) * 0.5
+                let y = if other { self.back_r[p] + (self.back_r[q] - self.back_r[p]) * over } else { self.back_l[p] + (self.back_l[q] - self.back_l[p]) * over }
+                self.bed.l[i] += y * gl
+                self.bed.r[i] += y * gr } }
+        self.at = (at + TICK) & 65535usize
+        for i in 0usize..TICK { self.dark_l += (self.bed.l[i] - self.dark_l) * 0.5
+            self.dark_r += (self.bed.r[i] - self.dark_r) * 0.5
             let u = white(mut self.z)
             let v = white(mut self.z)
             let ml = (mid(mut self.mass[0], u, n0) * 4.0 + mid(mut self.mass[1], u, n1) * 2.2) * gl
@@ -220,8 +329,7 @@ impl People {
             bus.l[i] += yl
             bus.r[i] += yr
             bus.out_l[i] += yl * 0.5
-            bus.out_r[i] += yr * 0.5
-            self.at = (self.at + 1usize) & 65535usize } }
+            bus.out_r[i] += yr * 0.5 } }
     /// Running feet, all together: soft blows without number, and what they stir up.
     @no_alloc
     fn trample(mut self, e: Ears, mut bus: Bus) {
@@ -251,3 +359,20 @@ impl People {
         for k in 0usize..4usize { self.feet[k].a = tidy(self.feet[k].a)
             self.feet[k].b = tidy(self.feet[k].b) } }
 }
+
+/// Somebody who whistles.
+@copy struct Pipe { on: bool, how: i32, t: f32, p: f32, now: f32, high: f32, loud: f32, s: Sieve, seat: Seat }
+@no_alloc
+fn blow(mut v: Pipe, mut x: [f32; 64], mut z: u32) { v.t += TICK_T
+    let t = v.t
+    // pitch and how hard he blows
+    let (f, want) = if v.how == 0 { (2350.0 + 750.0 * smooth(t / 0.16) - 500.0 * smooth((t - 0.55) / 0.2), if t < 0.72 { 1.0 } else { 0.0 }) } else if t < 0.34 { (1250.0 + 1700.0 * smooth(t / 0.3), sat(t * 9.0)) } else if t < 0.46 { (1500.0, 0.0) } else { (1500.0 + 900.0 * smooth((t - 0.46) / 0.16) - 1350.0 * smooth((t - 0.64) / 0.36), if t < 1.0 { 1.0 } else { 0.0 }) }
+    if t > 1.2 { v.on = false }
+    let from = v.now
+    v.now += (want - v.now) * tick_follow(0.018)
+    let d = f * v.high * PERIOD
+    let set = knob(f * v.high, 6.0)
+    for i in 0usize..TICK { let w = white(mut z)
+        v.p += d * (1.0 + 0.012 * w)
+        if v.p >= 1.0 { v.p -= 1.0 }
+        x[i] = (wave(v.p) + 0.12 * wave(v.p * 2.0) + mid(mut v.s, w, set) * 0.5) * (from + (v.now - from) * i.to_f32() * PART) * v.loud } }

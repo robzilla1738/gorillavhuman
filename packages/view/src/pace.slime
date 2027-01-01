@@ -1,155 +1,269 @@
 //! Keeps the picture flowing: from how long frames really take it chooses how finely and with how much of everything they are drawn. Ten steps, from a
-//! small plain picture to all there is. It learns how fast the screen itself is: one of 30 pictures a second is no reason for a plain picture, and one
-//! of 120 gets them all if that costs no more than a few steps.
+//! small plain picture to all there is. Where the browser tells how long the card itself was busy, it knows beforehand what the next step would cost and
+//! goes to the right one at once; elsewhere it has to try. Even frames matter more than many: on a screen of 144 pictures a second, 72 that come
+//! in step look better than 100 that do not. So it aims at every frame of the screen, or every second one, and so on, but never at fewer than 55 a second.
 use kit.*
+use glass.{FORCE_NONE, FORCE_WEAK, FORCE_FAIR, FORCE_GOOD}
 
 const STEPS: i32 = 10
 /// Quality and how wide the picture is drawn against the canvas, for each step.
-fn step_of(k: i32) -> vec2 { match k { 0 => vec2(0.0, 0.45), 1 => vec2(0.0, 0.55), 2 => vec2(1.0, 0.55), 3 => vec2(1.0, 0.66), 4 => vec2(2.0, 0.66), 5 => vec2(2.0, 0.75), 6 => vec2(2.0, 0.85), 7 => vec2(2.0, 1.0), 8 => vec2(3.0, 0.9), _ => vec2(3.0, 1.0) } }
+fn step_of(k: i32) -> vec2 { match k { 0 => vec2(0.0, 0.5), 1 => vec2(0.0, 0.62), 2 => vec2(1.0, 0.62), 3 => vec2(1.0, 0.74), 4 => vec2(1.0, 0.87), 5 => vec2(2.0, 0.72), 6 => vec2(2.0, 0.85), 7 => vec2(2.0, 1.0), 8 => vec2(3.0, 0.9), _ => vec2(3.0, 1.0) } }
+/// About how much of the card's time each step takes, against the last one: counted in docs/CONTRACTS.md, "What a frame costs".
+const COST: [f32; 10] = [0.13, 0.16, 0.22, 0.26, 0.31, 0.42, 0.50, 0.62, 0.88, 1.0]
 /// More pixels than this are never drawn, however large the canvas; the steps count from there.
 const ENOUGH: f32 = 2300000.0
 /// Nobody is asked to look at less than this only because the screen could show more frames than sixty.
 const FINE: i32 = 6
 /// Phones get no further: what they gain in the first minute they lose when they are hot.
-const ROOF: i32 = 5
+const ROOF: i32 = 4
+/// How much of the time between two frames the card may be busy, and below how much it gets more to do. The rest is for what nobody foresees.
+const FULL: f32 = 0.88
+const EASY: f32 = 0.72
 
 pub struct Pace {
-    step: i32, begun: bool,
+    step: i32, begun: bool, roof: i32,
+    screen: f32,           // the time between two pictures of the screen, as far as is known
+    aim: i32,              // a frame is to take so many of them
+    given_up: bool,        // it was tried to show every picture of a fast screen, in vain
     mean: f32,             // smoothed time of a frame
+    short: f32,            // the same over a few frames only
+    missed: f32,           // share of the frames that took longer than they ought to
+    busy: f32,             // smoothed time the card was busy with a frame, 0 while unknown
     since: f32,            // seconds since the last change
+    all: f32,              // seconds since the beginning
     patience: f32,         // seconds of ease before it dares a step up
     before: f32,           // how long frames took before the last step down
     vain: i32,             // steps down in a row that did not help
     raised: bool,          // the last change was a step up
     stuck: i32,            // frames in a row of more than a tenth of a second
-    roof: i32,             // the highest step allowed
-    beat: f32,             // the time between two frames that no plainer picture makes shorter, a sixtieth or more
-    quick: f32,            // the same on a screen of more than sixty a second, 0 until it is seen or when it cannot be kept
-    gave_up: bool,
+    idle: f32,             // not shorter than this whatever is drawn: something else than the picture takes the time, or the screen is slow. 0 if not
+    pub poor: bool,        // even the plainest picture is too much for this card: the canvas itself is to be smaller
+    pub changes: i32,      // how often it changed its mind
 }
 impl Pace {
-    /// Once a frame. `dt` is how long the last one took in seconds, 0 to change nothing; `asked` a quality plus 1 and a scale that somebody insists on, or zeros.
+    /// Once a frame. `dt` is how long the last one took in seconds, 0 to change nothing; `took` how long the card was busy with one of the last frames, 0
+    /// where nobody knows; `calm`: nobody is playing, a change may be seen. `asked` a quality plus 1 and a scale that somebody insists on, or zeros.
     /// Gives the quality, and how wide to draw.
-    pub fn choose(mut self, dt: f32, asked: vec2, wide: i32, tall: i32) -> vec2 {
-        if !self.begun { self.begun = true
-            self.step = if dt > 0.0 { 6 } else { STEPS - 1 }
-            self.roof = STEPS - 1
-            self.beat = 0.0166667
-            self.patience = 2.0
-            self.mean = 0.0166667 }
-        if dt > 0.0 { self.weigh(dt) }
+    pub fn choose(mut self, dt: f32, took: f32, calm: bool, asked: vec2, wide: i32, tall: i32) -> vec2 {
+        if !self.begun { self.begin(FORCE_FAIR, false)
+            if dt <= 0.0 { self.step = STEPS - 1 } }
+        if dt > 0.0 { self.weigh(dt, took, calm) }
         let mut want = step_of(self.step)
         if asked.x > 0.0 { want.x = asked.x - 1.0 }
         if asked.y > 0.0 { return vec2(want.x, asked.y) }
         vec2(want.x, want.y * min(1.0, sqrt(ENOUGH / max(wide.to_f32() * tall.to_f32(), 1.0))))
     }
-    /// Begins with a small plain picture, and never gets to the finest: for phones.
-    pub fn low(mut self) { self.begun = true
-        self.step = 2
-        self.roof = ROOF
-        self.beat = 0.0166667
-        self.patience = 2.0
-        self.mean = 0.0166667 }
-    fn weigh(mut self, dt: f32) {
+    /// The first guess, from the name of the card: one that it can surely do. The right step is found while the title stands. `small`: a phone.
+    pub fn begin(mut self, force: i32, small: bool) { self.begun = true
+        self.step = if small { 1 } else { match force { FORCE_NONE => 0, FORCE_WEAK => 2, FORCE_FAIR => 4, _ => 7 } }
+        self.roof = if small { ROOF } else { STEPS - 1 }
+        self.screen = 0.0166667
+        self.aim = 1
+        self.patience = 0.5
+        self.mean = 0.0166667
+        self.short = 0.0166667 }
+    /// The time a frame is to take.
+    fn goal(self) -> f32 { max(self.screen * self.aim.to_f32(), self.idle) }
+    /// So many pictures of the screen for one of ours that there are still 55 a second.
+    fn many(self) -> i32 { max((0.0182 / self.screen).trunc_i32(), 1) }
+    fn weigh(mut self, dt: f32, took: f32, calm: bool) {
         // one long frame is a hiccup, four are a card that cannot do it: straight to the plainest picture
-        self.stuck = if dt > 0.1 { self.stuck + 1 } else { 0 }
+        self.stuck = if dt > 0.095 { self.stuck + 1 } else { 0 }
         if self.stuck > 0 { if self.stuck == 4 { self.change(0 - STEPS)
-                self.mean = 0.0166667
-                self.raised = false }
+                self.raised = false
+                self.busy = 0.0 }
+            if self.stuck == 16 { self.poor = true }
             return }
         self.since += dt
+        self.all += dt
         // the first frames after a change make new pictures and say nothing
-        if self.since < 0.35 { self.mean = self.mean + (0.0166667 - self.mean) * 0.1
+        if self.since < 0.20 { self.mean = self.goal()
+            self.short = self.mean
+            self.missed = 0.0
+            self.busy = 0.0
             return }
-        self.mean = self.mean + (dt - self.mean) * chase(3.0, dt)
-        if self.mean < 0.0125 && self.since > 0.8 && !self.gave_up { self.quick = if self.quick > 0.0 { min(self.quick, self.mean) } else { self.mean } }
-        if self.mean < self.beat * 0.8 { self.beat = max(self.mean, 0.0166667) }
-        // a fast screen: up to three steps are worth its many frames. If they are not enough, sixty it is, and everything back
-        if self.quick > 0.0 && self.mean > self.quick * 1.25 && self.mean < self.beat * 1.07 && self.since > 1.5 && self.step >= FINE { if self.step > FINE {
-                if self.raised { self.patience = min(self.patience * 2.5, 120.0) }
-                self.change(-1) } else { self.gave_up = true
-                self.quick = 0.0
-                self.change(2) }
-            self.raised = false
+        // counted by frames and not by time, or a single long one would weigh as much as ten
+        let want = self.goal()
+        self.mean += (min(dt, want * 3.0) - self.mean) * 0.06
+        self.short += (dt - self.short) * 0.2
+        self.missed += ((if dt > want * 1.3 { 1.0 } else { 0.0 }) - self.missed) * (if calm { 0.06 } else { 0.03 })
+        if took > 0.0 { self.busy = if self.busy > 0.0 { self.busy + (took - self.busy) * chase(5.0, dt) } else { took } }
+        // a faster screen than was thought shows itself as soon as frames come faster
+        if self.short < self.screen * 0.93 && self.since > 0.3 { let least = max(self.short, 0.004)
+            self.screen = least
+            if least < self.idle * 0.93 { self.idle = 0.0 }
+            self.aim = if self.given_up { self.many() } else { 1 } }
+        let goal = self.goal()
+        let late = self.missed > 0.2 && self.mean > goal * 1.08
+        // ---- the card tells: take the finest step that leaves it some time
+        if self.busy > 0.0 && self.since > 0.45 {
+            let room = goal * (if calm { EASY } else { 0.60 })
+            if self.busy > goal * FULL || late && self.busy > goal * 0.66 {
+                // every picture of a fast screen is not worth more than a few steps
+                let to = self.finest(goal * 0.78)
+                if to < FINE && self.aim < self.many() { self.aim = self.many()
+                    self.given_up = true
+                    self.since = 0.25
+                    return }
+                if self.step == 0 { self.poor = true }
+                let by = min(to - self.step, if self.step > 0 { -1 } else { 0 })
+                self.change(by)
+                self.patience = min(self.patience * 1.6, 60.0)
+                self.before = 0.0
+                self.raised = false
+                return }
+            if !late { let to = self.finest(if self.wavers(self.busy) { goal * FULL } else { room })
+                if to < self.step && self.wavers(self.busy) { let by = to - self.step
+                    self.change(by)
+                    self.raised = false
+                    return }
+                if to > self.step && self.since > (if calm { self.patience } else { self.patience * 4.0 + 4.0 }) { let by = if calm { to - self.step } else { 1 }
+                    self.change(by)
+                    self.before = 0.0
+                    self.raised = true }
+                return }
+            // it is late, and the card has had time to spare: a plainer picture would not help
+            if self.since > 2.0 { self.slow_down() }
             return }
-        if self.mean > self.beat * 1.2 && self.since > 0.9 && self.step > 0 && self.vain < 3 {
+        // ---- nobody tells: try
+        if late && self.since > 0.7 && self.step > 0 && self.vain < 3 {
+            if self.aim < self.many() && self.step <= FINE { self.aim = self.many()
+                self.given_up = true
+                self.change(2)
+                return }
             // a step up that failed is not tried again soon; one that went well until the thing got hot, a little later each time
-            if self.raised { self.patience = min(self.patience * (if self.since < 6.0 { 2.5 } else { 1.6 }), 120.0) }
-            if !self.raised && self.mean > self.before * 0.94 { self.vain += 1 } else { self.vain = 0 }
+            if self.raised { self.patience = min(max(self.patience, 2.0) * (if self.since < 6.0 { 3.0 } else { 1.8 }), 180.0) }
+            if !self.raised && self.mean > self.before * 0.94 && self.before > 0.0 { self.vain += 1 } else { self.vain = 0 }
             self.before = self.mean
-            let down = if self.mean > self.beat * 2.0 { -2 } else { -1 }
-            self.change(down)
+            let by = if self.mean > goal * 1.9 { -2 } else { -1 }
+            self.change(by)
             self.raised = false
             return }
-        // it is not the picture that takes the time, or the screen itself is slow: that is its beat, then, and back to where it was good
-        if self.vain >= 3 { self.vain = 0
+        // nothing plainer is left but a smaller canvas; if that does not help either it gets its size back
+        if late && self.step == 0 && self.since > 1.5 && !self.poor && self.vain < 3 { self.poor = true
+            self.before = self.mean
+            self.since = 0.0
+            return }
+        // it is not the picture that takes the time: that is its pace, then, and back to where it was good
+        if self.since > 0.7 && self.vain >= 3 || late && self.step == 0 && self.since > 2.0 { if self.mean > self.before * 0.94 { self.poor = false }
+            self.vain = 0
             self.before = 0.0
-            self.beat = min(self.mean, 0.045)
+            self.slow_down()
             self.change(4)
             self.raised = false
             return }
-        if self.mean < self.beat * 1.07 && self.since > self.patience && self.step < self.roof { self.change(1)
+        if self.mean < goal * 1.05 && self.since > (if calm { self.patience } else { self.patience * 4.0 + 10.0 }) && self.step < self.roof { self.change(1)
             self.before = 0.0
             self.raised = true }
     }
-    fn change(mut self, by: i32) { self.step = min(max(self.step + by, 0), self.roof)
+    /// What takes so long is not the picture.
+    fn slow_down(mut self) { if self.aim < self.many() { self.aim = self.many()
+            self.given_up = true } else { self.idle = min(self.short, 0.045) } }
+    /// The finest step for which the card would be busy no longer than `time`, by what it does now.
+    fn finest(self, time: f32) -> i32 { let all = self.busy / COST[self.step.to_usize()]
+        let mut k = self.roof
+        while k > 0 && (COST[k.to_usize()] * all > time || self.wavers(COST[k.to_usize()] * all)) { k -= 1 }
+        k }
+    /// Whether work of that length is done in time for one picture of the screen now, and for the next one then.
+    fn wavers(self, time: f32) -> bool { self.aim > 1 && time > self.screen * 0.84 && time < self.screen * 1.14 }
+    fn change(mut self, by: i32) { let to = clamp(self.step + by, 0, self.roof)
+        if to != self.step { self.changes += 1 }
+        self.step = to
         self.since = 0.0 }
 }
 /// Filled with zeros, as in the game.
-fn still() -> Pace { Pace { step: 0, begun: false, mean: 0.0, since: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false, stuck: 0, roof: 0, beat: 0.0, quick: 0.0, gave_up: false } }
-test "a weak card gets a smaller picture, a strong one everything" {
-    let mut p = still()
-    // a card that needs four times as long for the whole picture as it has
-    let mut v = vec2(0.0)
-    for _ in 0..3000 { v = p.choose(max(0.0166667, 0.060 * v.y * v.y * (0.4 + 0.2 * v.x)), vec2(0.0), 1920, 1080) }
-    assert v.y < 0.8 && v.y > 0.4
-    let mut q = still()
-    for _ in 0..3000 { v = q.choose(0.0083, vec2(0.0), 1920, 1080) }
-    assert v.x == 3.0 && v.y == 1.0
-    // a screen of thirty pictures a second is not the card's fault
-    let mut r = still()
-    let mut sum = 0.0
-    for _ in 0..3000 { v = r.choose(0.0333, vec2(0.0), 1920, 1080)
-        sum += v.x }
-    assert sum / 3000.0 > 1.8 && v.x > 1.0
-    // somebody left and came back; then it really gets slow
+fn still() -> Pace { Pace { step: 0, begun: false, roof: 0, screen: 0.0, aim: 0, given_up: false, mean: 0.0, short: 0.0, missed: 0.0, busy: 0.0, since: 0.0, all: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false, stuck: 0, idle: 0.0, poor: false, changes: 0 } }
+
+// ---------------------------------------------------------------- made-up machines
+/// A card that needs `all` seconds for the finest picture of two million pixels, on a screen of `hertz`. `tells`: its browser says how long the card was busy.
+/// `hot`: how much slower it has become after some minutes. `cpu`: what the processor needs for each frame. `hitch`: how many seconds lie between two long frames.
+struct Machine { all: f32, hertz: f32, tells: bool, hot: f32, cpu: f32, hitch: f32, force: i32, small: bool }
+fn machine(all: f32, hertz: f32, tells: bool, force: i32) -> Machine { Machine { all: all, hertz: hertz, tells: tells, hot: 0.0, cpu: 0.004, hitch: 0.0, force: force, small: false } }
+/// What came of it: the step at the end, the share of frames that took longer than those before and after, changes before and after the third second, frames a second.
+struct Run { poor: bool, step: i32, uneven: f32, early: i32, later: i32, rate: f32 }
+fn run(m: Machine, seconds: f32, calm_for: f32) -> Run { let mut p = still()
+    p.begin(m.force, m.small)
+    let mut d = dice(77u32)
+    let mut t = 0.0
+    let mut dt = 1.0 / m.hertz
+    let mut frames = 0
+    let mut uneven = 0
+    let mut early = 0
+    let mut next = m.hitch
+    let mut was = 0.0
+    let mut from = 0.0
+    while t < seconds { let v = p.choose(dt, if m.tells { from } else { 0.0 }, t < calm_for, vec2(0.0), 1920, 1080)
+        // the true cost is never quite what the table says, and scenes differ
+        let busy = m.all * COST[p.step.to_usize()] * (if p.poor { 0.6 } else { 1.0 }) * (1.0 + 0.10 * sine(t * 0.9)) * d.span(0.94, 1.08) * (1.0 + m.hot * ramp(60.0, 240.0, t)) * (if v.x > 2.0 { 1.05 } else { 1.0 })
+        let mut work = max(busy, m.cpu)
+        if m.hitch > 0.0 && t > next { next += m.hitch
+            work += 0.07 }
+        dt = ceil(work * m.hertz - 0.02) / m.hertz
+        from = busy
+        if t > 3.0 { frames += 1
+            if abs(dt - was) > 0.001 { uneven += 1 } } else { early = p.changes }
+        was = dt
+        t += dt }
+    Run { poor: p.poor, step: p.step, uneven: uneven.to_f32() / max(frames, 1).to_f32(), early: early, later: p.changes - early, rate: frames.to_f32() / max(t - 3.0, 0.1) } }
+fn say(name: str, r: Run) { println("{name}: step {r.step}, {(r.rate * 10.0).round_i32()} tenths of a frame a second, {(r.uneven * 1000.0).round_i32()} of 1000 uneven, {r.early} changes early, {r.later} later") }
+test "three machines find their step behind the title and keep it" {
+    for tells in [true, false] { println(if tells { "the card tells" } else { "nobody tells" })
+        // an old laptop: 75 ms for everything
+        let a = run(machine(0.075, 60.0, tells, FORCE_WEAK), 120.0, 4.0)
+        say("  old laptop", a)
+        assert a.step >= 1 && a.step <= 3 && a.rate > 57.0 && a.uneven < 0.03 && a.later <= 5
+        // what is built in today: 24 ms
+        let b = run(machine(0.024, 60.0, tells, FORCE_FAIR), 120.0, 4.0)
+        say("  new laptop", b)
+        assert b.step >= 5 && b.step <= 7 && b.rate > 57.0 && b.uneven < 0.03 && b.later <= 5
+        // a card of its own: 8 ms
+        let c = run(machine(0.008, 60.0, tells, FORCE_GOOD), 120.0, 4.0)
+        say("  desktop", c)
+        assert c.step == STEPS - 1 && c.rate > 59.0 && c.later == 0 } }
+test "a wrong name does no lasting harm" {
+    for tells in [true, false] { // an old laptop that looks like a good card, and a good card nobody knows
+        let a = run(machine(0.075, 60.0, tells, FORCE_GOOD), 60.0, 4.0)
+        say("  old laptop under a good name", a)
+        assert a.step <= 3 && a.rate > 55.0
+        let b = run(machine(0.007, 60.0, tells, FORCE_WEAK), 60.0, 6.0)
+        say("  good card under a weak name", b)
+        assert b.step >= 7 && b.rate > 58.0 } }
+test "screens of 75, 120 and 144 get frames in step" {
+    for tells in [true, false] { for hertz in [75.0, 120.0, 144.0] { for all in [0.0065, 0.012, 0.024] { let r = run(machine(all, hertz, tells, FORCE_FAIR), 90.0, 5.0)
+                say("  {hertz.round_i32()} a second, card of {(all * 10000.0).round_i32()}", r)
+                assert r.rate > 54.0 && r.uneven < 0.06 && r.step >= 4 } } } }
+test "a card for which the plainest picture is too much gets a smaller canvas, others never do" {
+    for tells in [true, false] { let a = run(machine(0.165, 60.0, tells, FORCE_NONE), 60.0, 5.0)
+        say("  very old laptop", a)
+        assert a.step == 0 && a.poor && a.rate > 55.0
+        assert !run(machine(0.075, 60.0, tells, FORCE_NONE), 60.0, 5.0).poor
+        assert !run(machine(0.012, 30.0, tells, FORCE_NONE), 60.0, 5.0).poor } }
+test "a screen of thirty pictures a second is not the card's fault, nor is a slow processor" {
+    let a = run(machine(0.012, 30.0, false, FORCE_FAIR), 60.0, 6.0)
+    say("  slow screen", a)
+    assert a.step >= 4 && a.later <= 10
+    let b = run(Machine { cpu: 0.021, ..machine(0.012, 60.0, true, FORCE_FAIR) }, 60.0, 6.0)
+    say("  slow processor", b)
+    assert b.step >= 6 && b.later <= 6 }
+test "a laptop that gets hot sinks a little and does not swing to and fro" {
+    for tells in [true, false] { let a = run(Machine { hot: 0.8, ..machine(0.024, 60.0, tells, FORCE_FAIR) }, 420.0, 4.0)
+        say("  hot laptop", a)
+        assert a.step >= 2 && a.step <= 5 && a.later < 14 && a.rate > 56.0 && a.uneven < 0.04
+        let b = run(Machine { hot: 0.8, small: true, ..machine(0.050, 60.0, tells, FORCE_WEAK) }, 420.0, 4.0)
+        say("  hot phone", b)
+        assert b.step <= ROOF && b.later < 14 && b.rate > 55.0 } }
+test "hiccups change nothing, but a card that cannot do it gets the plainest picture at once" {
+    for tells in [true, false] { let a = run(Machine { hitch: 2.5, ..machine(0.008, 60.0, tells, FORCE_GOOD) }, 90.0, 4.0)
+        say("  hiccups", a)
+        assert a.step >= 8 && a.later <= 2 }
     let mut u = still()
-    for i in 0..600 { v = u.choose(if i == 300 { 4.0 } else { 0.0083 }, vec2(0.0), 1920, 1080) }
+    u.begin(FORCE_GOOD, false)
+    let mut v = vec2(0.0)
+    for i in 0..600 { v = u.choose(if i == 300 { 4.0 } else { 0.0166667 }, 0.0, true, vec2(0.0), 1920, 1080) }
     let fine = v.x + v.y
-    for _ in 0..5 { v = u.choose(0.4, vec2(0.0), 1920, 1080) }
-    assert fine > 2.9 && v.x == 0.0 && v.y < 0.5
+    for _ in 0..5 { v = u.choose(0.4, 0.0, true, vec2(0.0), 1920, 1080) }
+    assert fine > 3.8 && v.x == 0.0 && v.y <= 0.5
+    // a picture that is to stand still is the finest
     let mut s = still()
-    v = s.choose(0.0, vec2(0.0), 1920, 1080)
-    assert v.x == 3.0 && v.y == 1.0
-}
-/// What a screen of `hertz` shows of a card that needs `work` seconds: a picture waits for the next beat.
-fn shown(work: f32, hertz: f32) -> f32 { ceil(work * hertz - 0.02) / hertz }
-/// How long a picture takes on a card that needs `all` seconds for everything.
-fn work(all: f32, v: vec2) -> f32 { all * (0.25 + 0.75 * v.y * v.y) * (0.34 + 0.22 * v.x) }
-test "a fast screen gets its frames for a few steps, and everything if it cannot have them" {
-    // 9 ms for everything: one step less is enough for 120 a second
-    let mut p = still()
-    let mut v = vec2(0.0)
-    let mut quick = 0
-    for i in 0..6000 { let dt = max(shown(work(0.0090, v), 120.0), 0.0083333)
-        if i > 3000 && dt < 0.009 { quick += 1 }
-        v = p.choose(dt, vec2(0.0), 1920, 1080) }
-    assert quick > 2800 && v.x > 1.5
-    // 15 ms: 120 are out of reach, sixty are not
-    let mut q = still()
-    for _ in 0..6000 { v = q.choose(max(shown(work(0.0150, v), 120.0), 0.0083333), vec2(0.0), 1920, 1080) }
-    assert v.x == 3.0 && v.y == 1.0
-}
-test "a phone that gets hot sinks a little and does not swing to and fro" {
-    let mut p = still()
-    p.low()
-    let mut v = vec2(0.0)
-    let mut turns = 0
-    let mut at = 0
-    for i in 0..36000 { let hot = 1.0 + 0.8 * ramp(4000.0, 16000.0, i.to_f32())
-        v = p.choose(shown(work(0.030 * hot, v), 60.0), vec2(0.0), 2400, 1080)
-        if i > 20000 && p.step != at { turns += 1 }
-        at = p.step }
-    println("{turns} turns, ends at step {p.step}")
-    assert turns < 14 && p.step <= ROOF && p.step > 0
-}
+    v = s.choose(0.0, 0.0, true, vec2(0.0), 1920, 1080)
+    assert v.x == 3.0 && v.y == 1.0 }

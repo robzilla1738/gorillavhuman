@@ -122,19 +122,18 @@ fn paled(c: vec3, share: f32) -> vec3 { mix3(c, vec3(luma(c)), share) }
 /// turns into a soft edge: shadows end in fur as in mist, not as on a wall.
 fn sun_on(f: Frame, p: vec3, side: vec3, xy: vec2, shade: depth_texture2d, tap: comparison_sampler) -> f32 {
     let a = grain(xy, f.jitter.z) * 6.2831853
-    let u = (side * cos(a) + cross(side, f.sun.xyz) * sin(a)) * 0.085
-    let one = sunlit_once(f, p + u, shade, tap)
-    if f.field.w < 1.5 { return one }
-    0.5 * (one + sunlit_once(f, p - u * 0.45, shade, tap))
+    sunlit_twice(f, p, (side * cos(a) + cross(side, f.sun.xyz) * sin(a)) * 0.085, shade, tap)
 }
 /// Light on a hair that runs along `t`, after Marschner in the plain form of Scheuermann: body, a white glint shifted to the root, a coloured one
 /// shifted to the tip, and what shines through from behind.
 @gpu(fragment)
 pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler) -> Paint {
     let part = v.how.x / max(v.how.y, 0.0005)
-    if part > 1.0 { discard() }
+    let gone1 = part > 1.0
+    if gone1 { discard() }
+    if gone1 { return no_paint() }
     // flat on the plane the skin faces most; where two are as good, chance decides, or a line would show
-    let a = abs(v.side) + vec3(0.28, 0.0, 0.0) * (value3(v.root * 48.0) - 0.5) - vec3(0.0, 0.0, 0.28) * (value3(v.root * 48.0 + vec3(7.0)) - 0.5)
+    let a = abs(v.side) + vec3(0.10, 0.0, 0.0) * sin(dot(v.root, vec3(171.0, 127.0, 93.0))) - vec3(0.0, 0.0, 0.10) * sin(dot(v.root, vec3(-83.0, 149.0, 161.0)) + 2.0)
     let mut q = vec2(v.root.x, v.root.y)
     let mut c = vec2(v.comb.x, v.comb.y)
     let mut hand = v.side.z
@@ -146,11 +145,6 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     hand = if hand < 0.0 { -1.0 } else { 1.0 }
     c = c * (1.0 / sqrt(max(dot(c, c), 0.00001)))
     let k = lock_at(q, c, SMALL)
-    // long hair hangs together in larger tufts as well
-    let shaggy = ramp(0.024, 0.070, v.how.y)
-    let mut g = Lock { along: 0.0, across: 0.0, own: 0.5, inner: 1.0 }
-    if f.field.w > 0.5 { g = lock_at(q + vec2(31.0, 17.0), c, LARGE) }
-    let tuft = 1.0 - shaggy * (0.66 - 0.26 * g.own) * (1.0 - g.inner)
     // ---- locks close up toward their tips, more so where hair is long
     let clump = ramp(0.03, 0.09, v.how.y)
     let close = 1.0 - (0.15 + 0.50 * clump) * part
@@ -160,18 +154,32 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let piece = floor(k.along * 19.0 + hash21(vec2(own, k.own * 57.0)) * 9.0)
     let r = hash22(vec2(own + piece * 17.0, k.own * 311.0 + piece))
     let inner = sat(k.inner + (r.y - 0.45) * 0.8)
-    let mut top = (0.74 + 0.10 * k.own) * (1.0 - (0.12 + 0.44 * clump) * (1.0 - inner)) * (0.50 + 0.50 * sqrt(r.x)) * tuft
     // a few single hairs stand out over all others
-    if fract(r.x * 37.3 + r.y * 11.9) > 0.95 { top = mix(top, 1.0, 0.75) }
+    let alone = if fract(r.x * 37.3 + r.y * 11.9) > 0.95 { 0.75 } else { 0.0 }
+    let high = (0.74 + 0.10 * k.own) * (1.0 - (0.12 + 0.44 * clump) * (1.0 - inner)) * (0.50 + 0.50 * sqrt(r.x))
+    // most pixels of a shell lie between the hairs: they are thrown away before anything dear is asked
+    let gone2 = part > mix(high, 1.0, alone) || r.y > v.how.z + 0.02
+    if gone2 { discard() }
+    if gone2 { return no_paint() }
+    // long hair hangs together in larger tufts as well
+    let shaggy = ramp(0.024, 0.070, v.how.y)
+    let mut g = Lock { along: 0.0, across: 0.0, own: 0.5, inner: 1.0 }
+    if f.field.w > 0.5 && shaggy > 0.0 { g = lock_at(q + vec2(31.0, 17.0), c, LARGE) }
+    let tuft = 1.0 - shaggy * (0.66 - 0.26 * g.own) * (1.0 - g.inner)
+    let top = mix(high * tuft, 1.0, alone)
     let scar = scarred(v.root)
-    if part > top || r.y > v.how.z + 0.02 - ramp(0.70, 1.0, scar) * 0.8 { discard() }
+    let gone3 = part > top || r.y > v.how.z + 0.02 - ramp(0.70, 1.0, scar) * 0.8
+    if gone3 { discard() }
+    if gone3 { return no_paint() }
     // ---- a strand is thick at the root and runs to a point; seen from afar it is a share of the pixel
     let z = part / top
     let half_ = 0.52 * sqrt(1.0 - z * z)
     let pixel = v.state.w * f.up.w * 2.0 * f.size.w / (wide * close * A_SIZE)
     let off = abs(x - own - 0.5)
     let there = mix(sat((half_ - off) / max(pixel, 0.06) + 0.5), half_ * 2.0, ramp(0.5, 1.6, pixel))
-    if there < grain(v.clip.xy, f.jitter.z + floor(v.how.x * 2000.0)) { discard() }
+    let gone4 = there < grain(v.clip.xy, f.jitter.z + floor(v.how.x * 2000.0))
+    if gone4 { discard() }
+    if gone4 { return no_paint() }
     // ---- its own colour
     let fine = ramp(0.5, 1.6, pixel)
     // on old scars hair grows back white, if at all

@@ -25,6 +25,7 @@ pub struct Grown {
     @location(10) @interpolate(flat) pub turn: vec4,     // and its `c`
 }
 const LEAFY: f32 = 31.0
+const SHEET: vec2 = vec2(2048.0, 4096.0)      // the sheet of leaves in pixels
 const SPOT: f32 = 0.99609375         // corners keep their place in the sheet in 256ths
 /// Where wind and feet have moved a corner. `a.w` above 2: something low that can be trodden down. `d.w`: how far wind moves its tips, in metres.
 fn moved(f: Frame, v: Stem, trod: texture2d<f32>, soft: sampler, blown: f32) -> vec3 {
@@ -64,7 +65,8 @@ fn coat(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, cell: vec2, uv: v
     let at = (cell + vec2(MARGIN)) * vec2(0.5, 0.333333333) + fract(uv) * g
     // a little sharper than it ought to be: the eye follows a trunk, and the frames before smooth it
     let k = g * 0.7
-    Coat { a: ta.sample_grad(soft, at, ux * k, uy * k), b: tb.sample_grad(soft, at, ux * k, uy * k) } }
+    // how it slopes needs no slanted look
+    Coat { a: ta.sample_grad(soft, at, ux * k, uy * k), b: tb.sample_level(soft, at, 0.25 * log2(dot(ux, ux) * dot(uy, uy) * 282429536481.0 + 0.000001)) } }
 /// The surface at `p` (metres, in the thing's own space) that faces `side` there and `n` in the world. `mat.x` is its class, `mat.y` above a half:
 /// its grain runs along x and not up. `wet`: how mossy it is.
 fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4, wet: f32, turn: vec4, px: vec3, py: vec3, away: f32,
@@ -144,7 +146,8 @@ fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4,
     let g = unit(n)
     let tilt = unit(g + flat * (2.4 * (1.0 - 0.6 * ramp(15.0, 60.0, away))))
     let mut r = matter(body, tilt, rough)
-    r.open = ink.w * open
+    // light finds its way even between the roots
+    r.open = mix(0.14, 1.0, ink.w) * mix(0.30, 1.0, open)
     r.shine = 0.03
     r }
 
@@ -162,11 +165,7 @@ fn veils(f: Frame, p: vec3) -> f32 { let way = f.hero.xyz - f.eye.xyz
 fn grazed(f: Frame, n: vec3) -> f32 { ramp(-0.04, 0.30, dot(unit(n), f.sun.xyz)) }
 
 // ---------------------------------------------------------------- light on leaves
-/// Two taps of the sun's shadow: leaves are many and lie over each other.
-fn sun_on(f: Frame, p: vec3, shade: depth_texture2d, tap: comparison_sampler) -> f32 {
-    let u = vec3(0.021, 0.034, 0.017)
-    let q = p + f.sun.xyz * 0.16
-    (sunlit_once(f, q + u, shade, tap) + sunlit_once(f, q - u, shade, tap)) * 0.5 }
+fn sun_on(f: Frame, p: vec3, shade: depth_texture2d, tap: comparison_sampler) -> f32 { sunlit_twice(f, p + f.sun.xyz * 0.16, vec3(0.021, 0.034, 0.017), shade, tap) }
 /// Light on one leaf: `thin` lets it through, yellower and greener than what a green leaf throws back, while a petal keeps its colour; `gloss` is its
 /// wax. Without any it is a mass of leaves that point every way, which does not glare against the sun.
 fn on_leaf(f: Frame, ink: vec3, n: vec3, p: vec3, v: vec3, thin: f32, gloss: f32, open: f32, sun: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
@@ -175,14 +174,14 @@ fn on_leaf(f: Frame, ink: vec3, n: vec3, p: vec3, v: vec3, thin: f32, gloss: f32
     lit_leaf(f, ink, through * thin, n, 0.66 - 0.30 * gloss + 0.33 * ramp(0.35, 0.05, gloss), 0.012 + 0.030 * gloss, open, p, v, sun, sky, soft) }
 /// What the sheet of leaves shows at `uv`. Its alpha is made ready to be held against a half: near by the edge of a leaf is sharp; where leaves are
 /// smaller than a pixel chance decides, so that a crown keeps its gaps and its soft rim.
-fn cut(t: texture2d<f32>, soft: sampler, uv: vec2, dx: vec2, dy: vec2, spin: f32) -> vec4 {
+fn cut(t: texture2d<f32>, soft: sampler, uv: vec2, dx: vec2, dy: vec2, chance: f32) -> vec4 {
     let c = t.sample_grad(soft, uv, dx, dy)
-    let size = vec2(2048.0, 4096.0)
-    let ex = dx * size
-    let ey = dy * size
+    let ex = dx * SHEET
+    let ey = dy * SHEET
     let s = 0.5 * log2(max(max(dot(ex, ex), dot(ey, ey)), 1.0))
-    let k = ramp(0.6, 2.6, s)
-    vec4(c.xyz, c.w * (1.0 + 0.05 * min(s, 3.0)) + k * (0.44 - 0.88 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6)) }
+    vec4(c.xyz, loose(c.w, s, chance)) }
+/// The alpha `a` of a leaf seen `s` times halved.
+fn loose(a: f32, s: f32, spin: f32) -> f32 { a * (1.0 + 0.05 * min(s, 3.0)) + ramp(0.6, 2.6, s) * (0.44 - 0.88 * spin) * (1.0 - abs(a * 2.0 - 1.0) * 0.6) }
 /// Which way a spot of the sheet faces in the world: `s` its slope in the sheet, `g` the way the card itself faces.
 fn card_way(p: vec3, uv: vec2, s: vec2, g: vec3, px: vec3, py: vec3, ux: vec2, uy: vec2) -> vec3 {
     let a = cross(py, g)
@@ -197,17 +196,27 @@ fn hides(share: f32, noise: f32) -> bool { share >= 0.0 && noise >= share || sha
 @gpu(fragment)
 pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,
     @binding(0, 16) ga: texture2d<f32>, @binding(0, 17) gb: texture2d<f32>, @binding(0, 18) la: texture2d<f32>, @binding(0, 19) lb: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>) -> Paint {
+    let cut_ = la.sample(soft, v.uv)
     let ux = dpdx(v.uv)
     let uy = dpdy(v.uv)
     let px = dpdx(v.at)
     let py = dpdy(v.at)
     let rx = dpdx(v.rest)
     let ry = dpdy(v.rest)
+    // most of a card is holes: those end here. Chance sticks to the leaves while the picture moves
+    let rush = rushes(v.now, v.was, f.size.xy)
+    let noise = if rush { speckle(v.clip.xy, f.jitter.z) } else { grain(v.clip.xy, f.jitter.z) }
+    let ex = ux * SHEET
+    let ey = uy * SHEET
+    let fine = 0.5 * log2(max(max(dot(ex, ex), dot(ey, ey)), 1.0))
+    let mut spin = fract(noise * 7.13 + 0.37)
+    if rush { spin = stuck(v.uv * SHEET, fine, v.own.z) }
+    let gone1 = hides(if v.own.w > 2.0 { v.own.w - 4.0 } else { v.own.w }, noise) || v.mat.x == LEAFY && loose(cut_.w, fine, spin) < 0.5
+    if gone1 { discard() }
+    if gone1 { return no_paint() }
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
     let eye = to * (1.0 / away)
-    let noise = grain(v.clip.xy, f.jitter.z)
-    if hides(if v.own.w > 2.0 { v.own.w - 4.0 } else { v.own.w }, noise) { discard() }
     if v.mat.x != LEAFY && v.mat.w > 0.05 {
         // a green stalk is smooth and lets light in
         let n = unit(v.n)
@@ -217,21 +226,29 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
         let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, away, ga, gb, grit, soft)
         let l = lit(f, m, v.at, eye, sun_on(f, v.at, shade, tap) * grazed(f, v.n), sky, soft)
         return paint(l.direct, l.soft, m.n, v.now, v.was) }
-    let c = cut(la, soft, v.uv, ux, uy, fract(noise * 7.13 + 0.37))
-    if c.w < 0.5 || veils(f, v.at) > fract(noise * 3.7 + 0.11) { discard() }
-    let b = lb.sample_grad(soft, v.uv, ux, uy)
+    let gone2 = veils(f, v.at) > fract(noise * 3.7 + 0.11)
+    if gone2 { discard() }
+    if gone2 { return no_paint() }
+    let b = lb.sample_level(soft, v.uv, fine * 0.8)
     let g0 = unit(cross(px, py))
     let g = g0 * (if dot(g0, eye) >= 0.0 { 1.0 } else { -1.0 })
     let own = card_way(v.at, v.uv, (b.xy - vec2(0.5)) * 1.9, g, px, py, ux, uy)
     let far_ = ramp(8.0, 45.0, away)
     // from afar a mass of leaves is lit as a whole, not card by card
     let n = unit(own * (1.0 - 0.72 * far_) + unit(v.n) * (0.35 + 0.65 * far_))
-    let ink = c.xyz * v.ink.xyz
+    let ink = cut_.xyz * v.ink.xyz
     let open = v.ink.w * mix(b.w, 1.0, far_ * 0.3)
     // nor does a whole card flash in the sun like one leaf
     let wax = v.mat.z * 0.8 * (1.0 - 0.92 * ramp(3.0, 15.0, away))
-    let l = on_leaf(f, ink, n, v.at, eye, b.z * v.mat.w * (1.0 - 0.4 * far_), wax, open, sun_on(f, v.at, shade, tap), sky, soft)
-    paint(l.direct, l.soft, n, v.now, v.was) }
+    let sun = sun_on(f, v.at, shade, tap)
+    let l = on_leaf(f, ink, n, v.at, eye, b.z * v.mat.w * (1.0 - 0.4 * far_), wax, open, sun, sky, soft)
+    paint(l.direct + f.sun_ink.xyz * (sun * glitter(f, v.uv * SHEET, v.own.z, fine)), l.soft, n, v.now, v.was) }
+/// Here and there a wet leaf turns into the sun and flashes for a moment. `p` in pixels of the sheet, `own` the plant's chance, `s` times halved: from afar there is none.
+fn glitter(f: Frame, p: vec2, own: f32, s: f32) -> f32 { if s > 4.5 || f.field.w < 1.5 { return 0.0 }
+    let c = floor(p * 0.02)
+    let h = hash21(c + vec2(own * 97.0, own * 41.0))
+    let q = p * 0.02 - c - vec2(0.5)
+    ramp(0.88, 1.0, h) * ramp(0.40, 1.0, sin(f.eye.w * (0.6 + 1.5 * fract(h * 77.0)) + h * 900.0)) * ramp(0.16, 0.02, dot(q, q)) * ramp(4.5, 2.5, s) * 0.12 }
 /// Trunks, logs and stones, which have no holes.
 @gpu(fragment)
 pub fn hard(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,
@@ -241,7 +258,9 @@ pub fn hard(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
     let noise = grain(v.clip.xy, f.jitter.z)
-    if veils(f, v.at) > fract(noise * 3.7 + 0.11) { discard() }
+    let gone3 = veils(f, v.at) > fract(noise * 3.7 + 0.11)
+    if gone3 { discard() }
+    if gone3 { return no_paint() }
     let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, away, ga, gb, grit, soft)
     let l = lit(f, m, v.at, to * (1.0 / away), sunlit(f, v.at, unit(v.n), noise, shade, tap) * grazed(f, v.n), sky, soft)
     paint(l.direct, l.soft, m.n, v.now, v.was) }
@@ -351,16 +370,24 @@ pub fn stand_far(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(
 @gpu(fragment)
 pub fn distant(v: Away, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,
     @binding(0, 20) fa: texture2d<f32>, @binding(0, 21) fb: texture2d<f32>) -> Paint {
-    let noise = grain(v.clip.xy, f.jitter.z)
-    let ux = dpdx(v.uv) * vec2(0.244, 0.244)
-    let uy = dpdy(v.uv) * vec2(0.244, 0.244)
-    if hides(v.own.w, noise) { discard() }
+    let rush = rushes(v.now, v.was, f.size.xy)
+    let noise = if rush { speckle(v.clip.xy, f.jitter.z) } else { grain(v.clip.xy, f.jitter.z) }
+    let ex = dpdx(v.uv) * 500.0
+    let ey = dpdy(v.uv) * 500.0
+    let gone4 = hides(v.own.w, noise)
+    if gone4 { discard() }
+    if gone4 { return no_paint() }
     let turn = v.view.x + (if ramp(0.3, 0.7, v.view.y) > noise { 1.0 } else { 0.0 })
     let k = turn - floor(turn / 4.0) * 4.0
     let uv = (vec2(k, v.view.z) + vec2(0.012) + v.uv * 0.976) * 0.25
-    let c = cut(fa, soft, uv, ux, uy, fract(noise * 7.13 + 0.37))
-    if c.w < 0.5 { discard() }
-    let b = fb.sample_grad(soft, uv, ux, uy)
+    let fine = 0.5 * log2(max(max(dot(ex, ex), dot(ey, ey)), 1.0))
+    let c = fa.sample_level(soft, uv, fine)
+    let mut spin = fract(noise * 7.13 + 0.37)
+    if rush { spin = stuck(uv * 2048.0, fine, fract(v.view.w)) }
+    let gone5 = loose(c.w, fine + 0.5, spin) < 0.5
+    if gone5 { discard() }
+    if gone5 { return no_paint() }
+    let b = fb.sample_level(soft, uv, fine)
     let m = b.xyz * 2.0 - vec3(1.0)
     let s = sin(v.view.w)
     let q = cos(v.view.w)

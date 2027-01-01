@@ -5,6 +5,7 @@ use kit.*
 use crate.names.*
 use crate.link.*
 use crate.larder.*
+use crate.force.*
 
 // objects of the page, by number
 pub const GL: i32 = 8
@@ -13,6 +14,8 @@ const FROM: i32 = 15
 const CONSOLE: i32 = 11
 const PARALLEL: i32 = 12
 const CRISP: i32 = 13
+const CLOCK: i32 = 16
+const STOPPED: i32 = 17
 const TEX: i32 = 100
 const BUF: i32 = 300
 const FRAMES: i32 = 400
@@ -29,7 +32,7 @@ const NEWS_LINKED: i32 = 5000
 const NEWS_FACT: i32 = 6000
 
 pub const MAX_PIPES: i32 = 128
-pub const MAX_MESHES: i32 = 256
+pub const MAX_MESHES: i32 = 288
 
 // ---------------------------------------------------------------- texture formats and traits
 pub const F_RGBA8: i32 = 0
@@ -43,6 +46,7 @@ pub const F_R32F: i32 = 7
 pub const F_RG16F: i32 = 8
 pub const F_R16F: i32 = 9
 pub const F_RG8: i32 = 10
+pub const F_SHALLOW: i32 = 11   // 16 bit depth, for shadow maps
 pub const T_LINEAR: i32 = 1
 pub const T_REPEAT: i32 = 2
 pub const T_COMPARE: i32 = 4    // for `depth.compare`
@@ -70,16 +74,19 @@ pub const WIPE_FORGET: i32 = 4  // what was there is not needed: cheaper on tile
 
 @copy pub struct Tex { pub format: i32, pub w: i32, pub h: i32, pub levels: i32, pub traits: i32 }
 @copy pub struct Target { pub w: i32, pub h: i32, pub colors: i32, pub depth: bool, pub made: bool }
-@copy pub struct Pipe { pub state: i32, pub taps: u32, pub blocks: u32, pub how: i32, text: [i32; 4] }   // state: 0 none, 1 compiling, 2 compiled, 3 ready, 4 broken, 5 asked for; `text`: where its two shaders lie in the larder and how long they are
-@copy pub struct Mesh { pub indices: i32, pub corners: i32, pub wide: bool, pub made: bool }
+@copy pub struct Pipe { pub state: i32, pub taps: u32, pub blocks: u32, pub how: i32, text: [i32; 4], used: bool }   // state: 0 none, 1 compiling, 2 compiled, 3 ready, 4 broken, 5 asked for; `text`: where its two shaders lie in the larder and how long they are
+@copy pub struct Mesh { pub indices: i32, pub corners: i32, pub wide: bool, pub made: bool, used: bool }
 
 /// Fill with zeros before use; that is a device nobody has opened yet.
 pub struct Device {
     pub wide: i32, pub tall: i32,
-    pub lean: bool,           // a card with little room, as in a phone: see `halve`
+    pub force: i32,           // how strong this card seems to be by its name, FORCE_
+    pub room: i32,            // how much memory it has for pictures: 0 little, as in a phone, 1 as in a laptop, 2 plenty. See `halve`
+    pub took: f32,            // how long the card itself drew on a frame not long ago, in seconds; 0 where the browser does not tell
+    clock: i32,               // 0 none, 1 ready, 2 running, 3 a time is under way, 4 it has come
     pub opened: i32,          // 0 not yet, 1 waiting for facts, 2 open, -1 this browser cannot, -2 this card cannot
     pub crisp: i32, pub parallel: i32, pub floats: i32, pub half_floats: i32,
-    pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 256],
+    pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 288],
     pub asked: i32, pub ready: i32, pub broken: i32,
     now_pipe: i32, now_how: i32, now_arrays: i32, taps: [i32; 32],
     made: [bool; 32],
@@ -98,6 +105,7 @@ const HALF: i32 = 5131
 const UBYTE: i32 = 5121
 const BYTE: i32 = 5120
 const SHORT: i32 = 5122
+const USHORT: i32 = 5123
 const DEPTH_TEST: i32 = 2929
 const CULL_FACE: i32 = 2884
 const BLEND: i32 = 3042
@@ -116,6 +124,7 @@ fn format_of(f: i32) -> [i32; 3] { match f {
     7 => [33326, 6403, FLOAT],
     8 => [33327, 33319, HALF],
     9 => [33325, 6403, HALF],
+    11 => [33189, 6402, USHORT],
     _ => [33323, 33319, UBYTE],
 } }
 
@@ -142,6 +151,15 @@ impl Device {
         l.call_to(GL, N_GET_EXTENSION, PARALLEL, 1)
         l.text("KHR_parallel_shader_compile")
         l.ask(PARALLEL, NEWS_FACT + 3)
+        // what the card calls itself. Some browsers tell it right away, others only to those who ask for this
+        l.call_to(GL, N_GET_EXTENSION, SCRATCH, 1)
+        l.text("WEBGL_debug_renderer_info")
+        l.call_to(GL, N_GET_PARAMETER, SCRATCH, 1)
+        l.i(37446)
+        l.ask_text(SCRATCH, NEWS_FACT + 6)
+        l.call_to(GL, N_GET_EXTENSION, CLOCK, 1)
+        l.text("EXT_disjoint_timer_query_webgl2")
+        l.ask(CLOCK, NEWS_FACT + 7)
         l.call_to(GL, N_GET_EXTENSION, CRISP, 1)
         l.text("EXT_texture_filter_anisotropic")
         l.ask(CRISP, NEWS_FACT + 4)
@@ -168,6 +186,15 @@ impl Device {
                 // half as many bits for what is drawn will do as well, see `texture`
                 4 => { self.crisp = if yes { 1 } else { 0 }
                     self.opened = if self.floats == 1 || self.half_floats == 1 { 2 } else { -1 } },
+                6 => { let mut name = no_name()
+                    for i in 0..e.count { name.add(l.number(e, i).trunc_i32()) }
+                    self.force = name.force() },
+                7 => { if yes { self.clock = 1
+                        l.call_to(GL, N_CREATE_QUERY, STOPPED, 0) } },
+                8 => { if yes && self.clock == 3 { self.clock = 4 } },
+                9 => { let t = l.number(e, 0) * 0.000000001
+                    // the same card may draw for others meanwhile, and a machine may sleep
+                    if t > 0.0 && t < 1.0 { self.took = t } },
                 _ => { let state = l.number(e, 0).trunc_i32()
                     if state != 36053 && state != 0 { self.opened = -2 } },
             }
@@ -184,13 +211,34 @@ impl Device {
         true
     }
 
+    // ------------------------------------------------------------ how long it takes
+    /// Around all draws of a frame: asks the card for the time it needs for them. The answer comes some frames later, in `took`.
+    pub fn clock_on(mut self, mut l: Link) {
+        if self.clock == 3 { l.call_to(GL, N_GET_QUERY_PARAMETER, SCRATCH, 2)
+            l.h(STOPPED)
+            l.i(34919)
+            l.ask(SCRATCH, NEWS_FACT + 8) }
+        if self.clock == 4 { self.clock = 1
+            l.call_to(GL, N_GET_QUERY_PARAMETER, SCRATCH, 2)
+            l.h(STOPPED)
+            l.i(34918)
+            l.ask(SCRATCH, NEWS_FACT + 9) }
+        if self.clock == 1 { self.clock = 2
+            l.call(GL, N_BEGIN_QUERY, 2)
+            l.i(35007)
+            l.h(STOPPED) } }
+    pub fn clock_off(mut self, mut l: Link) { if self.clock != 2 { return }
+        self.clock = 3
+        l.call(GL, N_END_QUERY, 1)
+        l.i(35007) }
+
     // ------------------------------------------------------------ pipelines
     /// Starts to compile a pipeline out of two entry points of the larder, named "package.function". `how` adds up P_ numbers.
     pub fn pipe(mut self, mut l: Link, pack: [u32], id: i32, vertex: str, fragment: str, how: i32) {
         let v = find(pack, name_hash(vertex))
         let f = find(pack, name_hash(fragment))
         self.asked += 1
-        self.pipes[id.to_usize()] = Pipe { state: if v.kind == K_SHADER && f.kind == K_SHADER { 5 } else { 4 }, taps: v.a | f.a, blocks: v.b | f.b, how: how, text: [v.at, v.bytes, f.at, f.bytes] }
+        self.pipes[id.to_usize()] = Pipe { state: if v.kind == K_SHADER && f.kind == K_SHADER { 5 } else { 4 }, taps: v.a | f.a, blocks: v.b | f.b, how: how, text: [v.at, v.bytes, f.at, f.bytes], used: false }
         if v.kind != K_SHADER || f.kind != K_SHADER { self.broken += 1
             l.call(CONSOLE, N_LOG, 3)
             l.text("The larder has no such shader:")
@@ -305,7 +353,7 @@ impl Device {
         if (traits & T_CRISP) != 0 && self.crisp == 1 { l.call(GL, N_TEX_PARAMETERF, 3)
             l.i(TEXTURE_2D)
             l.i(34046)
-            l.f(8.0) }
+            l.f(match self.room { 0 => 2.0, 1 => 4.0, _ => 8.0 }) }
     }
     fn trait_of(self, mut l: Link, what: i32, value: i32) { l.call(GL, N_TEX_PARAMETERI, 3)
         l.i(TEXTURE_2D)
@@ -336,9 +384,9 @@ impl Device {
     pub fn mips(mut self, mut l: Link, id: i32) { self.hold(mut l, id)
         l.call(GL, N_GENERATE_MIPMAP, 1)
         l.i(TEXTURE_2D) }
-    /// On a card with little room a picture that has been painted stays only at half its size, which takes a quarter of the room. Call it after `mips`.
-    pub fn halve(mut self, mut l: Link, id: i32) { let t = self.textures[id.to_usize()]
-        if !self.lean || t.w < 512 || t.levels < 2 { return }
+    /// On a card with less room than `least` a picture that has been painted stays only at half its size, which takes a quarter of the room. Call it after `mips`.
+    pub fn halve(mut self, mut l: Link, id: i32, least: i32) { let t = self.textures[id.to_usize()]
+        if self.room >= least || t.w < 512 || t.levels < 2 { return }
         // `Object(x)` is `x`: so the whole picture gets a second name, and the half one takes its first
         l.call_to(WINDOW, N_OBJECT, SCRATCH, 1)
         l.h(TEX + id)
@@ -392,9 +440,10 @@ impl Device {
                 h = self.textures[depth.to_usize()].h } }
         l.call(GL, N_DRAW_BUFFERS, 1)
         match n { 0 => l.list([0]), 1 => l.list([36064]), 2 => l.list([36064, 36065]), 3 => l.list([36064, 36065, 36066]), _ => l.list([36064, 36065, 36066, 36067]) }
+        let first = !self.targets[id.to_usize()].made
         self.targets[id.to_usize()] = Target { w: w, h: h, colors: n, depth: depth >= 0, made: true }
-        // the most demanding ones tell whether this card can draw the game at all
-        if n > 1 && depth >= 0 { l.call_to(GL, N_CHECK_FRAMEBUFFER_STATUS, SCRATCH, 1)
+        // the most demanding ones tell whether this card can draw the game at all. Asked once: page and card have to wait for each other
+        if first && n > 1 && depth >= 0 { l.call_to(GL, N_CHECK_FRAMEBUFFER_STATUS, SCRATCH, 1)
             l.i(FRAMEBUFFER)
             l.ask(SCRATCH, NEWS_FACT + 5) }
     }
@@ -525,7 +574,7 @@ impl Device {
         l.i(24)
         self.attribute(mut l, 5, 4, UBYTE, true, 36, 28)
         self.attribute(mut l, 6, 4, BYTE, true, 36, 32)
-        self.meshes[id.to_usize()] = Mesh { indices: e.b.to_i32(), corners: e.a.to_i32(), wide: e.c == 4u32, made: true }
+        self.meshes[id.to_usize()] = Mesh { indices: e.b.to_i32(), corners: e.a.to_i32(), wide: e.c == 4u32, made: true, used: false }
         true
     }
     fn arrays(mut self, mut l: Link, object: i32) { if self.now_arrays == object { return }
@@ -559,6 +608,7 @@ impl Device {
         if self.now_pipe != pipe { self.now_pipe = pipe
             l.call(GL, N_USE_PROGRAM, 1)
             l.h(PROGRAM + pipe) }
+        self.pipes[pipe.to_usize()].used = true
         if self.now_how != p.how { self.now_how = p.how
             let how = p.how
             self.switch(mut l, DEPTH_TEST, (how & (P_WRITE | P_TEST | P_EQUAL)) != 0)
@@ -572,7 +622,7 @@ impl Device {
             self.switch(mut l, OFFSET_FILL, (how & P_BIAS) != 0)
             l.call(GL, N_POLYGON_OFFSET, 2)
             l.f(1.6)
-            l.f(3.0)
+            l.f(1.0)
             self.switch(mut l, BLEND, (how & (P_OVER | P_ADD | P_TIMES | P_MIX | P_MAX)) != 0)
             l.call(GL, N_BLEND_EQUATION, 1)
             l.i(if (how & P_MAX) != 0 { 32776 } else { 32774 })
@@ -586,20 +636,48 @@ impl Device {
     fn switch(self, mut l: Link, what: i32, on: bool) { l.call(GL, if on { N_ENABLE } else { N_DISABLE }, 1)
         l.i(what) }
     /// Draws mesh `mesh` `count` times, with instances from `stream` beginning at `first`.
-    pub fn draw(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32, first: i32, count: i32) {
+    pub fn draw(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32, first: i32, count: i32) { self.part(mut l, pipe, mesh, stream, first, count, 1.0) }
+    /// The same with only the first `share` of the mesh's triangles, for meshes of many like pieces.
+    pub fn part(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32, first: i32, count: i32, share: f32) {
         let m = self.meshes[mesh.to_usize()]
+        let indices = ((m.indices / 3).to_f32() * share + 0.5).trunc_i32() * 3
         if count <= 0 || !m.made || !self.put_on(mut l, pipe) { return }
+        self.meshes[mesh.to_usize()].used = true
         self.arrays(mut l, ARRAYS + mesh)
         self.instances(mut l, stream, first)
         l.call(GL, N_DRAW_ELEMENTS_INSTANCED, 5)
         l.i(4)
-        l.i(m.indices)
+        l.i(indices)
         l.i(if m.wide { 5125 } else { 5123 })
         l.i(0)
         l.i(count)
         self.draws += 1
-        self.triangles += m.indices / 3 * count
+        self.triangles += indices / 3 * count
     }
+    /// Before anybody looks: every pipe that has drawn nothing so far, whose ways hold `these` and not `those`, draws one triangle of nothing into the target
+    /// of this pass, and with `pipe` every mesh does so (-1 for none). Cards and browsers put off much of the work with a shader and a mesh until they are
+    /// drawn for the first time, and that would be in the middle of the fight. `stream` is one nobody else uses.
+    pub fn rehearse(mut self, mut l: Link, these: i32, those: i32, pipe: i32, stream: i32) {
+        self.stream(mut l, stream, 16)
+        for _ in 0..16 { l.put(0u32) }
+        self.streamed(mut l)
+        let mut any = -1
+        for i in 0usize..self.meshes.len() { if self.meshes[i].made { any = i.to_i32()
+                break } }
+        if any < 0 { return }
+        for i in 0usize..self.pipes.len() { let p = self.pipes[i]
+            if p.state == 3 && !p.used && (p.how & these) != 0 && (p.how & those) == 0 { self.nothing(mut l, i.to_i32(), any, stream) } }
+        if pipe >= 0 { for i in 0usize..self.meshes.len() { if self.meshes[i].made && !self.meshes[i].used { self.nothing(mut l, pipe, i.to_i32(), stream) } } } }
+    fn nothing(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32) { if !self.put_on(mut l, pipe) { return }
+        self.meshes[mesh.to_usize()].used = true
+        self.arrays(mut l, ARRAYS + mesh)
+        self.instances(mut l, stream, 0)
+        l.call(GL, N_DRAW_ELEMENTS_INSTANCED, 5)
+        l.i(4)
+        l.i(3)
+        l.i(if self.meshes[mesh.to_usize()].wide { 5125 } else { 5123 })
+        l.i(0)
+        l.i(1) }
     /// Draws `corners` corners without a mesh `count` times: the shader makes them from `vertex_index`. Instances from `stream`, or -1 for none.
     pub fn sprites(mut self, mut l: Link, pipe: i32, corners: i32, stream: i32, first: i32, count: i32) { self.loose(mut l, pipe, 4, corners, stream, first, count) }
     /// The same as one strip of triangles for each instance.

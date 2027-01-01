@@ -121,12 +121,60 @@ pub fn show_doll(g: Sim, mut s: Stage, k: usize) {
     turn[6] = chest
     turn[7] = chest
     for p in Q_ARM..PARTS { turn[g.part[p].bone.to_usize()] = g.body[b0 + p].q }
+    if g.man[k].form == F_ASLEEP { groan(g, k, s.man[k].seed * 40.0 + s.time, mut turn) }
     for e in 0usize..8usize { let b = end_bone(e)
         turn[b] = qmul(turn[b - 2usize], g.ends[k * 8usize + e]) }
     for b in 0..H_BONES { let i = b.to_usize()
         s.man_turn[first + i] = turn[i]
         if b == H_PELVIS { s.man_at[first] = root } else if b == H_CHEST { s.man_at[first + 2usize] = top } else { let p = h_parent(b)
-            s.man_at[first + i] = s.man_at[first + p.to_usize()] + qrot(turn[p.to_usize()], h_rest(b) - h_rest(p)) * z } } }
+            s.man_at[first + i] = s.man_at[first + p.to_usize()] + qrot(turn[p.to_usize()], h_rest(b) - h_rest(p)) * z
+            // feet are no parts of their own: where one would stick in the ground it is laid flat on it
+            if b == H_FOOT || b == H_FOOT + 1 { let up = clear_toe(g, s.man_at[first + i], turn[i], z)
+                turn[i] = qmul(up, turn[i])
+                turn[i + 2usize] = qmul(up, turn[i + 2usize])
+                s.man_turn[first + i] = turn[i] } } } }
+/// He lies still, but he breathes, lifts his head, a hand, pulls up a knee. Nobody is dead here.
+fn groan(g: Sim, k: usize, t: f32, mut it: [vec4; 24]) {
+    let m = ramp(0.7, 1.6, g.man[k].quiet) * (if g.man[k].gone { 0.6 } else { 1.0 })
+    if m <= 0.0 { return }
+    let side = k % 2usize
+    let heave = ramp(0.1, 0.9, sine(t * 1.1))
+    let weak = ramp(0.3, 1.0, sine(t * 0.63 + 1.0))
+    let chest = lifted(it[2], 1.0, 0.030 * m * sine(t * 2.3))
+    it[2] = chest
+    it[6] = chest
+    it[7] = chest
+    let head = qmul(lifted(it[4], 1.0, 0.34 * m * heave), turn(vec3(0.0, 1.0, 0.0), 0.16 * m * sine(t * 0.9)))
+    it[4] = head
+    it[5] = head
+    it[3] = qmix(chest, head, 0.5)
+    let fore = H_FOREARM.to_usize() + side
+    it[fore] = lifted(it[fore], -1.0, 0.75 * m * weak)
+    let thigh = H_THIGH.to_usize() + 1usize - side
+    let shin = H_SHIN.to_usize() + 1usize - side
+    let pull = 0.42 * m * ramp(-0.3, 1.0, sine(t * 0.8 + 2.0))
+    // on his belly the shin comes up, on his back the knee
+    if qrot(it[0], vec3(0.0, 0.0, 1.0)).y < 0.0 { it[shin] = lifted(it[shin], -1.0, pull) } else { it[thigh] = lifted(it[thigh], -1.0, pull)
+        it[shin] = lifted(it[shin], -1.0, 0.0 - pull) } }
+/// A bone that lies along its up (`way` 1) or its down (-1), tipped by `a` toward the sky.
+fn lifted(q: vec4, way: f32, a: f32) -> vec4 { let axis = cross3(qrot(q, vec3(0.0, way, 0.0)), vec3(0.0, 1.0, 0.0))
+    let l = sqrt(dot3(axis, axis))
+    if l < 0.2 { q } else { qmul(turn(axis * (1.0 / l), a * ramp(0.2, 0.5, l)), q) } }
+const TOE: vec3 = vec3(0.010, -0.050, 0.205)   // its tip, from the ankle
+/// How far a foot at `at` has to be turned so that its tip lies on the ground.
+fn clear_toe(g: Sim, at: vec3, q: vec4, z: f32) -> vec4 { let d = qrot(q, TOE) * z
+    let tip = at + d
+    let low = lie(g, tip.x, tip.z).x + 0.025
+    if tip.y >= low { return no_turn() }
+    let l = sqrt(dot3(d, d))
+    let want = min(low - at.y, l * 0.95)
+    // rather stretched than bent toward the shin
+    let way = d + qrot(q, vec3(0.0, -0.10, 0.0))
+    let axis = cross3(way, vec3(0.0, 1.0, 0.0))
+    if dot3(axis, axis) < 0.000001 { return no_turn() }
+    let flat = vec3(way.x, 0.0, way.z) * (1.0 / sqrt(way.x * way.x + way.z * way.z))
+    let is = atan2(d.y, dot3(d, flat))
+    turn(dir3(axis), atan2(want, sqrt(max(l * l - want * want, 0.0))) - is) }
 
 /// A lying man begins to get up: turns his walking self the way the pose needs it.
 pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
@@ -152,13 +200,17 @@ pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     let lies = vec2(at[4].x - at[0].x, at[4].z - at[0].z)
     g.man[k].yaw = if len2(lies) > 0.25 { heading(along) - heading(lies) } else if g.man[k].belly == 1 { heading(along) } else { heading(along) + PI }
     g.man[k].rise = 1.0
+    g.man[k].lift = 0.0
     g.walk[k].begun = false
     weightless(mut g, k)
     g.man[k].form = F_LED }
 
 // ---------------------------------------------------------------- where the gorilla is
 pub fn ahead(g: Sim) -> vec3 { vec3(sine(g.king.yaw), 0.0, cosine(g.king.yaw)) }
-pub fn floor_of(g: Sim) -> vec3 { vec3(g.king.pos.x, lie(g, g.king.pos.x, g.king.pos.y).x, g.king.pos.y) }
+/// The ground it stands on, or the platform of the tower.
+pub fn floor_of(g: Sim) -> vec3 { vec3(g.king.pos.x, lie(g, g.king.pos.x, g.king.pos.y).x + g.king.deck, g.king.pos.y) }
+/// How high above the ground its feet are.
+pub fn aloft(g: Sim) -> f32 { g.king.up + g.king.deck }
 pub fn before_king(g: Sim, by: f32) -> vec3 { floor_of(g) + ahead(g) * by }
 
 // ---------------------------------------------------------------- blows

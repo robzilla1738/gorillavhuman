@@ -157,12 +157,12 @@ pub fn step(mut g: Bits, mut h: Soft, p: vec3, power: f32, ahead: vec3, speed: f
 pub fn hit(mut g: Bits, mut h: Soft, p: vec3, way: vec3, power: f32, hard: bool, share: f32, mut d: Dice) {
     let w = dir3(way)
     // dust that sat in his clothes
-    let n = ((if hard { 2.0 + power * 3.9 } else { 1.0 + power * 1.9 }) * share + d.unit() * 0.5).trunc_i32()
+    let n = ((if hard { 2.0 + power * 3.2 } else { 1.0 + power * 1.5 }) * share + d.unit() * 0.5).trunc_i32()
     for i in 0..n { let o = vec3(d.span(-1.0, 1.0), d.span(-0.7, 1.0), d.span(-1.0, 1.0))
-        let mut c = puff(p + o * 0.10, (w * d.span(0.5, 1.6) + o * 0.9) * (1.2 + 2.6 * power), 0.10 + 0.07 * power, 0.26 + 0.36 * power, d.span(0.35, 0.75), 0.30 + 0.20 * power, CLOTH, mut d)
+        let mut c = puff(p + o * 0.10, (w * d.span(0.5, 1.6) + o * 0.9) * (1.2 + 2.6 * power), (0.07 + 0.05 * power) * d.span(0.7, 1.4), (0.17 + 0.22 * power) * d.span(0.7, 1.4), d.span(0.30, 0.65), 0.20 + 0.18 * power, CLOTH, mut d)
         c.drag = 4.5
         c.grain = 0.4
-        if d.luck(0.5) { c.cell = TORN + d.below(2)
+        if d.luck(0.75) { c.cell = TORN + d.below(2)
             c.high = 1.5 }
         c.pass = 1.4
         g_add(mut h, c) }

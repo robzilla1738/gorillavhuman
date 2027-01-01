@@ -122,7 +122,11 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
             w.mind.drum = 1.0
             beat(mut w.bank, at, power, who, w.mind.row) },
         E_GRAB => { clutch(mut w.bank, at, power)
-            cry(mut w, C_GRUNT, 0.5) },
+            // out of the air: that is worth more than a grunt
+            if power > 0.95 { w.mind.thump = max(w.mind.thump, 0.6)
+                hit(mut w.bank, at, 0.5, 0.6, 1.5)
+                let _ = w.people.silence(who) }
+            cry(mut w, if power > 0.95 { C_BARK } else { C_GRUNT }, 0.5 + 0.3 * power) },
         E_THROW => { swing(mut w.bank, at, 1.0)
             cry(mut w, C_BARK, 0.7)
             if who >= 0 && who < 100 { w.people.say(U_FLY, who, size, at, way * (12.0 + 8.0 * power), 1.0) } },
@@ -153,8 +157,9 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
         // what several of them undertake together: see `arena`
         E_DEED => { w.mind.surge = max(w.mind.surge, if who == W_CALLER { 1.0 } else { 0.6 }) },
         E_MADE => w.arena.together(mut w.people, U_CHEER, 6, at, 8.0),
-        E_FOILED => { w.arena.together(mut w.people, U_PANIC, 2, at, 7.0)
-            w.arena.together(mut w.people, U_GROAN, 2, at, 7.0) },
+        // the very last one only sighs and sinks down; whoever else is foiled is loud about it
+        E_FOILED => { if who == W_LAST { w.people.say(U_QUIT, w.arena.nearest(at), 1.0, at, vec3(0.0), 0.3) } else { w.arena.together(mut w.people, U_PANIC, 2, at, 7.0)
+                w.arena.together(mut w.people, U_GROAN, 2, at, 7.0) } },
         // the old zoo takes part: see `gear`
         E_CLIMB => { hand_over(mut w.bank, at, power)
             if w.mind.d.luck(0.5) { cry(mut w, C_GRUNT, 0.6) } },
@@ -194,7 +199,7 @@ fn begins(mut w: World, who: i32, what: i32, size: f32, at: vec3, vel: vec3, fea
     w.arena.at[k] = at
     let u = w.mind.d.unit()
     match what {
-        S_FLEE => { if u < 0.6 { w.people.say(U_PANIC, who, size, at, vel, fear) } },
+        S_FLEE => { if u < 0.5 { w.people.say(U_PANIC, who, size, at, vel, fear) } else if u < 0.66 { w.people.say(U_QUIT, who, size, at, vel, 0.7) } },
         S_ATTACK => { if u < 0.35 { w.people.say(U_EFFORT, who, size, at, vel, 0.8) } else if u < 0.45 { w.people.say(U_BATTLE, who, size, at, vel, 0.8) } },
         S_HELD => w.people.say(U_HELD, who, size, at, vel, 1.0),
         S_DOWN => { if u < 0.3 && was == S_FLY { w.people.say(U_GROAN, who, size, at, vel, 0.5) } },

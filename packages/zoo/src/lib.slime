@@ -12,6 +12,9 @@ mod booth
 mod grotto
 mod props
 mod beyond
+mod tower
+mod carousel
+mod truck
 mod green
 use parts.*
 use masonry.*
@@ -21,15 +24,22 @@ use booth.*
 use grotto.*
 use props.*
 use beyond.*
+use tower.*
+use carousel.*
+use truck.*
 use green.*
 
-pub fn zoo_many() -> i32 { 24 }
+pub fn zoo_many() -> i32 { 38 }
 pub fn zoo_name(k: i32) -> str { match k { 0 => "zoo_gate", 1 => "zoo_north", 2 => "zoo_west", 3 => "zoo_cage", 4 => "zoo_booth", 5 => "zoo_grotto", 6 => "zoo_beyond", 7 => "zoo_lamps",
     8 => "zoo_green_north", 9 => "zoo_green_west", 10 => "zoo_green_cage", 11 => "zoo_green_grotto",
     12 => "zoo_bench", 13 => "zoo_sign", 14 => "zoo_lamp", 15 => "zoo_barrel", 16 => "zoo_crate", 17 => "zoo_boulder", 18 => "zoo_bin",
-    19 => "bit_plank", 20 => "bit_splinter", 21 => "bit_stone", 22 => "bit_rod", _ => "zoo_log" } }
+    19 => "bit_plank", 20 => "bit_splinter", 21 => "bit_stone", 22 => "bit_rod", 23 => "zoo_log",
+    24 => "zoo_tower", 25 => "zoo_rail", 26 => "zoo_roof", 27 => "zoo_tin", 28 => "zoo_tickets", 29 => "zoo_panel", 30 => "zoo_beam", 31 => "zoo_arch", 32 => "zoo_door", 33 => "zoo_truck", 34 => "zoo_floor",
+    35 => "zoo_wheel", 36 => "zoo_truck_wheel", _ => "zoo_rest" } }
+/// The model of a thing that can be thrown.
+pub fn zoo_of(kind: i32) -> i32 { if kind < P_LOG { 11 + kind } else if kind == P_LOG { 23 } else { 17 + kind } }
 /// How far, in metres, a coarser level may be off.
-pub fn zoo_levels(k: i32) -> [f32; 3] { match k { 0 => [0.030, 0.0, 0.0], 1 | 2 | 5 => [0.045, 0.0, 0.0], 3 | 4 => [0.016, 0.0, 0.0], 6 => [0.050, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
+pub fn zoo_levels(k: i32) -> [f32; 3] { match k { 0 => [0.030, 0.0, 0.0], 1 | 2 | 5 => [0.045, 0.0, 0.0], 3 | 4 => [0.016, 0.0, 0.0], 6 => [0.050, 0.0, 0.0], 24 | 35 => [0.030, 0.0, 0.0], 25 | 26 | 31 | 33 => [0.020, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
 pub fn zoo_make(k: i32, mut s: Shape) {
     make(k, mut s)
     if k >= 8 && k < 12 { shuffle(mut s) }
@@ -73,11 +83,25 @@ fn make(k: i32, mut s: Shape) { match k {
     20 => bit_splinter(mut s),
     21 => bit_stone(mut s),
     22 => bit_rod(mut s),
-    _ => log(mut s),
+    23 => log(mut s),
+    24 => tower_legs(mut s),
+    25 => tower_rail(mut s),
+    26 => tower_roof(mut s),
+    27 => booth_roof(mut s),
+    28 => booth_sign(mut s),
+    29 => panel(mut s),
+    30 => beam(mut s),
+    31 => gate_arch(mut s),
+    32 => cage_door(mut s),
+    33 => truck_body(mut s),
+    34 => tower_floor(mut s),
+    35 => carousel(mut s),
+    36 => truck_wheel(mut s),
+    _ => booth_rest(mut s),
 } }
 
 test "what can be thrown fills its box" { for kind in 1..KINDS { let mut s = shape()
-        zoo_make(if kind == P_LOG { 23 } else { 11 + kind }, mut s)
+        zoo_make(zoo_of(kind), mut s)
         let h = prop_half(kind)
         let mut most = vec3(0.0)
         for i in 0..s.count() { let p = s.at(i)

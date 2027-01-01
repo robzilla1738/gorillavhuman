@@ -9,22 +9,36 @@ use crate.doll.*
 fn axis_of(h: vec3) -> vec3 { if h.y >= h.x && h.y >= h.z { vec3(0.0, 1.0, 0.0) } else if h.x >= h.z { vec3(1.0, 0.0, 0.0) } else { vec3(0.0, 0.0, 1.0) } }
 pub fn lay_props(mut g: Sim, mut s: Stage) { for t in 0usize..THINGS { lay_prop(mut g, mut s, t) } }
 fn lay_prop(mut g: Sim, mut s: Stage, n: usize) { let t = n.to_i32()
+    if t >= ABOUT { clear_prop(mut g, mut s, n)
+        return }
     let p = prop_start(t)
     let kind = p.x.trunc_i32()
     let half = prop_half(kind)
-    let i = PROP0 + t.to_usize()
+    let i = PROP0 + n
+    let at = vec3(p.y, ground(p.y, p.z) + half.y, p.z)
+    shape_prop(mut g, n, kind)
+    g.body[i].x = at
+    g.body[i].q = turn(vec3(0.0, 1.0, 0.0), p.w)
+    g.prop[n].rooted = kind == P_LAMP || kind == P_SIGN
+    still(mut g, n)
+    s.prop[t.to_usize()] = Prop { kind: kind, at: at, turn: g.body[i].q, size: 1.0, hurt: 0.0 } }
+/// The body of a thing of this kind, wherever it is.
+pub fn shape_prop(mut g: Sim, t: usize, kind: i32) { let i = PROP0 + t
+    let half = prop_half(kind)
     let axis = axis_of(half)
     let long = half.x * axis.x + half.y * axis.y + half.z * axis.z
     let thick = (half.x + half.y + half.z - long) * 0.5
-    let at = vec3(p.y, ground(p.y, p.z) + half.y, p.z)
-    g.body[i].x = at
-    g.body[i].q = turn(vec3(0.0, 1.0, 0.0), p.w)
+    let at = g.body[i].x
     g.body[i].axis = axis
     g.body[i].r = thick
     g.body[i].half = max(long - thick, 0.0)
-    g.prop[t.to_usize()] = Lump { form: F_LOOSE, quiet: 0.0, flung: 0, wear: 0.0, rooted: kind == P_LAMP || kind == P_SIGN, thud_t: 0.0, lo: at, hi: at, foe: 0 }
-    still(mut g, t.to_usize())
-    s.prop[t.to_usize()] = Prop { kind: kind, at: at, turn: g.body[i].q, size: 1.0, hurt: 0.0 } }
+    g.prop[t] = Lump { kind: kind, form: F_LOOSE, quiet: 0.0, flung: 0, wear: 0.0, rooted: false, thud_t: 0.0, lo: at, hi: at, foe: 0 } }
+fn clear_prop(mut g: Sim, mut s: Stage, t: usize) { shape_prop(mut g, t, P_NONE)
+    still(mut g, t)
+    g.body[PROP0 + t].x = vec3(0.0, -6.0, 0.0)
+    s.prop[t] = Prop { kind: P_NONE, at: vec3(0.0, -6.0, 0.0), turn: no_turn(), size: 1.0, hurt: 0.0 } }
+/// So big that it stays where it lies when somebody only walks by.
+pub fn great(kind: i32) -> bool { kind == P_ROOF || kind == P_TIN || kind == P_ARCH || kind == P_TRUCK || kind == P_FLOOR }
 fn still(mut g: Sim, t: usize) { let i = PROP0 + t
     g.prop[t].form = F_ASLEEP
     g.body[i].im = 0.0
@@ -37,7 +51,7 @@ pub fn free_prop(mut g: Sim, t: usize) { let i = PROP0 + t
     g.prop[t].form = F_LOOSE
     g.prop[t].quiet = 0.0
     g.prop[t].rooted = false
-    let m = mass_by_shape(g, t)
+    let m = prop_mass(g.prop[t].kind)
     let long = (g.body[i].half + g.body[i].r) * 2.0
     let thick = g.body[i].r * 2.0
     let it = m * (long * long + thick * thick) / 12.0 * 1.1
@@ -45,10 +59,9 @@ pub fn free_prop(mut g: Sim, t: usize) { let i = PROP0 + t
     g.body[i].im = 1.0 / m
     g.body[i].it = 1.0 / it
     g.body[i].id = max(1.0 / ia - 1.0 / it, 0.0) }
-fn mass_by_shape(g: Sim, t: usize) -> f32 { prop_mass(prop_start(t.to_i32()).x.trunc_i32()) }
 /// Something strikes it: it gains speed by its weight and may break.
 pub fn strike_prop(mut g: Sim, mut s: Stage, t: usize, v: vec3, harm: f32) {
-    if g.king.hold == (MEN + t).to_i32() { return }
+    if g.king.hold == (MEN + t).to_i32() || g.prop[t].form == F_LED && g.prop[t].kind == P_TRUCK { return }
     free_prop(mut g, t)
     let m = prop_mass(s.prop[t].kind)
     let share = 1.35 / (1.0 + m / 75.0)
@@ -61,7 +74,7 @@ pub fn strike_prop(mut g: Sim, mut s: Stage, t: usize, v: vec3, harm: f32) {
     s.tell(E_KNOCK, at, dir3(v), sat(len3(v) * share / 12.0 + 0.2), kind)
     wear_prop(mut g, mut s, t, harm * frail(kind)) }
 /// How much one good blow does to a thing of this kind.
-pub fn frail(kind: i32) -> f32 { match kind { P_CRATE => 0.7, P_SIGN => 0.55, P_BENCH => 0.38, P_BIN => 0.3, P_BARREL => 0.14, P_LAMP => 0.10, _ => 0.03 } }
+pub fn frail(kind: i32) -> f32 { match kind { P_CRATE => 1.0, P_SIGN => 0.95, P_BENCH => 0.72, P_BIN => 0.4, P_BARREL => 0.18, P_LAMP => 0.16, P_BOARDS => 0.60, P_TICKETS => 0.55, P_BEAM => 0.30, P_ROOF => 0.34, P_FLOOR => 0.34, P_DOOR => 0.07, P_TRUCK => 0.02, _ => 0.03 } }
 pub fn wear_prop(mut g: Sim, mut s: Stage, t: usize, by: f32) {
     g.prop[t].wear += by
     s.prop[t].hurt = sat(g.prop[t].wear)
@@ -117,7 +130,7 @@ pub fn launch_prop(mut g: Sim, t: usize, v: vec3, w: vec3) { free_prop(mut g, t)
     g.prop[t].flung = g.king.serial }
 
 /// What is broken is there again after a while, where nobody looks: the zoo is full of it, and somebody fetches more.
-pub fn fetch_more(mut g: Sim, mut s: Stage, dt: f32) { for t in 0usize..THINGS { if s.prop[t].kind != P_NONE { continue }
+pub fn fetch_more(mut g: Sim, mut s: Stage, dt: f32) { for t in 0usize..ABOUT.to_usize() { if s.prop[t].kind != P_NONE { continue }
         g.prop[t].thud_t += dt
         let p = prop_start(t.to_i32())
         let d = vec2(p.y, p.z) - g.king.pos
@@ -128,17 +141,19 @@ pub fn fetch_more(mut g: Sim, mut s: Stage, dt: f32) { for t in 0usize..THINGS {
 pub fn settle_props(mut g: Sim, mut s: Stage, dt: f32) { for t in 0usize..THINGS { if s.prop[t].kind == P_NONE { continue }
         let i = PROP0 + t
         g.prop[t].thud_t -= dt
-        if g.prop[t].form == F_ASLEEP { if !g.prop[t].rooted { let d = vec2(g.body[i].x.x, g.body[i].x.z) - g.king.pos
+        if g.prop[t].form == F_ASLEEP { if !g.prop[t].rooted && !great(g.prop[t].kind) { let d = vec2(g.body[i].x.x, g.body[i].x.z) - g.king.pos
                 if dot2(d, d) < sq(g.body[i].half + g.body[i].r + 0.9) && len2(g.king.vel) > 0.4 { free_prop(mut g, t) } } } else if g.prop[t].form == F_LOOSE {
             let v = g.body[i].v
             let w = g.body[i].w
             let all = v.x + v.y + v.z + w.x + w.y + w.z + g.body[i].x.x + g.body[i].x.y + g.body[i].x.z + g.body[i].q.w
-            if !(all == all) || g.body[i].x.y < -7.0 { let p = prop_start(t.to_i32())
+            if !(all == all) || g.body[i].x.y < -7.0 { g.log.mended += 1
+                if t.to_i32() >= ABOUT { clear_prop(mut g, mut s, t)
+                    continue }
+                let p = prop_start(t.to_i32())
                 g.body[i].x = vec3(p.y, ground(p.y, p.z) + 1.0, p.z)
                 g.body[i].q = no_turn()
                 g.body[i].v = vec3(0.0)
-                g.body[i].w = vec3(0.0)
-                g.log.mended += 1 }
+                g.body[i].w = vec3(0.0) }
             g.prop[t].quiet = if dot3(v, v) + dot3(w, w) * 0.1 < 0.03 { g.prop[t].quiet + dt } else { 0.0 }
             // round things would roll for ever
             g.body[i].w = g.body[i].w * (1.0 - min(dt * 0.9, 0.5))

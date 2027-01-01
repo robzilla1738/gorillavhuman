@@ -1,0 +1,55 @@
+//! The merry-go-round, round the middle of its own foot: a floor, a roof of tin with lamps round its edge, five ponies.
+use kit.*
+use sculpt.*
+use stage.*
+use crate.parts.*
+
+pub fn carousel(mut s: Shape) {
+    let m = s.mark()
+    let cream = |i: i32| iron(0xcdbf98u32, 0.45, 0.35, hash1(i, 21u32))
+    let red = |i: i32| iron(0x8e2f22u32, 0.45, 0.35, hash1(i, 22u32))
+    let r = 3.1
+    // the floor and its skirt
+    s.turned(vec3(0.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), [vec2(r, -0.45), vec2(r + 0.03, 0.30), vec2(r - 0.03, 0.38), vec2(1.5, 0.39), vec2(0.0, 0.39)], 28, wood(0x80786cu32, 0.62, 0.3))
+    s.turned(vec3(0.0, 0.38, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.55, 0.0), vec2(0.55, 0.5), vec2(0.42, 0.56), vec2(0.42, 2.1), vec2(0.60, 2.25), vec2(0.60, 2.55)], 12, cream(1))
+    // ribs of the roof, and cloth of tin between them, where it is still there
+    for i in 0..12 { let a = i.to_f32() / 12.0 * TAU
+        let c = a + TAU / 12.0
+        let at = |a: f32, k: f32, lift: f32| vec3(sine(a) * (r + 0.35) * k, 3.95 - 1.10 * pow(k, 0.72) + lift, cosine(a) * (r + 0.35) * k)
+        rod(mut s, [at(a, 0.04, 0.0), at(a, 0.5, 0.0), at(a, 1.0, 0.0)], 0.022, cream(2), 5, 4)
+        if hash1(i, 23u32) < 0.70 { let g = if i % 2 == 0 { red(i) } else { cream(i) }
+            let sag = 0.06 + 0.16 * hash1(i, 24u32)
+            s.sheet(5, 6, |u: f32, v: f32| { let k = 1.0 - 0.95 * v
+                    let p = blend3(at(a, k, 0.02), at(c, k, 0.02), u)
+                    p - vec3(0.0, sag * 4.0 * u * (1.0 - u) * k, 0.0) }, 0.006, g, g, 1) }
+        // painted boards hide what is under the floor, where they have not fallen off
+        if hash1(i, 36u32) < 0.85 { let low = |a: f32| vec3(sine(a) * (r + 0.07), 0.13 - 0.05 * hash1(i, 37u32), cosine(a) * (r + 0.07))
+            board(mut s, low(a + 0.01), low(c - 0.01), dir3(vec3(sine((a + c) * 0.5), 0.0, cosine((a + c) * 0.5))), 0.46, 0.022, vec2(0.0), 0.0, painted(if i % 2 == 0 { 0x8e2f22u32 } else { 0x2f6a6au32 }, 0.55, 0.35, hash1(i, 38u32)), 39u32, 1.0) }
+        bulb(mut s, at(a, 1.0, -0.33), vec3(sine(a), -0.3, cosine(a)), 0.045, hash1(i, 47u32), 0.35)
+        // the board round the edge
+        if hash1(i, 25u32) < 0.82 { board(mut s, at(a, 1.0, -0.14), at(c, 1.0, -0.14 - 0.08 * hash1(i, 26u32)), dir3(vec3(sine((a + c) * 0.5), 0.0, cosine((a + c) * 0.5))), 0.34, 0.02, vec2(0.0), 0.0, painted(if i % 2 == 0 { 0xcdbf98u32 } else { 0x8e2f22u32 }, 0.5, 0.2, hash1(i, 27u32)), 28u32, 1.0) } }
+    s.turned(vec3(0.0, 3.90, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.30, 0.0), vec2(0.20, 0.16), vec2(0.07, 0.25), vec2(0.11, 0.36), vec2(0.0, 0.62)], 10, red(3))
+    // animals on poles
+    let mut c = clay(0.032, -1)
+    for i in 0..5 { let a = 0.35 + i.to_f32() / 5.0 * TAU
+        let h = 1.15 + 0.35 * hash1(i, 29u32)
+        beast(mut c, vec3(sine(a) * 2.25, h, cosine(a) * 2.25), a + PI * 0.5, i) }
+    let k = c.fire(mut s, 9000)
+    for i in 0..5 { let a = 0.35 + i.to_f32() / 5.0 * TAU
+        rod(mut s, [vec3(sine(a) * 2.25, 0.38, cosine(a) * 2.25), vec3(sine(a) * 2.25, 3.0, cosine(a) * 2.25)], 0.020, iron(0xb89a4au32, 0.4, 0.1, 0.2), 6, 1) }
+    s.place(m, vec3(0.0, -0.05, 0.0), turn(vec3(1.0, 0.0, 0.0), 0.012), 1.18) }
+/// A pony of painted wood, its head toward `yaw`.
+fn beast(mut c: Clay, at: vec3, yaw: f32, i: i32) {
+    let q = turn(vec3(0.0, 1.0, 0.0), yaw)
+    let p = |x: f32, y: f32, z: f32| at + qrot(q, vec3(x, y, z))
+    let g = iron(match i % 3 { 0 => 0xd8ceb4u32, 1 => 0x7c4a2cu32, _ => 0x46505au32 }, 0.68, 0.3, hash1(i, 31u32))
+    let m = g.inked(0x3a2c22u32)
+    c.add(tube([vec4(p(0.0, 0.0, -0.42), 0.17), vec4(p(0.0, -0.03, 0.0), 0.185), vec4(p(0.0, 0.02, 0.38), 0.19)]), g)
+    c.add(tube([vec4(p(0.0, 0.08, 0.40), 0.16), vec4(p(0.0, 0.34, 0.60), 0.11), vec4(p(0.0, 0.52, 0.70), 0.09)]).melt(0.05), g)
+    c.add(limb(p(0.0, 0.54, 0.70), p(0.0, 0.40, 0.97), 0.095, 0.06).melt(0.03), g)
+    c.add(tube([vec4(p(0.0, 0.62, 0.62), 0.05), vec4(p(0.0, 0.42, 0.50), 0.055), vec4(p(0.0, 0.20, 0.34), 0.05)]).melt(0.02), m)
+    c.add(tube([vec4(p(0.0, 0.08, -0.55), 0.05), vec4(p(0.0, -0.05, -0.72), 0.06), vec4(p(0.0, -0.32, -0.74), 0.03)]).melt(0.02), m)
+    for e in 0..4 { let x = if e % 2 == 0 { 0.10 } else { -0.10 }
+        let z = if e < 2 { 0.34 } else { -0.40 }
+        let f = if e == 0 || e == 3 { 0.24 } else { -0.08 }
+        c.add(tube([vec4(p(x, -0.08, z), 0.10), vec4(p(x, -0.34, z + f), 0.055), vec4(p(x, -0.62, z + f * 0.5 - 0.06), 0.045)]).melt(0.04), g) } }

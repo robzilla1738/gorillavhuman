@@ -109,6 +109,9 @@ pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame
     let cage = s.site[SITE_CAGE.to_usize()]
     let push = qrot(cage.turn, vec3(0.0, 0.0, cage.speed))
     thing(mut g, vec3(0.0), push, no_turn(), vec4(cage.at, 1.0), 1.0, 80.0)
+    // what grew on the booth, once that has burst
+    let booth = s.site[SITE_BOOTH.to_usize()]
+    thing(mut g, vec3(0.0), vec3(0.0), no_turn(), no_turn(), 1.0, 81.0 + clamp(booth.since, 0.0, 0.99))
     for pass in 0..PASS_MAIN + 1 { let main = pass == PASS_MAIN
         for k in 0..8 { let b = STILLS[k.to_usize()]
             if k == 4 && s.site[1].step > 0 { continue }
@@ -136,7 +139,7 @@ pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame
             if if main { !in_sight(f, b.xyz, b.w) } else { !throws(f, w, pass, GREEN_LINES[k.to_usize()]) } { continue }
             // the leaves of a mesh lie in it in no order, so that the first part of them is a thinner creeper
             let far = away(f, LINES[GREEN_LINES[k.to_usize()].to_usize()]) * f.tan_y
-            run(mut g, pass, if main { PIPE_LEAF } else { PIPE_LEAF_SHADOW }, MESH_GREEN + k, 0, 1, clamp(6.0 / max(far, 0.1), 0.4, 1.0) * (if main { 1.0 } else if pass == 0 { 0.5 } else { 0.3 })) } }
+            run(mut g, pass, if main { PIPE_LEAF } else { PIPE_LEAF_SHADOW }, MESH_GREEN + k, if k == 0 && booth.step > 0 { 2 } else { 0 }, 1, clamp(6.0 / max(far, 0.1), 0.4, 1.0) * (if main { 1.0 } else if pass == 0 { 0.5 } else { 0.3 })) } }
     keep(mut g, s)
     d.stream(mut l, STREAM, g.count * 16)
     for i in 0usize..(g.count * 16).to_usize() { l.put(g.things[i].to_bits()) }

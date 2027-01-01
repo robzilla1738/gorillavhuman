@@ -399,9 +399,14 @@ pub fn worn(v: Worn, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
 }
 
 // ---------------------------------------------------------------- creepers, ferns, hanging roots, falling water
+/// What grew on the ticket booth comes down with it. `own` is 81 and, behind the point, how long ago that was.
+fn let_go(p: vec3, own: f32) -> vec3 {
+    if own < 81.0 || abs(p.x - 12.6) > 2.3 || abs(p.z - 32.0) > 1.9 { return p }
+    let low = ground_height(p.xz) + 0.03 + 0.22 * fract(p.x * 7.3 + p.z * 5.1)
+    vec3(p.x, max(min(p.y, low), p.y - 6.0 * sq(own - 81.0)), p.z) }
 @gpu(vertex)
 pub fn stand_leaf(v: Corner, @binding(0, 0) @uniform f: Frame) -> Blade {
-    let still = turned(v.c, v.p) * v.b.w + v.b.xyz
+    let still = let_go(turned(v.c, v.p) * v.b.w + v.b.xyz, v.d.w)
     let kind = floor(v.mat.y * 10.0 + 0.5)
     let at = still + blown(f, still, v.comb.w, kind)
     Blade { clip: f.view * vec4(at, 1.0), at: at, n: turned(v.c, unfold(v.n)), ink: vec4(lin(v.ink.xyz), v.ink.w), spot: v.w.xy, kind: vec4(kind, v.mat.z, v.mat.w, v.mat.x * 255.0),
@@ -430,7 +435,7 @@ pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
 pub struct Dark { @builtin(position) pub clip: vec4, @location(0) pub spot: vec2, @location(1) @interpolate(flat) pub kind: vec4, @location(2) pub at: vec3 }
 @gpu(vertex)
 pub fn leaf_shadow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs) -> Dark {
-    let still = turned(v.c, v.p) * v.b.w + v.b.xyz
+    let still = let_go(turned(v.c, v.p) * v.b.w + v.b.xyz, v.d.w)
     let kind = floor(v.mat.y * 10.0 + 0.5)
     let at = still + blown(f, still, v.comb.w, kind)
     let n = (k.a.x + 0.5).trunc_i32()

@@ -76,7 +76,7 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     v.frame.due = [1, if first || v.quality > 2 || v.far_shade % 2 == 1 { 1 } else { 0 }, if first || v.far_shade == 6 || v.quality > 2 && v.far_shade == 4 { 1 } else { 0 }, 1]
     aim(mut v.frame, v.lights, e, w, h, hero, dt, vec2(1.0))
     size_post(mut v.post, mut l, mut d, v.frame)
-    send(v.frame, v.lights, mut l, mut d, e, m, vec4(hero, 1.6), v.quality)
+    send(v.frame, v.lights, mut l, mut d, e, m, vec4(hero, 1.6 * A_SIZE), v.quality)
     gather_sky(mut v.sky, mut l, mut d, v.frame, v.lights)
     gather(mut v.figures, mut l, mut d, s, v.frame, v.lights, v.quality)
     gather_ape(mut v.ape, mut l, mut d, s, v.frame, v.lights, v.quality)

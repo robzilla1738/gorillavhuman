@@ -69,6 +69,9 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
     if fresh || dt <= 0.0 { w.vel = a.vel } else { let real = flat * (1.0 / dt)
         let most = 1.2 * sqrt(dot3(a.vel, a.vel)) + 1.5
         w.vel = w.vel + (real * min(1.0, most / max(sqrt(dot3(real, real)), 0.001)) - w.vel) * chase(18.0, dt) }
+    // on somebody's shoulders, on a rock: he stands there, wherever it goes
+    let high = a.at.y - ground(a.at.x, a.at.z) > PERCH
+    if high { w.vel = vec3(0.0) }
     let speed = sqrt(w.vel.x * w.vel.x + w.vel.z * w.vel.z)
     let id = (a.seed * 65536.0).trunc_i32()
     let legs = a.doing == S_STAND || a.doing == S_WALK || a.doing == S_RUN || a.doing == S_FLEE || a.doing == S_ATTACK || a.doing == S_RISE
@@ -108,7 +111,7 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
         _ => { let m = w.moving
             if a.doing == S_FLEE && w.going { p.v[D_GAZE] = 0.0 } else { stand_pose(who, mut p) }
             if m > 0.01 { // how much of his guard he keeps up while he goes
-                let keep = if a.doing == S_FLEE { 0.0 } else if a.doing == S_RUN { if who.b > 0.72 { 0.55 } else { 0.0 } } else if who.a < 0.6 { 0.75 } else { 0.15 }
+                let keep = if a.fear < -1.5 { 1.0 } else if a.doing == S_FLEE { 0.0 } else if a.doing == S_RUN { if who.b > 0.72 { 0.55 } else { 0.0 } } else if who.a < 0.6 { 0.75 } else { 0.15 }
                 let mut q = at_ease()
                 move_arms(who, w.phase, w.run, mut q)
                 for k in 0..2 { let s = if k == 0 { 1.0 } else { -1.0 }
@@ -189,6 +192,7 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
 }
 fn sign_of(x: f32) -> f32 { clamp(x * 2.0, -1.0, 1.0) }
 
+const PERCH: f32 = 0.3           // so far above the ground his feet no longer look for it
 /// Plants and lifts the feet. What stands does not move; what is lifted comes down where it will be needed.
 fn steps(mut w: ManWalk, a: ManWant, p: Hold, front: vec3, left: vec3, rate: f32, share: f32, legs: bool, fresh: bool, dt: f32) {
     let stands = min(share / max(rate, 0.05), 1.0)
@@ -198,7 +202,12 @@ fn steps(mut w: ManWalk, a: ManWant, p: Hold, front: vec3, left: vec3, rate: f32
         let mut r = w.foot[i]
         let home = a.at + (left * p.v[c] + front * p.v[c + 1usize]) * a.size
         let here = part(w.phase - 0.5 * k.to_f32())
-        if fresh || !legs || free > 0.15 { // it hangs from the hip; where it would stand only follows
+        let perch = a.at.y - ground(a.at.x, a.at.z)
+        if perch > PERCH { r.spot = vec3(home.x, ground(home.x, home.z) + perch, home.z)
+            r.yaw = a.yaw
+            r.air = 0.0
+            r.face = vec3(0.0, 1.0, 0.0) }
+        else if fresh || !legs || free > 0.15 { // it hangs from the hip; where it would stand only follows
             let more = if fresh { 1.0 } else { max(sq(sat(free)), chase(18.0, dt)) }
             r.spot = r.spot + (vec3(home.x, ground(home.x, home.z), home.z) - r.spot) * more
             r.yaw += wrap_angle(a.yaw - r.yaw) * more

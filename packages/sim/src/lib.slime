@@ -1,6 +1,6 @@
 //! The fight: who does what, who hits whom, and what bodies do when they are hit. Fills the `Stage`.
 //! `state` is all it remembers; `parts`, `doll`, `touch`, `solve` are the falling bodies; `king`, `blows`, `cling`, `lumps` the gorilla and what it does
-//! to people and things; `minds` the hundred heads; `falls` what becomes of who was struck; `rules` who is hurt, out, and when it is over; `trial` a player for tests.
+//! to people and things; `minds` the hundred heads and `wild` what they do together; `falls` what becomes of who was struck; `rules` who is hurt, out, and when it is over; `trial` a player for tests.
 use kit.*
 use bones.*
 use stage.*
@@ -19,6 +19,7 @@ pub mod blows
 pub mod king
 pub mod falls
 pub mod minds
+pub mod wild
 pub mod trial
 pub mod empty
 pub use empty.{no_sim, no_stage}
@@ -36,6 +37,7 @@ use blows.*
 use king.*
 use falls.*
 use minds.*
+use wild.*
 
 const BEAT: f32 = 60.0             // thoughts and poses each second of play, at least
 const SLICES: f32 = 120.0          // and steps of the bodies, each in two halves
@@ -46,6 +48,7 @@ pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
     g.dice = dice(seed)
     g.tick = 1
     for i in 0usize..SHELF { g.kept[i].when = 0 }
+    for i in 0usize..2usize { g.plot[i] = no_plot() }
     for i in 0usize..BODIES { g.body[i].im = 0.0
         g.body[i].it = 0.0
         g.body[i].id = 0.0
@@ -112,12 +115,14 @@ fn beat(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     pose_king(mut g, mut s, dt)
     place_rings(mut g, s)
     direct(mut g, mut s, dt)
+    plot_all(mut g, mut s, dt)
     walk_all(mut g, mut s, dt)
     hang(mut g, mut s, dt)
     for k in 0usize..MEN { if g.man[k].form == F_LOOSE { brace(mut g, s, k, dt) } }
     let slices = max((dt * SLICES - 0.05).ceil_i32(), 1)
     for _ in 0..slices { slice(mut g, mut s, dt / slices.to_f32()) }
     lie_about(mut g, mut s, dt)
+    clear_ground(mut g, mut s)
     settle_props(mut g, mut s, dt)
     reckon(mut g, mut s, dt)
     for k in 0usize..MEN { s.man[k].grit = near(s.man[k].grit, if g.man[k].form == F_LED && len2(g.man[k].vel) > 3.0 { 1.0 } else { 0.25 }, dt * 0.03) } }

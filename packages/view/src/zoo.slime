@@ -37,7 +37,7 @@ const GREENS: [vec4; 4] = [vec4(3.0, 2.0, 37.5, 20.0), vec4(-31.5, 0.8, -2.5, 13
 const LINES: [vec4; 8] = [vec4(-3.4, 39.5, 3.4, 39.5), vec4(-17.0, 36.4, 22.0, 33.6), vec4(-36.0, 9.0, -26.0, -14.0), vec4(25.0, -12.5, 32.0, -12.5), vec4(11.5, 32.0, 13.7, 32.0), vec4(-24.0, -32.0, -18.5, -35.5), vec4(200.0, 200.0, 200.0, 200.0), vec4(0.0, 32.0, 20.0, 28.0)]
 const GREEN_LINES: [i32; 4] = [1, 2, 3, 5]
 fn green_name(k: i32) -> str { match k { 0 => "zoo_green_north", 1 => "zoo_green_west", 2 => "zoo_green_cage", _ => "zoo_green_grotto" } }
-fn prop_name(kind: i32) -> str { match kind { 1 => "zoo_bench", 2 => "zoo_sign", 3 => "zoo_lamp", 4 => "zoo_barrel", 5 => "zoo_crate", 6 => "zoo_boulder", _ => "zoo_bin" } }
+fn prop_name(kind: i32) -> str { match kind { 1 => "zoo_bench", 2 => "zoo_sign", 3 => "zoo_lamp", 4 => "zoo_barrel", 5 => "zoo_crate", 6 => "zoo_boulder", 7 => "zoo_bin", _ => "zoo_log" } }
 
 @copy struct Run { pass: i32, pipe: i32, mesh: i32, first: i32, count: i32, share: f32 }
 pub struct ZooLook { painted: i32, pen: Pen, things: [f32; 4096], count: i32, runs: [Run; 128], run_count: i32, was_at: [vec3; 24], was_turn: [vec4; 24], warm: bool }
@@ -52,7 +52,7 @@ pub fn open_zoo(mut g: ZooLook, mut l: Link, mut d: Device, pack: [u32]) {
     for k in 0..8 { let id = MESH_STILL + k * 2
         if d.mesh(mut l, pack, id, name_hash(still_name(k))) { d.level(mut l, pack, id + 1, name_hash("{still_name(k)}_1"), id) } }
     for k in 0..4 { d.mesh(mut l, pack, MESH_GREEN + k, name_hash(green_name(k))) }
-    for k in 1..8 { d.mesh(mut l, pack, MESH_PROP + k - 1, name_hash(prop_name(k))) }
+    for k in 1..KINDS { d.mesh(mut l, pack, MESH_PROP + k - 1, name_hash(prop_name(k))) }
 }
 /// Draws the materials and the letters.
 fn paint_once(mut g: ZooLook, mut l: Link, mut d: Device) {
@@ -96,7 +96,7 @@ pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame
         for k in 0..8 { let b = STILLS[k.to_usize()]
             if if main { !in_sight(f, b.xyz, b.w) } else { !throws(f, w, pass, k) } { continue }
             run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, level_at(d, MESH_STILL + k * 2, away(f, LINES[k.to_usize()]) * f.tan_y, pass), 0, 1, 1.0) }
-        for kind in 1..8 { let first = g.count
+        for kind in 1..KINDS { let first = g.count
             for i in 0..PROPS { let p = s.prop[i.to_usize()]
                 if p.kind != kind { continue }
                 let r = len3(prop_half(kind)) * p.size

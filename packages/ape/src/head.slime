@@ -7,7 +7,7 @@ use stage.*
 
 /// How far the jaw hangs while it is sculpted.
 pub const AJAR: f32 = 0.34
-fn hung(p: vec3, much: f32) -> vec3 { let o = a_rest(A_JAW)
+fn hung(p: vec3, much: f32) -> vec3 { let o = a_joint(A_JAW)
     o + qrot(turn(vec3(1.0, 0.0, 0.0), AJAR * much), p - o) }
 fn hung4(x: f32, y: f32, z: f32, r: f32) -> vec4 { let q = hung(vec3(x, y, z), 1.0)
     vec4(q.x, q.y, q.z, r) }

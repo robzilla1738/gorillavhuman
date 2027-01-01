@@ -52,13 +52,13 @@ fn set_cone(mut g: Sim, j: usize, a: usize, b: usize, at: vec3, dir: vec3, mid: 
 fn set_hinge(mut g: Sim, j: usize, a: usize, b: usize, at: vec3, dir: vec3, side: vec3, lo: f32, hi: f32, twist: f32, force: f32) {
     g.link[j] = Link2 { a: a, b: b, la: at - g.part[a].mid, lb: at - g.part[b].mid, dir: dir, hinge: true, mid: dir, side: side, lo: lo, hi: hi, twist: twist, force: force } }
 
-/// The gorilla's limbs as capsules: between which places at rest, how thick, and which bone carries them.
+/// The gorilla's limbs as capsules: between which places at rest, how thick, and which bone carries them. Written down in his own measure.
 pub fn limb_of(i: usize) -> Part {
     let one = |bone: i32, from: vec3, to: vec3, r: f32| { let way = to - from
         let l = sqrt(dot3(way, way))
-        Part { bone: bone, mid: (from + to) * 0.5, axis: if l < 0.001 { vec3(0.0, 1.0, 0.0) } else { way * (1.0 / l) }, half: l * 0.5, r: r, im: 0.0, it: 0.0, id: 0.0 } }
+        Part { bone: bone, mid: (from + to) * (0.5 * A_SIZE), axis: if l < 0.001 { vec3(0.0, 1.0, 0.0) } else { way * (1.0 / l) }, half: l * 0.5 * A_SIZE, r: r * A_SIZE, im: 0.0, it: 0.0, id: 0.0 } }
     let side = (i % 2usize).to_i32()
-    let p = |b: i32| a_rest(b + side)
+    let p = |b: i32| a_joint(b + side)
     match i {
         0usize => one(A_PELVIS, vec3(-0.10, 0.90, -0.45), vec3(0.10, 0.90, -0.45), 0.31),
         1usize => one(A_WAIST, vec3(0.0, 0.98, -0.25), vec3(0.0, 1.05, -0.02), 0.34),

@@ -23,11 +23,13 @@ const MEN: usize = 100usize
 const PAGE: usize = 1000usize
 /// `state`: 0 nothing yet, 1 asked for, 2 the speaker is there, -1 this browser cannot. `runs`: the browser lets it sound; until then it is told nothing,
 /// or all of it would be heard at once later.
-pub struct Ear { state: i32, runs: bool, look: f32, hidden: bool, loud: f32, said_loud: f32, doing: [i32; 100], was: [vec3; 100], page: [f32; 1000], n: usize }
+pub struct Ear { state: i32, runs: bool, look: f32, hidden: bool, loud: f32, said_loud: f32, line: i32, said_line: i32, doing: [i32; 100], was: [vec3; 100], page: [f32; 1000], n: usize }
 /// The player has touched a key or a button.
 pub fn wake(mut e: Ear, mut l: Link) { if e.state > 0 && !e.hidden { l.call(CONTEXT, N_RESUME, 0) } }
 /// How loud everything is, 0..1.
 pub fn ear_level(mut e: Ear, loud: f32) { e.loud = loud }
+/// Which line of the menu is chosen: going to another makes a tap.
+pub fn ear_line(mut e: Ear, line: i32) { e.line = line }
 pub fn ear_news(mut e: Ear, mut l: Link, n: News) {
     // a page that came over an unsafe line has no worklets: then the game stays silent
     if n.kind == NEWS_THERE { if l.number(n, 0) < 0.5 { e.state = -1
@@ -94,6 +96,10 @@ pub fn hear_stage(mut e: Ear, mut l: Link, s: Stage, eye: Eye, screen: i32, dt: 
         let loud = e.loud
         e.record(mut l, 103, 1usize)
         e.put(loud) }
+    if e.line != e.said_line { e.said_line = e.line
+        let line = e.line.to_f32()
+        e.record(mut l, 104, 1usize)
+        e.put(line) }
     people(mut e, mut l, s, max(dt, 0.004))
     things_stand(mut e, mut l, s, eye, screen)
     for i in 0..s.event_count { let v = s.events[i.to_usize()]

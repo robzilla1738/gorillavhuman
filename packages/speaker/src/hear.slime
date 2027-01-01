@@ -5,6 +5,7 @@
 //! - 101, where somebody is who cannot help it, and how he moves: who, x y z, x y z
 //! - 102, somebody begins to do something else: who, what (S_*), how large, x y z, x y z, his fear
 //! - 103, how loud everything is to be, 0..1
+//! - 104, another line of a menu is chosen: which
 use kit.*
 use stage.*
 use crate.tone.*
@@ -23,7 +24,7 @@ use crate.forest.*
 const NOW: usize = 25usize
 pub struct Mind { pub now: Now, pub told: bool, doing: [i32; 100], size: [f32; 100], at: [vec3; 100], again: f32, idle: f32, hoots: i32, gap: f32, flying: f32, hits: f32, falls: f32, bumps: f32,
     /// Everything else ducks for a blow: 1 just now, gone a fifth of a second later.
-    pub thump: f32,
+    pub thump: f32, pub tap: bool,
     /// How hot the fight is, 0..1; whether he rages; how loud everything is to be; seconds until he roars that he has won.
     pub heat: f32, pub wild: bool, pub loud: f32, won: f32, joy: f32, cheer: f32,
     /// How much he has just done, 0..1, and when his heart beats next.
@@ -45,7 +46,7 @@ fn three(m: [f32], i: usize) -> vec3 { vec3(sane(m[i]), sane(m[i + 1usize]), san
 @no_alloc
 pub fn listen(mut w: World, m: [f32]) { let mut i = 0usize
     while i < m.len() { let kind = m[i].trunc_i32()
-        let n = match kind { 100 => NOW, 101 => 7usize, 102 => 10usize, 103 => 1usize, _ => 10usize }
+        let n = match kind { 100 => NOW, 101 => 7usize, 102 => 10usize, 103 | 104 => 1usize, _ => 10usize }
         let a = i + 1usize
         if a + n > m.len() { return }
         match kind {
@@ -60,6 +61,7 @@ pub fn listen(mut w: World, m: [f32]) { let mut i = 0usize
                 w.people.moved(who, at, three(m, a + 4usize)) },
             102 => { begins(mut w, m[a].trunc_i32(), m[a + 1usize].trunc_i32(), sane(m[a + 2usize]), three(m, a + 3usize), three(m, a + 6usize), sane(m[a + 9usize])) },
             103 => { w.mind.loud = sat(sane(m[a])) },
+            104 => { w.mind.tap = true },
             _ => { happened(mut w, kind, three(m, a), three(m, a + 3usize), sat(sane(m[a + 6usize])), m[a + 7usize].trunc_i32(), sane(m[a + 8usize]), m[a + 9usize].trunc_i32()) } }
         i += n + 1usize } }
 

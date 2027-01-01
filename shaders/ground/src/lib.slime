@@ -79,7 +79,10 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let t = trod.sample(soft, uv) * inside
 
     // ---- how much of each material
-    let bare = ramp(0.30, 0.62, place.x + (close_.x - 0.5) * 0.55 + (close_.w - 0.5) * 0.2 - (tuft.x - 0.5) * 0.45 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5)
+    let worn = worn_down(place, close_, tuft)
+    // a fine grain in the edge: the sward ends blade by blade
+    let crumb = grit.sample(soft, p * 1.37)
+    let bare = ramp(0.24, 0.74, worn + (crumb.x - 0.5) * 0.45 + (crumb.w - 0.5) * 0.35 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5)
     let leaves = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9) * (1.0 - 0.75 * sat(t.z * 2.0))
     let mossy = ramp(0.52, 0.78, place.z * 0.42 + place.w * 0.55 + (broad.y - 0.5) * 0.9 + (close_.x - 0.5) * 0.35) * (1.0 - sat(t.z * 2.0 + t.x * 0.4))
     let w0 = bare * (1.0 - 0.6 * leaves)
@@ -93,21 +96,21 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let mut s1 = none
     let mut s2 = none
     let mut s3 = none
-    if w0 > 0.02 { s0 = stuff(ta, tb, soft, p, vec2(0.0, 0.0), 2.4, turn, dx, dy, lean, deep) }
-    if w1 > 0.02 { s1 = stuff(ta, tb, soft, p, vec2(1.0, 0.0), 2.0, turn, dx, dy, lean, deep) }
+    if w0 > 0.02 { s0 = stuff(ta, tb, soft, p, vec2(0.0, 0.0), 1.9, turn, dx, dy, lean, deep) }
+    if w1 > 0.02 { s1 = stuff(ta, tb, soft, p, vec2(1.0, 0.0), 1.7, turn, dx, dy, lean, deep) }
     if w2 > 0.02 { s2 = stuff(ta, tb, soft, p, vec2(0.0, 1.0), 1.6, turn, dx, dy, lean, deep * 0.8) }
     if w3 > 0.02 { s3 = stuff(ta, tb, soft, p, vec2(1.0, 1.0), 1.1, turn, dx, dy, lean, deep * 0.8) }
     // what stands higher covers what lies deeper
     let h = vec4(w0 + s0.a.w * 0.5 * min(w0 * 8.0, 1.0), w1 + s1.a.w * 0.7 * min(w1 * 8.0, 1.0), w2 + s2.a.w * 0.5 * min(w2 * 8.0, 1.0), w3 + s3.a.w * 0.6 * min(w3 * 8.0, 1.0))
-    let top = max(max(h.x, h.y), max(h.z, h.w)) - 0.16
+    let top = max(max(h.x, h.y), max(h.z, h.w)) - 0.20
     let k = max(h - vec4(top), vec4(0.0))
     let w = k * (1.0 / (k.x + k.y + k.z + k.w))
     let a = s0.a * w.x + s1.a * w.y + s2.a * w.z + s3.a * w.w
     let b = s0.b * w.x + s1.b * w.y + s2.b * w.z + s3.b * w.w
     let mut ink = a.xyz * (0.72 + 0.56 * broad.x)
-    // the grass of the meadow is not one green
-    let sere = ramp(0.45, 0.75, broad.y * 0.6 + close_.x * 0.4)
-    ink = mix3(ink, ink * vec3(1.35, 1.12, 0.75), sere * w.z)
+    // the grass of the meadow is not one green, and where no tufts are drawn any more the ground takes on their colour
+    let tint = meadow_tint(broad, close_)
+    ink = mix3(ink, mix3(ink * tint.xyz, vec3(0.040, 0.057, 0.017) * tint.xyz * (0.6 + 0.8 * tuft.x), ramp(16.0, 46.0, away) * 0.9), w.z)
     ink = ink * (1.0 - 0.35 * t.x * w.z)
 
     // ---- shape

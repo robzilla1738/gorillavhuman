@@ -440,9 +440,10 @@ impl Device {
                 h = self.textures[depth.to_usize()].h } }
         l.call(GL, N_DRAW_BUFFERS, 1)
         match n { 0 => l.list([0]), 1 => l.list([36064]), 2 => l.list([36064, 36065]), 3 => l.list([36064, 36065, 36066]), _ => l.list([36064, 36065, 36066, 36067]) }
+        let first = !self.targets[id.to_usize()].made
         self.targets[id.to_usize()] = Target { w: w, h: h, colors: n, depth: depth >= 0, made: true }
-        // the most demanding ones tell whether this card can draw the game at all
-        if n > 1 && depth >= 0 { l.call_to(GL, N_CHECK_FRAMEBUFFER_STATUS, SCRATCH, 1)
+        // the most demanding ones tell whether this card can draw the game at all. Asked once: page and card have to wait for each other
+        if first && n > 1 && depth >= 0 { l.call_to(GL, N_CHECK_FRAMEBUFFER_STATUS, SCRATCH, 1)
             l.i(FRAMEBUFFER)
             l.ask(SCRATCH, NEWS_FACT + 5) }
     }

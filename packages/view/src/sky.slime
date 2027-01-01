@@ -1,25 +1,42 @@
-//! The sky, and its light as a panorama others mirror.
+//! The sky, and what stands around the clearing as a panorama others mirror.
 use kit.*
 use glass.*
 use stage.*
 use crate.ids.*
 use crate.frame.{Frame, Lights, knobs}
 
+const TEX_ROUND: i32 = 40        // all round as it is; TEX_SKY holds it blurred for rough mirrors
+const TEX_HEAVEN: i32 = 41       // the upper half with clouds
+const ROUGHS: i32 = 6            // pictures of the panorama, each for a rougher mirror
 pub struct SkyLook { painted: i32 }
 pub fn open_sky(mut g: SkyLook, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, 40, "sky.screen", "sky.panorama", 0)
     d.pipe(mut l, pack, 41, "sky.behind", "sky.sky", P_TEST)
-    d.texture(mut l, TEX_SKY, F_RGBA16F, 512, 256, 0, T_LINEAR | T_REPEAT_X)
-    d.target(mut l, 20, [TEX_SKY, -1, -1, -1], -1)
+    d.pipe(mut l, pack, 42, "sky.screen", "sky.blurred", 0)
+    d.pipe(mut l, pack, 43, "sky.screen", "sky.heaven", 0)
+    d.texture(mut l, TEX_ROUND, F_RGBA16F, 256, 128, 0, T_LINEAR | T_REPEAT_X)
+    d.target(mut l, 20, [TEX_ROUND, -1, -1, -1], -1)
+    d.texture(mut l, TEX_SKY, F_RGBA16F, 256, 128, ROUGHS, T_LINEAR | T_REPEAT_X)
+    for k in 0..ROUGHS { d.target_at(mut l, 21 + k, [TEX_SKY, -1, -1, -1], -1, k) }
+    d.texture(mut l, TEX_HEAVEN, F_RGB11F, 1024, 256, 1, T_LINEAR | T_REPEAT_X)
+    d.target(mut l, 27, [TEX_HEAVEN, -1, -1, -1], -1)
 }
 /// Before the first pass.
 pub fn gather_sky(mut g: SkyLook, mut l: Link, mut d: Device, f: Frame, w: Lights) {
     if g.painted == 1 { return }
     g.painted = 1
-    knobs(mut l, mut d, vec4(w.sun, w.strength), vec4(0.0), vec4(0.0), vec4(0.0))
+    knobs(mut l, mut d, vec4(w.sun, w.strength), vec4(w.ink, w.low), vec4(w.down, 0.0), vec4(0.0))
+    d.pass(mut l, 27, 0, vec4(0.0))
+    d.sheet(mut l, 43)
+    d.tap(mut l, 11, TEX_HEAVEN)
     d.pass(mut l, 20, 0, vec4(0.0))
     d.sheet(mut l, 40)
-    d.mips(mut l, TEX_SKY)
+    d.mips(mut l, TEX_ROUND)
+    d.tap(mut l, 11, TEX_ROUND)
+    for k in 0..ROUGHS { knobs(mut l, mut d, vec4(k.to_f32() / (ROUGHS - 1).to_f32(), 0.0, 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
+        d.pass(mut l, 21 + k, 0, vec4(0.0))
+        d.sheet(mut l, 42) }
 }
 /// Last in the main pass, where nothing else was drawn.
-pub fn draw_sky(g: SkyLook, mut l: Link, mut d: Device) { d.sheet(mut l, 41) }
+pub fn draw_sky(g: SkyLook, mut l: Link, mut d: Device) { d.tap(mut l, 11, TEX_HEAVEN)
+    d.sheet(mut l, 41) }

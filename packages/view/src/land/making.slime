@@ -1,0 +1,113 @@
+//! Paints everything the land is made of, on the card, in the first frame: materials, noise, the map of the ground.
+use kit.*
+use glass.*
+use stage.*
+use crate.ids.*
+use crate.frame.{knobs}
+use crate.land.numbers.*
+use crate.land.heap.*
+use crate.land.leaves.*
+
+const CELL: i32 = 1024                  // of a material
+/// How high each material's relief is, in pixels of its picture.
+const RELIEF: [f32; 6] = [19.0, 22.0, 25.0, 30.0, 30.0, 24.0]
+
+pub fn open_making(mut l: Link, mut d: Device, pack: [u32]) {
+    d.pipe(mut l, pack, PIPE_RAW, "ground.whole", "ground.raw", 0)
+    d.pipe(mut l, pack, PIPE_SLOPES, "ground.whole", "ground.slopes", 0)
+    d.pipe(mut l, pack, PIPE_MIST, "ground.whole", "ground.mist", 0)
+    d.pipe(mut l, pack, PIPE_MAP, "ground.whole", "ground.map", 0)
+    d.pipe(mut l, pack, PIPE_SPRAY, "leaf.lay_leaf", "leaf.spray", P_WRITE)
+    d.pipe(mut l, pack, PIPE_NESTLE, "leaf.whole", "leaf.nestle", P_TIMES)
+    d.pipe(mut l, pack, PIPE_SIT, "leaf.sit", "leaf.sitting", P_WRITE)
+}
+/// Half the width and the height of the four trees that are painted for the distance: broad, pole, gnarled, young.
+pub const FAR_SIZE: [vec2; 4] = [vec2(7.9, 24.2), vec2(6.3, 28.4), vec2(9.3, 14.2), vec2(4.2, 9.6)]
+/// Paints everything, with `h` as a place to put things together.
+pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
+    let none = vec4(0.0)
+    // ---- materials: colours and heights first, then how the heights slope
+    d.texture(mut l, TEX_STUFF_A, F_SRGB8, CELL * 2, CELL * 3, 6, T_LINEAR | T_CRISP)
+    d.texture(mut l, TEX_STUFF_B, F_RGBA8, CELL * 2, CELL * 3, 6, T_LINEAR | T_CRISP)
+    d.texture(mut l, TEX_ROUGH, F_RGBA16F, CELL * 2, CELL * 3, 1, 0)
+    d.target(mut l, TARGET_ONCE, [TEX_STUFF_A, TEX_ROUGH, -1, -1], -1)
+    d.pass(mut l, TARGET_ONCE, WIPE_FORGET, none)
+    for i in 0..6 { cell(mut l, d, i)
+        knobs(mut l, mut d, vec4(i.to_f32(), 0.03125, 0.0, 0.0), none, none, none)
+        d.sheet(mut l, PIPE_RAW) }
+    d.target(mut l, TARGET_ONCE + 1, [TEX_STUFF_B, -1, -1, -1], -1)
+    d.tap(mut l, 11, TEX_ROUGH)
+    d.pass(mut l, TARGET_ONCE + 1, WIPE_FORGET, none)
+    for i in 0..6 { cell(mut l, d, i)
+        let side = CELL.to_f32()
+        knobs(mut l, mut d, none, vec4((i % 2).to_f32() * side, (i / 2).to_f32() * side, side, side), vec4(RELIEF[i.to_usize()], 0.0, 0.0, 0.0), none)
+        d.sheet(mut l, PIPE_SLOPES) }
+    d.mips(mut l, TEX_STUFF_A)
+    d.mips(mut l, TEX_STUFF_B)
+    // ---- noise
+    d.texture(mut l, TEX_GRIT, F_RGBA8, 256, 256, 0, T_LINEAR | T_REPEAT)
+    d.target(mut l, TARGET_ONCE + 2, [TEX_GRIT, -1, -1, -1], -1)
+    d.pass(mut l, TARGET_ONCE + 2, WIPE_FORGET, none)
+    d.sheet(mut l, PIPE_MIST)
+    d.mips(mut l, TEX_GRIT)
+    // ---- where what lies: first the place at large, then each thing that stands in it
+    d.texture(mut l, TEX_MAP, F_RGBA8, 1024, 1024, 0, T_LINEAR)
+    d.target(mut l, TARGET_MAP, [TEX_MAP, -1, -1, -1], -1)
+    d.pass(mut l, TARGET_MAP, WIPE_FORGET, none)
+    d.sheet(mut l, PIPE_MAP)
+    knobs(mut l, mut d, vec4(128.0, 0.0, 0.0, 0.0), none, none, none)
+    d.stream(mut l, STREAM_LAND, OBSTACLES * 32)
+    for i in 0..OBSTACLES { let o = obstacle(i)
+        let mid = (o.a + o.b) * 0.5
+        let long = dist(o.a, o.b) * 0.5
+        let turn_ = heading(o.b - o.a + vec2(0.0, 0.0001))
+        // a wide ring of what gathers around it, and a narrow dark one at its foot
+        let e = match o.kind { 0 => vec4(8.5, 0.0, 0.95, 0.25), 7 => vec4(1.8, 0.0, 0.55, 0.6), 6 => vec4(1.1, 0.0, 0.35, 0.75), 5 => vec4(2.2, 0.35, 0.4, 0.8), 4 => vec4(1.5, 0.55, 0.2, 0.2), 3 => vec4(0.9, 0.0, 0.3, 0.7), _ => vec4(1.5, 0.0, 0.45, 0.8) }
+        for k in 0..2 { let wide = o.r + (if k == 0 { e.x } else { 0.55 })
+            let c = if k == 0 { vec4(e.y, e.z, e.w, if o.kind == O_TREE { 0.45 } else { 0.18 }) } else { vec4(0.0, 0.0, 0.0, 0.62) }
+            for v in [vec4(mid.x, mid.y, long + wide, turn_), vec4(10.0, 1.0, hash1(i, 5u32), wide), c, none] { for x in [v.x, v.y, v.z, v.w] { l.put(x.to_bits()) } } } }
+    d.streamed(mut l)
+    d.sprites(mut l, PIPE_PRESS, 6, STREAM_LAND, 0, OBSTACLES * 2)
+    d.mips(mut l, TEX_MAP)
+    // ---- nothing has happened yet
+    d.texture(mut l, TEX_TROD, F_RGBA16F, 2048, 2048, 1, T_LINEAR)
+    d.target(mut l, TARGET_TROD, [TEX_TROD, -1, -1, -1], -1)
+    d.pass(mut l, TARGET_TROD, WIPE_COLOR, none)
+    // ---- leaves, and how deep each lies under the others
+    d.texture(mut l, TEX_SPRAY_A, F_SRGB8, 2048, 2048, 6, T_LINEAR | T_CRISP)
+    d.texture(mut l, TEX_SPRAY_B, F_RGBA8, 2048, 2048, 6, T_LINEAR | T_CRISP)
+    d.texture(mut l, TEX_DEEP, F_DEPTH, 2048, 2048, 1, 0)
+    d.target(mut l, TARGET_ONCE + 1, [TEX_SPRAY_A, TEX_SPRAY_B, -1, -1], TEX_DEEP)
+    d.pass(mut l, TARGET_ONCE + 1, WIPE_COLOR | WIPE_DEPTH, none)
+    h.count = 0
+    lay_sheet(mut h)
+    h.send(mut l, mut d, STREAM_ONCE)
+    d.sprites(mut l, PIPE_SPRAY, 6, STREAM_ONCE, 0, h.count)
+    d.target(mut l, TARGET_ONCE + 2, [TEX_SPRAY_B, -1, -1, -1], -1)
+    d.pass(mut l, TARGET_ONCE + 2, WIPE_NOTHING, none)
+    d.tap(mut l, 11, TEX_DEEP)
+    d.sheet(mut l, PIPE_NESTLE)
+    d.mips(mut l, TEX_SPRAY_A)
+    d.mips(mut l, TEX_SPRAY_B)
+    // ---- whole trees from eight sides
+    d.texture(mut l, TEX_FAR_A, F_SRGB8, 2048, 2048, 6, T_LINEAR)
+    d.texture(mut l, TEX_FAR_B, F_RGBA8, 2048, 2048, 6, T_LINEAR)
+    d.target(mut l, TARGET_ONCE + 3, [TEX_FAR_A, TEX_FAR_B, -1, -1], TEX_DEEP)
+    d.pass(mut l, TARGET_ONCE + 3, WIPE_COLOR | WIPE_DEPTH, vec4(0.045, 0.075, 0.02, 0.0))
+    d.tap(mut l, 16, TEX_STUFF_A)
+    d.tap(mut l, 17, TEX_STUFF_B)
+    d.tap(mut l, 18, TEX_SPRAY_A)
+    d.tap(mut l, 19, TEX_SPRAY_B)
+    d.tap(mut l, 22, TEX_GRIT)
+    h.count = 0
+    for k in 0..4 { let size = FAR_SIZE[k.to_usize()]
+        for i in 0..8 { h.add(vec4(i.to_f32() * TAU / 8.0, i.to_f32(), k.to_f32(), 0.0), vec4(size.x, size.y, 0.0, 0.0), none, none) } }
+    h.send(mut l, mut d, STREAM_ONCE)
+    for k in 0..4 { d.draw(mut l, PIPE_SIT, MESH_TREE + k, STREAM_ONCE, k * 8, 8) }
+    d.mips(mut l, TEX_FAR_A)
+    d.mips(mut l, TEX_FAR_B)
+    // what only the making needed goes
+    d.texture(mut l, TEX_DEEP, F_DEPTH, 1, 1, 1, 0)
+    d.texture(mut l, TEX_ROUGH, F_R8, 1, 1, 1, 0)
+}
+fn cell(mut l: Link, d: Device, i: i32) { d.window(mut l, (i % 2) * CELL, (i / 2) * CELL, CELL, CELL) }

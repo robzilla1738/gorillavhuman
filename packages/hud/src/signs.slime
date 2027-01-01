@@ -1,0 +1,65 @@
+//! Keys, buttons and lines that several screens show.
+use kit.*
+use stage.*
+use crate.face.*
+use crate.ink.*
+use crate.board.*
+
+/// What has to be pressed for button `b` (B_*), as the keys, the mouse or the pad show it. Its left edge at `x`; returns its width. Nothing for fingers.
+pub fn press_sign(mut k: Ink, hand: i32, b: i32, x: f32, y: f32, high: f32, alpha: f32) -> f32 {
+    if hand == HAND_TOUCH { return 0.0 }
+    if hand == HAND_PAD { return match b { 0 => pad_sign(mut k, 3, x, y, high, alpha), 1 => pad_sign(mut k, 1, x, y, high, alpha), 2 => pad_sign(mut k, 0, x, y, high, alpha), 3 => pad_sign(mut k, 2, x, y, high, alpha),
+            4 => key_sign(mut k, "RB", x, y, high, alpha), 5 => key_sign(mut k, "LB", x, y, high, alpha), 7 => key_sign(mut k, "LT", x, y, high, alpha), _ => key_sign(mut k, "START", x, y, high, alpha) } }
+    match b { 0 => mouse_sign(mut k, SG_MOUSE_LEFT, x, y, high, alpha), 1 => mouse_sign(mut k, SG_MOUSE_RIGHT, x, y, high, alpha), 2 => key_sign(mut k, "F", x, y, high, alpha), 3 => key_sign(mut k, "SPACE", x, y, high, alpha),
+        4 => key_sign(mut k, "R", x, y, high, alpha), 5 => key_sign(mut k, "Q", x, y, high, alpha), 7 => key_sign(mut k, "SHIFT", x, y, high, alpha), _ => key_sign(mut k, "ESC", x, y, high, alpha) }
+}
+fn mouse_sign(mut k: Ink, code: i32, x: f32, y: f32, high: f32, alpha: f32) -> f32 { let w = high * 0.70
+    k.sign(code, x + w * 0.5, y, high * 1.08, 0.0, bone(), alpha, 3.0)
+    w }
+/// A key: a dark cap with a fine light line.
+pub fn key_sign(mut k: Ink, s: str, x: f32, y: f32, high: f32, alpha: f32) -> f32 {
+    let mut t = calm(high * 0.42, bone(), 0.5)
+    t.rim = 0.0
+    t.air = 7.0
+    t.fat = -1.6
+    t.alpha = alpha
+    k.begin()
+    k.add(s)
+    let w = max(k.width(t) + high * 0.62, high)
+    k.slab_at(x + w * 0.5, y, w, high, high * 0.20, 0.0, 0.0, night(), 0.62 * alpha)
+    k.slab_at(x + w * 0.5, y, w, high, high * 0.20, max(high * 0.055, 1.0), 0.0, bone(), 0.62 * alpha)
+    let _ = k.say(x + w * 0.5, y, t)
+    w }
+/// The four buttons under the right thumb as dots, one of them lit: 0 top, 1 right, 2 bottom, 3 left. Pads name them differently, but all have them there.
+fn pad_sign(mut k: Ink, which: i32, x: f32, y: f32, high: f32, alpha: f32) -> f32 { let r = high * 0.34
+    let w = high * 1.1
+    k.slab_at(x + w * 0.5, y, w, w, w, 0.0, 0.0, night(), 0.5 * alpha)
+    for i in 0..4 { let a = i.to_f32() * 1.5707964
+        let on = i == which
+        let d = if on { high * 0.34 } else { high * 0.20 }
+        k.slab_at(x + w * 0.5 + sine(a) * r, y - cosine(a) * r, d, d, d, 0.0, 0.0, if on { amber() } else { bone() }, alpha * (if on { 1.0 } else { 0.55 })) }
+    w }
+/// A thin line that fades toward its right end is made of three that get fainter.
+pub fn thread(mut k: Ink, x: f32, y: f32, w: f32, thick: f32, alpha: f32) { k.slab_at(x + w * 0.5, y, w, thick, 0.0, 0.0, 0.0, bone(), alpha) }
+/// Everything he can do, in one quiet row.
+pub fn controls(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) {
+    let u = p.u
+    if b.hand == HAND_TOUCH || p.narrow { let mut c = calm(10.5 * u, ash(), 0.5)
+        c.alpha = alpha
+        let _ = k.text("LEFT THUMB RUNS", p.w * 0.5, y, c)
+        let _ = k.text("RIGHT THUMB LOOKS AND STRIKES", p.w * 0.5, y + 20.0 * u, c)
+        return }
+    // once to measure, once to write
+    let mut wide = 0.0
+    for turn in 0..2 { let mut x = if turn == 0 { 10000000.0 } else { (p.w - wide) * 0.5 }
+        let from = x
+        let keep = k.n
+        for i in 0..8 { let high = 21.0 * u
+            x += if i == 0 { if b.hand == HAND_PAD { key_sign(mut k, "L", x, y, high, alpha) } else { key_sign(mut k, "W A S D", x, y, high, alpha) } } else { press_sign(mut k, b.hand, match i { 1 => 7, 2 => B_SWIPE, 3 => B_GRAB, 4 => B_SLAM, 5 => B_LEAP, 6 => B_ROAR, _ => B_SHAKE }, x, y, high, alpha) }
+            x += 7.0 * u
+            let mut c = calm(10.0 * u, ash(), 0.0)
+            c.alpha = alpha
+            x += k.text(match i { 0 => "MOVE", 1 => "CHARGE", 2 => "SWIPE", 3 => "GRAB, THROW", 4 => "SLAM", 5 => "LEAP", 6 => "ROAR", _ => "SHAKE OFF" }, x, y, c)
+            x += 22.0 * u }
+        if turn == 0 { wide = x - from - 22.0 * u
+            k.n = keep } } }

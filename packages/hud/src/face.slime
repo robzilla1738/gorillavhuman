@@ -1,0 +1,563 @@
+//! The typeface of the game and its signs, as outlines. Heavy, narrow capitals: a hundred units high, stems of twenty-one, arms cut a little slanted
+//! as if with an axe; all figures equally wide. Small lines use the same letters, made thinner by the shader.
+//! An outline is a run of corners. A bent corner leaves its line `a` units before the corner and meets the next one `b` units after it;
+//! the bend becomes four bows of circles, which the card can measure exactly (shaders/hud).
+use kit.*
+
+pub const CORNERS: i32 = 2560
+pub const SIGNS: i32 = 192
+/// Where the corners of a letter or sign lie, how wide it is and how much air it needs to its left and right.
+@copy pub struct Sign { pub first: i32, pub count: i32, pub wide: f32, pub before: f32, pub after: f32 }
+pub struct Face { pub corner: [vec4; 2560], pub n: i32, pub sign: [Sign; 192], bend: [vec4; 64], bends: i32, now: i32 }
+
+// signs beyond the letters
+pub const SG_MAN: i32 = 128
+pub const SG_LEFT: i32 = 129
+pub const SG_RIGHT: i32 = 130
+pub const SG_UP: i32 = 131
+pub const SG_DOWN: i32 = 132
+pub const SG_CLAW: i32 = 133      // swipe
+pub const SG_SLAM: i32 = 134
+pub const SG_HAND: i32 = 135      // grab and throw
+pub const SG_LEAP: i32 = 136
+pub const SG_ROAR: i32 = 137
+pub const SG_SHAKE: i32 = 138
+pub const SG_MOUSE: i32 = 139
+pub const SG_MOUSE_LEFT: i32 = 140
+pub const SG_MOUSE_RIGHT: i32 = 141
+pub const SG_MOUSE_MID: i32 = 142
+pub const SG_PAUSE: i32 = 143
+pub const SG_DROP: i32 = 144      // a small v, for the title
+pub const SG_MARK: i32 = 145      // somebody comes from there
+
+const S: f32 = 21.0     // a stem
+const B: f32 = 17.5     // an arm
+const W: f32 = 55.0     // most letters
+const T: f32 = 100.0
+const O: f32 = 1.4      // how far round letters reach over the lines
+
+impl Face {
+    fn open(mut self, code: i32, wide: f32, before: f32, after: f32) { self.now = code
+        self.sign[code.to_usize()] = Sign { first: self.n, count: 0, wide: wide, before: before, after: after } }
+    fn put(mut self, x: f32, y: f32, c: vec2) { if self.n >= CORNERS { return }
+        let k = self.now.to_usize()
+        let half_ = self.sign[k].wide * 0.5
+        self.corner[self.n.to_usize()] = vec4(x - half_, y - 50.0, if abs(c.x) > 9000.0 { c.x } else { c.x - half_ }, if abs(c.x) > 9000.0 { 0.0 } else { c.y - 50.0 })
+        self.n += 1
+        self.sign[k].count += 1 }
+    fn p(mut self, x: f32, y: f32) { self.r(x, y, 0.0, 0.0) }
+    fn r(mut self, x: f32, y: f32, a: f32, b: f32) { self.bend[self.bends.to_usize()] = vec4(x, y, a, b)
+        self.bends += 1 }
+    /// Ends an outline that `p` and `r` have described.
+    fn shut(mut self) {
+        let n = self.bends
+        let mut last = vec2(0.0)
+        for i in 0..n { let c = self.bend[i.to_usize()]
+            let q = self.bend[wrap_i(i - 1, n).to_usize()]
+            let z = self.bend[wrap_i(i + 1, n).to_usize()]
+            let at = c.xy
+            let from = at + dir2(q.xy - at) * c.z
+            let to = at + dir2(z.xy - at) * c.w
+            self.put(from.x, from.y, vec2(if i == 0 { -10000.0 } else { 10000.0 }, 0.0))
+            last = from
+            if c.z > 0.0 || c.w > 0.0 { let c1 = from + (at - from) * 0.60
+                let c2 = to + (at - to) * 0.60
+                let mut t0 = dir2(at - from)
+                for k in 1..5 { let t = k.to_f32() * 0.25
+                    let u = 1.0 - t
+                    let x = from * (u * u * u) + c1 * (3.0 * u * u * t) + c2 * (3.0 * u * t * t) + to * (t * t * t)
+                    let t1 = dir2((c1 - from) * (u * u) + (c2 - c1) * (2.0 * u * t) + (to - c2) * (t * t))
+                    self.bow(last, x, t0, t1)
+                    last = x
+                    t0 = t1 } } }
+        let c = self.bend[0]
+        let first = c.xy + dir2(self.bend[(n - 1).to_usize()].xy - c.xy) * c.z
+        self.put(first.x, first.y, vec2(10000.0, 0.0))
+        self.bends = 0 }
+    /// A bow of a circle from `a` to `b`, leaving along `s` and arriving along `t`.
+    fn bow(mut self, a: vec2, b: vec2, s: vec2, t: vec2) {
+        let turn = atan2(cross2(s, t), dot2(s, t))
+        let ab = b - a
+        let l = len2(ab)
+        if abs(turn) < 0.02 || l < 0.001 { self.put(b.x, b.y, vec2(10000.0, 0.0))
+            return }
+        let h = l * 0.5 * cosine(turn * 0.5) / sine(turn * 0.5)
+        let n = vec2(0.0 - ab.y, ab.x) * (1.0 / l)
+        let c = (a + b) * 0.5 + n * h
+        self.put(b.x, b.y, c) }
+    fn oval(mut self, x0: f32, y0: f32, x1: f32, y1: f32, rx: f32, ry: f32) { self.r(x0, y0, ry, rx)
+        self.r(x1, y0, rx, ry)
+        self.r(x1, y1, ry, rx)
+        self.r(x0, y1, rx, ry)
+        self.shut() }
+    fn slab(mut self, x0: f32, y0: f32, x1: f32, y1: f32) { self.p(x0, y0)
+        self.p(x1, y0)
+        self.p(x1, y1)
+        self.p(x0, y1)
+        self.shut() }
+    /// The space inside a bowl that hangs on a stem.
+    fn bowl(mut self, x0: f32, y0: f32, x1: f32, y1: f32, rx: f32, ry: f32) { self.p(x0, y0)
+        self.r(x1, y0, rx, ry)
+        self.r(x1, y1, ry, rx)
+        self.p(x0, y1)
+        self.shut() }
+    /// Several sharp corners, x and y by turns.
+    fn run(mut self, v: [f32]) { for i in 0usize..v.len() / 2usize { self.p(v[i * 2usize], v[i * 2usize + 1usize]) } }
+    fn cut(mut self, v: [f32]) { self.run(v)
+        self.shut() }
+    /// Turns what was drawn since `open` half round about its middle.
+    fn head_over(mut self) { let s = self.sign[self.now.to_usize()]
+        for i in s.first..s.first + s.count { let c = self.corner[i.to_usize()]
+            self.corner[i.to_usize()] = vec4(0.0 - c.x, 0.0 - c.y, if abs(c.z) > 9000.0 { c.z } else { 0.0 - c.z }, 0.0 - c.w) } }
+}
+
+/// Draws everything into `f`, which holds zeros.
+pub fn cut_face(mut f: Face) {
+    capitals(mut f)
+    more_capitals(mut f)
+    figures(mut f)
+    points(mut f)
+    signs(mut f)
+}
+fn capitals(mut f: Face) {
+    f.open(65, 59.0, 1.0, 1.0)     // A
+    f.cut([0.0, 0.0, 21.0, 0.0, 24.0, 19.0, 35.0, 19.0, 38.0, 0.0, 59.0, 0.0, 41.0, 100.0, 18.0, 100.0])
+    f.cut([26.6, 35.0, 32.4, 35.0, 29.5, 62.0])
+    f.open(66, W, 4.0, 3.0)        // B
+    f.p(0.0, 0.0)
+    f.r(W, 0.0, 26.0, 25.0)
+    f.r(W, 51.5, 15.0, 8.0)
+    f.p(W - 8.0, 51.5)
+    f.r(W - 2.0, 51.5, 6.0, 13.0)
+    f.r(W - 2.0, T, 24.0, 25.0)
+    f.p(0.0, T)
+    f.shut()
+    f.bowl(S, B - 1.0, W - S, 43.5, 9.0, 11.0)
+    f.bowl(S, 59.5, W - S - 2.0, T - B + 1.0, 8.0, 10.0)
+    f.open(67, W, 3.0, 2.0)        // C
+    f.r(W, T + O, 31.0, 27.5)
+    f.r(0.0, T + O, 27.5, 31.0)
+    f.r(0.0, 0.0 - O, 31.0, 27.5)
+    f.r(W, 0.0 - O, 27.5, 31.0)
+    f.p(W, 38.5)
+    f.p(W - S, 35.0)
+    f.r(W - S, B - O, 14.0, 6.5)
+    f.r(S, B - O, 6.5, 14.0)
+    f.r(S, T - B + O, 14.0, 6.5)
+    f.r(W - S, T - B + O, 6.5, 14.0)
+    f.p(W - S, 65.0)
+    f.p(W, 61.5)
+    f.shut()
+    f.open(68, W, 4.0, 3.0)        // D
+    f.p(0.0, 0.0)
+    f.r(W, 0.0, 29.0, 31.0)
+    f.r(W, T, 31.0, 29.0)
+    f.p(0.0, T)
+    f.shut()
+    f.bowl(S, B - 1.0, W - S, T - B + 1.0, 11.0, 15.0)
+    f.open(69, 46.0, 4.0, 1.5)     // E
+    f.cut([0.0, 0.0, 44.0, 0.0, 46.0, B, S, B, S, 42.0, 40.0, 42.0, 41.5, 58.5, S, 58.5, S, T - B, 43.0, T - B, 45.0, T, 0.0, T])
+    f.open(70, 45.0, 4.0, 1.0)     // F
+    f.cut([0.0, 0.0, S, 0.0, S, 39.5, 39.0, 39.5, 40.5, 56.5, S, 56.5, S, T - B, 43.0, T - B, 45.0, T, 0.0, T])
+    f.open(71, W, 3.0, 3.0)        // G
+    f.r(W, T + O, 31.0, 27.5)
+    f.r(0.0, T + O, 27.5, 31.0)
+    f.r(0.0, 0.0 - O, 31.0, 27.5)
+    f.r(W, 0.0 - O, 27.5, 31.0)
+    f.p(W, 52.5)
+    f.p(29.0, 52.5)
+    f.p(27.5, 37.0)
+    f.p(W - S, 37.0)
+    f.r(W - S, B - O, 14.0, 6.5)
+    f.r(S, B - O, 6.5, 14.0)
+    f.r(S, T - B + O, 14.0, 6.5)
+    f.r(W - S, T - B + O, 6.5, 14.0)
+    f.p(W - S, 68.0)
+    f.p(W, 64.5)
+    f.shut()
+    f.open(72, 56.0, 4.0, 4.0)     // H
+    f.cut([0.0, 0.0, S, 0.0, S, 41.5, 35.0, 41.5, 35.0, 0.0, 56.0, 0.0, 56.0, T, 35.0, T, 35.0, 59.0, S, 59.0, S, T, 0.0, T])
+    f.open(73, S, 4.0, 4.0)        // I
+    f.slab(0.0, 0.0, S, T)
+    f.open(74, 46.0, 1.5, 3.5)     // J
+    f.p(46.0, T)
+    f.p(25.0, T)
+    f.r(25.0, B - O, 14.0, 6.0)
+    f.r(18.0, B - O, 1.0, 6.0)
+    f.p(18.0, 29.0)
+    f.p(0.0, 32.0)
+    f.r(0.0, 0.0 - O, 27.0, 23.0)
+    f.r(46.0, 0.0 - O, 23.0, 30.0)
+    f.shut()
+    f.open(75, 60.0, 4.0, 0.5)     // K
+    f.cut([0.0, 0.0, S, 0.0, S, 27.0, 26.5, 38.0, 37.5, 0.0, 60.0, 0.0, 41.0, 58.0, 59.0, T, 37.0, T, S, 61.0, S, T, 0.0, T])
+    f.open(76, 44.0, 4.0, 1.5)     // L
+    f.cut([0.0, 0.0, 42.0, 0.0, 44.0, B, S, B, S, T, 0.0, T])
+    f.open(77, 76.0, 4.0, 4.0)     // M
+    f.cut([0.0, 0.0, 19.5, 0.0, 19.5, 60.0, 31.5, 0.0, 44.5, 0.0, 56.5, 60.0, 56.5, 0.0, 76.0, 0.0, 76.0, T, 48.0, T, 38.0, 46.0, 28.0, T, 0.0, T])
+}
+fn more_capitals(mut f: Face) {
+    f.open(78, 57.0, 4.0, 4.0)     // N
+    f.cut([0.0, 0.0, 19.5, 0.0, 19.5, 55.0, 37.0, 0.0, 57.0, 0.0, 57.0, T, 37.5, T, 37.5, 47.0, 20.5, T, 0.0, T])
+    f.open(79, W, 3.0, 3.0)        // O
+    f.oval(0.0, 0.0 - O, W, T + O, 27.5, 31.0)
+    f.oval(S, B - O, W - S, T - B + O, 6.5, 14.0)
+    f.open(80, W, 4.0, 1.5)        // P
+    f.p(0.0, 0.0)
+    f.p(S, 0.0)
+    f.p(S, 37.0)
+    f.r(W, 37.0, 27.0, 27.0)
+    f.r(W, T, 27.0, 27.0)
+    f.p(0.0, T)
+    f.shut()
+    f.bowl(S, 53.5, W - S, T - B + 1.0, 10.0, 12.0)
+    f.open(81, W, 3.0, 3.0)        // Q
+    f.r(0.0, 0.0 - O, 31.0, 27.5)
+    f.p(30.0, 0.0 - O)
+    f.p(38.0, -13.0)
+    f.p(58.0, -11.0)
+    f.p(47.0, 6.0)
+    f.r(W, 15.0, 5.0, 22.0)
+    f.r(W, T + O, 31.0, 27.5)
+    f.r(0.0, T + O, 27.5, 31.0)
+    f.shut()
+    f.oval(S, B - O, W - S, T - B + O, 6.5, 14.0)
+    f.open(82, 57.0, 4.0, 1.0)     // R
+    f.p(0.0, 0.0)
+    f.p(S, 0.0)
+    f.p(S, 40.0)
+    f.r(33.5, 40.0, 5.0, 8.0)
+    f.p(36.0, 0.0)
+    f.p(57.5, 0.0)
+    f.r(54.5, 47.5, 15.0, 8.0)
+    f.p(W - 8.5, 47.5)
+    f.r(W, 47.5, 8.0, 15.0)
+    f.r(W, T, 26.0, 27.0)
+    f.p(0.0, T)
+    f.shut()
+    f.bowl(S, 56.0, W - S, T - B + 1.0, 10.0, 11.0)
+    f.open(83, 54.0, 2.5, 2.5)     // S
+    f.r(54.0, T + O, 29.0, 27.0)
+    f.r(0.0, T + O, 27.0, 29.0)
+    f.r(0.0, 56.0, 15.0, 15.0)
+    f.r(33.5, 36.0, 14.0, 7.0)
+    f.r(33.5, B - O, 9.0, 6.5)
+    f.r(20.5, B - O, 6.5, 12.0)
+    f.p(20.5, 34.5)
+    f.p(0.0, 31.0)
+    f.r(0.0, 0.0 - O, 29.0, 27.0)
+    f.r(54.0, 0.0 - O, 27.0, 29.0)
+    f.r(54.0, 44.5, 15.0, 15.0)
+    f.r(20.5, 64.5, 14.0, 7.0)
+    f.r(20.5, T - B + O, 9.0, 6.5)
+    f.r(33.5, T - B + O, 6.5, 12.0)
+    f.p(33.5, 67.0)
+    f.p(54.0, 70.5)
+    f.shut()
+    f.open(84, 51.0, 1.0, 1.0)     // T
+    f.cut([15.0, 0.0, 36.0, 0.0, 36.0, T - B, 50.0, T - B, 51.0, T, 0.0, T, 1.0, T - B, 15.0, T - B])
+    f.open(85, W, 3.5, 3.5)        // U
+    f.p(0.0, T)
+    f.r(0.0, 0.0 - O, 30.0, 27.5)
+    f.r(W, 0.0 - O, 27.5, 30.0)
+    f.p(W, T)
+    f.p(W - S, T)
+    f.r(W - S, B - O, 14.0, 6.5)
+    f.r(S, B - O, 6.5, 14.0)
+    f.p(S, T)
+    f.shut()
+    f.open(86, 59.0, 0.5, 0.5)     // V
+    f.cut([18.0, 0.0, 41.0, 0.0, 59.0, T, 37.5, T, 29.5, 36.0, 21.5, T, 0.0, T])
+    f.open(87, 86.0, 0.5, 0.5)     // W
+    f.cut([14.0, 0.0, 34.5, 0.0, 43.0, 57.0, 51.5, 0.0, 72.0, 0.0, 86.0, T, 65.5, T, 60.0, 40.0, 52.0, T, 34.0, T, 26.0, 40.0, 20.5, T, 0.0, T])
+    f.open(88, 60.0, 0.5, 0.5)     // X
+    f.cut([0.0, 0.0, 22.0, 0.0, 30.0, 31.0, 38.0, 0.0, 60.0, 0.0, 42.5, 51.5, 59.0, T, 37.0, T, 30.0, 71.0, 23.0, T, 1.0, T, 17.5, 51.5])
+    f.open(89, 58.0, 0.5, 0.5)     // Y
+    f.cut([18.5, 0.0, 39.5, 0.0, 39.5, 39.0, 58.0, T, 36.5, T, 29.0, 64.0, 21.5, T, 0.0, T, 18.5, 39.0])
+    f.open(90, 49.0, 2.0, 2.0)     // Z
+    f.cut([0.0, 0.0, 47.0, 0.0, 49.0, B, 23.5, B, 48.0, 84.0, 48.0, T, 2.0, T, 0.0, T - B, 24.5, T - B, 0.0, 16.0])
+    f.open(SG_DROP, 46.0, 1.0, 1.0)
+    f.cut([13.5, 0.0, 32.5, 0.0, 46.0, 66.0, 27.5, 66.0, 23.0, 27.0, 18.5, 66.0, 0.0, 66.0])
+}
+fn figures(mut f: Face) {
+    f.open(48, W, 3.0, 3.0)        // 0
+    f.oval(0.0, 0.0 - O, W, T + O, 27.5, 31.0)
+    f.oval(S, B - O, W - S, T - B + O, 6.5, 14.0)
+    f.open(49, W, 3.0, 3.0)        // 1
+    f.p(20.0, 0.0)
+    f.p(41.0, 0.0)
+    f.p(41.0, T)
+    f.p(24.0, T)
+    f.r(20.0, 83.5, 8.0, 9.0)
+    f.p(6.0, 83.5)
+    f.p(6.0, 69.0)
+    f.p(20.0, 69.0)
+    f.shut()
+    f.open(50, W, 3.0, 3.0)        // 2
+    f.p(0.0, 68.0)
+    f.r(0.0, T + O, 29.0, 27.5)
+    f.r(W, T + O, 27.5, 29.0)
+    f.r(W, 61.0, 14.0, 12.0)
+    f.p(25.5, B)
+    f.p(54.0, B)
+    f.p(52.5, 0.0)
+    f.p(0.0, 0.0)
+    f.p(0.0, 15.0)
+    f.r(W - S, 63.0, 14.0, 9.0)
+    f.r(W - S, T - B + O, 11.0, 6.5)
+    f.r(S, T - B + O, 6.5, 12.0)
+    f.p(S, 65.0)
+    f.shut()
+    f.open(51, W, 3.0, 3.0)        // 3
+    f.p(0.0, 69.0)
+    f.r(0.0, T + O, 29.0, 27.0)
+    f.r(W - 1.0, T + O, 27.0, 27.0)
+    f.r(W - 1.0, 52.0, 13.0, 7.0)
+    f.p(W - 8.0, 52.0)
+    f.r(W, 52.0, 8.0, 15.0)
+    f.r(W, 0.0 - O, 28.0, 27.5)
+    f.r(0.0, 0.0 - O, 27.5, 29.0)
+    f.p(0.0, 31.0)
+    f.p(S, 34.0)
+    f.r(S, B - O, 11.0, 6.5)
+    f.r(W - S, B - O, 6.5, 11.0)
+    f.r(W - S, 43.5, 9.0, 7.0)
+    f.p(18.0, 43.5)
+    f.p(19.5, 59.5)
+    f.r(W - S - 1.0, 59.5, 7.0, 9.0)
+    f.r(W - S - 1.0, T - B + O, 10.0, 6.0)
+    f.r(S, T - B + O, 6.0, 11.0)
+    f.p(S, 66.0)
+    f.shut()
+    f.open(52, W, 2.0, 2.0)        // 4
+    f.cut([26.5, 0.0, 47.0, 0.0, 47.0, 19.0, 55.0, 19.0, 55.0, 35.5, 47.0, 35.5, 47.0, T, 22.5, T, 0.0, 37.0, 0.0, 19.0, 26.5, 19.0])
+    f.cut([17.0, 35.5, 26.5, 35.5, 26.5, 66.0])
+    f.open(53, W, 3.0, 3.0)        // 5
+    f.p(51.0, T)
+    f.p(3.5, T)
+    f.p(2.0, 43.0)
+    f.p(21.5, 43.0)
+    f.r(21.5, 49.0, 4.0, 5.0)
+    f.r(W - S, 49.0, 6.5, 9.0)
+    f.r(W - S, B - O, 11.0, 6.5)
+    f.r(S, B - O, 6.5, 11.0)
+    f.p(S, 33.0)
+    f.p(0.0, 30.0)
+    f.r(0.0, 0.0 - O, 29.0, 27.5)
+    f.r(W, 0.0 - O, 27.5, 29.0)
+    f.r(W, 64.5, 24.0, 22.0)
+    f.r(22.0, 64.5, 9.0, 4.0)
+    f.p(22.5, T - B)
+    f.p(49.5, T - B)
+    f.shut()
+    f.open(54, W, 3.0, 3.0)        // 6
+    six(mut f)
+    f.open(55, W, 2.0, 2.0)        // 7
+    f.cut([8.0, 0.0, 29.5, 0.0, 54.0, 84.0, 54.0, T, 1.0, T, 2.5, T - B, 31.5, T - B])
+    f.open(56, W, 3.0, 3.0)        // 8
+    f.r(0.0, 0.0 - O, 27.0, 27.5)
+    f.r(W, 0.0 - O, 27.5, 27.0)
+    f.r(W, 52.0, 15.0, 8.0)
+    f.p(W - 8.0, 52.0)
+    f.r(W - 1.5, 52.0, 6.5, 13.0)
+    f.r(W - 1.5, T + O, 26.0, 26.0)
+    f.r(1.5, T + O, 26.0, 26.0)
+    f.r(1.5, 52.0, 13.0, 6.5)
+    f.p(8.0, 52.0)
+    f.r(0.0, 52.0, 8.0, 15.0)
+    f.shut()
+    f.oval(S, B - O, W - S, 43.5, 6.5, 10.0)
+    f.oval(S + 0.5, 59.5, W - S - 0.5, T - B + O, 6.0, 9.0)
+    f.open(57, W, 3.0, 3.0)        // 9
+    six(mut f)
+    f.head_over()
+}
+fn six(mut f: Face) {
+    f.r(W, T + O, 27.0, 27.5)
+    f.r(0.0, T + O, 27.5, 31.0)
+    f.r(0.0, 0.0 - O, 31.0, 27.5)
+    f.r(W, 0.0 - O, 27.5, 29.0)
+    f.r(W, 64.0, 24.0, 22.0)
+    f.r(S, 64.0, 9.0, 4.0)
+    f.r(S, T - B + O, 11.0, 6.5)
+    f.r(W - S, T - B + O, 6.5, 10.0)
+    f.p(W - S, 70.0)
+    f.p(W, 73.0)
+    f.shut()
+    f.oval(S, B - O, W - S, 48.5, 6.5, 11.0)
+}
+fn points(mut f: Face) {
+    f.open(46, 19.0, 4.0, 4.0)     // .
+    f.slab(0.0, 0.0, 19.0, 19.0)
+    f.open(44, 19.0, 4.0, 4.0)     // ,
+    f.cut([0.0, 0.0, 6.0, 0.0, 2.0, -15.0, 11.0, -15.0, 19.0, 3.0, 19.0, 19.0, 0.0, 19.0])
+    f.open(58, 19.0, 5.0, 5.0)     // :
+    f.slab(0.0, 10.0, 19.0, 29.0)
+    f.slab(0.0, 58.0, 19.0, 77.0)
+    f.open(39, 18.0, 3.0, 3.0)     // '
+    f.cut([4.0, 62.0, 14.0, 62.0, 18.0, T, 0.0, T])
+    f.open(33, 21.0, 4.0, 4.0)     // !
+    f.slab(0.5, 0.0, 20.5, 19.0)
+    f.cut([3.5, 28.0, 17.5, 28.0, 21.0, T, 0.0, T])
+    f.open(45, 30.0, 4.0, 4.0)     // -
+    f.slab(0.0, 41.0, 30.0, 58.0)
+    f.open(43, 48.0, 4.0, 4.0)     // +
+    f.cut([0.0, 41.0, 15.5, 41.0, 15.5, 25.0, 32.5, 25.0, 32.5, 41.0, 48.0, 41.0, 48.0, 58.0, 32.5, 58.0, 32.5, 74.0, 15.5, 74.0, 15.5, 58.0, 0.0, 58.0])
+    f.open(47, 44.0, 1.0, 1.0)     // /
+    f.cut([0.0, -6.0, 17.0, -6.0, 44.0, 106.0, 27.0, 106.0])
+    f.open(37, 84.0, 3.0, 3.0)     // %
+    f.cut([22.0, 0.0, 36.0, 0.0, 62.0, T, 48.0, T])
+    f.oval(0.0, 47.0, 36.0, T + O, 18.0, 20.0)
+    f.oval(13.5, 59.0, 22.5, 89.0, 4.5, 8.0)
+    f.oval(48.0, 0.0 - O, 84.0, 53.0, 18.0, 20.0)
+    f.oval(61.5, 11.0, 70.5, 41.0, 4.5, 8.0)
+    f.open(120, 46.0, 5.0, 5.0)    // times, under the small x
+    f.cut([0.0, 18.0, 12.0, 6.0, 23.0, 20.0, 34.0, 6.0, 46.0, 18.0, 34.0, 32.5, 46.0, 47.0, 34.0, 59.0, 23.0, 45.0, 12.0, 59.0, 0.0, 47.0, 12.0, 32.5])
+    f.open(63, 50.0, 2.5, 2.5)     // ?
+    f.slab(13.0, 0.0, 33.0, 19.0)
+    f.p(13.5, 28.0)
+    f.p(32.5, 28.0)
+    f.r(32.5, 42.0, 7.0, 7.0)
+    f.r(50.0, 56.0, 9.0, 13.0)
+    f.r(50.0, T + O, 26.0, 25.0)
+    f.r(0.0, T + O, 25.0, 27.0)
+    f.p(0.0, 70.0)
+    f.p(20.0, 67.0)
+    f.r(20.0, T - B + O, 9.0, 5.0)
+    f.r(30.0, T - B + O, 5.0, 9.0)
+    f.r(30.0, 62.0, 6.0, 6.0)
+    f.r(13.5, 50.0, 8.0, 10.0)
+    f.shut()
+    f.open(183, 19.0, 9.0, 9.0)    // a dot at half height
+    f.slab(2.0, 42.0, 17.0, 57.0)
+}
+fn signs(mut f: Face) {
+    f.open(SG_MAN, 42.0, 2.0, 2.0)
+    f.oval(10.5, 77.0, 31.5, 101.0, 10.5, 12.0)
+    f.r(0.0, 74.0, 8.0, 9.0)
+    f.r(42.0, 74.0, 9.0, 8.0)
+    f.r(42.0, 37.0, 4.0, 4.0)
+    f.r(33.5, 37.0, 4.0, 4.0)
+    f.p(33.5, 0.0)
+    f.p(23.0, 0.0)
+    f.p(22.0, 34.0)
+    f.p(20.0, 34.0)
+    f.p(19.0, 0.0)
+    f.p(8.5, 0.0)
+    f.r(8.5, 37.0, 4.0, 4.0)
+    f.r(0.0, 37.0, 4.0, 4.0)
+    f.shut()
+    for k in 0..4 { // left, right, up, down
+        let a = match k { 0 => PI, 1 => 0.0, 2 => 1.5707964, _ => -1.5707964 }
+        f.open(SG_LEFT + k, 80.0, 6.0, 6.0)
+        let s = sine(a)
+        let c = cosine(a)
+        for v in [vec2(-34.0, -12.0), vec2(2.0, -12.0), vec2(2.0, -34.0), vec2(38.0, 0.0), vec2(2.0, 34.0), vec2(2.0, 12.0), vec2(-34.0, 12.0)] { f.p(40.0 + v.x * c - v.y * s, 50.0 + v.x * s + v.y * c) }
+        f.shut() }
+    // three cuts of a claw
+    f.open(SG_CLAW, 90.0, 6.0, 6.0)
+    for k in 0..3 { let x = k.to_f32() * 25.0
+        let y = k.to_f32() * -7.0
+        f.p(4.0 + x, 13.0 - y * 0.6)
+        f.r(33.0 + x, 52.0 + y * 0.3, 22.0, 22.0)
+        f.p(40.0 + x, 97.0 + y)
+        f.r(20.0 + x, 58.0 + y * 0.3, 20.0, 20.0)
+        f.shut() }
+    // a fist comes down on the ground, which bursts
+    f.open(SG_SLAM, 96.0, 6.0, 6.0)
+    f.cut([38.0, 98.0, 58.0, 98.0, 58.0, 62.0, 76.0, 62.0, 48.0, 28.0, 20.0, 62.0, 38.0, 62.0])
+    f.cut([0.0, 6.0, 30.0, 18.0, 34.0, 8.0, 48.0, 20.0, 62.0, 8.0, 66.0, 18.0, 96.0, 6.0, 96.0, 0.0, 0.0, 0.0])
+    // an open hand
+    f.open(SG_HAND, 86.0, 6.0, 6.0)
+    f.r(18.0, 0.0, 16.0, 14.0)
+    f.r(66.0, 0.0, 14.0, 16.0)
+    f.r(72.0, 40.0, 14.0, 10.0)
+    f.r(74.0, 78.0, 7.0, 5.0)
+    f.r(61.0, 78.0, 5.0, 7.0)
+    f.p(60.0, 50.0)
+    f.p(57.5, 50.0)
+    f.r(57.0, 94.0, 7.0, 5.5)
+    f.r(44.0, 94.0, 5.5, 7.0)
+    f.p(43.5, 52.0)
+    f.p(41.0, 52.0)
+    f.r(39.0, 96.0, 7.0, 5.5)
+    f.r(26.0, 94.0, 5.5, 7.0)
+    f.p(27.5, 50.0)
+    f.p(25.0, 49.0)
+    f.r(20.0, 82.0, 7.0, 5.0)
+    f.r(8.0, 79.0, 5.0, 7.0)
+    f.r(13.0, 34.0, 12.0, 8.0)
+    f.shut()
+    // up and away
+    f.open(SG_LEAP, 90.0, 6.0, 6.0)
+    f.p(0.0, 20.0)
+    f.r(20.0, 72.0, 34.0, 30.0)
+    f.p(56.0, 74.0)
+    f.p(54.0, 96.0)
+    f.p(90.0, 60.0)
+    f.p(50.0, 30.0)
+    f.p(53.0, 52.0)
+    f.r(24.0, 50.0, 20.0, 24.0)
+    f.p(16.0, 20.0)
+    f.shut()
+    f.slab(0.0, 2.0, 40.0, 12.0)
+    // a mouth wide open, all four fangs
+    f.open(SG_ROAR, 92.0, 4.0, 4.0)
+    f.oval(0.0, 2.0, 92.0, 98.0, 40.0, 44.0)
+    f.r(13.0, 15.0, 26.0, 10.0)
+    f.p(27.0, 15.0)
+    f.p(33.0, 41.0)
+    f.p(39.0, 15.0)
+    f.p(53.0, 15.0)
+    f.p(59.0, 41.0)
+    f.p(65.0, 15.0)
+    f.r(79.0, 15.0, 10.0, 26.0)
+    f.r(79.0, 85.0, 26.0, 12.0)
+    f.p(67.0, 85.0)
+    f.p(60.0, 54.0)
+    f.p(53.0, 85.0)
+    f.p(39.0, 85.0)
+    f.p(32.0, 54.0)
+    f.p(25.0, 85.0)
+    f.r(13.0, 85.0, 10.0, 26.0)
+    f.shut()
+    // something shakes
+    f.open(SG_SHAKE, 96.0, 4.0, 4.0)
+    for k in 0..2 { let m = if k == 0 { 1.0 } else { -1.0 }
+        let x = 48.0
+        f.cut([x + m * 46.0, 92.0, x + m * 28.0, 78.0, x + m * 42.0, 60.0, x + m * 26.0, 46.0, x + m * 40.0, 28.0, x + m * 24.0, 10.0, x + m * 33.0, 2.0, x + m * 55.0 - m * 1.0, 28.0, x + m * 41.0, 46.0, x + m * 56.0 - m * 1.0, 62.0, x + m * 43.0, 78.0, x + m * 54.0, 86.0]) }
+    f.oval(32.0, 32.0, 64.0, 68.0, 16.0, 18.0)
+    mouse(mut f, SG_MOUSE, 0)
+    mouse(mut f, SG_MOUSE_LEFT, 1)
+    mouse(mut f, SG_MOUSE_RIGHT, 2)
+    mouse(mut f, SG_MOUSE_MID, 3)
+    f.open(SG_PAUSE, 50.0, 6.0, 6.0)
+    f.slab(3.0, 10.0, 19.0, 90.0)
+    f.slab(31.0, 10.0, 47.0, 90.0)
+    f.open(SG_MARK, 80.0, 6.0, 6.0)
+    f.cut([0.0, 30.0, 40.0, 72.0, 80.0, 30.0, 66.0, 24.0, 40.0, 49.0, 14.0, 24.0])
+}
+/// A mouse with one of its buttons filled.
+fn mouse(mut f: Face, code: i32, button: i32) {
+    f.open(code, 64.0, 6.0, 6.0)
+    f.oval(0.0, 0.0, 64.0, T, 31.0, 34.0)
+    if button == 0 { f.oval(7.0, 7.0, 57.0, 93.0, 24.0, 27.0)
+        f.slab(28.5, 62.0, 35.5, 82.0)
+        return }
+    f.r(7.0, 7.0, 27.0, 24.0)
+    f.r(57.0, 7.0, 24.0, 27.0)
+    f.p(57.0, 52.0)
+    f.p(7.0, 52.0)
+    f.shut()
+    if button != 1 { f.p(7.0, 59.0)
+        f.p(28.5, 59.0)
+        f.p(28.5, 93.0)
+        f.r(7.0, 93.0, 18.0, 27.0)
+        f.shut() }
+    if button != 2 { f.p(57.0, 59.0)
+        f.p(35.5, 59.0)
+        f.p(35.5, 93.0)
+        f.r(57.0, 93.0, 18.0, 27.0)
+        f.shut() }
+    if button == 3 { f.slab(28.0, 62.0, 36.0, 84.0) }
+}

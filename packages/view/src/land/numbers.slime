@@ -1,0 +1,58 @@
+//! Numbers of pipes, textures, targets, streams and meshes that the land uses, out of its stretch in ids.slime.
+pub const PIPE_GROUND: i32 = 24
+pub const PIPE_GRASS: i32 = 25
+pub const PIPE_LEAF: i32 = 26
+pub const PIPE_BARK: i32 = 27
+pub const PIPE_FAR: i32 = 28
+pub const PIPE_HILL: i32 = 29
+pub const PIPE_PRESS: i32 = 30
+pub const PIPE_HEAL: i32 = 31
+// used once, when the game begins
+pub const PIPE_RAW: i32 = 96
+pub const PIPE_SLOPES: i32 = 97
+pub const PIPE_MIST: i32 = 98
+pub const PIPE_MAP: i32 = 99
+pub const PIPE_SPRAY: i32 = 100
+pub const PIPE_SIT: i32 = 101
+pub const PIPE_NESTLE: i32 = 102
+
+pub const TEX_MAP: i32 = 20             // the ground map, 7
+pub const TEX_TROD: i32 = 21            // the trample map, 8
+pub const TEX_STUFF_A: i32 = 22         // materials: colour and height, 16
+pub const TEX_STUFF_B: i32 = 23         // slope, roughness, openness, 17
+pub const TEX_SPRAY_A: i32 = 24         // leaves: colour and shape, 18
+pub const TEX_SPRAY_B: i32 = 25         // slope, thinness, openness, 19
+pub const TEX_FAR_A: i32 = 26           // pictures of whole trees, the same way, 20
+pub const TEX_FAR_B: i32 = 27           // 21
+pub const TEX_GRIT: i32 = 28            // noise, 22
+pub const TEX_ROUGH: i32 = 30           // only while the others are being made
+pub const TEX_DEEP: i32 = 31
+
+pub const TARGET_MAP: i32 = 10
+pub const TARGET_TROD: i32 = 11
+pub const TARGET_ONCE: i32 = 12         // and up to 15
+
+pub const STREAM_LAND: i32 = 2          // what stands and lies, new every frame
+pub const STREAM_TROD: i32 = 3
+pub const STREAM_ONCE: i32 = 4          // what the pictures are painted from
+
+/// Meshes: the models of packages/land/src/lib.slime in their order, then the coarser levels of a few.
+pub const MESH_PLAIN: i32 = 150         // a square of ground, 16 by 16 cells
+pub const MESH_TURF: i32 = 151          // blades of grass, fine to coarse
+pub const MESH_RIDGE: i32 = 154
+pub const MESH_GIANT: i32 = 155         // two trunks
+pub const MESH_DRESS: i32 = 157         // what climbs on them
+pub const MESH_CROWN: i32 = 158         // two crowns
+pub const MESH_DOME: i32 = 160          // a coarse one
+pub const MESH_TREE: i32 = 161          // five kinds
+pub const MESH_TREE_FAR: i32 = 166      // four of them
+pub const MESH_PLANT: i32 = 170         // eight kinds
+pub const MESH_PLANT_FAR: i32 = 178     // fern, ginger, elephant ear, banana, bush; 183 is bamboo
+pub const MESH_FLOWER: i32 = 184        // four kinds
+pub const MESH_LEAVES: i32 = 188
+pub const MESH_MUSHROOM: i32 = 189
+pub const MESH_ROCK: i32 = 190          // two
+pub const MESH_LOG: i32 = 192
+pub const MESH_HULK: i32 = 193
+pub const MESH_GIANT_FAR: i32 = 194     // two levels of each trunk
+pub const MESH_ROCK_FAR: i32 = 198

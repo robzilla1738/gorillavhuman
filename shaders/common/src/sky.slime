@@ -1,6 +1,7 @@
 //! The sky: sunlight scattered by air and haze, worked out by walking along a line of sight. It is painted once into a panorama (shaders/sky),
 //! and packages/view works out the light from all around with the very same functions, on the processor.
 use crate.frame.{sat, sq, unit, mix3, ramp}
+use crate.ground.{valley}
 
 const GROUND: f32 = 6360000.0
 const TOP: f32 = 6420000.0
@@ -25,16 +26,17 @@ fn column(h: f32, y: f32) -> vec3 { let l = shell(h, y, TOP) / 6.0
     for i in 0..6 { let s = (i.to_f32() + 0.5) * l
         sum = sum + thick(sqrt(h * h + s * s + 2.0 * h * s * y) - GROUND) * l }
     sum }
-/// The sun's colour after its way through the air, seen from the ground.
-pub fn sun_through(sun: vec3) -> vec3 { lost(column(GROUND + 1200.0, max(sun.y, 0.01))) }
-/// The clear sky along `d`, for a sun of strength 1.
-pub fn clear_sky(d: vec3, sun: vec3) -> vec3 {
-    let h = GROUND + 1200.0
+/// The sun's colour after its way through the air, seen from the ground. `y` is how high it stands, as the sine of the angle.
+pub fn sun_through(y: f32) -> vec3 { lost(column(GROUND + 600.0, max(y, 0.01))) }
+/// The clear sky along `d`, for a sun of strength 1. `low` is how high the sun stands as far as its colour goes (the sine of the angle): the game wants
+/// long shadows that still leave the clearing in the light, and the gold of a lower sun.
+pub fn clear_sky(d: vec3, sun: vec3, low: f32) -> vec3 {
+    let h = GROUND + 600.0
     let y = max(d.y, 0.002)
     let l = shell(h, y, TOP)
     let mu = dot(d, sun)
     let ray = 0.0596831 * (1.0 + mu * mu)
-    let g = 0.76
+    let g = 0.78
     let mie = 0.1193662 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(max(1.0 + g * g - 2.0 * g * mu, 0.0001), 1.5))
     let mut way = vec3(0.0)
     let mut air = vec3(0.0)
@@ -48,10 +50,30 @@ pub fn clear_sky(d: vec3, sun: vec3) -> vec3 {
         let k = thick(r - GROUND) * step
         way = way + k
         // toward the sun from there
-        let up = (h * sun.y + s * mu) / r
+        let up = (h * low + s * mu) / r
         let c = lost(way - k * 0.5 + column(r, max(up, 0.0)))
         air = air + c * k.x
         dust = dust + c * k.y }
     // twice scattered light, roughly: it fills the sky opposite the sun
-    let more = vec3(0.0000058, 0.0000135, 0.0000331) * air * 0.028
+    let more = vec3(0.0000058, 0.0000135, 0.0000331) * air * 0.032
     air * vec3(0.0000058, 0.0000135, 0.0000331) * ray + dust * (0.0000040 * mie) + more }
+
+// ---------------------------------------------------------------- the forest round about
+/// How high the tree tops stand over the horizon, seen from the middle of the clearing: the sine of the angle, along `d`. Low where the valley opens.
+pub fn rim_top(d: vec3) -> f32 { let a = atan2(d.x, d.z)
+    let trees = 0.40 + 0.05 * sin(a * 3.0 + 0.6) + 0.035 * sin(a * 7.0 + 2.1) + 0.025 * sin(a * 17.0) + 0.015 * sin(a * 31.0 + 1.0)
+    let p = vec2(d.x, d.z) * (100.0 / max(sqrt(d.x * d.x + d.z * d.z), 0.0001))
+    trees + (0.03 - trees) * valley(p, 100.0) * 0.85 }
+/// What light comes from along `d` in the middle of the clearing: open sky, the wall of trees, the ground. `sky` is the clear sky there, `ink` the sun's light,
+/// `down` what falls on flat ground from above, divided by pi. Mirrors and the light from all around are made of it.
+pub fn surround(d: vec3, sky: vec3, sun: vec3, ink: vec3, down: vec3) -> vec3 {
+    let flat = max(sqrt(d.x * d.x + d.z * d.z), 0.0001)
+    let top = rim_top(d)
+    let floor_ = (down + ink * (max(sun.y, 0.0) * 0.22)) * vec3(0.085, 0.095, 0.040)
+    // leaves that face the sun, leaves it shines through, and shade between the trunks
+    let face = max(0.0 - (d.x * sun.x + d.z * sun.z) / flat, 0.0)
+    let high = sat(d.y / top)
+    let wall = (down * (0.30 + 0.55 * high) + ink * (0.16 * face * (0.35 + 0.65 * high))) * vec3(0.060, 0.085, 0.028)
+        + ink * vec3(0.0075, 0.0105, 0.0022) * (sq(sq(max(dot(d, sun), 0.0))) * (0.2 + high))
+    let up = mix3(wall, sky, ramp(top - 0.05, top + 0.05, d.y))
+    mix3(floor_, up, ramp(-0.06, 0.03, d.y)) }

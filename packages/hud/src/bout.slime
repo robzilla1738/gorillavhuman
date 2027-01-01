@@ -332,13 +332,15 @@ fn deeds(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
 
 /// Whom he has just caught he can swing or throw, whatever else there is to do; then those who hang on him matter more.
 fn wanted(s: Stage) -> i32 { if s.over != 0 { 0 } else if s.ape.doing == G_HOLD && s.ape.since < 2.6 { B_GRAB } else if s.ape.clinging >= 3 { B_SHAKE } else if s.ape.rage >= 0.995 && s.ape.doing != G_ROAR { B_ROAR } else if s.ape.doing == G_HOLD { B_GRAB } else { 0 } }
+/// The word of his roar stands where else a key and its word do.
+fn taken_up(b: Board) -> bool { b.count.feat == F_RAGE && b.count.since < 2.0 }
 /// What to press right now, and only then.
 fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let want = wanted(s)
     if want != o.ask { o.ask = want
         o.ask_since = 0.0 }
     o.ask_since += b.dt
-    if want == 0 { return }
+    if want == 0 || taken_up(b) { return }
     let t = o.ask_since
     let a = ramp(0.0, 0.15, t) * (if want == B_GRAB { ramp(4.4, 3.9, t) } else { 1.0 })
     // with somebody in its fist there are two things to do, told one after the other
@@ -417,9 +419,9 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
         o.hint_since = 0.0 }
     // he may have to run to them first, and not at once
     if o.hint == L_GO && lesson(o, s) == L_SWIPE && o.hint_since < HINT - 0.2 { o.hint_since = HINT - 0.2 }
-    if o.hint < 0 && o.hint_since > 0.5 && o.age > 0.8 && o.ask == 0 && s.over == 0 && s.standing > 10 { o.hint = lesson(o, s)
+    if o.hint < 0 && o.hint_since > 0.5 && o.age > 0.8 && o.ask == 0 && !taken_up(b) && s.over == 0 && s.standing > 10 { o.hint = lesson(o, s)
         o.hint_since = 0.0 }
-    if o.hint < 0 || o.ask != 0 { return }
+    if o.hint < 0 || o.ask != 0 || taken_up(b) { return }
     let t = o.hint_since
     let touch = b.hand == HAND_TOUCH
     let (key, what) = match o.hint { L_GO => (TO_GO, if touch { "LEFT THUMB: RUN AT THEM" } else { "RUN AT THEM" }), L_SWIPE => (B_SWIPE, "SWIPE"), L_SLAM => (B_SLAM, "SLAM THE GROUND"), L_GRAB => (B_GRAB, "GRAB ONE"), L_LEAP => (B_LEAP, "LEAP INTO THEM"), L_CLIMB => (B_LEAP, "LEAP AT THE WATCH TOWER"),

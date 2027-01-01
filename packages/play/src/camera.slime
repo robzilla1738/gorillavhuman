@@ -156,7 +156,8 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
     // up the tower with him, and far back once he stands there; it stays so while he falls
     let lifted = a.at.y - ground(a.at.x, a.at.z)
     c.high = spring(c.high, if a.doing == G_CLIMB { 0.45 } else if lifted > 6.0 { 1.0 } else if a.doing == G_LEAP && lifted > 2.5 && c.high.x > 0.3 { 0.7 } else { 0.0 }, if a.doing == G_LEAP || lifted > 2.0 { 2.6 } else { 3.6 }, dt)
-    let far = FAR + min(a.clinging.to_f32() * 0.16, 1.9) + (if fast { 1.5 } else if a.doing == G_LEAP { 1.6 } else if a.doing == G_ROAR { -1.9 } else { 0.0 }) + s.slow * 1.7 + c.fall * 2.6
+    // it goes nearer for a roar, but not where that was shown from before already
+    let far = FAR + min(a.clinging.to_f32() * 0.16, 1.9) + (if fast { 1.5 } else if a.doing == G_LEAP { 1.6 } else if a.doing == G_ROAR && c.view == V_PLAY && c.view_t > a.since { -1.9 } else { 0.0 }) + s.slow * 1.7 + c.fall * 2.6
     c.dist = spring(c.dist, far * (if aspect < 0.9 { 1.12 } else { 1.0 }), if fast { 3.0 } else { 4.5 }, dt)
     c.fov = spring(c.fov, 0.80 + ramp(4.0, 11.0, a.speed) * 0.17, 5.0, dt)
     let rate = wrap_angle(c.yaw - c.last_yaw) / max(dt, 0.001)

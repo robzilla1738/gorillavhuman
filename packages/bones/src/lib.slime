@@ -2,6 +2,7 @@
 //! corner), the animation (how bones turn), the physics (what falls) and the picture (what the graphics card gets).
 //! A creature at rest faces +z, stands on y = 0 and has its LEFT side at +x. Paired bones come left then right, from `*_PAIRS` on.
 use kit.*
+pub use common.{A_SIZE}
 
 // ---------------------------------------------------------------- people: 1.80 m, standing with the arms 40 degrees out
 pub const H_BONES: i32 = 24
@@ -33,7 +34,7 @@ pub fn h_rest(b: i32) -> vec3 {
         16 => vec3(0.095, 0.940, 0.000), 18 => vec3(0.105, 0.510, 0.010), 20 => vec3(0.110, 0.085, -0.020), _ => vec3(0.125, 0.025, 0.120),
     } }
 
-// ---------------------------------------------------------------- the gorilla, a third larger than life, resting on its knuckles
+// ---------------------------------------------------------------- the gorilla, resting on its knuckles, in his own measure: in the world everything is `A_SIZE` times as big
 pub const A_BONES: i32 = 32
 pub const A_PELVIS: i32 = 0
 pub const A_WAIST: i32 = 1
@@ -57,8 +58,11 @@ pub const A_FOOT: i32 = 26
 pub const A_TOES: i32 = 28
 pub const A_EYE: i32 = 30
 pub fn a_parent(b: i32) -> i32 { match b { 0 => -1, 1 => 0, 2 => 1, 3 => 2, 4 => 3, 5 => 4, 6 => 4, 7 => 4, 8 => 2, 9 => 2, 20 => A_HAND, 21 => A_HAND + 1, 22 => 0, 23 => 0, 30 => 4, 31 => 4, _ => b - 2 } }
-pub fn a_rest(b: i32) -> vec3 {
-    if b >= A_PAIRS && (b & 1) == 1 { let p = a_rest(b - 1)
+/// Where its joint lies at rest, in the world.
+pub fn a_rest(b: i32) -> vec3 { a_joint(b) * A_SIZE }
+/// The same in his own measure, in which he is sculpted and his movement is thought out.
+pub fn a_joint(b: i32) -> vec3 {
+    if b >= A_PAIRS && (b & 1) == 1 { let p = a_joint(b - 1)
         return vec3(0.0 - p.x, p.y, p.z) }
     match b {
         0 => vec3(0.0, 0.900, -0.500), 1 => vec3(0.0, 1.020, -0.280), 2 => vec3(0.0, 1.160, 0.000), 3 => vec3(0.0, 1.420, 0.340), 4 => vec3(0.0, 1.520, 0.500), 5 => vec3(0.0, 1.470, 0.580),

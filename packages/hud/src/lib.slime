@@ -17,6 +17,7 @@ mod thumbs
 pub use board.*
 pub use count.*
 pub use menu.{menu_line}
+pub use face.{traced, SG_MAN}
 use face.*
 use ink.*
 use menu.*
@@ -45,6 +46,9 @@ pub fn open_hud(mut h: Hud, mut l: Link, mut d: Device, pack: [u32]) {
 }
 /// A new fight: everybody stands.
 pub fn fresh_hud(mut h: Hud) { new_bout(mut h.bout) }
+/// What the player has learnt so far and needs no hint for, a bit each; `known`: what he knew from other days.
+pub fn learnt(mut h: Hud, known: i32) -> i32 { h.bout.learnt = h.bout.learnt | known
+    h.bout.learnt }
 /// All is already as the stage and the board say: nothing has to fall, fill up or light up first.
 pub fn settled_hud(mut h: Hud, s: Stage, b: Board) { settle_bout(mut h.bout, s)
     h.menu.settle(b.chosen) }

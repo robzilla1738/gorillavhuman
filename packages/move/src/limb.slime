@@ -40,13 +40,15 @@ fn carry(a: vec3, side: vec3, b: vec3, goal: vec3) -> vec4 {
 /// Bends a limb that hangs at `top` so that its end meets `goal`, the middle joint pointing toward `out`. `a` and `b` are its bones at rest,
 /// `axis` the hinge between them at rest: turning by a positive angle about it bends the limb. A goal out of reach is met as far as the limb
 /// goes, and it never stretches quite straight nor folds quite shut.
-pub fn bend_limb(top: vec3, goal: vec3, out: vec3, a: vec3, b: vec3, axis: vec3) -> Bent {
+pub fn bend_limb(top: vec3, goal: vec3, out: vec3, a: vec3, b: vec3, axis: vec3) -> Bent { bend_to(top, goal, out, a, b, axis, 0.97) }
+/// The same; from the share `free` of its length on it gives way softly.
+pub fn bend_to(top: vec3, goal: vec3, out: vec3, a: vec3, b: vec3, axis: vec3, free: f32) -> Bent {
     let la = sqrt(dot3(a, a))
     let lb = sqrt(dot3(b, b))
     let to = goal - top
     let want = sqrt(dot3(to, to))
-    let soft = (la + lb) * 0.97
-    let give = (la + lb) * 0.997 - soft
+    let soft = (la + lb) * free
+    let give = (la + lb) * 0.9985 - soft
     let u = max(want - soft, 0.0) / give
     let far = max(min(want, soft) + give * u / (1.0 + u), (la + lb) * 0.26)
     let t = if want < 0.001 { vec3(0.0, -1.0, 0.0) } else { to * (1.0 / want) }

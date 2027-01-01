@@ -6,11 +6,14 @@ Nobody bleeds; people get knocked out.
 
 **Space.** Metres, seconds, y up, +z north. A creature at rest faces +z; its left is +x. A yaw of 0 looks along +z and grows toward +x. Light is linear. The sun stands low in the south-east.
 
+**The gorilla's size** is one number, `A_SIZE` in `shaders/common/src/lib.slime` (1.22; packages get it with `bones`). He is sculpted and moves in his own measure (`a_joint`), and everything that leaves
+his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his in the fight, the camera and the picture are written `0.72 * A_SIZE`.
+
 ## Parts
 
 | | |
 |---|---|
-| `tools/make` | the build: compiles what changed, relaxes shaders, bakes models, packs `dist/index.html` |
+| `tools/make` | the build: compiles what changed, makes shaders quick and short, bakes models, packs `dist/index.html` |
 | `web/page.html` | the one page; its small script only carries out the calls Slime writes down |
 | `packages/glass` | that line to the browser (`Link`), the graphics card (`Device`), the larder |
 | `packages/kit` | numbers, chance, turns |
@@ -34,9 +37,11 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),
 `j` four bones u8, `w` their shares u8, `comb` snorm8×3 + sway. Instances are four vectors `a b c d`:
 
-- **People**: `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0 whole, below 0 going out) or which
-  shell of single hairs, `a.z` his size (below 0 for a head), `a.w` his seed; `b`: pattern (whole number the kind, rest chance; for a head how far single hairs stand off), sweat, mouth open 0..1,
-  lids shut 0..1 (below 0 wide open); `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float.
+- **People** come in three meshes: body, head, and hair or hat. `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0
+  whole, below 0 going out) or which shell of single hairs, `a.z` his size (below 0 for head and hair), `a.w` his seed. Body and hair: `b`: pattern (whole number the kind, rest chance; for hair
+  how far single hairs stand off), sweat; `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float. A head instead: `b`: hairline
+  (whole number the kind, rest how thick the hair is), sweat, mouth open 0..1, lids shut 0..1 (below 0 wide open); `c.x`, `d.z`, `d.w` three numbers 0..1 each: inner and outer brows raised, frown;
+  upper lip drawn up, smile, mouth wide; where he looks (x, y), lower lids up; `c.y` how long the beard is. What a mood is made of: `packages/view/src/faces.slime`.
 - **The gorilla**: `a.x` 0, his first line in the bone texture.
   The gorilla: `a.w` which shell 0..1, `b`: metres along the hair, share of the wind, how far hair stands up; `c`: dirt, flash, rage, health.
 - **Without bones**: `a.x = -1`, `b` place and size, `c` turn, `d` and `a.yzw` free.
@@ -44,7 +49,10 @@ Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfo
 Slot of a colour in `mat.w` for cloth, denim, leather, rubber (`.sheer(k)`): 0 as painted, 0.4 top, 0.6 bottom, 0.8 shoes, 1.0 extra. Paint such parts near white so the colour can multiply.
 
 The bone texture holds three rows of a matrix for each bone: lines 0 and 1 the gorilla now and a frame ago, then twice a hundred people that take turns. Texels 72..95 of a man's line are
-the turns of his bones as quaternions: people bend about a pivot, and `comb` of a body's corner is the way to it (a quarter of a metre for 1). `comb` of a face is how it moves when the mouth opens.
+the turns of his bones as quaternions: people bend about a pivot, and `comb` of a body's corner is the way to it (a quarter of a metre for 1).
+Heads are one net pulled into many faces, so a corner means the same place in each. A head's corner keeps in `j` where it lies in the first face (two numbers of 16 bits, x and y), in `w` how much it
+follows the jaw, how it goes when the lids shut, whether it is lip, how deep it lies in the mouth, in `comb.x` how old the face is. Hair is made of strips: in `w` how far across and along its strip a
+corner is, a chance, 1 for a solid mass. Which bones carry both follows from where they are (`head_shares` in `shaders/solid/src/face.slime`).
 For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for cloth how it is sewn (`SEWN_*` in `packages/folk/src/body.slime`).
 
 ## Passes
@@ -60,7 +68,27 @@ build it anew from its parts: what it does not read itself arrives as zeros.
 
 - Triangles on screen about 1.5 million, draws under 400. Gorilla 40 000 and its shells. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.
 - The step of the fight under 4 ms, all else on the processor under 3 ms. No memory is ever asked for while playing: fixed arrays only.
-- The page under 15 MB, ready in under five seconds.
+- The page under 12 MB, ready in under five seconds. Shaders that no package asks for stay out of it.
+
+## Where it runs, and what it does without
+
+The page knows nothing of the game: it carries out calls, and what a browser lacks or refuses is simply not there (`dare` in `web/page.html`). What only the moment of a press may do (begin to sound,
+catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
+
+| Missing | Then |
+|---|---|
+| WebGL 2, or both float and half float targets | the page says so in words |
+| `EXT_color_buffer_float` (some phones) | half floats do; distances for the mist and the soft focus are coarser |
+| `KHR_parallel_shader_compile` | one program a step, so the row of figures on the veil still fills |
+| filters of full floats, `EXT_float_blend` | never used |
+| `DecompressionStream`, WebAssembly with vectors (before 2023) | the page says the browser is too old |
+| the audio thread, or its program from one kind of address | the other kind of address, then silence |
+| pointer lock | the rims of the window turn the camera |
+| the browser's store | nothing is kept between visits |
+| enough time for a frame | smaller and plainer pictures, step by step (`packages/view/src/pace.slime`); phones begin low |
+| the graphics card, taken away for a while | all that lies on it is in one struct, `Card` of `packages/play`; the page fills it with zeros and Slime makes it anew, the fight waits in the pause |
+
+At most ten textures and eleven varyings a shader: WebGL 2 promises sixteen and fifteen.
 
 ## Looking at it
 

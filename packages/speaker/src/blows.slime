@@ -6,26 +6,28 @@ use crate.tone.*
 use crate.place.*
 use crate.bank.*
 
-/// The gorilla's fist meets a man. Here and below `loud` weighs one of many.
+/// The gorilla's fist meets a man. Here and below `loud` weighs one of many. The more blows fall, the shorter they are (`busy`, 1 and more), so that a
+/// storm of them stays a row of blows and does not run together.
 @no_alloc
-pub fn hit(mut b: Bank, at: vec3, power: f32, loud: f32) {
+pub fn hit(mut b: Bank, at: vec3, power: f32, loud: f32, busy: f32) {
+    let s = 1.0 / busy
     let p = 0.35 + 0.65 * power
-    b.brush(at, 8.0, 0.45, 1.8 * p * loud)
+    b.brush(at, 8.0, 0.25 + 0.2 * s, 1.34 * p * loud)
     b.pitch = b.d.span(0.86, 1.18) * (1.14 - 0.2 * power)
     let crisp = b.d.span(0.6, 1.2)
-    b.air(0.0, 0.0006, 0.003, 0.065, 3000.0, 1700.0, 0.6, MID, 0.85 * crisp)
-    b.air(0.002, 0.0015, 0.012, 0.13, 1150.0, 460.0, 0.7, MID, 1.10)
-    b.air(0.0, 0.0015, 0.012, 0.17, 340.0, 110.0, 0.7, LOW, 0.62)
-    b.boom(0.0, 190.0, 58.0, 0.026, 0.22, 0.8, 0.80)
+    b.air(0.0, 0.0006, 0.003, 0.050, 3000.0, 1700.0, 0.6, MID, 1.05 * crisp)
+    b.air(0.002, 0.0015, 0.012, 0.05 + 0.06 * s, 1150.0, 460.0, 0.7, MID, 1.10)
+    b.air(0.0, 0.0015, 0.012, 0.07 + 0.08 * s, 340.0, 110.0, 0.7, LOW, 0.62)
+    b.boom(0.0, 190.0, 58.0, 0.026, 0.08 + 0.13 * s, 0.8, 0.95)
     let bone = b.d.span(190.0, 270.0)
     b.strike(0.0, WOOD, bone, 0.5, 0.35, 0.55)
     b.air(0.012, 0.012, 0.02, 0.16, 4300.0, 2400.0, 0.6, MID, 0.09)
-    if power > 0.55 { b.boom(0.004, 98.0, 36.0, 0.07, 0.42, 0.35, 0.9 * (power - 0.3))
-        b.air(0.0, 0.002, 0.03, 0.22, 230.0, 80.0, 0.8, LOW, 0.40 * power) } }
+    if power > 0.55 { b.boom(0.004, 98.0, 36.0, 0.07, 0.12 + 0.28 * s, 0.35, 1.15 * (power - 0.3))
+        b.air(0.0, 0.002, 0.03, 0.08 + 0.13 * s, 230.0, 80.0, 0.8, LOW, 0.40 * power) } }
 /// A man's fist meets the gorilla: fur and a wall of muscle.
 @no_alloc
 pub fn punch(mut b: Bank, at: vec3, power: f32) {
-    b.brush(at, 5.0, 0.3, 0.14 + 0.18 * power)
+    b.brush(at, 5.0, 0.3, 0.10 + 0.14 * power)
     b.pitch = b.d.span(0.85, 1.25)
     b.boom(0.0, 135.0, 74.0, 0.018, 0.12, 0.3, 0.6)
     b.air(0.0, 0.0012, 0.006, 0.07, 620.0, 260.0, 0.8, LOW, 0.5)
@@ -60,7 +62,7 @@ pub fn step(mut b: Bank, at: vec3, power: f32, limb: i32) {
 /// An arm as thick as a man goes through the air.
 @no_alloc
 pub fn swing(mut b: Bank, at: vec3, power: f32) {
-    b.brush(at, 7.0, 0.15, 0.30 + 0.4 * power)
+    b.brush(at, 7.0, 0.15, 0.20 + 0.3 * power)
     b.pitch = b.d.span(0.85, 1.15)
     b.air(0.0, 0.085, 0.0, 0.22, 150.0, 520.0, 1.3, MID, 0.75)
     b.air(0.015, 0.075, 0.0, 0.17, 520.0, 1500.0, 1.1, MID, 0.34)

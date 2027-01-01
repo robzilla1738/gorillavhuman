@@ -23,6 +23,8 @@ Newest compiler (`v0.1.0/integration`, 0.0.10). The reference is `docs/` of the 
 - A helper that takes a texture, if it is `pub` in a library, must be used by some shader of that library. In `common` the function `keep_all` does that.
 - No matrix from rows, no matrix times number. Matrix times vec4 works.
 - **Arithmetic**: the compiler writes exact (slow) arithmetic; `tools/make` turns it back into the card's own. If the build says "still does exact arithmetic", tell `native` in `tools/make/src/relax.slime` what that helper does.
+  After that `tools/make/src/shrink.slime` writes the shader anew, about a tenth as long: one-use values stand where they are used, vectors and loops are whole again, names are short. The result is
+  `build/shade/PACKAGE/ENTRY.quick.glsl`. Both stages of a pipeline must go through it, for it also names what goes from one to the other.
 - What a vertex shader takes in must use the names `p n ink mat j w comb a b c d` for a corner and its instance (the build goes by them).
 - Ordinary functions of a shader library can be used by the game too: one sky, one ground for both.
 

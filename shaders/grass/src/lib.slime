@@ -1,5 +1,6 @@
-//! Grass: single blades in patches of 256 (model turf0..2). How high it stands comes from the ground map, where it lies flat from the trample map.
-//! Slots: 7 ground map, 8 trample map, 22 noise.
+//! Grass: close by single blades in patches of 256 (model turf0), and everywhere tufts on cards, painted into the sheet of leaves (models turf1 and
+//! turf2, packages/view/src/land/leaves.slime, cells 16 to 23). How high they stand comes from the ground map, where they lie flat from the trample map.
+//! Slots: 7 ground map, 8 trample map, 18 the sheet of leaves, 22 noise.
 use common.*
 
 @copy
@@ -15,29 +16,47 @@ pub struct Blade {
     @location(3) pub light: vec3,     // open 0..1, how much light comes through, where across the blade -1..1
     @location(4) pub now: vec3, @location(5) pub was: vec3,
 }
+@copy
+pub struct Tuft {
+    @builtin(position) pub clip: vec4,
+    @location(0) pub at: vec3, @location(1) pub n: vec3,
+    @location(2) pub ink: vec3, @location(3) pub low: f32,       // how much sky it sees
+    @location(4) pub uv: vec2,
+    @location(5) pub now: vec3, @location(6) pub was: vec3,
+}
 /// How a blade stands: its root, its height, which way and how far it leans, half its width.
 @copy
 struct Stalk { root: vec3, tall: f32, lean: vec2, wide: f32 }
 /// A spot of a blade `t` along it, as the wind had it at `blown`.
 fn along(f: Frame, s: Stalk, t: f32, own: f32, blown: f32) -> vec3 {
     let push = gust(s.root.xz, blown, f.wind.xy, own) * f.wind.z + blasted(s.root.xz, f.blast[0]) + blasted(s.root.xz, f.blast[1])
-    let l = s.lean + push * 0.55
+    let l = s.lean + push * (0.30 + 0.9 * min(s.tall, 0.5))
     let far_ = sqrt(dot(l, l))
     let k = l * (1.0 / (1.0 + 0.5 * far_))
     s.root + vec3(k.x * t * t, t - 0.42 * min(far_, 1.4) * t * t, k.y * t * t) * s.tall }
-/// One corner of a blade. `a`: a corner of its patch x z, the patch's size, which way the patch is turned (0..7, above 3 mirrored).
-/// `b`: distances between which blades come and between which they go. `c`: how many there are, how wide, how high, free.
+/// Where in the world a root of a patch is. `a`: a corner of its patch x z, the patch's size, which way the patch is turned (0..7, above 3 mirrored).
+fn rooted(plain: vec2, a: vec4) -> vec2 {
+    let m = if a.w > 3.5 { vec2(0.0 - plain.x, plain.y) } else { plain }
+    let k = a.w - 4.0 * floor(a.w * 0.25)
+    let q = if k < 0.5 { m } else if k < 1.5 { vec2(m.y, 0.0 - m.x) } else if k < 2.5 { m * -1.0 } else { vec2(0.0 - m.y, m.x) }
+    a.xy + (q + vec2(0.5)) * a.z }
+/// Sideways for something flat that faces `way`, turned a little toward the eye, or it would flicker when seen on its edge. `to` is the way to the eye.
+fn across(way: vec2, to: vec2, away: f32, much: f32) -> vec2 {
+    let flat = vec2(way.y, 0.0 - way.x)
+    let view = vec2(to.y, 0.0 - to.x) * (1.0 / max(away, 0.1))
+    let e = flat * (if dot(flat, view) < 0.0 { -1.0 } else { 1.0 }) + view * much
+    e * (1.0 / sqrt(max(dot(e, e), 0.0001))) }
+fn pressed(trod: texture2d<f32>, soft: sampler, p: vec2, half: f32) -> vec4 { let uv = p * (0.5 / half) + vec2(0.5)
+    trod.sample_level(soft, uv, 0.0) * ramp(0.5, 0.47, max(abs(uv.x - 0.5), abs(uv.y - 0.5))) }
+
+/// One corner of a blade. `b`: distances between which blades come and between which they go. `c`: how many there are, how wide, how high, free.
 @gpu(vertex)
 pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sampler,
     @binding(0, 7) map: texture2d<f32>, @binding(0, 8) trod: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>) -> Blade {
     let u = v.w.x * 2.0 - 1.0
     let t = v.w.y
     let own = v.ink.w
-    let plain = vec2(v.p.x - u * 0.005, v.p.z)
-    let m = if v.a.w > 3.5 { vec2(0.0 - plain.x, plain.y) } else { plain }
-    let k = v.a.w - 4.0 * floor(v.a.w * 0.25)
-    let q = if k < 0.5 { m } else if k < 1.5 { vec2(m.y, 0.0 - m.x) } else if k < 2.5 { m * -1.0 } else { vec2(0.0 - m.y, m.x) }
-    let p = v.a.xy + (q + vec2(0.5)) * v.a.z
+    let p = rooted(vec2(v.p.x - u * 0.005, v.p.z), v.a)
     let to = vec2(f.eye.x - p.x, f.eye.z - p.y)
     let away = sqrt(dot(to, to))
     // ---- does it stand, and how high
@@ -45,31 +64,24 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let broad = grit.sample_level(soft, p * 0.031, 0.0)
     let close_ = grit.sample_level(soft, p * 0.23 + vec2(0.3, 0.1), 0.0)
     let tuft = grit.sample_level(soft, p * 0.47, 0.0)
-    let uv = p * (0.5 / f.field.y) + vec2(0.5)
-    let inside = ramp(0.5, 0.47, max(abs(uv.x - 0.5), abs(uv.y - 0.5)))
-    let trod_ = trod.sample_level(soft, uv, 0.0) * inside
+    let trod_ = pressed(trod, soft, p, f.field.y)
     let many = ramp(v.b.x, v.b.y, away) * (1.0 - ramp(v.b.z, v.b.w, away)) * v.c.x
-    let room = (1.0 - ramp(0.26, 0.72, place.x + (close_.x - 0.5) * 0.55 - (tuft.x - 0.5) * 0.45)) * (1.0 - 0.9 * ramp(0.25, 0.70, place.y + (close_.y - 0.5) * 0.9)) + 0.05
+    let worn = worn_down(place, close_, tuft)
+    let room = (1.0 - ramp(0.06, 0.98, worn)) * (1.0 - 0.9 * ramp(0.25, 0.70, place.y + (close_.y - 0.5) * 0.9)) + 0.03
     let here = sat((many * 1.15 - v.mat.y) * 7.0) * sat((room * 1.2 - v.ink.y * 1.05) * 6.0) * (1.0 - ramp(0.15, 0.5, trod_.z))
-    let lush = sat(place.z + (tuft.x - 0.5) * 0.9)
-    let high = 0.055 + 0.075 * tuft.y + 0.50 * ramp(0.30, 0.95, lush) * (0.45 + 0.75 * tuft.x)
-    let culm = v.ink.x > 0.965 && lush > 0.42
+    let culm = v.ink.x > 0.965 && place.z > 0.3
     let down = sat(trod_.x)
-    let tall = high * (0.55 + 0.75 * v.mat.z) * v.c.z * here * (1.0 - 0.80 * down) * (if culm { 1.75 } else { 1.0 })
+    let tall = grows_to(place, close_, tuft) * (0.50 + 0.60 * v.mat.z + 0.55 * sq(v.mat.w)) * v.c.z * here * (0.45 + 0.55 * room) * (1.0 - 0.80 * down) * (if culm { 1.6 } else { 1.0 })
     let angle = v.ink.z * 6.2831853
     let way = vec2(sin(angle), cos(angle))
-    let lean = way * (0.22 + 0.75 * v.mat.w * v.mat.w + 1.3 * down) * (if culm { 0.35 } else { 1.0 })
+    let lean = way * (0.25 + 0.95 * v.mat.w * v.mat.w + 1.3 * down) * (if culm { 0.35 } else { 1.0 })
     let pixel = max(away, 1.0) * f.up.w * 2.0 * f.size.w
-    let wide = max((0.0021 + 0.0042 * sat(tall * 2.2)) * v.c.y * (if culm { 0.45 } else { 1.0 }), pixel * 0.55)
+    let wide = max((0.0013 + 0.0030 * sat(tall * 2.4) * (0.5 + v.mat.w)) * v.c.y * (if culm { 0.45 } else { 1.0 }), pixel * 0.45)
     let root = vec3(p.x, ground_height(p) - trod_.y + trod_.z * 0.05 - 0.01, p.y)
     let s = Stalk { root: root, tall: tall, lean: lean, wide: wide }
     let spine = along(f, s, t, own, f.wind.w)
     let before = along(f, s, t, own, f.wind.w - f.field.z)
-    // a blade seen on its edge turns a little toward the eye, or it would flicker
-    let flat = vec2(way.y, 0.0 - way.x)
-    let view = vec2(to.y, 0.0 - to.x) * (1.0 / max(away, 0.1))
-    let e = flat * (if dot(flat, view) < 0.0 { -1.0 } else { 1.0 }) + view * 0.7
-    let side = e * (1.0 / sqrt(dot(e, e)))
+    let side = across(way, to, away, 0.7)
     let ear = culm && t > 0.6
     let taper = if ear { 2.6 * (1.0 - t) + 0.9 } else { 1.0 - t * t * 0.55 - ramp(0.55, 1.0, t) * 0.45 }
     let off = vec3(side.x, 0.0, side.y) * (u * wide * max(taper, 0.0) * sat(tall * 60.0))
@@ -79,35 +91,112 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let front = vec3(0.0 - side.y, 0.0, side.x)
     let facing = front * (if dot(front.xz, to) < 0.0 { -1.0 } else { 1.0 })
     let n = unit(facing + vec3(side.x, 0.0, side.y) * (u * 0.55) + vec3(0.0, 0.45 + 0.9 * t * sat(sqrt(dot(s.lean, s.lean))), 0.0))
-    let sere = ramp(0.45, 0.75, broad.y * 0.6 + close_.x * 0.4)
-    let mut ink = mix3(vec3(0.036, 0.076, 0.011), vec3(0.082, 0.136, 0.022), v.ink.y * 0.7 + 0.3 * tuft.y)
-    ink = mix3(ink, ink * vec3(1.35, 1.10, 0.80), sere)
-    let dead = ramp(0.86, 0.94, v.ink.x + sere * 0.08) * (1.0 - 0.6 * ramp(6.0, 22.0, away))
-    ink = mix3(ink, vec3(0.235, 0.175, 0.072), dead * (if culm { 0.8 } else { 0.7 }))
-    ink = mix3(ink * 0.85, ink * vec3(1.22, 1.10, 0.85), t) * (0.72 + 0.56 * broad.x)
-    let deep = sat(high * 2.4)
-    Blade { clip: f.view * vec4(at, 1.0), at: at, n: n, ink: ink, light: vec3(mix(mix(0.62, 0.26, deep), 1.0, sat(t * 1.25)) * (1.0 - 0.45 * place.w), 0.9 - 0.5 * dead, u),
+    let tint = meadow_tint(broad, close_)
+    let mut ink = mix3(vec3(0.022, 0.042, 0.010), vec3(0.066, 0.100, 0.023), v.ink.y * 0.75 + 0.25 * tuft.y)
+    let dead = ramp(0.76, 0.84, v.ink.x + tint.w * 0.12 + (1.0 - room) * 0.20)
+    ink = mix3(ink, mix3(vec3(0.110, 0.080, 0.040), vec3(0.225, 0.180, 0.100), fract(v.ink.y * 7.0)), dead * (if culm { 0.9 } else { 0.8 }))
+    ink = mix3(ink * 0.75, ink * vec3(1.18, 1.08, 0.92), t) * tint.xyz
+    let deep = sat(tall * 3.2)
+    Blade { clip: f.view * vec4(at, 1.0), at: at, n: n, ink: ink, light: vec3(mix(mix(0.55, 0.16, deep), 1.0, sat(t * 1.15)) * (1.0 - 0.45 * place.w), 0.9 - 0.5 * dead, u),
         now: screen_of(f.still, at), was: screen_of(f.before, was) } }
-@gpu(fragment)
-pub fn green(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler) -> Paint {
-    let sun = sunlit_once(f, v.at + f.sun.xyz * 0.06, shade, tap)
-    let to = f.eye.xyz - v.at
-    let away = sqrt(dot(to, to))
-    let eye = to * (1.0 / away)
-    let n = unit(v.n)
+/// Light on grass: `ink` its colour, `low` how much sky it sees, `thin` how much light comes through.
+fn on_grass(f: Frame, at: vec3, n: vec3, ink: vec3, low: f32, thin: f32, away: f32, eye: vec3, shade: depth_texture2d, tap: comparison_sampler) -> Lit {
+    let sun = sunlit_once(f, at + f.sun.xyz * 0.06, shade, tap)
     let l = f.sun.xyz
     let nl = dot(n, l)
     let ahead = pow(sat(0.0 - dot(eye, l)), 4.0)
+    let through = ink * vec3(1.75, 1.45, 0.50)
+    let body = ink * (sat(nl * 0.8 + 0.2) * 0.3183) + through * ((0.10 + 0.35 * sat(0.3 - nl) + 0.80 * ahead) * thin * 0.3183)
+    let h = unit(l + eye)
+    // the shine of a single blade is lost among many
+    let gloss = pow(sat(dot(n, h)), 22.0) * (0.07 - 0.055 * ramp(4.0, 20.0, away)) * sat(nl * 2.0 + 0.3)
+    Lit { direct: (body + vec3(gloss * low)) * f.sun_ink.xyz * (sun * (0.20 + 0.80 * low)),
+        soft: (around(f, n) * ink + around(f, vec3(0.0, 1.0, 0.0)) * through * 0.18) * (low * shelter(at)) } }
+@gpu(fragment)
+pub fn green(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler) -> Paint {
+    let to = f.eye.xyz - v.at
+    let away = sqrt(dot(to, to))
+    let n = unit(v.n)
     // close by a blade shows its rib and its veins
     let near = ramp(4.0, 1.5, away)
     let ink = v.ink * (1.0 + near * (0.30 * ramp(0.22, 0.06, abs(v.light.z)) + 0.10 * sin(v.light.z * 24.0) - 0.06))
-    let through = ink * vec3(1.7, 1.45, 0.45)
-    let body = ink * (sat(nl * 0.8 + 0.2) * 0.3183) + through * ((0.10 + 0.35 * sat(0.3 - nl) + 0.75 * ahead) * v.light.y * 0.3183)
-    let h = unit(l + eye)
-    let nh = sat(dot(n, h))
-    // the shine of a single blade is lost among many
-    let gloss = pow(nh, 22.0) * (0.09 - 0.07 * ramp(4.0, 20.0, away)) * sat(nl * 2.0 + 0.3)
-    let low = v.light.x
-    let direct = (body + vec3(gloss * low)) * f.sun_ink.xyz * (sun * (0.35 + 0.65 * low))
-    let soft = (around(f, n) * ink + around(f, vec3(0.0, 1.0, 0.0)) * through * 0.18) * low
-    paint(direct, soft * shelter(v.at), n, v.now, v.was) }
+    let l = on_grass(f, v.at, n, ink, v.light.x, v.light.y, away, to * (1.0 / away), shade, tap)
+    paint(l.direct, l.soft, n, v.now, v.was) }
+
+// ---------------------------------------------------------------- tufts
+/// One corner of a card with a tuft on it. Instance as for blades. What grows is chosen by the place: the meadow's own grass, long grass and ears
+/// where it is lush, clover in spots, straw where it is dry, and thin grass and runners where the earth lies bare.
+@gpu(vertex)
+pub fn tuft(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sampler,
+    @binding(0, 7) map: texture2d<f32>, @binding(0, 8) trod: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>) -> Tuft {
+    let u = v.w.x * 2.0 - 1.0
+    let t = v.w.y
+    let own = v.ink.w
+    let p = rooted(vec2(v.p.x - u * 0.005, v.p.z), v.a)
+    let to = vec2(f.eye.x - p.x, f.eye.z - p.y)
+    let away = sqrt(dot(to, to))
+    let place = map.sample_level(soft, p * (0.5 / f.field.x) + vec2(0.5), 0.0)
+    let broad = grit.sample_level(soft, p * 0.031, 0.0)
+    let close_ = grit.sample_level(soft, p * 0.23 + vec2(0.3, 0.1), 0.0)
+    let thick = grit.sample_level(soft, p * 0.47, 0.0)
+    let trod_ = pressed(trod, soft, p, f.field.y)
+    let tint = meadow_tint(broad, close_)
+    let worn = worn_down(place, close_, thick)
+    let room = 1.0 - ramp(0.02, 1.05, worn)
+    let litter = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9)
+    let share = ramp(v.b.x, v.b.y, away) * (1.0 - ramp(v.b.z, v.b.w, away)) * v.c.x
+    let here = sat((share * 1.15 - v.mat.y) * 7.0) * sat((room * (1.0 - 0.80 * litter) * 1.25 - v.ink.y * 1.05 + 0.015) * 5.0) * (1.0 - ramp(0.12, 0.45, trod_.z))
+    // ---- which kind
+    let high = grows_to(place, close_, thick)
+    let pick = v.ink.x
+    let lone = ramp(0.25, 0.60, 1.0 - room)
+    let mut cell = vec2(0.0, 4.0)
+    let mut size = vec2(1.0, 1.0)
+    if v.mat.z < lone * 0.85 { cell = if pick < 0.5 { vec2(2.0, 5.0) } else { vec2(3.0, 5.0) }
+        size = if pick < 0.5 { vec2(0.9, 0.85) } else { vec2(1.5, 0.75) } }
+    else if close_.y + (pick - 0.5) * 0.25 > 0.66 { cell = vec2(3.0, 4.0)
+        size = vec2(1.1, 0.75) }
+    else if pick < 0.05 { cell = vec2(1.0, 5.0)
+        size = vec2(1.0, 0.9) }
+    else if pick < 0.13 + 0.45 * tint.w { cell = vec2(0.0, 5.0)
+        size = vec2(1.1, 0.95) }
+    else if high > 0.20 && pick > 0.90 - 0.30 * tint.w { cell = vec2(2.0, 4.0)
+        size = vec2(1.0, 1.5) }
+    else if high > 0.17 && pick > 0.55 { cell = vec2(1.0, 4.0)
+        size = vec2(1.1, 1.25) }
+    let down = sat(trod_.x)
+    let tall = (high * 1.15 + 0.03) * size.y * (0.70 + 0.65 * v.mat.z) * v.c.z * here * (0.55 + 0.45 * room) * (1.0 - 0.78 * down)
+    let angle = v.ink.z * 6.2831853
+    let way = vec2(sin(angle), cos(angle))
+    let side = across(way, to, away, 0.6)
+    let wide = (0.13 + 0.42 * high) * size.x * v.c.y * (0.8 + 0.5 * v.mat.w) * sat(here * 3.0) * (1.0 + 0.35 * down)
+    let root = vec3(p.x, ground_height(p) - trod_.y + trod_.z * 0.05 - 0.015, p.y)
+    // seen from above it leans away from the eye, or nothing of it could be seen
+    let lean = way * (0.15 + 0.35 * v.mat.w + 1.2 * down) - to * (1.0 / max(away, 0.5)) * 0.30
+    let s = Stalk { root: root, tall: tall, lean: lean, wide: wide }
+    let spine = along(f, s, t, own, f.wind.w)
+    let before = along(f, s, t, own, f.wind.w - f.field.z)
+    let off = vec3(side.x, 0.0, side.y) * (u * wide)
+    let at = spine + off
+    let front = vec3(0.0 - side.y, 0.0, side.x)
+    let facing = front * (if dot(front.xz, to) < 0.0 { -1.0 } else { 1.0 })
+    // the meadow is lit as a whole, each tuft a little its own way
+    let n = unit(facing * 0.45 + vec3(way.x, 0.0, way.y) * 0.40 + vec3(side.x, 0.0, side.y) * (u * 0.35) + vec3(0.0, 0.75, 0.0))
+    let flip = if v.mat.w > 0.5 { u } else { 0.0 - u }
+    let deep = sat(high * 3.0)
+    Tuft { clip: f.view * vec4(at, 1.0), at: at, n: n, ink: tint.xyz * (0.55 + 0.45 * own), low: mix(mix(0.55, 0.22, deep), 1.0, sat(t * 1.3)) * (1.0 - 0.45 * place.w),
+        uv: (cell + vec2(0.5 + flip * 0.492, 0.004 + t * 0.988)) * vec2(0.25, 0.125), now: screen_of(f.still, at), was: screen_of(f.before, before + off) } }
+@gpu(fragment)
+pub fn sward(v: Tuft, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 18) la: texture2d<f32>) -> Paint {
+    let c = la.sample(soft, v.uv)
+    // where blades are smaller than a pixel chance decides, so that a tuft stays loose
+    let dx = dpdx(v.uv) * 2048.0
+    let dy = dpdy(v.uv) * vec2(2048.0, 4096.0)
+    let k = ramp(0.5, 2.5, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)))
+    let spin = fract(grain(v.clip.xy, f.jitter.z) * 7.13 + 0.37)
+    if c.w * (1.0 + 0.25 * k) + k * (0.40 - 0.80 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6) < 0.5 { discard() }
+    let to = f.eye.xyz - v.at
+    let away = sqrt(dot(to, to))
+    let n = unit(v.n)
+    let l = on_grass(f, v.at, n, c.xyz * v.ink, v.low, 0.85, away, to * (1.0 / away), shade, tap)
+    paint(l.direct, l.soft, n, v.now, v.was) }

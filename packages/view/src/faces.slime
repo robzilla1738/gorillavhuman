@@ -1,0 +1,130 @@
+//! What faces do: from what a man is at and who he is to eleven numbers, each 0..1, which glide from one moment to the next. The shader (face.slime in
+//! shaders/solid) turns them into moving brows, lids, cheeks, lips and jaw.
+use kit.*
+use bones.*
+use stage.*
+
+pub const F_OPEN: usize = 0usize       // jaw
+pub const F_SHUT: usize = 1usize       // lids, below 0 wide open
+pub const F_INNER: usize = 2usize      // inner ends of the brows raised
+pub const F_OUTER: usize = 3usize      // outer ends raised
+pub const F_FROWN: usize = 4usize      // brows down and together
+pub const F_SNARL: usize = 5usize      // upper lip and nose drawn up
+pub const F_SMILE: usize = 6usize      // corners of the mouth up, cheeks too
+pub const F_WIDE: usize = 7usize       // corners drawn apart and down: dread, strain
+pub const F_SQUINT: usize = 8usize     // lower lids up
+pub const F_LOOK_X: usize = 9usize     // where the eyes look, -1..1 to his left and up
+pub const F_LOOK_Y: usize = 10usize
+pub const MOODS: usize = 11usize
+pub const NOBODY: i32 = -1
+
+/// A wave that runs at its own pace for each man: -1..1, never quite even.
+fn sway(t: f32, rate: f32, own: f32) -> f32 { sine(t * rate + own * 37.0) * 0.6 + sine(t * rate * 2.37 + own * 91.0) * 0.4 }
+/// Aims at what man `k` shows now. `glad`: the men have won.
+pub fn mood_of(m: Man, k: i32, look: vec2, glad: bool, mut out: [f32; 11]) {
+    let own = hash1(k, 11u32)          // how loud he is
+    let odd = hash1(k, 12u32)          // which of two faces he makes for the same thing
+    let t = m.since + m.seed * 40.0
+    let a = 0.5 + 0.5 * sway(t, 3.1, own)
+    let b = 0.5 + 0.5 * sway(t, 1.3, odd)
+    for i in 0usize..MOODS { out[i] = 0.0 }
+    let fear = sat(m.fear)
+    let loud = 0.65 + 0.45 * own
+    match m.doing {
+        S_ATTACK => { // a roar: teeth bared, brows down. Some with jaws shut
+            let roar = if odd < 0.72 { loud * (0.55 + 0.45 * a) } else { 0.10 + 0.15 * a }
+            out[F_OPEN] = roar
+            out[F_FROWN] = 0.75 + 0.25 * b
+            out[F_SNARL] = 0.45 + 0.5 * own
+            out[F_WIDE] = if odd < 0.72 { 0.15 } else { 0.70 }
+            out[F_SQUINT] = 0.35
+            out[F_SHUT] = -0.10 },
+        S_CLING => { // strain: teeth clenched, eyes narrow, now and then a cry
+            let cry = ramp(0.68, 0.85, a)
+            out[F_OPEN] = 0.05 + 0.65 * cry * loud
+            out[F_FROWN] = 0.55
+            out[F_INNER] = 0.45 * odd
+            out[F_SNARL] = 0.65
+            out[F_WIDE] = 0.85 - 0.4 * cry
+            out[F_SQUINT] = 0.75
+            out[F_SHUT] = 0.35 + 0.35 * b * odd - 0.55 * cry },
+        S_HELD => { // held in the fist: a scream
+            out[F_OPEN] = 0.80 + 0.20 * sway(t, 9.0, own)
+            out[F_INNER] = 1.0
+            out[F_OUTER] = 0.55
+            out[F_FROWN] = 0.25
+            out[F_WIDE] = 0.55
+            out[F_SHUT] = -1.0 },
+        S_FLY => { out[F_OPEN] = 0.75 + 0.25 * own
+            out[F_INNER] = 0.95
+            out[F_OUTER] = 0.80
+            out[F_WIDE] = 0.35
+            out[F_SHUT] = if odd < 0.25 { 0.9 } else { -1.0 }
+            if odd < 0.25 { out[F_SQUINT] = 0.9
+                out[F_FROWN] = 0.6 } },
+        S_DOWN | S_RISE => { // pain
+            let up = if m.doing == S_RISE { 0.6 } else { 1.0 }
+            out[F_OPEN] = (0.06 + 0.35 * a * own) * up
+            out[F_INNER] = 0.75 * up
+            out[F_FROWN] = 0.70 * up
+            out[F_SNARL] = 0.40 * up
+            out[F_WIDE] = 0.50 * up
+            out[F_SQUINT] = 0.80 * up
+            out[F_SHUT] = (0.45 + 0.5 * b) * up - 0.05 },
+        S_FLEE => { let cry = if own > 0.45 { 0.35 + 0.55 * a } else { 0.15 + 0.15 * a }
+            out[F_OPEN] = cry
+            out[F_INNER] = 1.0
+            out[F_OUTER] = 0.70
+            out[F_WIDE] = 0.60
+            out[F_SHUT] = -0.9 },
+        S_OUT => { // out cold: all slack
+            out[F_OPEN] = 0.14 + 0.14 * own
+            out[F_INNER] = 0.15
+            out[F_SHUT] = 0.82 + 0.18 * odd },
+        S_RUN => { out[F_OPEN] = 0.16 + 0.12 * a + 0.25 * fear
+            out[F_FROWN] = 0.45 * (1.0 - fear)
+            out[F_INNER] = 0.75 * fear
+            out[F_OUTER] = 0.40 * fear
+            out[F_SNARL] = 0.20 * odd
+            out[F_WIDE] = 0.25 + 0.25 * fear
+            out[F_SHUT] = 0.0 - 0.15 - 0.55 * fear },
+        _ => { // he stands or walks up: wary, grim, doubtful, or with a crooked grin
+            out[F_OPEN] = 0.03 + 0.10 * ramp(0.75, 0.95, a) + 0.30 * fear * own
+            out[F_FROWN] = (if odd < 0.5 { 0.50 + 0.25 * b } else { 0.12 }) * (1.0 - fear)
+            out[F_OUTER] = (if odd > 0.5 && odd < 0.75 { 0.55 * b } else { 0.0 }) + 0.45 * fear
+            out[F_INNER] = (if odd > 0.75 { 0.45 } else { 0.0 }) + 0.70 * fear
+            out[F_SMILE] = if own > 0.82 { 0.35 * (1.0 - fear) } else { 0.0 }
+            out[F_SQUINT] = 0.25 * (1.0 - fear)
+            out[F_WIDE] = 0.20 * odd + 0.30 * fear
+            out[F_SHUT] = 0.05 - 0.75 * fear } }
+    if glad && m.doing != S_OUT && m.doing != S_DOWN { // they have won: laughter
+        for i in 0usize..MOODS { out[i] = 0.0 }
+        out[F_SMILE] = 0.75 + 0.25 * own
+        out[F_OPEN] = 0.15 + 0.45 * a * own
+        out[F_SQUINT] = 0.60
+        out[F_OUTER] = 0.40 * b
+        out[F_SHUT] = 0.12 }
+    out[F_LOOK_X] = look.x
+    out[F_LOOK_Y] = look.y }
+/// Lets what shows glide to what is meant, faster when something happens than when it passes.
+pub fn glide(mut now: [f32; 11], want: [f32; 11], dt: f32) { for i in 0usize..MOODS { let rate = if i >= F_LOOK_X { 16.0 } else if i == F_SHUT { 18.0 } else if want[i] > now[i] { 13.0 } else { 6.0 }
+        now[i] = now[i] + (want[i] - now[i]) * chase(rate, dt) } }
+/// Now and then he blinks: how far the lids come down for it.
+pub fn blink(m: Man, k: i32, time: f32) -> f32 { if m.doing == S_OUT || m.doing == S_FLY || m.doing == S_HELD { return 0.0 }
+    let beat = time * (0.20 + 0.14 * hash1(k, 13u32)) + hash1(k, 14u32)
+    let n = floor(beat)
+    // some come in twos
+    let at = beat - n
+    let a = ramp(0.030, 0.008, abs(at - 0.5))
+    if hash1(n.trunc_i32(), k.to_u32()) < 0.25 { max(a, ramp(0.030, 0.008, abs(at - 0.58))) } else { a } }
+/// Where his eyes have to turn to see `to`: to his left and up, 1 as far as they go.
+pub fn look_at(s: Stage, k: i32, to: vec3) -> vec2 { let i = (k * H_BONES + H_HEAD).to_usize()
+    let d = qrot(qinv(s.man_turn[i]), to - s.man_at[i])
+    if d.z < 0.05 { return vec2(clamp(d.x * 2.0, -0.6, 0.6), 0.0) }
+    vec2(clamp(d.x / d.z * 1.3, -1.0, 1.0), clamp((d.y - 0.10) / d.z * 1.3, -0.8, 0.8)) }
+/// Three numbers 0..1 in one that a picture's corner can carry whole.
+pub fn pack3(a: f32, b: f32, c: f32) -> f32 { floor(sat(a) * 255.0 + 0.5) * 65536.0 + floor(sat(b) * 255.0 + 0.5) * 256.0 + floor(sat(c) * 255.0 + 0.5) }
+test "moods stay in their bounds" { let mut out = [0.0f32; 11]
+    for doing in 0..11 { for k in 0..20 { let m = Man { doing: doing, since: k.to_f32() * 0.37, size: 1.0, seed: 0.3, build: 0, health: 1.0, fear: k.to_f32() * 0.05, flash: 0.0, dirt: 0.0, grit: 0.0 }
+            mood_of(m, k, vec2(0.2, -0.1), k % 7 == 0, mut out)
+            for i in 0usize..MOODS { assert out[i] >= -1.0 && out[i] <= 1.01 } } } }

@@ -28,7 +28,7 @@ use ear.*
 use store.*
 use trial.*
 
-const NEWS_RESIZE: i32 = 1
+const NEWS_DONE: i32 = 1
 const NEWS_WIDE: i32 = 2
 const NEWS_TALL: i32 = 3
 const NEWS_DENSE: i32 = 4
@@ -38,6 +38,8 @@ const NEWS_CALM: i32 = 6
 const SCRATCH: i32 = 20
 const SAY: i32 = 21
 const BAR: i32 = 22
+const MORE: i32 = 23
+const FENCE: i32 = 24
 /// Behind the title: only the fight there begins anew.
 const C_DREAM: i32 = 50
 /// So long people only gather round him behind the title, in seconds of the fight; then it breaks out.
@@ -46,13 +48,16 @@ const DREAM: f32 = 95.0
 /// The fight goes on in pieces no longer than this.
 const PIECE: f32 = 0.0166668
 
+/// All that lies on the graphics card, and what is known of it. The card can be taken away at any time; then the page fills this with zeros, and it is
+/// opened anew while the fight waits (web/page.html finds it by its name).
+pub struct Card { begun: bool, opened: bool, lifted: bool, drawn: i32, bars: i32, device: Device, view: View, hud: Hud }
 pub struct Game {
-    begun: bool, opened: bool, lifted: bool, shown: i32,
+    begun: bool, unpacked: bool, lifted: bool, shown: i32, lost: i32,      // `lost`: how often the card was taken away
     last: f64, wide: i32, tall: i32, dense: f32,
     asked: Asked, heard_hash: bool, words: u32,
-    device: Device, view: View, sim: Sim, stage: Stage, hud: Hud, board: Board, hands: Hands, camera: Camera, ear: Ear, store: Store,
+    card: Card, sim: Sim, stage: Stage, board: Board, hands: Hands, camera: Camera, ear: Ear, store: Store,
     eye: Eye, poses: ApeWalk, men: [ManWalk; 100],
-    bars: i32, news: [Event; 96],
+    news: [Event; 96],
     pending: i32, curtain: f32, back: i32, over_for: f32, seed: u32, stir: f32,
 }
 
@@ -62,19 +67,13 @@ pub struct LinkRoom { link: Link }
 fn start(mut g: Game, mut l: Link) {
     g.begun = true
     l.introduce()
-    l.get(WINDOW, N_INNER_WIDTH, SCRATCH)
-    l.ask(SCRATCH, NEWS_WIDE)
-    l.get(WINDOW, N_INNER_HEIGHT, SCRATCH)
-    l.ask(SCRATCH, NEWS_TALL)
-    l.get(WINDOW, N_DEVICE_PIXEL_RATIO, SCRATCH)
-    l.ask(SCRATCH, NEWS_DENSE)
     ask_words(mut l)
-    l.listen(WINDOW, N_RESIZE, NEWS_RESIZE, false, "target.innerWidth,target.innerHeight,target.devicePixelRatio")
     l.call_to(DOCUMENT, N_GET_ELEMENT_BY_ID, SAY, 1)
     l.text("say")
+    l.call_to(DOCUMENT, N_GET_ELEMENT_BY_ID, MORE, 1)
+    l.text("more")
     l.call_to(DOCUMENT, N_GET_ELEMENT_BY_ID, BAR, 1)
     l.text("bar")
-    l.get(BAR, N_STYLE, BAR)
     // who asks the system for less motion gets a gentle camera, until he sets it otherwise
     l.call_to(WINDOW, N_MATCH_MEDIA, SCRATCH, 1)
     l.text("(prefers-reduced-motion: reduce)")
@@ -83,11 +82,17 @@ fn start(mut g: Game, mut l: Link) {
     g.asked = nothing_asked()
     g.board.tuning = first_tuning()
     g.back = SCREEN_TITLE
-    g.device.open(mut l)
     open_hands(mut g.hands, mut l)
     open_store(mut l)
 }
 
+/// How large the page is. Asked in every step: browsers do not tell reliably of every turn of a phone, of bars that come and go or of another screen.
+fn ask_size(mut l: Link) { l.get(CANVAS, N_CLIENT_WIDTH, SCRATCH)
+    l.ask(SCRATCH, NEWS_WIDE)
+    l.get(CANVAS, N_CLIENT_HEIGHT, SCRATCH)
+    l.ask(SCRATCH, NEWS_TALL)
+    l.get(WINDOW, N_DEVICE_PIXEL_RATIO, SCRATCH)
+    l.ask(SCRATCH, NEWS_DENSE) }
 fn ask_words(mut l: Link) { l.get(WINDOW, N_LOCATION, SCRATCH)
     l.get(SCRATCH, N_HASH, SCRATCH)
     l.ask_text(SCRATCH, NEWS_HASH) }
@@ -104,19 +109,38 @@ pub fn step(mut g: Game, mut l: Link, mut pack: [u32], now: f64) {
     let dt = if g.asked.hold > 0 { 0.0166667 } else { clamp((now - g.last).to_f32(), 0.0, 0.1) }
     g.last = now
     hear_page(mut g, mut l, pack)
-    if g.device.opened < 0 { l.set(SAY, N_TEXT_CONTENT)
-        l.text("This browser has no WebGL 2 with float colours, which the game needs.")
+    ask_size(mut l)
+    if !g.card.begun { g.card.begun = true
+        g.card.device.open(mut l) }
+    if g.card.device.opened < 0 { l.set(SAY, N_TEXT_CONTENT)
+        l.text("No picture here, sorry")
+        l.set(MORE, N_TEXT_CONTENT)
+        l.text(if g.card.device.opened == -1 { "The game needs WebGL 2, and this browser has none or has it turned off. Another browser, or a newer one, will do." } else { "This graphics card cannot draw the game." })
         return }
-    if g.device.opened != 2 || !g.heard_hash || !g.store.read { return }
-    if !g.opened { g.opened = true
-        unsieve_all(mut pack)
-        open_view(mut g.view, mut l, mut g.device, pack)
-        open_hud(mut g.hud, mut l, mut g.device, pack) }
-    if g.device.ready + g.device.broken < g.device.asked { g.device.poll(mut l)
+    if g.card.device.opened != 2 || !g.heard_hash || !g.store.read || g.wide < 1 { return }
+    if !g.card.opened { g.card.opened = true
+        if !g.unpacked { g.unpacked = true
+            unsieve_all(mut pack) }
+        // phones, and a card that just gave up, begin with a plainer picture; it gets finer by itself if there is time for it
+        if g.hands.hand == HAND_TOUCH || g.lifted { begin_plain(mut g.card.view) }
+        open_hud(mut g.card.hud, mut l, mut g.card.device, pack)
+        open_view(mut g.card.view, mut l, mut g.card.device, pack) }
+    if g.card.device.ready + g.card.device.broken < g.card.device.asked { g.card.device.poll(mut l, pack)
         progress(mut g, mut l)
         return }
-    if !g.lifted { lift(mut g, mut l) }
+    if g.card.device.broken * 3 > g.card.device.asked { g.card.device.opened = -2 }
+    if !g.lifted { lift(mut g) } else if g.card.drawn == 0 { again_there(mut g) }
+    // the first picture takes long, for the card paints all its materials in it: the veil stays until it is done
+    if g.card.drawn == 1 && g.asked.hold == 0 { l.call_to(GL, N_GET_SYNC_PARAMETER, SCRATCH, 2)
+        l.h(FENCE)
+        l.i(37140)
+        l.ask(SCRATCH, NEWS_DONE)
+        if !g.card.lifted { return } }
     frame(mut g, mut l, dt)
+    g.card.drawn += 1
+    if g.card.drawn == 1 { if g.asked.hold > 0 { unveil(mut g, mut l) } else { l.call_to(GL, N_FENCE_SYNC, FENCE, 2)
+            l.i(37143)
+            l.i(0) } }
     g.shown += 1
     if g.shown == max(g.asked.hold, 1) { l.set(DOCUMENT, N_TITLE)
         l.text(if g.asked.hold > 0 { "ready" } else { "Gorilla v 100 Humans" }) }
@@ -127,11 +151,9 @@ fn hear_page(mut g: Game, mut l: Link, pack: [u32]) {
     loop { let e = l.news(at)
         if e.kind < 0 { break }
         at = e.at + e.count
-        if g.device.hear(mut l, pack, e) { continue }
+        if g.card.device.hear(mut l, pack, e) { continue }
         match e.kind {
-            1 => { g.wide = l.number(e, 0).trunc_i32()
-                g.tall = l.number(e, 1).trunc_i32()
-                g.dense = l.number(e, 2) },
+            1 => { if !g.card.lifted && l.number(e, 0) != 37144.0 { unveil(mut g, mut l) } },
             2 => { g.wide = l.number(e, 0).trunc_i32() },
             3 => { g.tall = l.number(e, 0).trunc_i32() },
             4 => { g.dense = l.number(e, 0) },
@@ -148,35 +170,42 @@ fn hear_page(mut g: Game, mut l: Link, pack: [u32]) {
         } }
     l.clear_news()
 }
-/// How far the card is with its programs, on the veil of the page.
-fn progress(mut g: Game, mut l: Link) { let n = g.device.ready + g.device.broken
-    if n == g.bars { return }
-    g.bars = n
-    let part = n.to_f32() / max(g.device.asked, 1).to_f32()
-    l.set(BAR, N_TRANSFORM)
-    l.text(match (part * 10.0).trunc_i32() { 0 => "scaleX(.05)", 1 => "scaleX(.14)", 2 => "scaleX(.24)", 3 => "scaleX(.34)", 4 => "scaleX(.44)", 5 => "scaleX(.54)", 6 => "scaleX(.64)", 7 => "scaleX(.75)", 8 => "scaleX(.86)", _ => "scaleX(1)" })
+/// How far the card is with its programs, on the veil of the page: the second half of the hundred comes up (46 units of the drawing for each two).
+fn progress(mut g: Game, mut l: Link) { let n = 25 + (g.card.device.ready + g.card.device.broken) * 25 / max(g.card.device.asked, 1)
+    if n == g.card.bars { return }
+    g.card.bars = n
+    l.call(BAR, N_SET_ATTRIBUTE, 2)
+    l.text("width")
+    l.i(n * 46)
     l.set(SAY, N_TEXT_CONTENT)
-    l.text(if part < 0.3 { "Letting the mist in" } else if part < 0.6 { "Gathering a hundred people" } else { "Waking the silverback" }) }
-/// Everything is there: the first picture, and the veil goes.
-fn lift(mut g: Game, mut l: Link) { let q = g.asked
+    l.text(if n < 38 { "Gathering a hundred people" } else { "Waking the silverback" }) }
+/// The first picture stands: the veil goes, and only now does the time of this screen begin.
+fn unveil(mut g: Game, mut l: Link) { g.card.lifted = true
+    l.get(VEIL, N_STYLE, SCRATCH)
+    if g.asked.hold > 0 { l.set(SCRATCH, N_DISPLAY)
+        l.text("none") } else { l.set(SCRATCH, N_OPACITY)
+        l.text("0")
+        if g.board.screen == SCREEN_TITLE && g.shown <= 1 { g.board.since = g.asked.since } } }
+/// The card was taken away and is there again: everything goes on where it was. Whoever was fighting gets a moment.
+fn again_there(mut g: Game) { g.lost += 1
+    if g.board.screen == SCREEN_FIGHT && !g.asked.go { go_to(mut g, SCREEN_PAUSE) }
+    settled_hud(mut g.card.hud, g.stage, g.board) }
+/// Everything is there: the first screen.
+fn lift(mut g: Game) { let q = g.asked
     g.lifted = true
     g.seed = q.seed
     fresh(mut g)
     g.board.screen = if q.screen >= 0 { q.screen } else if q.fight || q.hold > 0 { SCREEN_FIGHT } else { SCREEN_TITLE }
     g.board.since = q.since
-    g.board.chosen = menu_line(g.board.screen, 0)
-    l.get(VEIL, N_STYLE, SCRATCH)
-    if q.hold > 0 { l.set(SCRATCH, N_DISPLAY)
-        l.text("none") } else { l.set(SCRATCH, N_OPACITY)
-        l.text("0") }
+    g.board.chosen = menu_line(g.board.screen, 0, g.board.full)
     for _ in 0..(q.time * 60.0).trunc_i32() { let w = if q.screen == SCREEN_TITLE { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else { no_wish() }
         fight(mut g.sim, mut g.stage, w, 0.0166667)
         watch(mut g.board.count, g.stage, 0.0166667)
-        let_by(mut g.view, g.stage, g.stage.dt)
+        let_by(mut g.card.view, g.stage, g.stage.dt)
         look(mut g, w, 0.0166667) }
     if q.screen >= 0 { if q.screen == SCREEN_END && g.stage.over == 0 { cut(mut g.camera) }
         set_trial(q, mut g.stage, mut g.board)
-        settled_hud(mut g.hud, g.stage, g.board) } }
+        settled_hud(mut g.card.hud, g.stage, g.board) } }
 
 /// A new fight, from the beginning.
 fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
@@ -184,12 +213,12 @@ fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
     from_here(mut g) }
 /// The fight counts from now on.
 fn from_here(mut g: Game) { new_count(mut g.board.count)
-    fresh_hud(mut g.hud)
+    fresh_hud(mut g.card.hud)
     behind_him(mut g.camera, g.stage)
     g.over_for = 0.0 }
 fn go_to(mut g: Game, screen: i32) { g.board.screen = screen
     g.board.since = 0.0
-    g.board.chosen = menu_line(screen, 0) }
+    g.board.chosen = menu_line(screen, 0, g.board.full) }
 
 // ---------------------------------------------------------------- what was chosen
 fn choose(mut g: Game, mut l: Link, what: i32) {
@@ -202,18 +231,15 @@ fn choose(mut g: Game, mut l: Link, what: i32) {
             go_to(mut g, SCREEN_TUNING) },
         C_RESUME => { go_to(mut g, SCREEN_FIGHT)
             // what is at the rims need not come in anew
-            g.board.since = 2.0
-            catch_mouse(mut g.hands, mut l) },
+            g.board.since = 2.0 },
         C_BACK => { keep(g.store, mut l, g.board)
             go_to(mut g, g.back)
             if g.back == SCREEN_TITLE { g.board.since = 4.0 } },
-        C_BEGIN => { catch_mouse(mut g.hands, mut l)
-            // as long as nobody has touched him behind the title, this is the fight, and the camera just goes down to him
+        C_BEGIN => { // as long as nobody has touched him behind the title, this is the fight, and the camera just goes down to him
             if g.pending == C_NONE && g.stage.time < GATHERING && g.stage.standing == FOLK {
                 from_here(mut g)
                 go_to(mut g, SCREEN_FIGHT) } else { g.pending = what } },
-        C_AGAIN => { g.pending = what
-            catch_mouse(mut g.hands, mut l) },
+        C_AGAIN => { g.pending = what },
         C_LEAVE => { g.pending = what },
         C_LOOK => { t.look = clamp(t.look + (if more == 0 { 1 } else { more }), 1, 10) },
         C_INVERT => { t.invert = !t.invert },
@@ -236,22 +262,31 @@ fn menus(mut g: Game, mut l: Link) {
     let scale = g.board.wide / max(g.wide, 1).to_f32()
     let x = g.hands.pointer.x * scale
     let y = g.hands.pointer.y * scale
-    if g.hands.pointed || g.hands.clicked { let w = under(g.hud, x, y)
+    if g.hands.pointed || g.hands.clicked { let w = under(g.card.hud, x, y)
         if w != C_NONE { g.board.chosen = w % 100 }
         if g.hands.clicked { choose(mut g, mut l, w)
             return } }
     let mut n = 0
     let mut here = 0
-    while menu_line(screen, n) != C_NONE { if menu_line(screen, n) == g.board.chosen { here = n }
+    let full = g.board.full
+    while menu_line(screen, n, full) != C_NONE { if menu_line(screen, n, full) == g.board.chosen { here = n }
         n += 1 }
-    if g.hands.step_y != 0 && n > 0 { g.board.chosen = menu_line(screen, wrap_i(here + g.hands.step_y, n)) }
+    if g.hands.step_y != 0 && n > 0 { g.board.chosen = menu_line(screen, wrap_i(here + g.hands.step_y, n), full) }
     if g.hands.step_x != 0 && screen == SCREEN_TUNING && g.board.chosen >= C_LOOK { let what = g.board.chosen + (if g.hands.step_x > 0 { C_MORE } else { C_LESS })
         choose(mut g, mut l, what)
         return }
     if g.hands.yes { let what = g.board.chosen
         choose(mut g, mut l, what)
         return }
+    // one press of Escape can arrive twice: as a mouse let go, and as a key
+    if screen == SCREEN_PAUSE && g.board.since < 0.2 { return }
     if g.hands.no || g.hands.pause && screen != SCREEN_END { match screen { 2 => choose(mut g, mut l, C_RESUME), 4 => choose(mut g, mut l, C_BACK), 3 => choose(mut g, mut l, C_LEAVE), _ => {} } } }
+/// What a press of Enter or of the mouse would do right now, for what the browser allows only in that moment.
+fn about_to(g: Game) -> i32 { if g.hands.hand == HAND_PAD { return ARM_NONE }
+    if g.board.screen == SCREEN_FIGHT { return if g.hands.locked || g.hands.hand != HAND_KEYS { ARM_NONE } else { ARM_HOLD } }
+    let what = if g.hands.by_mouse { let scale = g.board.wide / max(g.wide, 1).to_f32()
+        under(g.card.hud, g.hands.pointer.x * scale, g.hands.pointer.y * scale) % 100 } else { g.board.chosen }
+    match what { C_BEGIN | C_RESUME | C_AGAIN => if g.hands.hand == HAND_KEYS { ARM_MOUSE } else { ARM_NONE }, C_FULL => ARM_FILL, _ => ARM_NONE } }
 /// What has to happen behind the curtain.
 fn change(mut g: Game) { let what = g.pending
     if what == C_DREAM { g.pending = C_NONE
@@ -278,6 +313,10 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     hands_step(mut g.hands, mut l, g.wide.to_f32(), g.tall.to_f32(), dt)
     if g.hands.touched { wake(mut g.ear, mut l) }
     if q.hold == 0 || q.screen < 0 { menus(mut g, mut l) }
+    let next = about_to(g)
+    arm(mut g.hands, mut l, next)
+    // the page may have caught it at a press that led elsewhere
+    if g.hands.locked && g.board.screen != SCREEN_FIGHT && g.pending == C_NONE { free_mouse(mut g.hands, mut l) }
     if g.pending != C_NONE { g.curtain += dt * 4.5
         if g.curtain >= 1.0 { g.curtain = 1.0
             change(mut g) } } else { g.curtain = max(g.curtain - dt * 1.7, 0.0) }
@@ -299,11 +338,11 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     ear_line(mut g.ear, g.board.chosen)
     hear_stage(mut g.ear, mut l, g.stage, g.eye, g.board.screen, dt)
     let m = mood(g.camera, g.stage)
-    g.view.pace = if q.hold > 0 { 0.0 } else { dt }
-    g.view.asked = vec2(if q.quality > 0.0 { q.quality } else { (g.board.tuning.picture + 1).to_f32() }, q.scale)
-    show(mut g.view, mut l, mut g.device, g.stage, g.eye, m, wide, tall, g.stage.dt)
+    g.card.view.pace = if q.hold > 0 { 0.0 } else { dt }
+    g.card.view.asked = vec2(if q.quality > 0.0 { q.quality } else { (g.board.tuning.picture + 1).to_f32() }, q.scale)
+    show(mut g.card.view, mut l, mut g.card.device, g.stage, g.eye, m, wide, tall, g.stage.dt)
     write_board(mut g, dt)
-    if !q.bare { draw_hud(mut g.hud, mut l, mut g.device, g.stage, g.board, TEX_DEPTH) }
+    if !q.bare { draw_hud(mut g.card.hud, mut l, mut g.card.device, g.stage, g.board, TEX_DEPTH) }
     hands_done(mut g.hands)
 }
 /// What goes on behind the title: he stands in the mist while a hundred people come nearer, beats his chest, and then all of it breaks loose.
@@ -379,6 +418,9 @@ fn write_board(mut g: Game, dt: f32) {
     g.board.dt = dt
     g.board.hand = if g.asked.hand >= 0 { g.asked.hand } else { g.hands.hand }
     g.board.side = atan2(sine(g.eye.fov * 0.5) / cosine(g.eye.fov * 0.5) * g.board.wide / g.board.tall, 1.0)
+    g.board.known = learnt(mut g.card.hud, g.board.known)
+    g.board.full = g.hands.full
+    g.board.caps = g.hands.caps
     g.board.stick = g.hands.stick
     g.board.stick_on = g.hands.stick_on
     g.board.pressed = g.hands.pressed

@@ -1,0 +1,1174 @@
+//! Makes a quick shader short, and easier for a graphics driver to translate. The compiler writes every step of a sum into a variable of its own, works out
+//! vectors number by number, and turns each `for` into an endless loop with a flag. Here a shader is read into a tree and written anew: values used once stand
+//! where they are used, `vec3(a.x * b.x, a.y * b.y, a.z * b.z)` is `a * b` again, loops are loops, doubles of a function are one, names are short.
+//! What a shader works out stays the same. What is not understood is left as it was.
+use kit.*
+use crate.relax.{hash_part, letter, put, text_of}
+
+// ---------------------------------------------------------------- words everybody knows by number
+const KNOWN: [str; 76] = ["float", "vec2", "vec3", "vec4", "int", "ivec2", "ivec3", "ivec4", "uint", "uvec2", "uvec3", "uvec4", "bool", "bvec2", "bvec3", "bvec4",
+    "mat2x2", "mat3x3", "mat4x4", "sampler2D", "sampler2DShadow",
+    "||", "^^", "&&", "|", "^", "&", "==", "!=", "<", ">", "<=", ">=", "<<", ">>", "+", "-", "*", "/", "%", "!", "~",
+    "(", ")", "{{", "}}", "[", "]", ";", ",", ".", "=", "?", ":",
+    "if", "else", "while", "return", "break", "continue", "discard", "true", "false", "const", "struct", "uniform", "layout", "in", "out", "smooth", "flat", "precision",
+    "for", "highp", "dot", "0.0"]
+const MATS: u32 = 16u32
+const SHADES: u32 = 20u32
+const OPS: u32 = 21u32
+const PLUS: u32 = 35u32
+const MINUS: u32 = 36u32
+const TIMES: u32 = 37u32
+const OVER: u32 = 38u32
+const NOT: u32 = 40u32
+const OPEN: u32 = 42u32
+const CLOSE: u32 = 43u32
+const BEGIN: u32 = 44u32
+const END: u32 = 45u32
+const FROM: u32 = 46u32
+const TO: u32 = 47u32
+const STOP: u32 = 48u32
+const COMMA: u32 = 49u32
+const DOT: u32 = 50u32
+const IS: u32 = 51u32
+const IF: u32 = 54u32
+const ELSE: u32 = 55u32
+const WHILE: u32 = 56u32
+const RETURN: u32 = 57u32
+const BREAK: u32 = 58u32
+const CONTINUE: u32 = 59u32
+const DISCARD: u32 = 60u32
+const YES: u32 = 61u32
+const NO: u32 = 62u32
+const CONST: u32 = 63u32
+const STRUCT: u32 = 64u32
+const UNIFORM: u32 = 65u32
+const SMOOTH: u32 = 69u32
+const DOTTED: u32 = 74u32
+const ZERO: u32 = 75u32
+const LIST: u32 = 1073741824u32     // added to a kind: an array of it
+const NOTHING: u32 = 65535u32
+/// How tightly signs bind, from "||" to "%".
+const BIND: [i32; 19] = [1, 2, 3, 4, 5, 6, 7, 7, 8, 8, 8, 8, 9, 9, 10, 10, 11, 11, 11]
+
+// ---------------------------------------------------------------- the tree
+const N_NAME: i32 = 0
+const N_NUM: i32 = 1
+const N_CALL: i32 = 2     // word of the function; a: first of the arguments, which hang together by `next`
+const N_FIELD: i32 = 3    // a.word
+const N_INDEX: i32 = 4    // a[b]
+const N_SIGN: i32 = 5     // a word b
+const N_ONE: i32 = 6      // word a
+const N_ASK: i32 = 7      // a ? next of a : next of that
+const S_GONE: i32 = 0
+const S_DECL: i32 = 1     // kind word = e
+const S_SET: i32 = 2      // lhs = e
+const S_IF: i32 = 3       // e, body, other
+const S_LOOP: i32 = 4     // body, for ever
+const S_FOR: i32 = 5      // e, body; other: the one step between two rounds, init: a declaration
+const S_RETURN: i32 = 6
+const S_BREAK: i32 = 7
+const S_CONTINUE: i32 = 8
+const S_DISCARD: i32 = 9
+const S_DO: i32 = 10
+@copy
+struct Node { sort: i32, word: u32, a: i32, b: i32, next: i32 }
+@copy
+struct Step { sort: i32, word: u32, kind: u32, lhs: i32, e: i32, body: i32, other: i32, init: i32, next: i32 }
+@copy
+struct Sign { word: u32, sort: i32 }            // sort: 0 word, 1 number, 2 sign
+@copy
+struct Part { owner: u32, name: u32, kind: u32, at: i32 }       // a field of a struct
+@copy
+struct Work { name: u32, kind: u32, from: usize, count: usize, body: i32, tiny: i32, at: usize, end: usize, kept: bool }   // a function; tiny: the one value it gives, if that is all it does; at, end: its text
+
+struct Short {
+    words: Vec<String>, seen: Map<u32, u32>, signs: Vec<Sign>, at: usize, bad: bool,
+    nodes: Vec<Node>, steps: Vec<Step>, parts: Vec<Part>, works: Vec<Work>, takes: Vec<Part>, place: Map<u32, usize>, twin: Map<u32, u32>, twin_of: Map<u32, u32>,
+    kinds: Vec<u32>, reads: Vec<i32>, writes: Vec<i32>, given: Vec<String>, own: Vec<u32>, count: i32, changed: bool,
+}
+
+impl Short {
+    fn word(mut self, s: [u8]) -> u32 { let h = bytes_hash(s)
+        match self.seen.get(h) { Some(w) => { return w }, None => {} }
+        let n = self.words.len().to_u32()
+        self.words.push(text_of(s, 0usize, s.len()))
+        self.seen.insert(h, n)
+        self.kinds.push(NOTHING)
+        self.reads.push(0)
+        self.writes.push(0)
+        self.given.push(String.new())
+        n }
+    fn text(self, w: u32) -> String { self.words[w.to_usize()].clone() }
+    fn begins(self, w: u32, s: str) -> bool { self.words[w.to_usize()].starts_with(s) }
+
+    // ---------------------------------------------------------------- reading
+    fn cut(mut self, b: [u8]) { let mut i = 0usize
+        while i < b.len() { let c = b[i]
+            if c == 32u8 || c == 10u8 || c == 13u8 || c == 9u8 { i += 1usize
+                continue }
+            let from = i
+            let digit = c >= 48u8 && c <= 57u8
+            if digit { while i < b.len() && (letter(b[i]) || b[i] == 46u8 || (b[i] == 45u8 || b[i] == 43u8) && b[i - 1usize] == 101u8) { i += 1usize } }
+            else if letter(c) { while i < b.len() && letter(b[i]) { i += 1usize } }
+            else { i += 1usize
+                let d = if i < b.len() { b[i] } else { 32u8 }
+                // "==", "!=", "<=", ">=", "&&", "||", "^^", "<<", ">>"
+                if d == 61u8 && (c == 61u8 || c == 33u8 || c == 60u8 || c == 62u8) || d == c && (c == 38u8 || c == 124u8 || c == 94u8 || c == 60u8 || c == 62u8) { i += 1usize } }
+            let w = self.word(b[from..i])
+            self.signs.push(Sign { word: w, sort: if digit { 1 } else if letter(c) { 0 } else { 2 } }) } }
+    fn here(self) -> u32 { if self.at < self.signs.len() { self.signs[self.at].word } else { NOTHING } }
+    fn then_(self, k: usize) -> Sign { if self.at + k < self.signs.len() { self.signs[self.at + k] } else { Sign { word: NOTHING, sort: 2 } } }
+    fn want(mut self, w: u32) { if self.here() != w { self.bad = true }
+        self.at += 1usize }
+    fn node(mut self, sort: i32, word: u32, a: i32, b: i32) -> i32 { self.nodes.push(Node { sort: sort, word: word, a: a, b: b, next: -1 })
+        self.nodes.len().to_i32() - 1 }
+    fn step(mut self, sort: i32, word: u32, kind: u32, lhs: i32, e: i32) -> i32 { self.steps.push(Step { sort: sort, word: word, kind: kind, lhs: lhs, e: e, body: -1, other: -1, init: -1, next: -1 })
+        self.steps.len().to_i32() - 1 }
+    fn value(mut self, low: i32) -> i32 { let mut left = self.single()
+        loop { let w = self.here()
+            if self.bad || w < OPS || w >= NOT { break }
+            let bind = BIND[(w - OPS).to_usize()]
+            if bind <= low { break }
+            self.at += 1usize
+            let right = self.value(bind)
+            left = self.node(N_SIGN, w, left, right) }
+        if low == 0 && self.here() == 52u32 { self.at += 1usize
+            let yes = self.value(0)
+            self.want(53u32)
+            let no = self.value(0)
+            self.nodes[left.to_usize()].next = yes
+            self.nodes[yes.to_usize()].next = no
+            left = self.node(N_ASK, 0u32, left, -1) }
+        left }
+    fn single(mut self) -> i32 { let s = self.then_(0usize)
+        self.at += 1usize
+        let mut n = -1
+        if s.word == OPEN { n = self.value(0)
+            self.want(CLOSE) }
+        else if s.word == MINUS || s.word == NOT || s.word == 41u32 { let a = self.single()
+            return self.node(N_ONE, s.word, a, -1) }
+        else if s.sort == 1 || s.word == YES || s.word == NO { n = self.node(N_NUM, s.word, -1, -1) }
+        else if s.sort == 0 { let mut w = s.word
+            // "float[3](...)" is one word
+            if self.here() == FROM && self.then_(2usize).word == TO && self.then_(3usize).word == OPEN { let t = "{self.text(w)}[{self.text(self.then_(1usize).word)}]"
+                w = self.word(t.as_bytes())
+                self.at += 3usize }
+            if self.here() == OPEN { self.at += 1usize
+                let mut first = -1
+                let mut last = -1
+                while self.here() != CLOSE && !self.bad { let a = self.value(0)
+                    if last < 0 { first = a } else { self.nodes[last.to_usize()].next = a }
+                    last = a
+                    if self.here() == COMMA { self.at += 1usize } }
+                self.want(CLOSE)
+                n = self.node(N_CALL, w, first, -1) } else { n = self.node(N_NAME, w, -1, -1) } }
+        else { self.bad = true
+            return self.node(N_NUM, ZERO, -1, -1) }
+        loop { if self.here() == DOT { let f = self.then_(1usize).word
+                self.at += 2usize
+                n = self.node(N_FIELD, f, n, -1) }
+            else if self.here() == FROM { self.at += 1usize
+                let k = self.value(0)
+                self.want(TO)
+                n = self.node(N_INDEX, 0u32, n, k) }
+            else { break } }
+        n }
+    /// Steps up to the closing bracket, as a chain.
+    fn steps_in(mut self) -> i32 { self.want(BEGIN)
+        let mut first = -1
+        let mut last = -1
+        while self.here() != END && !self.bad { let s = self.one_step()
+            if last < 0 { first = s } else { self.steps[last.to_usize()].next = s }
+            last = s }
+        self.want(END)
+        first }
+    fn one_step(mut self) -> i32 { let w = self.here()
+        if w == BEGIN { let yes = self.node(N_NUM, YES, -1, -1)
+            let s = self.step(S_IF, 0u32, 0u32, -1, yes)
+            let body = self.steps_in()
+            self.steps[s.to_usize()].body = body
+            return s }
+        if w == IF { self.at += 2usize
+            let e = self.value(0)
+            self.want(CLOSE)
+            let s = self.step(S_IF, 0u32, 0u32, -1, e)
+            let body = self.steps_in()
+            self.steps[s.to_usize()].body = body
+            if self.here() == ELSE { self.at += 1usize
+                let other = if self.here() == IF { self.one_step() } else { self.steps_in() }
+                self.steps[s.to_usize()].other = other }
+            return s }
+        if w == WHILE { self.at += 2usize
+            self.want(YES)
+            self.want(CLOSE)
+            let s = self.step(S_LOOP, 0u32, 0u32, -1, -1)
+            let body = self.steps_in()
+            self.steps[s.to_usize()].body = body
+            return s }
+        if w == RETURN { self.at += 1usize
+            let e = if self.here() == STOP { -1 } else { self.value(0) }
+            self.want(STOP)
+            return self.step(S_RETURN, 0u32, 0u32, -1, e) }
+        if w == BREAK || w == CONTINUE || w == DISCARD { self.at += 1usize
+            self.want(STOP)
+            return self.step(if w == BREAK { S_BREAK } else if w == CONTINUE { S_CONTINUE } else { S_DISCARD }, 0u32, 0u32, -1, -1) }
+        if self.then_(0usize).sort == 0 && self.then_(1usize).sort == 0 { let name = self.then_(1usize).word
+            let mut kind = w
+            self.at += 2usize
+            let mut long = -1
+            if self.here() == FROM { kind = kind | LIST
+                self.at += 1usize
+                long = self.value(0)
+                self.want(TO) }
+            let mut e = -1
+            if self.here() == IS { self.at += 1usize
+                e = self.value(0) }
+            self.want(STOP)
+            return self.step(S_DECL, name, kind, long, e) }
+        let l = self.value(0)
+        if self.here() == IS { self.at += 1usize
+            let e = self.value(0)
+            self.want(STOP)
+            return self.step(S_SET, 0u32, 0u32, l, e) }
+        self.want(STOP)
+        self.step(S_DO, 0u32, 0u32, -1, l) }
+
+    // ---------------------------------------------------------------- what kind a value is
+    fn field(self, owner: u32, name: u32) -> Part { for i in 0usize..self.parts.len() { let p = self.parts[i]
+            if p.owner == owner && p.name == name { return p } }
+        Part { owner: NOTHING, name: NOTHING, kind: NOTHING, at: -1 } }
+    /// Which numbers of a vector a word like "xyz" names: how many, then each.
+    fn swizzle(self, w: u32) -> [i32; 5] { let b = self.words[w.to_usize()].as_bytes()
+        let mut r = [0; 5]
+        if b.len() > 4usize { return r }
+        for i in 0usize..b.len() { let c = b[i]
+            let k = if c == 120u8 { 0 } else if c == 121u8 { 1 } else if c == 122u8 { 2 } else if c == 119u8 { 3 } else { return [0; 5] }
+            r[i + 1usize] = k }
+        r[0] = b.len().to_i32()
+        r }
+    fn spelled(mut self, k: [i32; 5]) -> u32 { let mut b: Vec<u8> = Vec.new()
+        for i in 1usize..k[0].to_usize() + 1usize { b.push(match k[i] { 0 => 120u8, 1 => 121u8, 2 => 122u8, _ => 119u8 }) }
+        self.word(b) }
+    /// How many numbers: 1 to 4, or 0 for what is no vector.
+    fn wide(self, n: i32) -> i32 { let k = self.kind_of(n)
+        if k < MATS { (k % 4u32).to_i32() + 1 } else { 0 } }
+    fn kind_of(self, n: i32) -> u32 { let t = self.nodes[n.to_usize()]
+        if t.sort == N_NAME { return self.kinds[t.word.to_usize()] }
+        if t.sort == N_NUM { let b = self.words[t.word.to_usize()].as_bytes()
+            if t.word == YES || t.word == NO { return 12u32 }
+            if b[b.len() - 1usize] == 117u8 { return 8u32 }
+            for i in 0usize..b.len() { if b[i] == 46u8 || b[i] == 101u8 { return 0u32 } }
+            return 4u32 }
+        if t.sort == N_FIELD { let k = self.kind_of(t.a)
+            if k < MATS { return k / 4u32 * 4u32 + (self.swizzle(t.word)[0] - 1).to_u32() }
+            return self.field(k, t.word).kind }
+        if t.sort == N_INDEX { let k = self.kind_of(t.a)
+            if k == NOTHING { return k }
+            if k >= LIST { return k - LIST }
+            if k < MATS { return k / 4u32 * 4u32 }
+            return if k == 16u32 { 1u32 } else if k == 17u32 { 2u32 } else if k == 18u32 { 3u32 } else { NOTHING } }
+        if t.sort == N_ONE { return if t.word == NOT { 12u32 } else { self.kind_of(t.a) } }
+        if t.sort == N_ASK { return self.kind_of(self.nodes[t.a.to_usize()].next) }
+        if t.sort == N_SIGN { if t.word < 24u32 || t.word >= 27u32 && t.word <= 32u32 { return 12u32 }
+            let a = self.kind_of(t.a)
+            let b = self.kind_of(t.b)
+            if a == NOTHING || b == NOTHING { return NOTHING }
+            return if a >= MATS { b } else if b >= MATS { a } else { max(a, b) } }
+        if t.word < 19u32 { return t.word }
+        match self.place.get(t.word) { Some(i) => { return self.works[i].kind }, None => {} }
+        let name = self.text(t.word)
+        if name.starts_with("texture") || name == "texelFetch" { if name == "textureSize" { return 5u32 }
+            return if self.kind_of(t.a) == SHADES { 0u32 } else { 3u32 } }
+        if name == "dot" || name == "length" || name == "distance" { return 0u32 }
+        if name == "all" || name == "any" { return 12u32 }
+        if name.contains("[") { return NOTHING }
+        if self.field_owner(t.word) { return t.word }
+        let mut k = 0u32
+        let mut a = t.a
+        while a >= 0 { let q = self.kind_of(a)
+            if q == NOTHING { return q }
+            k = max(k, q)
+            a = self.nodes[a.to_usize()].next }
+        if name == "floatBitsToUint" { return 8u32 + k % 4u32 }
+        if name == "floatBitsToInt" { return 4u32 + k % 4u32 }
+        if name == "uintBitsToFloat" || name == "intBitsToFloat" { return k % 4u32 }
+        if name == "cross" || name == "normalize" || one_of(COMMON, name) { k } else { NOTHING } }
+    fn field_owner(self, w: u32) -> bool { for i in 0usize..self.parts.len() { if self.parts[i].owner == w { return true } }
+        false }
+
+    // ---------------------------------------------------------------- handling trees
+    fn same(self, a: i32, b: i32) -> bool { if a < 0 || b < 0 { return a == b }
+        let x = self.nodes[a.to_usize()]
+        let y = self.nodes[b.to_usize()]
+        if x.sort != y.sort || x.word != y.word { return false }
+        if x.sort == N_CALL || x.sort == N_ASK { let mut p = x.a
+            let mut q = y.a
+            while p >= 0 && q >= 0 { if !self.same(p, q) { return false }
+                p = self.nodes[p.to_usize()].next
+                q = self.nodes[q.to_usize()].next }
+            return p == q }
+        self.same(x.a, y.a) && self.same(x.b, y.b) }
+    fn copy(mut self, n: i32) -> i32 { if n < 0 { return n }
+        let t = self.nodes[n.to_usize()]
+        if t.sort == N_CALL || t.sort == N_ASK { let mut first = -1
+            let mut last = -1
+            let mut a = t.a
+            while a >= 0 { let c = self.copy(a)
+                if last < 0 { first = c } else { self.nodes[last.to_usize()].next = c }
+                last = c
+                a = self.nodes[a.to_usize()].next }
+            return self.node(t.sort, t.word, first, -1) }
+        let a = self.copy(t.a)
+        let b = self.copy(t.b)
+        self.node(t.sort, t.word, a, b) }
+    /// Puts tree `c` where `n` was.
+    fn become(mut self, n: i32, c: i32) { let keep = self.nodes[n.to_usize()].next
+        self.nodes[n.to_usize()] = self.nodes[c.to_usize()]
+        self.nodes[n.to_usize()].next = keep }
+    fn size(self, n: i32) -> i32 { if n < 0 { return 0 }
+        let t = self.nodes[n.to_usize()]
+        if t.sort == N_CALL || t.sort == N_ASK { let mut sum = 1
+            let mut a = t.a
+            while a >= 0 { sum += self.size(a)
+                a = self.nodes[a.to_usize()].next }
+            return sum }
+        1 + self.size(t.a) + self.size(t.b) }
+    fn times(self, n: i32, w: u32) -> i32 { if n < 0 { return 0 }
+        let t = self.nodes[n.to_usize()]
+        if t.sort == N_NAME { return if t.word == w { 1 } else { 0 } }
+        if t.sort == N_CALL || t.sort == N_ASK { let mut sum = 0
+            let mut a = t.a
+            while a >= 0 { sum += self.times(a, w)
+                a = self.nodes[a.to_usize()].next }
+            return sum }
+        self.times(t.a, w) + self.times(t.b, w) }
+    /// Counts every name in it `by` more times.
+    fn tally(mut self, n: i32, by: i32) { if n < 0 { return }
+        let t = self.nodes[n.to_usize()]
+        if t.sort == N_NAME { self.reads[t.word.to_usize()] += by
+            return }
+        if t.sort == N_CALL || t.sort == N_ASK { let mut a = t.a
+            while a >= 0 { self.tally(a, by)
+                a = self.nodes[a.to_usize()].next }
+            return }
+        self.tally(t.a, by)
+        self.tally(t.b, by) }
+    /// Does it read something that is written more than once, and does it ask the neighbouring pixels?
+    fn restless(self, n: i32) -> bool { if n < 0 { return false }
+        let t = self.nodes[n.to_usize()]
+        if t.sort == N_NAME { return self.writes[t.word.to_usize()] > 0 }
+        if t.sort == N_CALL || t.sort == N_ASK { let mut a = t.a
+            while a >= 0 { if self.restless(a) { return true }
+                a = self.nodes[a.to_usize()].next }
+            return false }
+        self.restless(t.a) || self.restless(t.b) }
+    fn sloped(self, n: i32) -> bool { if n < 0 { return false }
+        let t = self.nodes[n.to_usize()]
+        if t.sort == N_CALL || t.sort == N_ASK { let w = self.text(t.word)
+            if t.sort == N_CALL && (w == "texture" || w == "dFdx" || w == "dFdy" || w == "fwidth" || self.place.contains_key(t.word)) { return true }
+            let mut a = t.a
+            while a >= 0 { if self.sloped(a) { return true }
+                a = self.nodes[a.to_usize()].next }
+            return false }
+        self.sloped(t.a) || self.sloped(t.b) }
+    /// A name, a number or a part of one: as cheap to write again as to keep.
+    fn small(self, n: i32) -> bool { let t = self.nodes[n.to_usize()]
+        if t.sort == N_NAME || t.sort == N_NUM { return true }
+        if t.sort == N_FIELD { return self.small(t.a) }
+        if t.sort == N_ONE && t.word == MINUS { return self.small(t.a) }
+        t.sort == N_INDEX && self.small(t.a) && self.small(t.b) && self.kind_of(n) < MATS }
+    /// Puts `e` in the place of the name `w`. With `inside` only where a part of it is asked for.
+    fn lay(mut self, n: i32, w: u32, e: i32, inside: bool) { if n < 0 { return }
+        let t = self.nodes[n.to_usize()]
+        if t.sort == N_NAME { if t.word == w && !inside { let c = self.copy(e)
+                self.become(n, c) }
+            return }
+        if t.sort == N_CALL || t.sort == N_ASK { let mut a = t.a
+            while a >= 0 { self.lay(a, w, e, inside)
+                a = self.nodes[a.to_usize()].next }
+            return }
+        if t.sort == N_FIELD && inside && self.nodes[t.a.to_usize()].sort == N_NAME { if self.nodes[t.a.to_usize()].word == w { let c = self.copy(e)
+                self.become(t.a, c) }
+            return }
+        self.lay(t.a, w, e, inside)
+        self.lay(t.b, w, e, inside) }
+
+    // ---------------------------------------------------------------- shorter words for the same value
+    /// One vector out of `n` trees that differ only in which number of a vector they take; -1 if they do not.
+    fn join(mut self, k: [i32; 4], n: usize) -> i32 { let t = self.nodes[k[0].to_usize()]
+        let mut alike = true
+        for i in 1usize..n { let u = self.nodes[k[i].to_usize()]
+            if !self.same(k[0], k[i]) { alike = false }
+            if u.sort != t.sort { return -1 } }
+        let kind = self.kind_of(k[0])
+        if kind >= MATS || kind % 4u32 != 0u32 { return -1 }
+        if alike { return self.copy(k[0]) }
+        if t.sort == N_NUM { let mut first = -1
+            let mut last = -1
+            for i in 0usize..n { let c = self.copy(k[i])
+                if last < 0 { first = c } else { self.nodes[last.to_usize()].next = c }
+                last = c }
+            return self.node(N_CALL, vec_word(kind, n), first, -1) }
+        if t.sort == N_FIELD { let mut s = [0; 5]
+            s[0] = n.to_i32()
+            if self.kind_of(t.a) >= MATS { return -1 }
+            for i in 0usize..n { let u = self.nodes[k[i].to_usize()]
+                if !self.same(t.a, u.a) { return -1 }
+                s[i + 1usize] = self.swizzle(u.word)[1] }
+            let base = self.copy(t.a)
+            let w = self.spelled(s)
+            let f = self.node(N_FIELD, w, base, -1)
+            self.trim(f)
+            return f }
+        if t.sort == N_SIGN || t.sort == N_ONE { let mut a = [0; 4]
+            let mut b = [0; 4]
+            if t.sort == N_SIGN && (t.word < PLUS || t.word > OVER) || t.sort == N_ONE && t.word != MINUS { return -1 }
+            for i in 0usize..n { let u = self.nodes[k[i].to_usize()]
+                if u.word != t.word { return -1 }
+                a[i] = u.a
+                b[i] = u.b }
+            let x = self.join(a, n)
+            if x < 0 { return -1 }
+            if t.sort == N_ONE { return self.node(N_ONE, t.word, x, -1) }
+            let y = self.join(b, n)
+            if y < 0 { return -1 }
+            return self.node(N_SIGN, t.word, x, y) }
+        if t.sort == N_CALL { let name = self.text(t.word)
+            let turned = t.word % 4u32 == 0u32 && t.word < 12u32       // float(v.x), float(v.y)
+            if !turned && !one_of(COMMON, name) { return -1 }
+            let mut at = k
+            let mut first = -1
+            let mut last = -1
+            let mut count = 0
+            loop { let mut ends = 0usize
+                for i in 0usize..n { let u = self.nodes[k[i].to_usize()]
+                    if u.word != t.word { return -1 }
+                    at[i] = if count == 0 { u.a } else { self.nodes[at[i].to_usize()].next }
+                    if at[i] < 0 { ends += 1usize } }
+                if ends == n { break }
+                if ends > 0usize { return -1 }
+                let mut c = self.join(at, n)
+                if c < 0 { return -1 }
+                let free = count == 1 && (name == "max" || name == "min" || name == "mod")
+                if self.wide(c) == 1 && !free && !turned { let w = vec_word(self.kind_of(c), n)
+                    c = self.node(N_CALL, w, c, -1) }
+                if last < 0 { first = c } else { self.nodes[last.to_usize()].next = c }
+                last = c
+                count += 1 }
+            if turned && self.wide(first) != n.to_i32() { return -1 }
+            return self.node(N_CALL, if turned { vec_word(t.word, n) } else { t.word }, first, -1) }
+        -1 }
+    /// A part of a part, a part of what was just put together, all of a vector.
+    fn trim(mut self, n: i32) { let t = self.nodes[n.to_usize()]
+        if t.sort != N_FIELD { return }
+        let b = self.nodes[t.a.to_usize()]
+        let kind = self.kind_of(t.a)
+        if kind >= MATS { if b.sort == N_CALL && kind == b.word { let p = self.field(kind, t.word)
+                let mut a = b.a
+                for _ in 0..p.at { a = self.nodes[a.to_usize()].next }
+                if p.at >= 0 && a >= 0 { self.become(n, a) } }
+            return }
+        let s = self.swizzle(t.word)
+        if s[0] == 0 { return }
+        if b.sort == N_FIELD && self.kind_of(b.a) < MATS { let r = self.swizzle(b.word)
+            let mut q = s
+            for i in 1usize..s[0].to_usize() + 1usize { q[i] = r[s[i].to_usize() + 1usize] }
+            let w = self.spelled(q)
+            self.nodes[n.to_usize()].word = w
+            self.nodes[n.to_usize()].a = b.a
+            self.trim(n)
+            return }
+        let full = (kind % 4u32).to_i32() + 1
+        if s[0] == full { let mut whole = true
+            for i in 1usize..s[0].to_usize() + 1usize { if s[i] != i.to_i32() - 1 { whole = false } }
+            if whole { self.become(n, t.a)
+                return } }
+        if b.sort == N_CALL && b.word < MATS && b.a >= 0 { let only = self.nodes[b.a.to_usize()].next < 0
+            if only && self.wide(b.a) == 1 { if s[0] == 1 { self.become(n, b.a) } else if self.small(b.a) { let w = vec_word(b.word, s[0].to_usize())
+                    self.nodes[n.to_usize()] = Node { sort: N_CALL, word: w, a: b.a, b: -1, next: t.next } }
+                return }
+            if only { return }
+            // which of its arguments holds them?
+            let mut a = b.a
+            let mut base = 0
+            while a >= 0 { let w = self.wide(a)
+                let after = self.nodes[a.to_usize()].next
+                let mut all = true
+                for i in 1usize..s[0].to_usize() + 1usize { if s[i] < base || s[i] >= base + w { all = false } }
+                if all { if w == 1 { if s[0] == 1 { self.become(n, a) }
+                        return }
+                    let mut q = s
+                    for i in 1usize..s[0].to_usize() + 1usize { q[i] = s[i] - base }
+                    let word = self.spelled(q)
+                    self.nodes[n.to_usize()].word = word
+                    self.nodes[a.to_usize()].next = -1
+                    self.nodes[n.to_usize()].a = a
+                    self.trim(n)
+                    return }
+                base += w
+                a = after } } }
+    /// `a.xy` and `a.z` make `a.xyz`; numbers likewise. -1 if they do not belong together.
+    fn grown(mut self, p: i32, q: i32) -> i32 { let b = self.nodes[q.to_usize()]
+        let a = self.nodes[p.to_usize()]
+        if b.sort == N_FIELD && self.kind_of(b.a) < MATS { let mut s = [0; 5]
+            let base = if a.sort == N_FIELD && self.same(a.a, b.a) { s = self.swizzle(a.word)
+                a.a } else if self.same(p, b.a) { for i in 1usize..5usize { s[i] = i.to_i32() - 1 }
+                s[0] = self.wide(p)
+                p } else { -1 }
+            if base < 0 || s[0] > 3 || s[0] < 1 { return -1 }
+            s[0] += 1
+            s[s[0].to_usize()] = self.swizzle(b.word)[1]
+            let c = self.copy(base)
+            let w = self.spelled(s)
+            let f = self.node(N_FIELD, w, c, -1)
+            self.trim(f)
+            return f }
+        if b.sort == N_NUM && a.sort == N_CALL && a.word > 0u32 && a.word < 3u32 { let c = self.copy(p)
+            let mut last = self.nodes[c.to_usize()].a
+            let mut many = 1
+            while self.nodes[last.to_usize()].next >= 0 { last = self.nodes[last.to_usize()].next
+                many += 1 }
+            if many != self.wide(p) { return -1 }
+            let d = self.copy(q)
+            self.nodes[last.to_usize()].next = d
+            self.nodes[c.to_usize()].word = a.word + 1u32
+            return c }
+        -1 }
+    fn is_number(self, n: i32, w: u32) -> bool { let t = self.nodes[n.to_usize()]
+        t.sort == N_NUM && t.word == w || t.sort == N_CALL && t.word < 4u32 && t.word > 0u32 && self.nodes[t.a.to_usize()].next < 0 && self.is_number(t.a, w) }
+    fn tidy(mut self, n: i32) { if n < 0 { return }
+        let t = self.nodes[n.to_usize()]
+        if t.sort == N_CALL || t.sort == N_ASK { let mut a = t.a
+            while a >= 0 { self.tidy(a)
+                a = self.nodes[a.to_usize()].next } } else { self.tidy(t.a)
+            self.tidy(t.b) }
+        if t.sort == N_FIELD { self.trim(n) }
+        if t.sort == N_CALL { if t.word < MATS { let mut k = [0; 4]
+                let mut count = 0usize
+                let mut a = t.a
+                let mut plain = true
+                while a >= 0 { if count < 4usize { k[count] = a }
+                    count += 1usize
+                    if self.wide(a) != 1 { plain = false }
+                    a = self.nodes[a.to_usize()].next }
+                if count == 1usize && self.kind_of(t.a) == t.word { self.become(n, t.a)
+                    return }
+                if plain && count > 1usize && count == (t.word % 4u32).to_usize() + 1usize && self.kind_of(k[0]) / 4u32 == t.word / 4u32 { let j = self.join(k, count)
+                    if j >= 0 { if self.wide(j) == 1 { self.nodes[n.to_usize()].a = j } else { self.become(n, j) } } }
+                return }
+            self.open_up(n)
+            return }
+        if t.sort != N_SIGN { return }
+        // a sum of products is a dot product
+        if t.word == PLUS { let x = self.nodes[t.a.to_usize()]
+            let y = self.nodes[t.b.to_usize()]
+            if y.sort == N_SIGN && y.word == TIMES && self.kind_of(y.a) == 0u32 && self.kind_of(y.b) == 0u32 { let mut p = -1
+                let mut q = -1
+                if x.sort == N_SIGN && x.word == TIMES && self.kind_of(x.a) == 0u32 && self.kind_of(x.b) == 0u32 { p = self.join([x.a, y.a, 0, 0], 2usize)
+                    q = self.join([x.b, y.b, 0, 0], 2usize) }
+                else if x.sort == N_CALL && x.word == DOTTED { p = self.grown(x.a, y.a)
+                    let second = self.nodes[x.a.to_usize()].next
+                    q = self.grown(second, y.b) }
+                if p >= 0 && q >= 0 && self.wide(p) > 1 && self.wide(q) == self.wide(p) { self.nodes[p.to_usize()].next = q
+                    self.nodes[n.to_usize()] = Node { sort: N_CALL, word: DOTTED, a: p, b: -1, next: t.next }
+                    return } } }
+        // a number for all: no need to say it for each
+        if t.word >= PLUS && t.word <= OVER { for side in 0..2 { let u = self.nodes[n.to_usize()]
+                let me = if side == 0 { u.a } else { u.b }
+                let it = if side == 0 { u.b } else { u.a }
+                let m = self.nodes[me.to_usize()]
+                if m.sort == N_CALL && m.word < MATS && m.word % 4u32 > 0u32 && self.nodes[m.a.to_usize()].next < 0 && self.wide(m.a) == 1 && self.wide(it) > 1 { if side == 0 { self.nodes[n.to_usize()].a = m.a } else { self.nodes[n.to_usize()].b = m.a } } } }
+        let u = self.nodes[n.to_usize()]
+        if u.word == MINUS && self.is_number(u.a, ZERO) && self.wide(u.b) >= self.wide(u.a) { self.nodes[n.to_usize()] = Node { sort: N_ONE, word: MINUS, a: u.b, b: -1, next: u.next } } }
+    /// A function that only gives one short value is written out where it is called.
+    fn open_up(mut self, n: i32) { let t = self.nodes[n.to_usize()]
+        let f = match self.place.get(t.word) { Some(i) => self.works[i], None => { return } }
+        if f.tiny < 0 { return }
+        let mut a = t.a
+        for i in 0usize..f.count { if !self.small(a) && self.times(f.tiny, self.takes[f.from + i].name) > 1 { return }
+            a = self.nodes[a.to_usize()].next }
+        let c = self.copy(f.tiny)
+        // first to names nobody else has, or an argument could be taken for a parameter
+        a = t.a
+        for i in 0usize..f.count { let p = self.takes[f.from + i].name
+            let own = self.word("?{i}".as_bytes())
+            let e = self.node(N_NAME, own, -1, -1)
+            self.lay(c, p, e, false) }
+        for i in 0usize..f.count { let own = self.word("?{i}".as_bytes())
+            let after = self.nodes[a.to_usize()].next
+            self.lay(c, own, a, false)
+            a = after }
+        self.become(n, c)
+        self.tidy(n) }
+
+    // ---------------------------------------------------------------- steps
+    fn counted_in(self, s: i32, w: u32) -> i32 { let t = self.steps[s.to_usize()]
+        let mut sum = self.times(t.e, w)
+        if t.sort == S_SET || t.sort == S_DECL { sum += self.times(t.lhs, w) }
+        if t.init >= 0 { sum += self.counted_in(t.init, w) }
+        for k in 0..2 { let mut b = if k == 0 { t.body } else { t.other }
+            while b >= 0 { sum += self.counted_in(b, w)
+                b = self.steps[b.to_usize()].next } }
+        sum }
+    /// The name at the root of what is written to.
+    fn root(self, n: i32) -> u32 { let t = self.nodes[n.to_usize()]
+        if t.sort == N_NAME { t.word } else if t.a >= 0 { self.root(t.a) } else { NOTHING } }
+    /// Does it write to something `e` reads?
+    fn spoils(self, s: i32, e: i32) -> bool { let t = self.steps[s.to_usize()]
+        if t.sort == S_SET && self.times(e, self.root(t.lhs)) > 0 { return true }
+        for k in 0..2 { let mut b = if k == 0 { t.body } else { t.other }
+            while b >= 0 { if self.spoils(b, e) { return true }
+                b = self.steps[b.to_usize()].next } }
+        false }
+    fn census(mut self, first: i32) { let mut s = first
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            self.tally(t.e, 1)
+            if t.sort == S_DECL { self.tally(t.lhs, 1) }
+            if t.sort == S_SET { self.tally(t.lhs, 1)
+                let w = self.root(t.lhs)
+                self.writes[w.to_usize()] += 1
+                if self.nodes[t.lhs.to_usize()].sort == N_NAME { self.reads[w.to_usize()] -= 1 } }
+            if t.init >= 0 { self.census(t.init) }
+            self.census(t.body)
+            self.census(t.other)
+            s = t.next } }
+    fn lay_step(mut self, s: i32, w: u32, e: i32, inside: bool) { let t = self.steps[s.to_usize()]
+        self.tally(t.e, -1)
+        self.lay(t.e, w, e, inside)
+        self.tidy(t.e)
+        self.tally(t.e, 1)
+        if t.sort == S_SET && self.nodes[t.lhs.to_usize()].sort != N_NAME { self.tally(t.lhs, -1)
+            self.lay(t.lhs, w, e, inside)
+            self.tally(t.lhs, 1) }
+        if t.init >= 0 { self.lay_step(t.init, w, e, inside) }
+        for k in 0..2 { let mut b = if k == 0 { t.body } else { t.other }
+            while b >= 0 { self.lay_step(b, w, e, inside)
+                b = self.steps[b.to_usize()].next } } }
+    /// The step whose own value holds `w`: `s` itself or one under an `if`, never one that is done again and again. -1 if there is none.
+    fn holder(self, s: i32, w: u32) -> i32 { let t = self.steps[s.to_usize()]
+        if t.sort == S_LOOP || t.sort == S_FOR { return -1 }
+        if self.times(t.e, w) > 0 || t.sort == S_SET && self.times(t.lhs, w) > 0 { return s }
+        for k in 0..2 { let mut b = if k == 0 { t.body } else { t.other }
+            while b >= 0 { if self.counted_in(b, w) > 0 { return self.holder(b, w) }
+                b = self.steps[b.to_usize()].next } }
+        -1 }
+    /// Values that need no name of their own move to where they are used.
+    fn settle_values(mut self, first: i32) { let mut s = first
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            if t.sort == S_DECL && t.e >= 0 && t.kind < LIST && self.writes[t.word.to_usize()] == 0 { self.move_value(s) }
+            self.settle_values(t.body)
+            self.settle_values(t.other)
+            s = t.next } }
+    fn move_value(mut self, s: i32) { let t = self.steps[s.to_usize()]
+        let w = t.word
+        let mut left = self.reads[w.to_usize()]
+        let uneasy = self.restless(t.e)
+        let e = self.nodes[t.e.to_usize()]
+        let small = self.small(t.e)
+        if left > 0 && !small && !uneasy && e.sort == N_CALL && (e.word < MATS || self.field_owner(e.word)) { let mut all = true
+            let mut a = e.a
+            while a >= 0 { if !self.small(a) { all = false }
+                a = self.nodes[a.to_usize()].next }
+            if all { let mut j = t.next
+                while j >= 0 { if self.counted_in(j, w) > 0 { self.lay_step(j, w, t.e, true) }
+                    j = self.steps[j.to_usize()].next }
+                if self.reads[w.to_usize()] != left { self.changed = true }
+                left = self.reads[w.to_usize()] } }
+        if left <= 0 { self.tally(t.e, -1)
+            self.steps[s.to_usize()].sort = S_GONE
+            self.changed = true
+            return }
+        if !small && left > 1 { return }
+        let sloped = !small && self.sloped(t.e)
+        // is the way free to all places where it is read?
+        let mut j = t.next
+        let mut still = left
+        let mut host = -1
+        while j >= 0 && still > 0 { let u = self.counted_in(j, w)
+            let k = self.steps[j.to_usize()]
+            let nested = k.body >= 0 || k.other >= 0
+            if u > 0 { host = j
+                if uneasy && nested && self.spoils(j, t.e) { return }
+                if !small { host = self.holder(j, w)
+                    if host < 0 || host != j && (uneasy || sloped) { return } } }
+            still -= u
+            if still > 0 && (uneasy && self.spoils(j, t.e) || sloped && nested) { return }
+            j = k.next }
+        if still > 0 || host < 0 { return }
+        if !small { if self.size(t.e) + self.size(self.steps[host.to_usize()].e) > 110 { return }
+            self.lay_step(host, w, t.e, false) } else { j = t.next
+            while j >= 0 { if self.counted_in(j, w) > 0 { self.lay_step(j, w, t.e, false) }
+                j = self.steps[j.to_usize()].next } }
+        self.tally(t.e, -1)
+        self.steps[s.to_usize()].sort = S_GONE
+        self.changed = true }
+    /// A variable that stands at the top with nothing in it is declared where it is first given something.
+    fn settle_names(mut self, first: i32) { let mut s = first
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            if t.sort == S_DECL && t.kind < LIST && t.e >= 0 && self.writes[t.word.to_usize()] > 0 && self.empty(t.e) { let p = self.first_set(t.next, t.word)
+                if p >= 0 { self.steps[p.to_usize()].sort = S_DECL
+                    self.steps[p.to_usize()].word = t.word
+                    self.steps[p.to_usize()].kind = t.kind
+                    self.steps[p.to_usize()].lhs = -1
+                    self.steps[s.to_usize()].sort = S_GONE
+                    self.writes[t.word.to_usize()] -= 1
+                    self.changed = true } }
+            s = t.next } }
+    fn empty(self, n: i32) -> bool { let t = self.nodes[n.to_usize()]
+        if t.sort == N_NUM { return true }
+        if t.sort != N_CALL { return false }
+        let mut a = t.a
+        while a >= 0 { if !self.empty(a) { return false }
+            a = self.nodes[a.to_usize()].next }
+        true }
+    fn first_set(self, from: i32, w: u32) -> i32 { let mut s = from
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            if self.counted_in(s, w) > 0 { if t.sort == S_SET && self.nodes[t.lhs.to_usize()].sort == N_NAME && self.nodes[t.lhs.to_usize()].word == w { return if self.times(t.e, w) == 0 { s } else { -1 } }
+                if t.sort != S_IF && t.sort != S_LOOP && t.sort != S_FOR || self.times(t.e, w) > 0 { return -1 }
+                // all of it has to lie within one branch
+                let mut after = t.next
+                while after >= 0 { if self.counted_in(after, w) > 0 { return -1 }
+                    after = self.steps[after.to_usize()].next }
+                let mut sides = [0; 2]
+                for k in 0usize..2usize { let mut b = if k == 0usize { t.body } else { t.other }
+                    while b >= 0 { sides[k] += self.counted_in(b, w)
+                        b = self.steps[b.to_usize()].next } }
+                if sides[0] > 0 && sides[1] > 0 || t.init >= 0 && self.counted_in(t.init, w) > 0 || t.sort == S_FOR && sides[1] > 0 { return -1 }
+                return self.first_set(if sides[0] > 0 { t.body } else { t.other }, w) }
+            s = t.next }
+        -1 }
+    /// Steps that are gone leave the chain; what stood under `if (true)` joins it.
+    fn sweep(mut self, first: i32) -> i32 { let mut head = -1
+        let mut last = -1
+        let mut s = first
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            if t.sort == S_GONE { s = t.next
+                continue }
+            if t.sort == S_IF && self.nodes[t.e.to_usize()].word == YES && self.nodes[t.e.to_usize()].sort == N_NUM { let mut b = t.body
+                if b < 0 { s = t.next
+                    continue }
+                let start = b
+                while self.steps[b.to_usize()].next >= 0 { b = self.steps[b.to_usize()].next }
+                self.steps[b.to_usize()].next = t.next
+                s = start
+                continue }
+            if t.body >= 0 { let b = self.sweep(t.body)
+                self.steps[s.to_usize()].body = b }
+            if t.other >= 0 { let b = self.sweep(t.other)
+                self.steps[s.to_usize()].other = b }
+            if last < 0 { head = s } else { self.steps[last.to_usize()].next = s }
+            last = s
+            s = t.next }
+        if last >= 0 { self.steps[last.to_usize()].next = -1 }
+        head }
+    /// The one thing that is set there, or -1.
+    fn only_set(self, s: i32) -> i32 { if s < 0 { return -1 }
+        let t = self.steps[s.to_usize()]
+        if t.sort == S_SET && t.next < 0 && self.nodes[t.lhs.to_usize()].sort == N_NAME { s } else { -1 } }
+    /// Shorter forms for branches and loops.
+    fn fold(mut self, first: i32) { let mut s = first
+        let mut before = -1
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            self.fold(t.body)
+            self.fold(t.other)
+            if t.sort == S_IF { self.fold_if(s) }
+            if t.sort == S_LOOP && before >= 0 { self.fold_loop(s, first) }
+            before = s
+            s = t.next } }
+    fn fold_if(mut self, s: i32) { let t = self.steps[s.to_usize()]
+        if t.body < 0 && t.other < 0 { self.steps[s.to_usize()].sort = S_GONE
+            self.changed = true
+            return }
+        if t.body < 0 { let c = self.node(N_ONE, NOT, t.e, -1)
+            self.steps[s.to_usize()].e = c
+            self.steps[s.to_usize()].body = t.other
+            self.steps[s.to_usize()].other = -1
+            self.changed = true
+            return }
+        // "if these numbers are of a usual size, multiply and add, else do it exactly": by now both sides are the same
+        let a = self.only_set(t.body)
+        if a < 0 || t.other < 0 { return }
+        let x = self.steps[a.to_usize()]
+        let name = self.nodes[x.lhs.to_usize()].word
+        let mut e = -1
+        if self.begins(name, "guarded_arith_value") { e = x.e } else { let b = self.only_set(t.other)
+            if b < 0 || self.nodes[self.steps[b.to_usize()].lhs.to_usize()].word != name { return }
+            let y = self.steps[b.to_usize()]
+            let u = self.nodes[x.e.to_usize()]
+            let v = self.nodes[y.e.to_usize()]
+            if self.kinds[name.to_usize()] == 12u32 && v.sort == N_NUM && v.word == NO { e = self.node(N_SIGN, 23u32, t.e, x.e) }
+            else if self.kinds[name.to_usize()] == 12u32 && u.sort == N_NUM && u.word == YES { e = self.node(N_SIGN, 21u32, t.e, y.e) }
+            else if self.size(x.e) + self.size(y.e) < 24 && !self.sloped(x.e) && !self.sloped(y.e) { self.nodes[t.e.to_usize()].next = x.e
+                self.nodes[x.e.to_usize()].next = y.e
+                e = self.node(N_ASK, 0u32, t.e, -1) } else { return } }
+        self.steps[s.to_usize()] = Step { sort: S_SET, word: 0u32, kind: 0u32, lhs: x.lhs, e: e, body: -1, other: -1, init: -1, next: t.next }
+        self.changed = true }
+    fn fold_loop(mut self, s: i32, first: i32) { let t = self.steps[s.to_usize()]
+        // "flag = true; while (true) {{ if (!flag) {{ step }} flag = false; if (!(goes on)) break; ..."
+        if t.body < 0 { return }
+        let a = self.steps[t.body.to_usize()]
+        if a.sort != S_IF || a.next < 0 || self.nodes[a.e.to_usize()].sort != N_ONE { return }
+        let flag = self.nodes[self.nodes[a.e.to_usize()].a.to_usize()]
+        if flag.sort != N_NAME || !self.begins(flag.word, "loop_init") { return }
+        let between = self.only_set(a.body)
+        let b = self.steps[a.next.to_usize()]
+        if between < 0 || b.sort != S_SET || self.nodes[b.lhs.to_usize()].word != flag.word { return }
+        let mut goes = -1
+        let mut body = b.next
+        if body >= 0 { let c = self.steps[body.to_usize()]
+            if c.sort == S_IF && c.other < 0 && c.body >= 0 && self.steps[c.body.to_usize()].sort == S_BREAK { let n = self.nodes[c.e.to_usize()]
+                if n.sort == N_ONE && n.word == NOT { goes = n.a
+                    body = c.next } } }
+        // the flag goes, and what is counted comes into the head
+        let mut init = -1
+        let mut p = first
+        let counted = self.nodes[self.steps[between.to_usize()].lhs.to_usize()].word
+        while p >= 0 && p != s { let d = self.steps[p.to_usize()]
+            if d.sort == S_DECL && d.word == flag.word { self.steps[p.to_usize()].sort = S_GONE }
+            else if init >= 0 && self.counted_in(p, counted) > 0 { init = -1 }
+            if d.sort == S_DECL && d.word == counted && d.e >= 0 && self.empty(d.e) { init = p }
+            p = d.next }
+        let mut after = t.next
+        while after >= 0 { if self.counted_in(after, counted) > 0 { init = -1 }
+            after = self.steps[after.to_usize()].next }
+        if init >= 0 { let d = self.steps[init.to_usize()]
+            let c = self.step(S_DECL, d.word, d.kind, -1, d.e)
+            self.steps[init.to_usize()].sort = S_GONE
+            init = c }
+        self.steps[s.to_usize()] = Step { sort: S_FOR, word: 0u32, kind: 0u32, lhs: -1, e: goes, body: body, other: between, init: init, next: t.next }
+        self.changed = true }
+    /// What is given to a name nobody reads.
+    fn drop_unread(mut self, first: i32) { let mut s = first
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            if t.sort == S_SET { let w = self.root(t.lhs)
+                if self.mine(w) && self.reads[w.to_usize()] <= self.parts_read(t.lhs, w) * self.writes[w.to_usize()] && self.nodes[t.lhs.to_usize()].sort == N_NAME { self.steps[s.to_usize()].sort = S_GONE
+                    self.changed = true } }
+            if t.sort == S_DECL && t.e >= 0 && self.reads[t.word.to_usize()] <= 0 && self.writes[t.word.to_usize()] == 0 { self.steps[s.to_usize()].sort = S_GONE
+                self.changed = true }
+            self.drop_unread(t.body)
+            if t.sort != S_FOR { self.drop_unread(t.other) }
+            s = t.next } }
+    fn parts_read(self, n: i32, w: u32) -> i32 { if self.nodes[n.to_usize()].sort == N_NAME { 0 } else { self.times(n, w) } }
+    fn mine(self, w: u32) -> bool { for i in 0usize..self.own.len() { if self.own[i] == w { return true } }
+        false }
+    fn tidy_steps(mut self, first: i32) { let mut s = first
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            self.tidy(t.e)
+            if t.sort == S_SET { self.tidy(t.lhs) }
+            self.tidy_steps(t.body)
+            self.tidy_steps(t.other)
+            s = t.next } }
+    fn meet(mut self, first: i32) { let mut s = first
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            if t.sort == S_DECL { self.kinds[t.word.to_usize()] = t.kind
+                self.own.push(t.word) }
+            if t.init >= 0 { self.meet(t.init) }
+            self.meet(t.body)
+            self.meet(t.other)
+            s = t.next } }
+    fn shorten(mut self, body: i32) -> i32 { let mut b = body
+        self.tidy_steps(b)
+        for _ in 0..24 { self.changed = false
+            self.fold(b)
+            b = self.sweep(b)
+            for i in 0usize..self.reads.len() { self.reads[i] = 0
+                self.writes[i] = 0 }
+            self.census(b)
+            self.drop_unread(b)
+            b = self.sweep(b)
+            self.settle_names(b)
+            b = self.sweep(b)
+            self.settle_values(b)
+            b = self.sweep(b)
+            if !self.changed { break } }
+        b }
+
+    fn keep_called(mut self, first: i32) { let mut s = first
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            self.keep_in(t.e)
+            self.keep_in(t.lhs)
+            self.keep_called(t.init)
+            self.keep_called(t.body)
+            self.keep_called(t.other)
+            s = t.next } }
+    fn keep_in(mut self, n: i32) { if n < 0 { return }
+        let t = self.nodes[n.to_usize()]
+        if t.sort == N_CALL || t.sort == N_ASK { if t.sort == N_CALL { let w = match self.twin_of.get(t.word) { Some(v) => v, None => t.word }
+                match self.place.get(w) { Some(i) => { self.works[i].kept = true }, None => {} } }
+            let mut a = t.a
+            while a >= 0 { self.keep_in(a)
+                a = self.nodes[a.to_usize()].next }
+            return }
+        self.keep_in(t.a)
+        self.keep_in(t.b) }
+
+    // ---------------------------------------------------------------- writing
+    fn name_of(self, w: u32) -> String { if self.given[w.to_usize()].len() > 0usize { self.given[w.to_usize()].clone() } else { self.words[w.to_usize()].clone() } }
+    fn write(self, n: i32, low: i32, mut out: Vec<u8>) { let t = self.nodes[n.to_usize()]
+        if t.sort == N_NAME { put(mut out, self.name_of(t.word)) }
+        else if t.sort == N_NUM { put_number(mut out, self.text(t.word)) }
+        else if t.sort == N_CALL { put(mut out, self.name_of(t.word))
+            out.push(40u8)
+            let mut a = t.a
+            while a >= 0 { self.write(a, 0, mut out)
+                a = self.nodes[a.to_usize()].next
+                if a >= 0 { out.push(44u8) } }
+            out.push(41u8) }
+        else if t.sort == N_FIELD { self.write(t.a, 20, mut out)
+            out.push(46u8)
+            put(mut out, self.text(t.word)) }
+        else if t.sort == N_INDEX { self.write(t.a, 20, mut out)
+            out.push(91u8)
+            self.write(t.b, 0, mut out)
+            out.push(93u8) }
+        else { let bind = if t.sort == N_ONE { 12 } else if t.sort == N_ASK { 0 } else { BIND[(t.word - OPS).to_usize()] }
+            let held = bind < low || t.sort == N_ASK && low >= 0 && low != 0 || t.sort == N_ONE && low > 9
+            if held { out.push(40u8) }
+            if t.sort == N_ONE { put(mut out, self.text(t.word))
+                self.write(t.a, 13, mut out) }
+            else if t.sort == N_ASK { let b = self.nodes[t.a.to_usize()].next
+                self.write(t.a, 1, mut out)
+                out.push(63u8)
+                self.write(b, 1, mut out)
+                out.push(58u8)
+                self.write(self.nodes[b.to_usize()].next, 1, mut out) }
+            else { self.write(t.a, bind, mut out)
+                put(mut out, self.text(t.word))
+                self.write(t.b, bind + 1, mut out) }
+            if held { out.push(41u8) } } }
+    fn write_set(self, t: Step, mut out: Vec<u8>) { self.write(t.lhs, 0, mut out)
+        let e = self.nodes[t.e.to_usize()]
+        if e.sort == N_SIGN && e.word >= PLUS && e.word <= OVER && self.same(t.lhs, e.a) && self.kind_of(e.b) < MATS { let b = self.nodes[e.b.to_usize()]
+            if b.sort == N_NUM && self.text(b.word) == "1" && e.word == PLUS { put(mut out, "++")
+                return }
+            put(mut out, self.text(e.word))
+            out.push(61u8)
+            self.write(e.b, 0, mut out)
+            return }
+        out.push(61u8)
+        self.write(t.e, 0, mut out) }
+    fn write_decl(self, t: Step, mut out: Vec<u8>) { put(mut out, self.name_of(t.kind & (LIST - 1u32)))
+        out.push(32u8)
+        put(mut out, self.name_of(t.word))
+        if t.lhs >= 0 { out.push(91u8)
+            self.write(t.lhs, 0, mut out)
+            out.push(93u8) }
+        if t.e >= 0 { out.push(61u8)
+            self.write(t.e, 0, mut out) } }
+    fn write_steps(self, first: i32, mut out: Vec<u8>) { let mut s = first
+        while s >= 0 { let t = self.steps[s.to_usize()]
+            if t.sort == S_DECL { self.write_decl(t, mut out)
+                out.push(59u8) }
+            else if t.sort == S_SET { self.write_set(t, mut out)
+                out.push(59u8) }
+            else if t.sort == S_IF { put(mut out, "if(")
+                self.write(t.e, 0, mut out)
+                out.push(41u8)
+                self.write_block(t.body, mut out)
+                if t.other >= 0 { put(mut out, "else")
+                    self.write_block(t.other, mut out) } }
+            else if t.sort == S_LOOP { put(mut out, "while(true)")
+                self.write_block(t.body, mut out) }
+            else if t.sort == S_FOR { put(mut out, "for(")
+                if t.init >= 0 { self.write_decl(self.steps[t.init.to_usize()], mut out) }
+                out.push(59u8)
+                if t.e >= 0 { self.write(t.e, 0, mut out) }
+                out.push(59u8)
+                self.write_set(self.steps[t.other.to_usize()], mut out)
+                out.push(41u8)
+                self.write_block(t.body, mut out) }
+            else if t.sort == S_RETURN { put(mut out, "return")
+                if t.e >= 0 { out.push(32u8)
+                    self.write(t.e, 0, mut out) }
+                out.push(59u8) }
+            else if t.sort == S_DO { self.write(t.e, 0, mut out)
+                out.push(59u8) }
+            else if t.sort != S_GONE { put(mut out, if t.sort == S_BREAK { "break;" } else if t.sort == S_CONTINUE { "continue;" } else { "discard;" }) }
+            s = t.next } }
+    fn write_block(self, first: i32, mut out: Vec<u8>) { out.push(123u8)
+        self.write_steps(first, mut out)
+        out.push(125u8) }
+    /// The next free name: a to z, aa, ab, ... `big`: in capitals.
+    fn fresh(mut self, big: bool) -> String { loop { let mut k = self.count
+            self.count += 1
+            let mut b: Vec<u8> = Vec.new()
+            loop { b.push((if big { 65 } else { 97 } + k % 26).to_u8())
+                k = k / 26 - 1
+                if k < 0 { break } }
+            b.reverse()
+            let s = text_of(b, 0usize, b.len())
+            if !one_of(TAKEN, s) { return s } } }
+    /// Words up to a closing sign, close together.
+    fn tell(mut self, last: u32, mut out: Vec<u8>) { let mut wordy = false
+        while self.at < self.signs.len() { let s = self.signs[self.at]
+            self.at += 1usize
+            if s.word == SMOOTH { continue }
+            if wordy && s.sort < 2 { out.push(32u8) }
+            put(mut out, self.name_of(s.word))
+            wordy = s.sort < 2
+            if s.word == last { break } } }
+}
+/// Functions that work on each number of a vector for itself.
+const COMMON: [str; 25] = ["sqrt", "inversesqrt", "exp", "exp2", "log", "log2", "sin", "cos", "tan", "asin", "acos", "atan", "abs", "floor", "ceil", "fract", "sign", "max", "min", "pow", "clamp", "mix", "mod", "round", "trunc"]
+/// Short words that mean something already.
+const TAKEN: [str; 24] = ["do", "if", "in", "for", "int", "out", "dot", "mix", "min", "max", "abs", "exp", "log", "pow", "sin", "cos", "tan", "mod", "any", "all", "not", "asm", "half", "lit"]
+fn one_of(all: [str], s: str) -> bool { for i in 0usize..all.len() { if all[i] == s { return true } }
+    false }
+fn put_number(mut out: Vec<u8>, s: str) { let b = s.as_bytes()
+    let n = b.len()
+    let from = if n > 2usize && b[0usize] == 48u8 && b[1usize] == 46u8 && (n > 3usize || b[2usize] != 48u8) { 1usize } else { 0usize }
+    let to = if n > 2usize && b[n - 1usize] == 48u8 && b[n - 2usize] == 46u8 { n - 1usize } else { n }
+    for i in from..to { out.push(b[i]) } }
+
+/// The kind with `n` numbers of the same sort.
+fn vec_word(kind: u32, n: usize) -> u32 { kind / 4u32 * 4u32 + n.to_u32() - 1u32 }
+
+pub fn shrink(b: [u8]) -> Vec<u8> {
+    let mut g = Short { words: Vec.new(), seen: Map.new(), signs: Vec.new(), at: 0usize, bad: false, nodes: Vec.new(), steps: Vec.new(), parts: Vec.new(), works: Vec.new(), takes: Vec.new(), place: Map.new(), twin: Map.new(), twin_of: Map.new(),
+        kinds: Vec.new(), reads: Vec.new(), writes: Vec.new(), given: Vec.new(), own: Vec.new(), count: 0, changed: false }
+    for i in 0usize..KNOWN.len() { let _ = g.word(KNOWN[i].as_bytes()) }
+    let mut out: Vec<u8> = Vec.new()
+    // the first line stays as it is
+    let mut i = 0usize
+    while i < b.len() && b[i] != 10u8 { out.push(b[i])
+        i += 1usize }
+    out.push(10u8)
+    g.cut(b[i..b.len()])
+    // what goes from one shader to the next keeps one name in both
+    for w in KNOWN.len()..g.words.len() { let t = g.words[w].clone()
+        for p in [("_vs2fs_location", "V"), ("_p2vs_location", "C"), ("_fs2p_location", "O")] { if t.starts_with(p.0) { g.given[w] = t.replace(p.0, p.1) } } }
+    // a block of uniforms, "uniform U0 {{ Frame T0; }};": card and browser want its struct to have one name in both as well
+    for k in 0usize..g.signs.len() { if g.signs[k].word == UNIFORM && k + 4usize < g.signs.len() && g.signs[k + 2usize].word == BEGIN { let own = g.text(g.signs[k + 1usize].word).replace("U", "F")
+            g.given[g.signs[k + 3usize].word.to_usize()] = own } }
+    let mut works: Vec<u8> = Vec.new()
+    let mut names = 0
+    while g.at < g.signs.len() && !g.bad { let w = g.here()
+        if w == STRUCT || w == CONST && g.then_(3usize).word != OPEN { let name = g.then_(if w == STRUCT { 1usize } else { 2usize }).word
+            g.count = names
+            if g.given[name.to_usize()].len() == 0usize { let s = g.fresh(true)
+                g.given[name.to_usize()] = s }
+            names = g.count
+            if w == STRUCT { let mut k = g.at + 3usize
+                let mut n = 0
+                while k + 2usize < g.signs.len() && g.signs[k].word != END { let kind = g.signs[k].word
+                    let list = g.signs[k + 2usize].word == FROM
+                    g.parts.push(Part { owner: name, name: g.signs[k + 1usize].word, kind: if list { kind | LIST } else { kind }, at: n })
+                    n += 1
+                    k += if list { 6usize } else { 3usize } }
+                g.tell(END, mut out)
+                g.tell(STOP, mut out) } else { g.kinds[name.to_usize()] = g.then_(1usize).word | (if g.then_(3usize).word == FROM { LIST } else { 0u32 })
+                g.tell(STOP, mut out) }
+            continue }
+        if g.then_(2usize).word == OPEN && g.then_(0usize).sort == 0 && g.then_(1usize).sort == 0 { one_work(mut g, mut works, mut names)
+            continue }
+        // a uniform, or what comes in and goes out: its kind stands before its name
+        let mut k = g.at
+        while k < g.signs.len() && g.signs[k].word != STOP { k += 1usize }
+        if g.signs[k - 1usize].word == END || k + 1usize < g.signs.len() && g.signs[k + 1usize].word == END { while g.signs[k].word != STOP || g.signs[k - 1usize].word != END { k += 1usize }
+            let mut m = g.at
+            while g.signs[m].word != BEGIN { m += 1usize }
+            g.kinds[g.signs[m + 2usize].word.to_usize()] = g.signs[m + 1usize].word
+            g.tell(END, mut out)
+            g.tell(STOP, mut out)
+            continue }
+        g.kinds[g.signs[k - 1usize].word.to_usize()] = g.signs[k - 2usize].word
+        g.tell(STOP, mut out)
+        if w == 71u32 { continue } }
+    if g.bad { let mut whole: Vec<u8> = Vec.new()
+        for i in 0usize..b.len() { whole.push(b[i]) }
+        return whole }
+    // only what `main` still calls
+    let mut n = g.works.len()
+    while n > 0usize { n -= 1usize
+        if g.works[n].kept || g.text(g.works[n].name) == "main" { g.works[n].kept = true
+            let b = g.works[n].body
+            g.keep_called(b) } }
+    for i in 0usize..g.works.len() { if g.works[i].kept { for k in g.works[i].at..g.works[i].end { out.push(works[k]) } } }
+    out
+}
+/// Reads one function, makes it short and writes it.
+fn one_work(mut g: Short, mut out: Vec<u8>, mut names: i32) {
+    let kind = g.here()
+    let name = g.then_(1usize).word
+    g.at += 3usize
+    let from = g.takes.len()
+    g.own.clear()
+    while g.here() != CLOSE && !g.bad { let p = Part { owner: name, name: g.then_(1usize).word, kind: g.here(), at: 0 }
+        g.takes.push(p)
+        g.at += 2usize
+        if g.here() == COMMA { g.at += 1usize } }
+    g.want(CLOSE)
+    let read = g.steps_in()
+    if g.bad { return }
+    let count = g.takes.len() - from
+    // names mean something else in each function
+    for i in 0usize..count { g.kinds[g.takes[from + i].name.to_usize()] = g.takes[from + i].kind }
+    g.meet(read)
+    let body = g.shorten(read)
+    let mut tiny = -1
+    if body >= 0 { let t = g.steps[body.to_usize()]
+        if t.sort == S_RETURN && t.next < 0 && g.size(t.e) < 16 { tiny = t.e } }
+    g.works.push(Work { name: name, kind: kind, from: from, count: count, body: body, tiny: tiny, at: 0usize, end: 0usize, kept: false })
+    g.place.insert(name, g.works.len() - 1usize)
+    g.count = 0
+    for i in 0usize..count { let s = g.fresh(false)
+        g.given[g.takes[from + i].name.to_usize()] = s }
+    give_names(mut g, body)
+    let mut text: Vec<u8> = Vec.new()
+    text.push(40u8)
+    for i in 0usize..count { if i > 0usize { text.push(44u8) }
+        put(mut text, g.name_of(g.takes[from + i].kind))
+        text.push(32u8)
+        put(mut text, g.name_of(g.takes[from + i].name)) }
+    put(mut text, ")")
+    g.write_block(body, mut text)
+    for i in 0usize..count { g.given[g.takes[from + i].name.to_usize()] = String.new() }
+    for i in 0usize..g.own.len() { g.given[g.own[i].to_usize()] = String.new() }
+    // a function that says the same as an earlier one is that one
+    let h = hash_part(text.as_slice(), 0usize, text.len()) ^ kind.wrapping_mul(2654435761u32)
+    match g.twin.get(h) { Some(w) => { let s = g.given[w.to_usize()].clone()
+            g.given[name.to_usize()] = s
+            g.twin_of.insert(name, w)
+            return }, None => {} }
+    g.twin.insert(h, name)
+    if g.text(name) != "main" { g.count = names
+        let s = g.fresh(true)
+        names = g.count
+        g.given[name.to_usize()] = s }
+    let me = g.works.len() - 1usize
+    g.works[me].at = out.len()
+    put(mut out, g.name_of(kind))
+    out.push(32u8)
+    put(mut out, g.name_of(name))
+    for i in 0usize..text.len() { out.push(text[i]) }
+    out.push(10u8)
+    g.works[me].end = out.len()
+}
+fn give_names(mut g: Short, first: i32) { let mut s = first
+    while s >= 0 { let t = g.steps[s.to_usize()]
+        if t.sort == S_DECL { let n = g.fresh(false)
+            g.given[t.word.to_usize()] = n }
+        if t.init >= 0 { give_names(mut g, t.init) }
+        give_names(mut g, t.body)
+        give_names(mut g, t.other)
+        s = t.next } }
+fn short(s: str) -> String { let v = shrink(s.as_bytes())
+    println(text_of(v, 0usize, v.len()))
+    text_of(v, 0usize, v.len()) }
+test "vectors come together again, values stand where they are used, dead helpers go" {
+    let t = short("#version 300 es\nprecision highp float;\nstruct _module_6_Frame {{\n vec4 sun;\n vec4 ink[2];\n}};\nlayout(std140) uniform U0 {{ _module_6_Frame T0; }};\nsmooth in vec3 _vs2fs_location0;\nlayout(location = 0) out vec4 _fs2p_location0;\nfloat never(float x) {{\n return sin(x) * cos(x) * x;\n}}\nvoid main() {{\n vec3 n = vec3(0.0);\n float guarded_arith_value = 0.0;\n vec3 _e1 = _vs2fs_location0;\n vec4 _e2 = T0.sun;\n vec3 _e3 = _e2.xyz;\n float _e4 = (_e1.x * _e3.x);\n float _e5 = (_e1.y * _e3.y);\n float _e6 = (_e4 + _e5);\n float _e7 = (_e1.z * _e3.z);\n float _e8 = (_e6 + _e7);\n if (true) {{\n guarded_arith_value = (_e8 * (_e8 + 0.5));\n }} else {{\n float _e9 = (_e8 + 0.5);\n guarded_arith_value = (_e8 * _e9);\n }}\n float _e10 = guarded_arith_value;\n vec3 _e11 = vec3(_e10);\n float _e12 = (_e1.x * _e11.x);\n float _e13 = (_e1.y * _e11.y);\n float _e14 = (_e1.z * _e11.z);\n n = vec3(_e12, _e13, _e14);\n vec3 _e15 = n;\n _fs2p_location0 = vec4(_e15, 1.0);\n}}\n")
+    assert t.contains("float a=dot(V0,T0.sun.xyz);") && t.contains("O0=vec4(V0*(a*(a+.5)),1.);")
+    assert t.contains("struct F0{{vec4 sun;") && t.contains("uniform U0{{F0 T0;}};") && t.contains("in vec3 V0;")
+    assert !t.contains("sin(") && !t.contains("_e")
+}
+test "loops are loops, and what changes is read where it was read" {
+    let t = short("#version 300 es\nuniform highp sampler2D T5;\nlayout(location = 0) out vec4 _fs2p_location0;\nvoid main() {{\n float sum = 0.0;\n int i_1 = 0;\n int limit = 0;\n sum = 1.0;\n i_1 = 0;\n limit = 4;\n bool loop_init = true;\n while(true) {{\n if (!loop_init) {{\n int _e1 = i_1;\n i_1 = (_e1 + 1);\n }}\n loop_init = false;\n int _e2 = i_1;\n int _e3 = limit;\n if ((_e2 < _e3)) {{\n }} else {{\n break;\n }}\n float _e4 = sum;\n sum = 2.0;\n vec4 _e5 = texelFetch(T5, ivec2(i_1, 0), 0);\n float _e6 = (_e4 + _e5.x);\n sum = _e6;\n }}\n float _e7 = sum;\n float _e8 = (_e7 - (1.0 - _e7));\n _fs2p_location0 = vec4(_e8);\n}}\n")
+    assert t.contains("for(int b=0;b<4;b++)")
+    // the sum is read before it is overwritten: that one keeps a name
+    assert t.contains("float c=a;a=2.;a=c+texelFetch(T5,ivec2(b,0),0).x;")
+    assert t.contains("O0=vec4(a-(1.-a));")
+}
+test "two functions that do the same are one" {
+    let t = short("#version 300 es\nlayout(location = 0) out vec4 _fs2p_location0;\nfloat one(float x) {{\n float y = 0.0;\n if ((x > 0.5)) {{\n return sin(x);\n }}\n y = (x * x);\n float _e1 = y;\n return (_e1 + (_e1 * 2.0));\n}}\nfloat two(float z) {{\n float w = 0.0;\n if ((z > 0.5)) {{\n return sin(z);\n }}\n w = (z * z);\n float _e1 = w;\n return (_e1 + (_e1 * 2.0));\n}}\nvoid main() {{\n float _e1 = one(0.25);\n float _e2 = two(0.75);\n _fs2p_location0 = vec4((_e1 - _e2));\n}}\n")
+    assert t.contains("vec4(A(.25)-A(.75))") && !t.contains("float B(")
+}

@@ -1,4 +1,5 @@
-//! The gorilla's movement.
+//! The gorilla's movement. All of it is thought out in his own measure, in which he stands 1.16 m high at the chest: what is asked for is brought
+//! into it at the door (`ape_hold`), and bones, steps and blows leave it `A_SIZE` times as big.
 use kit.*
 use bones.*
 use stage.*
@@ -47,6 +48,7 @@ pub struct ApeWalk {
     time: f32, phase: f32, breath: f32, pace: f32, moving: f32, bound: f32, spin: f32, up: f32, settle: f32,
     at: vec3, yaw: f32, vel: vec3, wanted: f32, turning: f32, behind: vec2, mark: vec3, side: f32,     // ..., the heading it was asked for and how fast that turns, by how much it is behind, where it strikes, from which side it was struck
     now: [f32; 82], way: [f32; 82], off: [f32; 82], off_way: [f32; 82],     // the last pose and how fast it changed; what is left of the one before the act changed
+    belly: [vec2; 2], slack: vec3, haste: vec3,            // how far the belly lags, up and ahead; where the waist was, how fast it went
     sink: vec2, pitch: vec2, roll: vec2, twist: vec2, short: f32, over: f32,  // springs: the body drops, leans, twists; how much too short its limbs were
     gaze_yaw: vec2, gaze_pitch: vec2, eyes: vec2, eyes_to: vec2, eyes_left: f32,
     jolt: [vec2; 2],
@@ -66,7 +68,7 @@ impl ApeNews { fn tell(mut self, kind: i32, who: i32, at: vec3, power: f32) { if
 pub fn no_ape_walk() -> ApeWalk {
     let t = Tread { spot: vec3(0.0), face: vec3(0.0), yaw: 0.0, gone: 0.0, air: 0.0, t: 0.0, long: 0.0, start: 0.0, free: 0.0, load: 0.0, heel: 0.0, over: 0.0 }
     ApeWalk { begun: false, going: false, doing: 0, variant: 0, since: 0.0, beat: 0, club: false, drop: 0.0, time: 0.0, phase: 0.0, breath: 0.0, pace: 0.0, moving: 0.0, bound: 0.0, spin: 0.0, up: 0.0, settle: 0.0,
-        at: vec3(0.0), yaw: 0.0, vel: vec3(0.0), wanted: 0.0, turning: 0.0, behind: vec2(0.0), mark: vec3(0.0), side: 1.0, now: [0.0; 82], way: [0.0; 82], off: [0.0; 82], off_way: [0.0; 82], sink: vec2(0.0), pitch: vec2(0.0), roll: vec2(0.0), twist: vec2(0.0), short: 0.0, over: 0.0,
+        at: vec3(0.0), yaw: 0.0, vel: vec3(0.0), wanted: 0.0, turning: 0.0, behind: vec2(0.0), mark: vec3(0.0), side: 1.0, now: [0.0; 82], way: [0.0; 82], off: [0.0; 82], off_way: [0.0; 82], belly: [vec2(0.0); 2], slack: vec3(0.0), haste: vec3(0.0), sink: vec2(0.0), pitch: vec2(0.0), roll: vec2(0.0), twist: vec2(0.0), short: 0.0, over: 0.0,
         gaze_yaw: vec2(0.0), gaze_pitch: vec2(0.0), eyes: vec2(0.0), eyes_to: vec2(0.0), eyes_left: 0.0, jolt: [vec2(0.0); 2], tread: [t; 4] } }
 
 // ---------------------------------------------------------------- the stride
@@ -81,23 +83,23 @@ fn wave(phase: f32, crest: f32) -> f32 { cosine((phase - crest) * TAU) }
 
 /// Where a point that bone `b` carries at rest is now.
 fn carried(b: i32, p: vec3, t: [vec4], at: [vec3]) -> vec3 { let i = b.to_usize()
-    at[i] + qrot(t[i], p - a_rest(b)) }
+    at[i] + qrot(t[i], p - a_joint(b)) }
 fn join(b: i32, local: vec4, mut t: [vec4], mut at: [vec3]) { let i = b.to_usize()
     let k = a_parent(b).to_usize()
     let q = t[k]
     t[i] = qmul(q, local)
-    at[i] = at[k] + qrot(q, a_rest(b) - a_rest(k.to_i32())) }
+    at[i] = at[k] + qrot(q, a_joint(b) - a_joint(k.to_i32())) }
 /// Gives a bone a turn in the world, whatever its parent does.
 fn face_bone(b: i32, turned: vec4, mut t: [vec4], mut at: [vec3]) { let i = b.to_usize()
     let k = a_parent(b).to_usize()
-    at[i] = at[k] + qrot(t[k], a_rest(b) - a_rest(k.to_i32()))
+    at[i] = at[k] + qrot(t[k], a_joint(b) - a_joint(k.to_i32()))
     t[i] = turned }
 
 /// The pose of an act at a moment: the smooth curve through its key poses. The hips lead and the head follows a little late, as they do in anything alive.
 fn sample(a: ApeWant, aim: Aim, since: f32, mut out: Pose) {
     let mut n = 0
     while n < 8 && key_time(a.doing, a.variant, n) >= 0.0 { n += 1 }
-    for part in 0..3 { let t = since + (if part == 0 { 0.022 } else if part == 1 { 0.0 } else { -0.03 })
+    for part in 0..3 { let t = since + (if part == 0 { 0.034 } else if part == 1 { 0.0 } else { -0.03 })
         let from = if part == 0 { 0usize } else if part == 1 { C_CHEST } else { C_NECK }
         let to = if part == 0 { C_CHEST } else if part == 1 { CHANNELS } else { C_SHRUG }
         let mut i = 0
@@ -124,7 +126,8 @@ pub fn ape_move(mut w: ApeWalk, a: ApeWant, dt: f32, mut s: Stage) {
 /// The same without a stage.
 pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32], mut at: [vec3; 32], mut news: ApeNews) {
     let dt = clamp(real_dt, 0.0, 0.1)
-    let mut a = wanted
+    let small = 1.0 / A_SIZE
+    let mut a = ApeWant { at: wanted.at * small, vel: wanted.vel * small, up: wanted.up * small, up_vel: wanted.up_vel * small, look: wanted.look * small, aim: wanted.aim * small, ..wanted }
     // half a ton does not start or stop turning all at once: it goes on as it turned, and makes up for that within a tenth of a second
     let turning = if w.begun && dt > 0.0 { wrap_angle(wanted.yaw - w.wanted) / dt } else { w.turning }
     w.behind = spring(vec2(w.behind.x, w.behind.y + w.turning - turning), 0.0, 24.0, dt)
@@ -169,6 +172,13 @@ pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32]
         if dt > 0.0 && !fresh { w.way[c] = (v - w.now[c]) / dt }
         w.now[c] = v
         p.v[c] = v }
+    // muscles tremble when it gives all it has: fists at the top of a slam, a roar, a dozen men to carry
+    let effort = flag(a.doing == G_SLAM) * ramp(0.24, 0.36, a.since) * ramp(0.50, 0.42, a.since) + flag(a.doing == G_ROAR) * ramp(0.35, 0.55, a.since) * ramp(1.75, 1.55, a.since) + 0.6 * ramp(0.35, 0.9, a.weight)
+    p.v[C_SHRUG] += effort * 0.045 * sine(w.time * 79.0)
+    p.v[C_SHRUG + 1usize] += effort * 0.045 * sine(w.time * 83.0 + 1.0)
+    p.v[C_HEAD + 2usize] += effort * 0.018 * sine(w.time * 71.0) + flag(a.doing == G_ROAR) * effort * 0.10 * sine(w.time * 8.5)
+    p.v[C_HEAD + 1usize] += flag(a.doing == G_ROAR) * effort * 0.16 * sine(w.time * 6.1 + 0.8)
+    p.v[C_JAW] += effort * 0.05 * sine(w.time * 67.0)
 
     // ---- how it gets along
     if fresh { w.at = a.at
@@ -224,29 +234,29 @@ pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32]
     let trot = ramp(1.4, 3.0, w.pace)
     let half = share * 0.5
     let size = ramp(0.0, 1.6, w.pace) * 0.6 + 0.4
-    let hip_up = walk * size * blend(0.022, -0.035, trot) * wave(f * 2.0, half * 2.0) + run * 0.10 * wave(f, 0.5 + half - 0.5)
-    let dip = walk * size * blend(0.030, -0.045, trot) * wave(f * 2.0, (0.08 + half) * 2.0) + run * 0.15 * wave(f, 0.62)
+    let hip_up = walk * size * blend(0.022, -0.035, trot) * wave(f * 2.0, half * 2.0) + run * 0.13 * wave(f, 0.5 + half - 0.5)
+    let dip = walk * size * blend(0.030, -0.045, trot) * wave(f * 2.0, (0.08 + half) * 2.0) + run * 0.20 * wave(f, 0.62)
     let sway = vec3(walk * size * 0.045 * wave(f, half), hip_up, 0.0)
-    let bend = run * 0.26 * wave(f, 0.52)
+    let bend = run * 0.33 * wave(f, 0.52)
     let pelvis = vec3(run * (0.16 * wave(f, 0.24)) - bend * 0.6, walk * size * -0.11 * wave(f, 0.0) + run * 0.05 * wave(f, 0.5), walk * size * 0.075 * wave(f, half) + run * 0.05 * wave(f, 0.3))
     let waist = vec3(bend * 0.7, walk * size * 0.10 * wave(f, 0.08), walk * size * -0.05 * wave(f, 0.08 + half))
     let chest = vec3(bend * 0.6 - dip * 0.55, walk * size * 0.14 * wave(f, 0.08) - run * 0.06 * wave(f, 0.1), walk * size * -0.15 * wave(f, 0.08 + half) - run * 0.05 * wave(f, 0.1))
 
     // ---- the trunk
-    let slope = ground_face(a.at.x, a.at.z)
+    let slope = soil_face(a.at.x, a.at.z)
     let lie = qmix(no_turn(), arc(vec3(0.0, 1.0, 0.0), slope), 0.8)
     let heavy = a.weight * 0.16
     let breath = breathe(mut w, a, dt)
     let shaking = thrash(a, 0.0)
     let hips = vec3(jolt.x * 0.35 - shaking.z * 0.16, w.sink.x * 0.9 - heavy - w.short * 0.8, jolt.y * 0.35) + p.get3(C_HIPS) + sway
-    let root = a.at + vec3(0.0, a.up, 0.0) + qrot(facing, a_rest(0) + hips)
+    let root = a.at + vec3(0.0, a.up, 0.0) + qrot(facing, a_joint(0) + hips)
     // a shake begins in the chest and runs through to the hips
     let wake = thrash(a, 0.05)
     t[0] = qmul(lie, qmul(facing, joint(p.get3(C_PELVIS) + pelvis + wake * 0.5 + vec3(w.pitch.x * 0.6 + jolt.y * 0.3, w.twist.x * 0.3, w.roll.x * 0.7 - jolt.x * 0.4))))
     at[0] = root
     let quake = drumming(a)
     join(A_WAIST, joint(p.get3(C_WAIST) + waist + vec3(jolt.y * 0.4, w.twist.x * 0.35 + jolt.x * 0.3, w.roll.x * 0.15) + shaking * 0.35), mut t, mut at)
-    join(A_CHEST, joint(p.get3(C_CHEST) + chest + vec3(w.pitch.x * 0.3 - w.sink.x * 0.35 + jolt.y * 0.5 - breath * (0.03 + 0.04 * flag(a.doing == G_FALL) + 0.03 * a.breath) + heavy * 0.5 + w.short * 0.5, w.twist.x * 0.35 + jolt.x * 0.4 + (quake.x - quake.y) * 0.05, w.roll.x * 0.15) + shaking), mut t, mut at)
+    join(A_CHEST, joint(p.get3(C_CHEST) + chest + vec3(w.pitch.x * 0.3 - w.sink.x * 0.35 + jolt.y * 0.5 - breath * (0.045 + 0.04 * flag(a.doing == G_FALL) + 0.03 * a.breath) + heavy * 0.5 + w.short * 0.5, w.twist.x * 0.35 + jolt.x * 0.4 + (quake.x - quake.y) * 0.09 * quake.z, w.roll.x * 0.15 + (quake.x - quake.y) * 0.05 * quake.z) + shaking), mut t, mut at)
     watch(mut w, a, p, shaking, dt, mut t, mut at)
 
     // ---- the limbs
@@ -255,7 +265,21 @@ pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32]
     for k in 0..2 { arm(mut w, k, a, p, facing, breath, quake, mut t, mut at, mut news) }
     w.short += (min(w.over, 0.3) - w.short) * chase(if w.over > w.short { 14.0 } else { 5.0 }, dt)
     faces(mut w, a, p, dt, mut t, mut at)
+    // the belly is soft: it goes on where the rest has stopped
+    let waist_at = A_WAIST.to_usize()
+    if fresh { w.slack = at[waist_at] }
+    let drag = (at[waist_at] - w.slack) * (if dt > 0.0 { 1.0 / dt } else { 0.0 })
+    w.slack = at[waist_at]
+    w.belly[0] = bounce(w.belly[0], clamp((w.haste.y - drag.y) * 0.10, -0.06, 0.06), 17.0, 0.22, dt)
+    w.belly[1] = bounce(w.belly[1], clamp(dot3(w.haste - drag, front) * 0.07, -0.05, 0.05), 17.0, 0.22, dt)
+    w.haste = w.haste + (drag - w.haste) * chase(12.0, dt)
+    at[waist_at] = at[waist_at] + vec3(0.0, w.belly[0].x, 0.0) + front * w.belly[1].x
+    for b in 0usize..32usize { at[b] = at[b] * A_SIZE }
+    for i in 0usize..news.count.to_usize() { news.at[i] = news.at[i] * A_SIZE }
 }
+/// Height of the ground and which way it faces, for places in his own measure.
+fn soil(x: f32, z: f32) -> f32 { ground(x * A_SIZE, z * A_SIZE) * (1.0 / A_SIZE) }
+fn soil_face(x: f32, z: f32) -> vec3 { ground_face(x * A_SIZE, z * A_SIZE) }
 
 fn bounce(s: vec2, goal: f32, rate: f32, calm: f32, dt: f32) -> vec2 { let f = 1.0 + 2.0 * dt * calm * rate
     let h = dt * rate * rate
@@ -277,8 +301,9 @@ fn stand(w: ApeWalk, a: ApeWant, mut p: Pose) { let still = 1.0 - w.moving
     p.v[C_PELVIS + 2usize] += lazy * 0.05 * over
     p.v[C_CHEST + 2usize] -= lazy * 0.05 * sine(t * 0.53 - 0.5)
     p.v[C_CHEST + 1usize] += lazy * 0.06 * sine(t * 0.31 + 0.7)
-    p.v[C_CHEST] += 0.05 * a.rage + 0.05 * a.breath
-    p.v[C_NECK] += 0.12 * a.rage + 0.14 * a.breath
+    p.v[C_CHEST] += 0.05 * a.rage + 0.05 * a.breath - 0.06
+    // its head stands well over its shoulders
+    p.v[C_NECK] += 0.14 * a.rage + 0.16 * a.breath - 0.34
     p.v[C_HEAD + 1usize] += lazy * (1.0 - a.rage) * 0.28 * sine(t * 0.43 + sine(t * 0.21) * 2.0)
     p.v[C_HEAD + 2usize] += lazy * 0.06 * sine(t * 0.27)
     for k in 0usize..2usize { p.v[C_SHRUG + k] += 0.22 * a.rage + 0.10 * a.breath }
@@ -391,8 +416,8 @@ pub fn further(mut gone: f32, way: f32, dt: f32) -> f32 { let x = if gone > 0.99
 /// `part` of the way `d` along the ground, but not more than `most` metres.
 pub fn no_farther(d: vec3, part: f32, most: f32) -> vec3 { let l = sqrt(d.x * d.x + d.z * d.z) * part
     vec3(d.x, 0.0, d.z) * (if l > most { part * most / l } else { part }) }
-fn on_ground(mut r: Tread) { r.spot.y = ground(r.spot.x, r.spot.z)
-    r.face = ground_face(r.spot.x, r.spot.z) }
+fn on_ground(mut r: Tread) { r.spot.y = soil(r.spot.x, r.spot.z)
+    r.face = soil_face(r.spot.x, r.spot.z) }
 fn home_of(a: ApeWant, p: Pose, k: i32, front: vec3, left: vec3) -> vec3 { a.at + left * p.limb(k, L_HOME) + front * p.limb(k, L_HOME + 1usize) }
 
 /// Neck, head: it keeps its eyes on what it looks at and its head level, whatever the trunk does.
@@ -427,25 +452,25 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     let shoulder = A_ARM + k
     let elbow = A_FOREARM + k
     let wrist = A_HAND + k
-    let tip = a_rest(A_TIPS + k)
+    let tip = a_joint(A_TIPS + k)
     let foot = vec3(tip.x, 0.0, tip.z - 0.03)
     // the shoulder blade: up under load, forward with the arm
-    let hang = carried(A_CHEST, a_rest(shoulder), t, at)
+    let hang = carried(A_CHEST, a_joint(shoulder), t, at)
     let ahead = dot3(r.spot - hang, qrot(facing, vec3(0.0, 0.0, 1.0))) - 0.14
-    let up = p.v[C_SHRUG + k.to_usize()] + (1.0 - free) * (r.load * 0.24 - 0.10) + breath * (0.02 + 0.04 * a.breath)
+    let up = p.v[C_SHRUG + k.to_usize()] + (1.0 - free) * (r.load * 0.24 - 0.10) + breath * (0.04 + 0.04 * a.breath)
     let fore = p.v[C_REACH + k.to_usize()] + (1.0 - free) * clamp(ahead * 0.9, -0.45, 0.55)
     join(A_CLAV + k, joint(vec3(0.0, 0.0 - side * fore, side * up)), mut t, mut at)
-    let top = carried(A_CLAV + k, a_rest(shoulder), t, at)
+    let top = carried(A_CLAV + k, a_joint(shoulder), t, at)
     // standing: the hand stands on its knuckles and the whole arm turns over them
     let turned = qmul(arc(vec3(0.0, 1.0, 0.0), dir3(r.face)), turn(vec3(0.0, 1.0, 0.0), r.yaw))
-    let lean = qmix(no_turn(), arc(dir3(qrot(turned, a_rest(shoulder) - foot)), dir3(top - r.spot)), 0.75)
+    let lean = qmix(no_turn(), arc(dir3(qrot(turned, a_joint(shoulder) - foot)), dir3(top - r.spot)), 0.75)
     let trail = if r.air > 0.5 { 0.85 * sine(sat(r.t * 1.15) * PI) } else { 0.0 }
     let stood = qmul(qmul(lean, turned), hinge(trail))
-    let planted = r.spot + qrot(stood, a_rest(wrist) - foot)
+    let planted = r.spot + qrot(stood, a_joint(wrist) - foot)
     // free: where the act has it, over the ground or on the chest
     let mut spot = p.limb3(k, L_AT)
     let beat = if k == 0 { quake.x } else { quake.y }
-    spot = spot + vec3(side * 0.13, -0.27, 0.10) * (beat * quake.z)
+    spot = spot + vec3(side * 0.24, -0.20, 0.20) * (beat * quake.z)
     let on_chest = sat(p.limb(k, L_CHEST))
     let over = a.at + vec3(0.0, a.up, 0.0) + qrot(facing, spot)
     let away = blend3(over, carried(A_CHEST, spot, t, at), on_chest)
@@ -455,8 +480,8 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     let near = (0.50 - sqrt(dot3(off, off))) * (1.0 - on_chest)
     let goal = if near > 0.0 { straight + qrot(facing, vec3(side * 0.35, -0.25, 1.0)) * near } else { straight }
     let axes = qmix(facing, t[A_CHEST.to_usize()], 0.5 * free)
-    let b = a_rest(wrist) - a_rest(elbow)
-    let u = a_rest(elbow) - a_rest(shoulder)
+    let b = a_joint(wrist) - a_joint(elbow)
+    let u = a_joint(elbow) - a_joint(shoulder)
     let bent = bend_limb(top, goal, qrot(axes, p.limb3(k, L_OUT)), u, b, cross3(u, b))
     let line = dir3(b) * -1.0
     let twist = p.limb3(k, L_TURN)
@@ -471,8 +496,8 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     face_bone(wrist, hand, mut t, mut at)
     let fist = sat(p.limb(k, L_FIST))
     let slack = if r.air > 0.5 { 0.3 * sine(sat(r.t) * PI) } else { 0.0 }
-    join(A_KNUCKLES + k, hinge(blend(slack, blend(0.95, 1.9, fist), free)), mut t, mut at)
-    join(A_TIPS + k, hinge(blend(0.0, blend(-1.75, 0.1, fist), free)), mut t, mut at)
+    join(A_KNUCKLES + k, hinge(blend(slack, blend(blend(0.95, 1.9, fist), 0.60, on_chest), free)), mut t, mut at)
+    join(A_TIPS + k, hinge(blend(0.0, blend(blend(-1.75, 0.1, fist), -1.25, on_chest), free)), mut t, mut at)
     join(A_THUMB + k, joint(vec3(0.0, side * 0.3 * fist, side * -0.4 * (1.0 - fist)) * free), mut t, mut at)
     strain(mut w, k, free, goal - top, sqrt(dot3(u, u)) + sqrt(dot3(b, b)))
     if k == 1 { // both hands beat the chest in turn
@@ -486,22 +511,22 @@ fn leg(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, dt: f32, mut t
     let hip = A_THIGH + k - 2
     let knee = A_SHIN + k - 2
     let ankle = A_FOOT + k - 2
-    let ball = a_rest(A_TOES + k - 2)
+    let ball = a_joint(A_TOES + k - 2)
     let foot = vec3(ball.x, 0.0, ball.z)
-    let top = carried(A_PELVIS, a_rest(hip), t, at)
-    let u = a_rest(knee) - a_rest(hip)
-    let b = a_rest(ankle) - a_rest(knee)
+    let top = carried(A_PELVIS, a_joint(hip), t, at)
+    let u = a_joint(knee) - a_joint(hip)
+    let b = a_joint(ankle) - a_joint(knee)
     let long = sqrt(dot3(u, u)) + sqrt(dot3(b, b))
     let turned = qmul(arc(vec3(0.0, 1.0, 0.0), dir3(r.face)), turn(vec3(0.0, 1.0, 0.0), r.yaw))
     // the heel rises when the body has gone past the foot, and as much more as the leg is too short
     let gone = dot3(top - r.spot, qrot(turned, vec3(0.0, 0.0, 1.0))) + 0.34
-    let flat = r.spot + qrot(turned, a_rest(ankle) - foot) - top
+    let flat = r.spot + qrot(turned, a_joint(ankle) - foot) - top
     let need = sqrt(dot3(flat, flat)) - long * 0.95
     let push = clamp(ramp(0.10, 0.60, gone) * 0.9 + max(need, 0.0) * 3.0, 0.0, 1.1)
     let hang = r.heel + ((if r.air > 0.5 { blend(push, -0.22, ease(r.t)) + 0.55 * sine(sat(r.t * 1.3) * PI) } else { push }) - r.heel) * (if dt > 0.0 { chase(38.0, dt) } else { 1.0 })
     w.tread[k.to_usize()].heel = hang
     let stood = qmul(turned, hinge(hang))
-    let planted = r.spot + qrot(stood, a_rest(ankle) - foot)
+    let planted = r.spot + qrot(stood, a_joint(ankle) - foot)
     let away = a.at + vec3(0.0, a.up, 0.0) + qrot(facing, p.limb3(k, L_AT))
     let goal = blend3(planted, away, free)
     let axes = qmix(facing, t[0], 0.5)
@@ -519,8 +544,10 @@ fn strain(mut w: ApeWalk, k: i32, free: f32, d: vec3, long: f32) { let i = k.to_
 
 /// Jaw, lip, brow and eyes.
 fn faces(mut w: ApeWalk, a: ApeWant, p: Pose, dt: f32, mut t: [vec4; 32], mut at: [vec3; 32]) {
-    join(A_JAW, hinge(0.62 * sat(p.v[C_JAW])), mut t, mut at)
-    join(A_LIP, hinge(-0.30 * sat(p.v[C_LIP])), mut t, mut at)
+    join(A_JAW, hinge(0.70 * sat(p.v[C_JAW])), mut t, mut at)
+    join(A_LIP, hinge(-0.40 * sat(p.v[C_LIP])), mut t, mut at)
+    // the whole lip is drawn up, off the gums
+    at[A_LIP.to_usize()] = at[A_LIP.to_usize()] + qrot(t[A_HEAD.to_usize()], vec3(0.0, 0.013, -0.002)) * sat(p.v[C_LIP])
     join(A_BROW, hinge(0.16 * sat(p.v[C_BROW])), mut t, mut at)
     // eyes get there before the head, and dart about a little when there is nothing to do
     w.eyes_left -= dt

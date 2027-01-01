@@ -16,26 +16,34 @@ pub const F_SHAKEN: i32 = 4
 pub const F_CRATER: i32 = 5
 pub const F_STRIKE: i32 = 6      // somebody thrown takes others along
 pub const F_MAIL: i32 = 7        // thrown far
-pub const F_ROW: i32 = 8         // twenty-five blows in a row, fifty ...
+pub const F_ROW: i32 = 8         // ten blows in a row, twenty ...
 pub const F_STAMPEDE: i32 = 9
 pub const F_QUAKE: i32 = 10
-pub const F_MANY: i32 = 11       // ten or more at once, and more than ever in this fight
-pub const F_RAGE: i32 = 12
-pub const F_HALF: i32 = 13
-pub const F_LAST_TEN: i32 = 14
-pub const F_LAST: i32 = 15
-const FEATS: usize = 16
-pub fn feat_name(f: i32, many: i32) -> str { match f { 1 => "SWATTED", 2 => "SMASH", 3 => "BOWLED OVER", 4 => "GET OFF", 5 => "CRATER", 6 => "STRIKE", 7 => "AIR MAIL", 8 => if many < 50 { "RELENTLESS" } else if many < 100 { "UNSTOPPABLE" } else if many < 200 { "FORCE OF NATURE" } else { "KING OF THE JUNGLE" }, 9 => "STAMPEDE",
-    10 => "EARTHQUAKE", 11 => "WIPEOUT", 12 => "RAMPAGE", 13 => "HALFWAY", 14 => "TEN LEFT", 15 => "ONE LEFT", _ => "" } }
+pub const F_SENDER: i32 = 11     // what they threw flies back
+pub const F_SILENCED: i32 = 12   // who called the others on is down
+pub const F_ROUND: i32 = 13      // round and round with something in its fist
+pub const F_MANY: i32 = 14       // ten or more at once, and more than ever in this fight
+pub const F_BURST: i32 = 15      // eight or more who hung on it fly off at once
+pub const F_TIMBER: i32 = 16     // the tower falls
+pub const F_RAM: i32 = 17        // the trunk is broken or taken
+pub const F_LINE: i32 = 18
+pub const F_RAGE: i32 = 19
+pub const F_HALF: i32 = 20
+pub const F_LAST_TEN: i32 = 21
+pub const F_LAST: i32 = 22
+const FEATS: usize = 23
+pub fn feat_name(f: i32, many: i32) -> str { match f { 1 => "SWATTED", 2 => "SMASH", 3 => "BOWLED OVER", 4 => "GET OFF", 5 => "CRATER", 6 => "STRIKE", 7 => "AIR MAIL",
+    8 => if many < 20 { "NICE" } else if many < 35 { "BRUTAL" } else if many < 50 { "RELENTLESS" } else if many < 75 { "UNSTOPPABLE" } else if many < 100 { "FORCE OF NATURE" } else { "KING OF THE JUNGLE" }, 9 => "STAMPEDE",
+    10 => "EARTHQUAKE", 11 => "RETURN TO SENDER", 12 => "SILENCED", 13 => "MERRY-GO-ROUND", 14 => "WIPEOUT", 15 => "ERUPTION", 16 => "TIMBER", 17 => "RAM THIS", 18 => "LINE BROKEN", 19 => "RAMPAGE", 20 => "HALFWAY", 21 => "TEN LEFT", 22 => "ONE LEFT", _ => "" } }
 /// The row that deserves the next word after `n` blows.
-fn next_row(n: i32) -> i32 { if n < 25 { 25 } else if n < 50 { 50 } else { (n / 100 + 1) * 100 } }
+fn next_row(n: i32) -> i32 { if n < 10 { 10 } else if n < 20 { 20 } else if n < 35 { 35 } else if n < 50 { 50 } else { (n / 25 + 1) * 25 } }
 
 /// Fill with zeros, then call `new_count` for each fight.
 pub struct Count {
     pub tally: Tally,
     pub feat: i32, pub since: f32, pub many: i32, pub far: f32,      // the word of the moment, how long it has been up, the number that goes with it
     act: i32, act_since: f32, struck: i32, told: i32, hit: [bool; 100],      // what the gorilla is at, how many it cost so far, and whom
-    ago: [f32; 16],                                                  // since each feat had its word
+    ago: [f32; 24],                                                  // since each feat had its word
     thrown: i32, from: vec3, quiet: f32, crashes: i32, row: i32, standing: i32,          // `row`: the next one that deserves a word
 }
 pub fn new_count(mut c: Count) { c.tally = no_tally()
@@ -85,6 +93,8 @@ pub fn watch(mut c: Count, s: Stage, dt: f32) {
                 c.crashes = 0 },
             E_CRASH => { c.crashes += 1 },
             E_SHAKE => { one_more(mut c, e.who) },
+            E_FOILED => { let n = e.power.trunc_i32()
+                match e.who { W_RAM => cheer(mut c, F_RAM, n, 0.0, 1.0), W_TOWER => cheer(mut c, F_TIMBER, n, 0.0, 1.0), W_THROW => cheer(mut c, F_SENDER, 0, 0.0, 6.0), W_CALLER => cheer(mut c, F_SILENCED, 0, 0.0, 1.0), W_LINE => cheer(mut c, F_LINE, n, 0.0, 1.0), _ => cheer(mut c, F_ROUND, n, 0.0, 6.0) } },
             E_ROAR => { if e.power > 0.95 { cheer(mut c, F_RAGE, 0, 0.0, 1.0) } },
             _ => {},
         } }
@@ -92,7 +102,7 @@ pub fn watch(mut c: Count, s: Stage, dt: f32) {
     c.tally.hit = max(c.tally.hit, c.struck)
     follow_thrown(mut c, s, dt)
     let row = c.row
-    if s.combo >= row { cheer(mut c, F_ROW, row, 0.0, if row == 25 { 20.0 } else { 0.0 }) }
+    if s.combo >= row { cheer(mut c, F_ROW, row, 0.0, if row < 20 { 25.0 } else { 0.0 }) }
     c.row = next_row(s.combo)
     if s.standing < c.standing { if c.standing > 50 && s.standing <= 50 { cheer(mut c, F_HALF, s.standing, 0.0, 0.0) }
         if c.standing > 10 && s.standing <= 10 { cheer(mut c, F_LAST_TEN, s.standing, 0.0, 0.0) }
@@ -103,7 +113,7 @@ fn one_more(mut c: Count, k: i32) { if k < 0 || k >= FOLK || c.hit[k.to_usize()]
     c.hit[k.to_usize()] = true
     c.struck += 1 }
 fn feat(mut c: Count) { let n = c.struck
-    let (f, least) = match c.act { G_SWIPE => (F_SWATTED, 4), G_SLAM => (if n >= 7 { F_QUAKE } else { F_SMASH }, 4), G_CHARGE => (if n >= 8 { F_STAMPEDE } else { F_BOWLED }, 5), G_LEAP => (F_CRATER, 4), G_SHAKE => (F_SHAKEN, 4), _ => (F_SMASH, 5) }
+    let (f, least) = match c.act { G_SWIPE => (F_SWATTED, 4), G_SLAM => (if n >= 7 { F_QUAKE } else { F_SMASH }, 4), G_CHARGE => (if n >= 8 { F_STAMPEDE } else { F_BOWLED }, 5), G_LEAP => (F_CRATER, 4), G_SHAKE => (if n >= 8 { F_BURST } else { F_SHAKEN }, 4), _ => (F_SMASH, 5) }
     if n >= 10 && n > c.tally.hit { cheer(mut c, F_MANY, n, 0.0, 4.0) } else if n >= least { cheer(mut c, f, n, 0.0, 14.0) }
     c.told = n
     // some more fall while the word comes down
@@ -119,6 +129,6 @@ fn follow_thrown(mut c: Count, s: Stage, dt: f32) { if c.thrown < 0 || c.thrown 
         if c.crashes >= 3 { cheer(mut c, F_STRIKE, c.crashes, d, 10.0) } else if d > 13.0 { cheer(mut c, F_MAIL, 0, d, 10.0) }
         c.thrown = -1 } }
 test "longer rows deserve greater words" {
-    assert next_row(0) == 25 && next_row(25) == 50 && next_row(99) == 100 && next_row(100) == 200
+    assert next_row(0) == 10 && next_row(20) == 35 && next_row(99) == 100 && next_row(100) == 125
     assert feat_name(F_ROW, 50) == "UNSTOPPABLE"
 }

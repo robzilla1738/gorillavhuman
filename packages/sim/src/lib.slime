@@ -124,6 +124,7 @@ fn beat(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     lie_about(mut g, mut s, dt)
     clear_ground(mut g, mut s)
     settle_props(mut g, mut s, dt)
+    fetch_more(mut g, mut s, dt)
     reckon(mut g, mut s, dt)
     for k in 0usize..MEN { s.man[k].grit = near(s.man[k].grit, if g.man[k].form == F_LED && len2(g.man[k].vel) > 3.0 { 1.0 } else { 0.25 }, dt * 0.03) } }
 /// One step of everything that is loose.

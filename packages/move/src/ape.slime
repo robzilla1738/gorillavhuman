@@ -45,7 +45,7 @@ pub struct ApeWalk {
     begun: bool, going: bool,
     doing: i32, variant: i32, since: f32, beat: i32, club: bool, drop: f32,       // ..., a man in its right hand to hit with, how fast it came down
     time: f32, phase: f32, breath: f32, pace: f32, moving: f32, bound: f32, spin: f32, up: f32, settle: f32,
-    at: vec3, yaw: f32, vel: vec3, wanted: f32, behind: f32, mark: vec3,      // ..., the heading it was asked for, by how much it is behind that, where it strikes
+    at: vec3, yaw: f32, vel: vec3, wanted: f32, turning: f32, behind: vec2, mark: vec3, side: f32,     // ..., the heading it was asked for and how fast that turns, by how much it is behind, where it strikes, from which side it was struck
     now: [f32; 82], way: [f32; 82], off: [f32; 82], off_way: [f32; 82],     // the last pose and how fast it changed; what is left of the one before the act changed
     sink: vec2, pitch: vec2, roll: vec2, twist: vec2, short: f32, over: f32,  // springs: the body drops, leans, twists; how much too short its limbs were
     gaze_yaw: vec2, gaze_pitch: vec2, eyes: vec2, eyes_to: vec2, eyes_left: f32,
@@ -66,7 +66,7 @@ impl ApeNews { fn tell(mut self, kind: i32, who: i32, at: vec3, power: f32) { if
 pub fn no_ape_walk() -> ApeWalk {
     let t = Tread { spot: vec3(0.0), face: vec3(0.0), yaw: 0.0, gone: 0.0, air: 0.0, t: 0.0, long: 0.0, start: 0.0, free: 0.0, load: 0.0, heel: 0.0, over: 0.0 }
     ApeWalk { begun: false, going: false, doing: 0, variant: 0, since: 0.0, beat: 0, club: false, drop: 0.0, time: 0.0, phase: 0.0, breath: 0.0, pace: 0.0, moving: 0.0, bound: 0.0, spin: 0.0, up: 0.0, settle: 0.0,
-        at: vec3(0.0), yaw: 0.0, vel: vec3(0.0), wanted: 0.0, behind: 0.0, mark: vec3(0.0), now: [0.0; 82], way: [0.0; 82], off: [0.0; 82], off_way: [0.0; 82], sink: vec2(0.0), pitch: vec2(0.0), roll: vec2(0.0), twist: vec2(0.0), short: 0.0, over: 0.0,
+        at: vec3(0.0), yaw: 0.0, vel: vec3(0.0), wanted: 0.0, turning: 0.0, behind: vec2(0.0), mark: vec3(0.0), side: 1.0, now: [0.0; 82], way: [0.0; 82], off: [0.0; 82], off_way: [0.0; 82], sink: vec2(0.0), pitch: vec2(0.0), roll: vec2(0.0), twist: vec2(0.0), short: 0.0, over: 0.0,
         gaze_yaw: vec2(0.0), gaze_pitch: vec2(0.0), eyes: vec2(0.0), eyes_to: vec2(0.0), eyes_left: 0.0, jolt: [vec2(0.0); 2], tread: [t; 4] } }
 
 // ---------------------------------------------------------------- the stride
@@ -125,12 +125,13 @@ pub fn ape_move(mut w: ApeWalk, a: ApeWant, dt: f32, mut s: Stage) {
 pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32], mut at: [vec3; 32], mut news: ApeNews) {
     let dt = clamp(real_dt, 0.0, 0.1)
     let mut a = wanted
-    // half a ton does not face another way all at once: what is too quick it makes up for afterwards
-    w.behind -= w.behind * chase(13.0, dt)
-    let jerk = wrap_angle(wanted.yaw - w.wanted)
-    if w.begun { w.behind = clamp(w.behind - jerk + clamp(jerk, -11.0 * dt, 11.0 * dt), -2.4, 2.4) }
+    // half a ton does not start or stop turning all at once: it goes on as it turned, and makes up for that within a tenth of a second
+    let turning = if w.begun && dt > 0.0 { wrap_angle(wanted.yaw - w.wanted) / dt } else { w.turning }
+    w.behind = spring(vec2(w.behind.x, w.behind.y + w.turning - turning), 0.0, 24.0, dt)
+    w.behind.x = clamp(w.behind.x, -2.4, 2.4)
+    w.turning = turning
     w.wanted = wanted.yaw
-    a.yaw = wrap_angle(wanted.yaw + w.behind)
+    a.yaw = wrap_angle(wanted.yaw + w.behind.x)
     let ahead = from_heading(a.yaw)
     let front = vec3(ahead.x, 0.0, ahead.y)
     let left = vec3(ahead.y, 0.0, 0.0 - ahead.x)
@@ -147,7 +148,8 @@ pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32]
     let mark = reachable(qrot(qinv(facing), a.aim - a.at))
     let anew = fresh || a.doing != w.doing || a.variant != w.variant || a.since < w.since - 0.001
     w.mark = if anew { mark } else { w.mark + (mark - w.mark) * chase(9.0, dt) }
-    let aim = Aim { at: w.mark, rage: a.rage, side: side_of(a, left), club: w.club }
+    if anew { w.side = side_of(a, left) }
+    let aim = Aim { at: w.mark, rage: a.rage, side: w.side, club: w.club }
     let mut p = rest_pose()
     stand(w, a, mut p)
     if a.doing == G_LEAP || flying { if flying { flight(a.up_vel, mut p) } else { crouch(ramp(0.0, 0.10, a.since), mut p) } } else if a.doing != G_MOVE && a.doing != G_CHARGE { let mut act = rest_pose()
@@ -345,7 +347,9 @@ fn treads(mut w: ApeWalk, a: ApeWant, p: Pose, front: vec3, left: vec3, rate: f3
         else { if r.free > 0.12 { news.tell(E_STEP, k, r.spot, if w.up > 0.02 { 0.6 } else { 0.25 }) }
             if r.air < 0.5 { let far = home_of(a, p, k, front, left) - r.spot
                 let lost = far.x * far.x + far.z * far.z > 1.0
-                let spent = here >= share || (here > share * 0.45 && r.over > 0.03)
+                // down ahead of it with the next step due already, it stays there, or it would have to rush
+                let late = here >= share && 1.0 - here < 0.15 * rate && far.x * a.vel.x + far.z * a.vel.z < 0.0
+                let spent = (here >= share && !late) || (here > share * 0.45 && r.over > 0.03)
                 if (w.going && (spent || lost)) || (!w.going && k == worst && (aloft == 0 || (aloft == 1 && most > 0.24))) { r.air = 1.0
                     r.t = 0.0
                     r.gone = 0.0
@@ -398,7 +402,9 @@ fn watch(mut w: ApeWalk, a: ApeWant, p: Pose, shaking: vec3, dt: f32, mut t: [ve
     join(A_HEAD, no_turn(), mut t, mut at)
     let to = a.look - at[A_HEAD.to_usize()] - vec3(0.0, 0.05, 0.0)
     let flat = sqrt(to.x * to.x + to.z * to.z)
-    let yaw = if flat < 0.05 { 0.0 } else { clamp(wrap_angle(atan2(sane(to.x), sane(to.z)) - a.yaw), -1.25, 1.25) }
+    let aside = if flat < 0.05 { 0.0 } else { wrap_angle(atan2(sane(to.x), sane(to.z)) - a.yaw) }
+    // what is right behind it, it looks at over the shoulder it already looks over
+    let yaw = if abs(aside) > 2.3 && w.gaze_yaw.x * aside < 0.0 { clamp(0.0 - aside, -1.25, 1.25) } else { clamp(aside, -1.25, 1.25) }
     let pitch = clamp(atan2(0.0 - sane(to.y), max(flat, 0.6)), -0.75, 0.85)
     w.gaze_yaw = spring(w.gaze_yaw, yaw, 13.0, dt)
     w.gaze_pitch = spring(w.gaze_pitch, pitch, 13.0, dt)

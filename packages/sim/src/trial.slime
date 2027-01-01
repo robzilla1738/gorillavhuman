@@ -32,6 +32,8 @@ pub fn play_itself(g: Sim, s: Stage) -> Wish {
         if v < worth { worth = v
             best = k.to_i32() } }
     if best < 0 { w.yaw = g.king.yaw + 1.2
+        // the last one is in its own fist
+        w.grab = g.king.hold >= 0 && g.king.since > 1.0
         w.go = vec2(0.0, 1.0)
         return w }
     let m = middle(g, best.to_usize())

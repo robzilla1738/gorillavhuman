@@ -198,7 +198,7 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
         for lod in 0..2 { let first = h.count
             for i in 0..g.solids { let p = g.solid[i.to_usize()]
                 if p.own < 60.0 || p.own >= 70.0 || i % 2 != k { continue }
-                if (if away(f, p.at) < 14.0 * good { 0 } else { 1 }) == lod && in_sight(f, p.at, 1.8 * p.size) { send_one(mut h, p, 0.45, 1.0, 0.0) } }
+                if (if away(f, p.at) < 14.0 * good { 0 } else { 1 }) == lod && in_sight(f, p.at, 1.8 * p.size) { send_one(mut h, p, 0.52, 1.0, 0.0) } }
             g.note(h, PASS_MAIN, PIPE_BARK, if lod == 0 { MESH_ROCK } else { MESH_ROCK_FAR } + k, first) } }
     let logs = h.count
     for i in 0..g.solids { let p = g.solid[i.to_usize()]

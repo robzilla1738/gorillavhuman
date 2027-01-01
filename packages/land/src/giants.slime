@@ -93,7 +93,7 @@ pub fn dressing(mut s: Shape) {
 /// A boulder half sunk in the ground, 1 m to each side.
 pub fn boulder(k: i32, mut s: Shape) {
     let mut c = clay(0.05, -1)
-    let g = glaze(0xffffffu32, M_ROCK, 0)
+    let g = glaze(0xb0aca0u32, M_ROCK, 0)
     c.add(rock(vec3(0.0, 0.25, 0.0), if k == 0 { vec3(1.0, 0.72, 0.9) } else { vec3(0.95, 0.85, 1.0) }, 9 + k * 2, 0.025, 31u32 + k.to_u32()).cracked(0.55, 0.05, 0.06, 5u32), g)
     // pieces that have split off it
     c.add(if k == 0 { rock(vec3(-0.66, 0.02, 0.50), vec3(0.50, 0.34, 0.40), 8, 0.02, 78u32) } else { rock(vec3(0.75, 0.05, 0.5), vec3(0.45, 0.35, 0.4), 9, 0.02, 77u32) }, g)

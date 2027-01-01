@@ -14,6 +14,7 @@ const V_PLAY: i32 = 2
 const V_HERO: i32 = 3      // from below into his face while he roars in full rage
 const V_END: i32 = 4
 
+const SUN: f32 = 2.46      // the heading of the low sun, as packages/view sets it
 const REST: f32 = -0.115   // how steeply it looks down when nobody asks for anything else
 pub struct Camera {
     view: i32, view_t: f32, from: Orbit, shown: Orbit, mix_t: f32, mix_long: f32,
@@ -123,7 +124,7 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
 fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let up = if s.ape.doing == G_ROAR { 0.16 } else { 0.0 }
     Orbit { mid: vec3(c.x.x, c.y.x + 1.72, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: if aspect < 0.95 { 0.0 } else { 0.42 } } }
-/// From how far to the side of his face he is seen best: nobody stands between, and nothing behind the camera pushes it in.
+/// From how far to the side of his face he is seen best: nobody stands between, nothing behind the camera pushes it in, and the sun is not behind him.
 fn clear_side(s: Stage) -> f32 {
     let mut best = 0.5
     let mut worth = 99.0
@@ -131,7 +132,7 @@ fn clear_side(s: Stage) -> f32 {
     for i in 0..8 { let side = (i.to_f32() - 3.5) * 0.30
         let back = ahead(s.ape.yaw + PI + side, 0.27) * -1.0
         let eye = chest + back * 4.0
-        let mut bad = abs(side) * 0.4 + (4.0 - room(chest, back, 4.0)) * 2.0
+        let mut bad = abs(side) * 0.4 + (4.0 - room(chest, back, 4.0)) * 2.0 + ramp(0.4, 1.0, cosine(s.ape.yaw + PI + side - SUN)) * 1.5
         for k in 0..FOLK { let p = s.man_at[(k * H_BONES + H_CHEST).to_usize()]
             if p.y < 0.7 { continue }
             bad += ramp(0.9, 0.4, seg_dist(vec2(p.x, p.z), vec2(chest.x, chest.z), vec2(eye.x, eye.z))) }
@@ -141,7 +142,6 @@ fn clear_side(s: Stage) -> f32 {
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
     Orbit { mid: s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.30, 0.0), yaw: s.ape.yaw + PI + c.hero_side - t * 0.07, pitch: 0.27, dist: 4.0 - min(t * 0.35, 0.8), fov: fit(0.84, 0.66, aspect), aside: 0.0 } }
-const SUN: f32 = 2.46      // the heading of the low sun, as packages/view sets it
 /// The heading nearest to `yaw` from which he can be seen from afar for the next quarter of a round, and not as a shadow before the sun.
 fn roomy(mid: vec3, yaw: f32) -> f32 {
     let mut best = yaw

@@ -4,7 +4,7 @@
 in Slime. It should look like a film: low warm sun through mist, wet leaves, real anatomy, real weight. And it should be wild fun: bodies fly, pile up, cling and get shaken off.
 Nobody bleeds; people get knocked out.
 
-**Space.** Metres, seconds, y up, +z north. A creature at rest faces +z; its left is +x. A yaw of 0 looks along +z and grows toward +x. Light is linear. The sun stands low in the south-east.
+**Space.** Metres, seconds, y up, +z north. A creature at rest faces +z; its left is +x. A yaw of 0 looks along +z and grows toward +x. Light is linear. The sun stands low a little north of east, over the valley: before whoever faces the gate, on his left.
 
 **The gorilla's size** is one number, `A_SIZE` in `shaders/common/src/lib.slime` (1.22; packages get it with `bones`). He is sculpted and moves in his own measure (`a_joint`), and everything that leaves
 his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his in the fight, the camera and the picture are written `0.72 * A_SIZE`.

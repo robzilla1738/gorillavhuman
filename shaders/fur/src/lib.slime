@@ -213,7 +213,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let glow = pow(sqrt(max(1.0 - sq(th - 0.16 + slip), 0.0)), 26.0)
     let front = ramp(-0.35, 0.65, nl)
     let edge = 1.0 - sat(dot(skin, eye))
-    let through = pow(sat(0.0 - dot(eye, l)), 4.0) * edge
+    let through = pow(sat((0.25 - dot(eye, l)) * 0.8), 2.5) * edge
     // the deeper between hairs, the less light comes down; lower where the sun stands low over the skin
     let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.30, 1.0, tuft)
     // what shades it is what stands off it, not the swellings of the back itself: those shade by how they face
@@ -227,7 +227,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // the picture's grade turns shade blue: here that is taken back, or black would be navy
     let soft = vec3(1.10, 1.0, 0.80) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 1.25 * white))) + paled(around(f, toward), 0.90) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
-    paint(direct + lamp_on(f, ink * 0.55, n, eye, 0.010) * deep, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
+    paint(direct + lamp_on(f, ink * 0.40, n, eye, 0.0055) * deep, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }
 
 /// For the shadow maps: the skin, swollen to about where the hair ends.

@@ -130,7 +130,7 @@ pub fn ink(v: Leaf, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k:
         let a = cover(full) * v.c.w
         let ink = col * (0.86 + 0.16 * sat(0.5 - y / (2.0 * h))) * (1.0 + v.d.z * (fire - 0.35) * 0.9)
         return o * (1.0 - a) + inked(ink, a) }
-    // trouble from one side: a crescent of light at the rim of the picture. d: which way (clockwise from the top), how wide, how deep, -
+    // trouble from one side: a crescent at the rim of the picture. d: which way (clockwise from the top), how wide, how deep, -
     let e = p / v.half.xy
     let r = sqrt(dot(e, e))
     let s = (e.x * sin(v.d.x) - e.y * cos(v.d.x)) / max(r, 0.001)

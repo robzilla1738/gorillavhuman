@@ -45,8 +45,8 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     // ---- the lower jaw and the chin
     c.add(limb(hung(vec3(0.050, 1.385, 0.765), 1.0), hung(vec3(0.110, 1.440, 0.600), 0.85), 0.044, 0.052).melt(0.06), fur.on(A_JAW))
     c.twin = false
-    c.add(egg(hung(vec3(0.0, 1.380, 0.775), 1.0), vec3(0.078, 0.046, 0.064)).turned(AJAR, 0.0, 0.0).melt(0.04), low)
-    c.add(egg(hung(vec3(0.0, 1.400, 0.640), 0.8), vec3(0.090, 0.055, 0.115)).turned(AJAR, 0.0, 0.0).melt(0.06), fur.on(A_JAW))
+    c.add(egg(hung(vec3(0.0, 1.384, 0.778), 1.0), vec3(0.070, 0.038, 0.056)).turned(AJAR, 0.0, 0.0).melt(0.045), low)
+    c.add(egg(hung(vec3(0.0, 1.388, 0.665), 0.9), vec3(0.088, 0.060, 0.115)).turned(AJAR + 0.12, 0.0, 0.0).melt(0.06), fur.on(A_JAW))
     // ---- the mask of the face, broad and flat, then the muzzle that grows out of it
     c.add(egg(vec3(0.0, 1.560, 0.655), vec3(0.140, 0.130, 0.120)).melt(0.05), bare)
     c.add(egg(vec3(0.0, 1.712, 0.705), vec3(0.104, 0.062, 0.080)).melt(0.06), hair)
@@ -56,7 +56,7 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     c.twin = false
     c.add(egg(vec3(0.0, 1.474, 0.742), vec3(0.110, 0.060, 0.118)).melt(0.035), bare)
     // the inside of the mouth
-    c.carve(egg(hung(vec3(0.0, 1.428, 0.742), 0.5), vec3(0.082, 0.036, 0.094)).turned(AJAR * 0.5, 0.0, 0.0).melt(0.012), inside.inked(0x74393au32).glossy(0.6).on(A_HEAD))
+    c.carve(egg(hung(vec3(0.0, 1.428, 0.742), 0.5), vec3(0.082, 0.036, 0.094)).turned(AJAR * 0.5, 0.0, 0.0).melt(0.012), inside.inked(0x5e2b2cu32).glossy(0.6).on(A_HEAD))
     // ---- the bar over the eyes
     c.twin = true
     c.add(tube([vec4(0.000, 1.639, 0.804, 0.0250), vec4(0.050, 1.650, 0.810, 0.0275), vec4(0.096, 1.643, 0.787, 0.0265), vec4(0.129, 1.612, 0.738, 0.0215), vec4(0.133, 1.572, 0.700, 0.0140)]).melt(0.036), bare.on(A_BROW))

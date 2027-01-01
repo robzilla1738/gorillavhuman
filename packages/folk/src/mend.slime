@@ -1,0 +1,251 @@
+//! From the kiln to the larder: a figure comes out of the clay as a fine, plain mesh. Here its cloth gets folds, its corners get directions,
+//! shade and bones again, and then all triangles that do not matter go.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+
+/// A mesh as places that know their neighbours. Corners that lie at the same place share one.
+pub struct Web {
+    pub at: Vec<vec3>, pub way: Vec<vec3>, pub bone: Vec<i32>, pub mat: Vec<i32>,
+    pub of: Vec<i32>,                         // the place of each corner, counted from `from`
+    start: Vec<i32>, next_to: Vec<i32>,       // the neighbours of each place
+    from: i32, first_index: usize,
+}
+pub fn web(s: Shape, from: Mark) -> Web {
+    let mut w = Web { at: Vec.new(), way: Vec.new(), bone: Vec.new(), mat: Vec.new(), of: Vec.new(), start: Vec.new(), next_to: Vec.new(), from: from.corner, first_index: from.index.to_usize() }
+    let n = s.count() - from.corner
+    let mut size = 64usize
+    while size < (n * 2).to_usize() { size *= 2usize }
+    let mut table: Vec<i32> = Vec.with_capacity(size)
+    for i in 0usize..size { table.push(-1) }
+    for i in 0..n { let p = s.at(from.corner + i)
+        let h = p.x.to_bits().wrapping_mul(73856093u32) ^ p.y.to_bits().wrapping_mul(19349663u32) ^ p.z.to_bits().wrapping_mul(83492791u32)
+        let mut t = (h ^ (h >> 15u32)).to_usize() % size
+        while table[t] >= 0 && w.at[table[t].to_usize()] != p { t = (t + 1usize) % size }
+        if table[t] < 0 { table[t] = w.at.len().to_i32()
+            w.at.push(p)
+            w.way.push(vec3(0.0))
+            w.bone.push(s.held_by(from.corner + i))
+            w.mat.push((s.corners[((from.corner + i) * 9 + 5).to_usize()] & 255u32).to_i32()) }
+        let k = table[t].to_usize()
+        w.way[k] = w.way[k] + s.way(from.corner + i)
+        w.of.push(table[t]) }
+    for i in 0usize..w.way.len() { w.way[i] = dir3(w.way[i]) }
+    // neighbours: count, then fill
+    for i in 0usize..w.at.len() + 1usize { w.start.push(0) }
+    let mut k = w.first_index
+    while k < s.indices.len() { for e in 0usize..3usize { let a = w.of[(s.indices[k + e].to_i32() - w.from).to_usize()]
+            w.start[a.to_usize() + 1usize] += 1 }
+        k += 3usize }
+    for i in 0usize..w.at.len() { w.start[i + 1usize] += w.start[i] }
+    let mut fill: Vec<i32> = Vec.with_capacity(w.at.len())
+    for i in 0usize..w.at.len() { fill.push(w.start[i]) }
+    for i in w.first_index..s.indices.len() { w.next_to.push(0) }
+    k = w.first_index
+    while k < s.indices.len() { for e in 0usize..3usize { let a = w.of[(s.indices[k + e].to_i32() - w.from).to_usize()].to_usize()
+            let b = w.of[(s.indices[k + (e + 1usize) % 3usize].to_i32() - w.from).to_usize()]
+            w.next_to[fill[a].to_usize()] = b
+            fill[a] += 1 }
+        k += 3usize }
+    w
+}
+impl Web {
+    /// Lets a number for each place run into its neighbours, `times` over.
+    pub fn spread(self, mut x: Vec<f32>, times: i32) {
+        let mut y: Vec<f32> = Vec.with_capacity(x.len())
+        for i in 0usize..x.len() { y.push(x[i]) }
+        for round in 0..times { for i in 0usize..x.len() { let a = self.start[i].to_usize()
+                let b = self.start[i + 1usize].to_usize()
+                if a == b { continue }
+                let mut sum = 0.0
+                for k in a..b { sum += x[self.next_to[k].to_usize()] }
+                y[i] = x[i] * 0.3 + sum * 0.7 / (b - a).to_f32() }
+            for i in 0usize..x.len() { x[i] = y[i] } }
+    }
+    /// How much each place lies in a hollow (above zero) or on a ridge, over about `times` edges, in metres.
+    pub fn hollow(self, times: i32, mut out: Vec<f32>) {
+        let mut x: Vec<f32> = Vec.with_capacity(self.at.len())
+        let mut y: Vec<f32> = Vec.with_capacity(self.at.len())
+        let mut z: Vec<f32> = Vec.with_capacity(self.at.len())
+        for i in 0usize..self.at.len() { x.push(self.at[i].x)
+            y.push(self.at[i].y)
+            z.push(self.at[i].z) }
+        self.spread(mut x, times)
+        self.spread(mut y, times)
+        self.spread(mut z, times)
+        for i in 0usize..self.at.len() { out.push(dot3(vec3(x[i], y[i], z[i]) - self.at[i], self.way[i])) }
+    }
+    /// Rounds off what the kiln left uneven where `much` is above zero, keeping the volume.
+    pub fn smooth(mut self, much: Vec<f32>, times: i32) {
+        for round in 0..times * 2 { let k = if round % 2 == 0 { 0.55 } else { -0.57 }
+            let mut to: Vec<vec3> = Vec.with_capacity(self.at.len())
+            for i in 0usize..self.at.len() { let a = self.start[i].to_usize()
+                let b = self.start[i + 1usize].to_usize()
+                let mut m = vec3(0.0)
+                for n in a..b { m = m + self.at[self.next_to[n].to_usize()] }
+                to.push(if a == b || much[i] <= 0.0 { self.at[i] } else { self.at[i] + (m * (1.0 / (b - a).to_f32()) - self.at[i]) * (k * much[i]) }) }
+            for i in 0usize..self.at.len() { self.at[i] = to[i] } }
+    }
+    /// Writes the places back into the corners and finds out which way they face now. Edges that were hard before stay hard.
+    pub fn settle(mut self, mut s: Shape) {
+        let n = self.of.len()
+        let mut way: Vec<vec3> = Vec.with_capacity(n)
+        for i in 0usize..n { way.push(vec3(0.0))
+            let k = (self.from.to_usize() + i) * WORDS
+            let p = self.at[self.of[i].to_usize()]
+            s.corners[k] = p.x.to_bits()
+            s.corners[k + 1usize] = p.y.to_bits()
+            s.corners[k + 2usize] = p.z.to_bits() }
+        let mut k = self.first_index
+        while k < s.indices.len() { let c = [(s.indices[k].to_i32() - self.from).to_usize(), (s.indices[k + 1usize].to_i32() - self.from).to_usize(), (s.indices[k + 2usize].to_i32() - self.from).to_usize()]
+            let a = self.at[self.of[c[0]].to_usize()]
+            let f = cross3(self.at[self.of[c[1]].to_usize()] - a, self.at[self.of[c[2]].to_usize()] - a) * 1000000.0
+            for e in 0usize..3usize { way[c[e]] = way[c[e]] + f }
+            k += 3usize }
+        // corners of one place that faced nearly the same way share their direction
+        let mut list: Vec<i32> = Vec.with_capacity(self.at.len())
+        let mut more: Vec<i32> = Vec.with_capacity(n)
+        for i in 0usize..self.at.len() { list.push(-1) }
+        for i in 0usize..n { let p = self.of[i].to_usize()
+            more.push(list[p])
+            list[p] = i.to_i32() }
+        for p in 0usize..self.at.len() { let mut sum = vec3(0.0)
+            let mut a = list[p]
+            while a >= 0 { let i = a.to_usize()
+                let old = s.way(self.from + a)
+                let mut m = vec3(0.0)
+                let mut b = list[p]
+                while b >= 0 { if dot3(old, s.way(self.from + b)) > 0.6 { m = m + way[b.to_usize()] }
+                    b = more[b.to_usize()] }
+                sum = sum + m
+                a = more[i] }
+            self.way[p] = dir3(sum) }
+        let mut new: Vec<u32> = Vec.with_capacity(n)
+        for p in 0usize..n { let old = s.way(self.from + p.to_i32())
+            let mut m = vec3(0.0)
+            let mut b = list[self.of[p].to_usize()]
+            while b >= 0 { if dot3(old, s.way(self.from + b)) > 0.6 { m = m + way[b.to_usize()] }
+                b = more[b.to_usize()] }
+            new.push(if dot3(m, m) < 0.0001 { pack_normal(old) } else { pack_normal(m) }) }
+        for i in 0usize..n { s.corners[(self.from.to_usize() + i) * WORDS + 3usize] = new[i] }
+    }
+    /// Darkens hollows and lightens ridges a little: `deep` metres of hollow take away all light there is.
+    pub fn shade(self, mut s: Shape, times: i32, deep: f32) {
+        let mut h: Vec<f32> = Vec.with_capacity(self.at.len())
+        self.hollow(times, mut h)
+        for i in 0usize..self.of.len() { let k = (self.from.to_usize() + i) * WORDS + 4usize
+            let w = s.corners[k]
+            let a = (w >> 24u32).to_f32() / 255.0
+            let x = h[self.of[i].to_usize()] / deep
+            s.corners[k] = (w & 0xffffffu32) | (byte(clamp(a * (1.0 - clamp(x, -0.12, 0.85)), 0.08, 1.0)) << 24u32) }
+    }
+}
+
+// ---------------------------------------------------------------- bones
+const SHOULDER: vec3 = vec3(0.190, 1.440, -0.020)
+/// How far down the arm a point is, from the shoulder's joint, in metres. Elbow 0.29, wrist 0.551.
+pub fn down_arm(p: vec3) -> f32 { (abs(p.x) - SHOULDER.x) * 0.6304 + (p.y - SHOULDER.y) * -0.7763 }
+/// Shares of all bones at a place: how much it belongs to the arm and the leg of each side is known already, and how far it is into the fingers.
+fn hang(p: vec3, arms: vec2, legs: vec2, mut w: [f32; 24]) {
+    for b in 0usize..24usize { w[b] = 0.0 }
+    let a = sat(arms.x + arms.y)
+    let l = sat(legs.x + legs.y) * (1.0 - a)
+    let trunk = 1.0 - a - l
+    // the trunk, from the hips up
+    let waist = ramp(1.02, 1.18, p.y)
+    let chest = ramp(1.18, 1.35, p.y)
+    let neck = ramp(1.465, 1.535, p.y)
+    let head = ramp(1.565, 1.635, p.y)
+    w[0] = trunk * (1.0 - waist)
+    w[1] = trunk * waist * (1.0 - chest)
+    w[3] = trunk * neck * (1.0 - head)
+    w[4] = trunk * head
+    let c = trunk * chest * (1.0 - neck)
+    let clav = 0.85 * ramp(0.05, 0.15, abs(p.x)) * ramp(1.30, 1.44, p.y)
+    w[2] = c * (1.0 - clav)
+    w[if p.x >= 0.0 { 6usize } else { 7usize }] += c * clav
+    let d = down_arm(p)
+    let fore = ramp(0.238, 0.342, d)
+    let hand = ramp(0.528, 0.572, d)
+    let up = ramp(1.04, 0.90, p.y)
+    let shin = ramp(0.575, 0.445, p.y)
+    let foot = ramp(0.125, 0.055, p.y)
+    let toes = ramp(0.095, 0.145, p.z)
+    for s in 0usize..2usize { let m = if s == 0usize { arms.x } else { arms.y }
+        w[8usize + s] += m * (1.0 - fore)
+        w[10usize + s] += m * fore * (1.0 - hand)
+        w[12usize + s] += m * hand
+        let g = (if s == 0usize { legs.x } else { legs.y }) * (1.0 - a)
+        w[16usize + s] += g * (1.0 - shin)
+        w[18usize + s] += g * shin * (1.0 - foot)
+        w[20usize + s] += g * shin * foot * (1.0 - toes)
+        w[22usize + s] += g * shin * foot * toes }
+}
+/// The place both bones turn about.
+fn joint(a: i32, b: i32) -> vec3 { if h_parent(a) == b { h_rest(a) } else if h_parent(b) == a { h_rest(b) } else { (h_rest(a) + h_rest(b)) * 0.5 } }
+pub const PIVOT: f32 = 0.25
+/// Writes the four strongest bones into a corner, and into its `comb` the way to the point about which it turns when they disagree (PIVOT metres
+/// for 1). The vertex shader turns it about that point, so elbows and knees keep their thickness.
+pub fn write_bones(mut s: Shape, corner: i32, p: vec3, w: [f32; 24], pivot: bool) {
+    let mut id = [0i32; 4]
+    let mut sh = [0.0f32; 4]
+    for k in 0usize..4usize { let mut best = -1
+        for b in 0..24 { let v = w[b.to_usize()]
+            if v > 0.004 && (best < 0 || v > w[best.to_usize()]) { let mut used = false
+                for q in 0usize..k { if id[q] == b { used = true } }
+                if !used { best = b } } }
+        if best < 0 { break }
+        id[k] = best
+        sh[k] = w[best.to_usize()] }
+    let k = corner.to_usize() * WORDS
+    let sum = max(sh[0] + sh[1] + sh[2] + sh[3], 0.0001)
+    for i in 0usize..4usize { sh[i] = sh[i] / sum }
+    s.corners[k + 6usize] = id[0].to_u32() | (id[1].to_u32() << 8u32) | (id[2].to_u32() << 16u32) | (id[3].to_u32() << 24u32)
+    s.corners[k + 7usize] = pack_shares(vec4(sh[0], sh[1], sh[2], sh[3]))
+    if !pivot { return }
+    let mut c = vec3(0.0)
+    let mut much = 0.0
+    for i in 0usize..4usize { for j in i + 1usize..4usize { let m = sh[i] * sh[j]
+            if m <= 0.0 { continue }
+            c = c + joint(id[i], id[j]) * m
+            much += m } }
+    let mut off = if much < 0.0001 { vec3(0.0) } else { (c * (1.0 / much) - p) * (1.0 / PIVOT) }
+    let l = sqrt(dot3(off, off))
+    if l > 1.0 { off = off * (1.0 / l) }
+    s.corners[k + 8usize] = pack_comb(off, 0.0)
+}
+/// Hangs a body on its bones. What the clay says is only asked for which side of the armpit a place is on; the rest follows from where it is.
+pub fn hang_body(w: Web, mut s: Shape) {
+    let n = w.at.len()
+    let mut a0: Vec<f32> = Vec.with_capacity(n)
+    let mut a1: Vec<f32> = Vec.with_capacity(n)
+    let mut l0: Vec<f32> = Vec.with_capacity(n)
+    let mut l1: Vec<f32> = Vec.with_capacity(n)
+    for i in 0usize..n { let b = w.bone[i]
+        let p = w.at[i]
+        let arm = b >= H_ARM && b < H_THIGH
+        a0.push(flag(arm && p.x >= 0.0))
+        a1.push(flag(arm && p.x < 0.0))
+        // the crease of the hip runs up and out
+        let leg = !arm && p.y < 0.878 + 0.48 * abs(p.x)
+        l0.push(flag(leg && p.x >= 0.0))
+        l1.push(flag(leg && p.x < 0.0)) }
+    w.spread(mut a0, 70)
+    w.spread(mut a1, 70)
+    w.spread(mut l0, 110)
+    w.spread(mut l1, 110)
+    let mut all = [0.0f32; 24]
+    for i in 0usize..w.of.len() { let k = w.of[i].to_usize()
+        hang(w.at[k], vec2(a0[k], a1[k]), vec2(l0[k], l1[k]), mut all)
+        write_bones(mut s, w.from + i.to_i32(), w.at[k], all, true) }
+}
+
+// ---------------------------------------------------------------- fewer triangles
+/// Takes out what changes nothing by more than `loose` metres, of everything since `from`.
+pub fn thin_out(mut s: Shape, from: Mark, loose: f32, looks: f32) {
+    let mut left: Vec<u32> = Vec.new()
+    coarser(s, from.index.to_usize(), s.indices.len(), vec3(loose, looks, 0.0), mut left)
+    s.indices.truncate(from.index.to_usize())
+    for i in 0usize..left.len() { s.indices.push(left[i]) }
+}

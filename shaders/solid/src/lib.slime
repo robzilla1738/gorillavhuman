@@ -44,11 +44,6 @@ pub fn flesh(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
 }
 
 // ---------------------------------------------------------------- shadow maps
-/// Where a point lies on tile `k` of the sheet of shadow maps, as clip space of that tile.
-fn on_tile(f: Frame, k: i32, p: vec3) -> vec4 { let c = f.shade[k] * vec4(p, 1.0)
-    let x = if k == 0 || k == 2 { 0.0 } else { 0.5 }
-    let y = if k < 2 { 0.0 } else { 0.5 }
-    vec4((c.x - x) * 4.0 - 1.0, (c.y - y) * 4.0 - 1.0, c.z * 2.0 - 1.0, 1.0) }
 @gpu(vertex)
 pub fn shadow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 2) bones: texture2d<f32>) -> @builtin(position) vec4 {
     on_tile(f, (k.a.x + 0.5).trunc_i32(), stand_here(v.p, v.j, v.w, v.a, v.b, v.c, bones)) }

@@ -201,7 +201,7 @@ impl Clay {
             if faces[i] < 0 || faces[i] == faces[i + 1usize] { continue }
             let p = [at[faces[i].to_usize()], at[faces[i + 1usize].to_usize()], at[faces[i + 2usize].to_usize()]]
             let m = (p[0] + p[1] + p[2]) * 0.33333334
-            let flat = dir3(cross3(p[1] - p[0], p[2] - p[0]))
+            let flat = dir3(cross3(p[1] - p[0], p[2] - p[0]) * 1000000.0)
             let bm = g.block(m)
             let whole = bm < 0 || g.list[bm.to_usize()] < 0
             let l = if whole { self.spot(m, self.all, 0usize, self.all.len()).look } else { self.spot(m, g.near, g.list[bm.to_usize()].to_usize(), g.end[bm.to_usize()].to_usize()).look }

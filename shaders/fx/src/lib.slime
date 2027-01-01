@@ -194,14 +194,15 @@ pub fn puff(v: Puff, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let g = grit.sample(soft, vec2(v.uv.x, v.uv.y) * (0.20 + 0.45 * v.own.w) + vec2(v.own.z * 0.07, 0.0 - v.own.y * 0.05))
     // it thins out from its rims and along its own curls
     let curl = mix(g.x * 0.6 + g.y * 0.4, g.w, 0.25 + 0.6 * v.own.w)
-    let hold = a.w - v.own.y * 0.95 - (curl - 0.5) * (0.25 + 1.3 * v.own.y + 0.8 * v.own.w)
+    let hold = a.w - v.own.y * 0.95 - (curl - 0.5) * (0.45 + 1.3 * v.own.y + 0.8 * v.own.w)
     let room = room_behind(f, depth, v.clip.xy, v.at.w - (b.w - 0.5) * v.own.z * 0.9)
     let alpha = a.w * ramp(0.0, 0.66 - 0.40 * v.own.w, hold) * v.own.x * sat(room / (v.own.z * 0.24 + 0.03))
     if alpha < 0.003 { discard() }
     let side = from_side(a, b, v.way)
     // shadows fall through it: chance says how deep in it this pixel looks
-    let deep = (grain(v.clip.xy, f.jitter.z) - 0.70) * 0.9
-    let sun = 0.5 * (sun_at(vec4(v.spot.xyz + v.along * deep, v.spot.w), shade, tap) + sun_at(vec4(v.spot.xyz + v.along * (deep + 0.45), v.spot.w), shade, tap))
+    let deep = grain(v.clip.xy, f.jitter.z) * 0.3 - 0.35
+    let mut sun = 0.0
+    for i in 0..3 { sun = sun + sun_at(vec4(v.spot.xyz + v.along * (deep + i.to_f32() * 0.3), v.spot.w), shade, tap) * 0.3333 }
     let light = v.sun * (sun * side * sqrt(side) * (1.0 + 0.5 * (curl - 0.5))) + v.sky * (0.16 + 0.84 * a.y)
     vec4(light * v.haze.w + v.haze.xyz, alpha) }
 
@@ -273,7 +274,7 @@ pub fn lay_spray(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(
         sun = f.sun_ink.xyz * (0.05 + 1.6 * ahead)
         other = all * 0.5 }
     if c.x > 1.5 && c.x < 2.5 { sun = vec3(0.0)
-        other = mix3(vec3(60.0, 26.0, 8.0), vec3(22.0, 3.2, 0.3), t / life) * fade }
+        other = mix3(vec3(420.0, 200.0, 70.0), vec3(150.0, 26.0, 2.5), sat(t / life * 1.3)) * fade }
     speck(f, i % 6u32, p, v * 0.016, c.y * (0.35 + 0.9 * r.z * e.y), sun, other, d.w * fade) }
 @gpu(fragment)
 pub fn specks(v: Speck, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 10) depth: texture2d<f32>) -> @location(0) vec4 {

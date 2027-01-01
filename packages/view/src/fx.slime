@@ -139,7 +139,7 @@ fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
         crumble(mut g.bits, p, 3, 0.4, 0.012, 0.055, ahead * -2.0, 3.0, mut g.chance) }
     let h = A_HEAD.to_usize()
     let face = qrot(s.ape_turn[h], vec3(0.0, -0.05, 1.0))
-    let mouth = s.ape_at[h] + qrot(s.ape_turn[h], vec3(0.0, -0.03, 0.36))
+    let mouth = s.ape_at[h] + qrot(s.ape_turn[h], vec3(0.0, -0.03, 0.36) * A_SIZE)
     g.roar_t = max(g.roar_t - dt, 0.0)
     g.breath_t -= dt
     if g.roar_t > 0.0 && s.ape.mouth > 0.25 { if g.breath_t <= 0.0 { g.breath_t = 0.045
@@ -164,7 +164,7 @@ fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
         c.rise = 0.8
         g.soft.add_puff(c)
         // steam off his back
-        let b = s.ape_at[A_WAIST.to_usize()] + vec3(g.chance.span(-0.35, 0.35), 0.42, g.chance.span(-0.35, 0.35))
+        let b = s.ape_at[A_WAIST.to_usize()] + vec3(g.chance.span(-0.35, 0.35), 0.42, g.chance.span(-0.35, 0.35)) * A_SIZE
         let mut e = puff(b, vec3(0.0, 0.8, 0.0), 0.12, 0.45, 1.1, 0.13 * hot, shade3(vec3(0.86, 0.84, 0.82)), mut g.chance)
         e.rise = 0.9
         e.pass = 1.6

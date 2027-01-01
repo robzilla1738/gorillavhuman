@@ -10,7 +10,7 @@ use crate.bank.*
 @no_alloc
 pub fn hit(mut b: Bank, at: vec3, power: f32, loud: f32) {
     let p = 0.35 + 0.65 * power
-    b.brush(at, 8.0, 0.55, 1.6 * p * loud)
+    b.brush(at, 8.0, 0.45, 1.8 * p * loud)
     b.pitch = b.d.span(0.86, 1.18) * (1.14 - 0.2 * power)
     let crisp = b.d.span(0.6, 1.2)
     b.air(0.0, 0.0006, 0.003, 0.065, 3000.0, 1700.0, 0.6, MID, 0.85 * crisp)
@@ -25,7 +25,7 @@ pub fn hit(mut b: Bank, at: vec3, power: f32, loud: f32) {
 /// A man's fist meets the gorilla: fur and a wall of muscle.
 @no_alloc
 pub fn punch(mut b: Bank, at: vec3, power: f32) {
-    b.brush(at, 5.0, 0.3, 0.18 + 0.25 * power)
+    b.brush(at, 5.0, 0.3, 0.14 + 0.18 * power)
     b.pitch = b.d.span(0.85, 1.25)
     b.boom(0.0, 135.0, 74.0, 0.018, 0.12, 0.3, 0.6)
     b.air(0.0, 0.0012, 0.006, 0.07, 620.0, 260.0, 0.8, LOW, 0.5)
@@ -33,7 +33,7 @@ pub fn punch(mut b: Bank, at: vec3, power: f32) {
 /// A body comes down on the forest floor and rolls out in the leaves.
 @no_alloc
 pub fn thud(mut b: Bank, at: vec3, power: f32, loud: f32) {
-    b.brush(at, 6.0, 0.4, (0.14 + 0.52 * power) * loud)
+    b.brush(at, 6.0, 0.4, (0.10 + 0.40 * power) * loud)
     b.pitch = b.d.span(0.85, 1.2)
     b.boom(0.0, 118.0, 52.0, 0.03, 0.17, 0.35, 0.62)
     b.air(0.0, 0.002, 0.015, 0.15, 300.0, 95.0, 0.7, LOW, 0.7)
@@ -43,7 +43,7 @@ pub fn thud(mut b: Bank, at: vec3, power: f32, loud: f32) {
 /// Two bodies meet in the air or on the run.
 @no_alloc
 pub fn crash(mut b: Bank, at: vec3, power: f32, loud: f32) {
-    b.brush(at, 6.0, 0.4, (0.06 + 0.36 * power) * loud)
+    b.brush(at, 6.0, 0.4, (0.04 + 0.26 * power) * loud)
     b.pitch = b.d.span(0.9, 1.25)
     b.boom(0.0, 150.0, 68.0, 0.02, 0.10, 0.4, 0.38)
     b.air(0.0, 0.001, 0.008, 0.09, 800.0, 350.0, 0.8, MID, 0.5)
@@ -68,7 +68,7 @@ pub fn swing(mut b: Bank, at: vec3, power: f32) {
 /// Both fists, or all of him, into the ground.
 @no_alloc
 pub fn slam(mut b: Bank, at: vec3, power: f32) {
-    b.brush(at, 16.0, 0.9, 0.75 + 0.8 * power)
+    b.brush(at, 16.0, 0.9, 0.85 + 0.9 * power)
     b.pitch = b.d.span(0.93, 1.07)
     b.boom(0.0, 155.0, 44.0, 0.03, 0.42, 0.8, 0.85)
     b.boom(0.0, 74.0, 25.0, 0.17, 1.5, 0.5, 1.15)
@@ -98,7 +98,7 @@ pub fn beat(mut b: Bank, at: vec3, power: f32, hand: i32) {
 /// Cloth and arms: somebody is caught, or catches hold.
 @no_alloc
 pub fn clutch(mut b: Bank, at: vec3, power: f32) {
-    b.brush(at, 5.0, 0.2, 0.25 + 0.4 * power)
+    b.brush(at, 5.0, 0.2, 0.18 + 0.28 * power)
     b.pitch = b.d.span(0.9, 1.15)
     b.air(0.0, 0.004, 0.02, 0.09, 2700.0, 1700.0, 0.7, MID, 0.30)
     b.air(0.0, 0.002, 0.01, 0.08, 480.0, 230.0, 0.8, LOW, 0.5)

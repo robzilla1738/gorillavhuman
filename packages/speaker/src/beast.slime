@@ -104,7 +104,7 @@ impl Beast {
         let ratio = 2.85 + 0.25 * wander
         let purr = (24.0 + 5.0 * wander) * PERIOD
         let drive = 0.7 + 1.9 * loud * self.power
-        let gain = 0.62 * (0.35 + 0.65 * self.power)
+        let gain = 0.80 * (0.35 + 0.65 * self.power)
         let from = self.loud
         let to = loud
         for i in 0usize..TICK {

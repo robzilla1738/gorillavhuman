@@ -96,10 +96,10 @@ const CUTS: [[i32; 8]; 14] = [
     [C_CAP, C_SLICK, C_BUZZ, C_CROP, C_BALD, C_CAP, C_PART, C_CROP], [C_CROP, C_SHAG, C_PART, C_SLICK, C_BUZZ, C_CAP, C_CROP, C_BEANIE], [C_TAIL, C_LONG, C_WAVES, C_BOB, C_BUN, C_PIXIE, C_TAIL, C_CAP],
     [C_BOB, C_LONG, C_TAIL, C_BUN, C_LONG, C_PIXIE, C_BOB, C_TAIL], [C_AFRO, C_CURLS, C_BUN, C_AFRO, C_CURLS, C_TAIL, C_BEANIE, C_BUZZ], [C_BUN, C_BOB, C_PIXIE, C_WAVES, C_BUN, C_PIXIE, C_BOB, C_TAIL],
     [C_WAVES, C_LONG, C_TAIL, C_CURLS, C_WAVES, C_BUN, C_BOB, C_LONG], [C_PIXIE, C_BOB, C_WAVES, C_TAIL, C_BUN, C_LONG, C_CURLS, C_BEANIE]]
-const SKINS: [u32; 8] = [0xd2ad99u32, 0xc9a084u32, 0xba8c6cu32, 0xa27553u32, 0x865b3fu32, 0x68452fu32, 0x4d3222u32, 0x38241bu32]
+const SKINS: [u32; 8] = [0xb9957fu32, 0xb18b6fu32, 0xa67c5du32, 0x946b4au32, 0x7d5439u32, 0x63422du32, 0x4b3121u32, 0x37241bu32]
 const DARK_HAIR: [u32; 3] = [0x14100eu32, 0x1d1511u32, 0x2b1e16u32]
 const LIGHT_HAIR: [u32; 9] = [0x2b1e16u32, 0x3b281bu32, 0x3b281bu32, 0x54391fu32, 0x6a4a2eu32, 0x8b6a42u32, 0xb0905cu32, 0x63381fu32, 0x1d1511u32]
-const GREY_HAIR: [u32; 3] = [0x75706au32, 0x9a948bu32, 0xc2bdb3u32]
+const GREY_HAIR: [u32; 3] = [0x5c5853u32, 0x7a756eu32, 0x9f998fu32]
 const TOPS: [u32; 22] = [0xdedbd3u32, 0xdedbd3u32, 0xc9c6beu32, 0x23252au32, 0x23252au32, 0x35383du32, 0x6f7378u32, 0x8d9094u32, 0x2b3648u32, 0x33435au32, 0x4d637cu32, 0x8397abu32, 0x5f3038u32, 0x7f4340u32, 0x3f4d40u32, 0x5e6148u32, 0xa08a54u32, 0x8a5a41u32, 0xb3a58au32, 0xa58384u32, 0x3f5a5cu32, 0x5a5468u32]
 const PLAIDS: [u32; 6] = [0x7d3a35u32, 0x3f5348u32, 0x42526bu32, 0x8f7445u32, 0x76777au32, 0x6b4432u32]
 const SHIRTS: [u32; 6] = [0xe4e4e2u32, 0xe4e4e2u32, 0xd5dae1u32, 0xb4c2d3u32, 0xc9cfd6u32, 0xd9c9c4u32]
@@ -137,7 +137,7 @@ fn dressed(k: i32, t: i32) -> Dress { let mut d = dice(k.to_u32() * 7919u32 + 11
     let hair = if grey { one_of(mut d, GREY_HAIR) } else if tone > 3 || head == 7 || head == 9 { one_of(mut d, DARK_HAIR) } else if tone == 3 || head == 5 || head == 12 { one_of(mut d, LIGHT_HAIR[0usize..4usize]) } else { one_of(mut d, LIGHT_HAIR) }
     // the hairline: its kind, and how thickly the skin is covered under the hair
     let line = match cut { 15 => if d.luck(0.3) { 2.62 } else { 1.66 }, 16 => 3.70, 17 => 2.16, 7 | 8 => 1.60, _ => if head == 1 || head == 2 { 2.90 } else { 1.92 } }
-    let beard = if woman { 0.0 } else if d.luck(match head { 5 => 0.75, 2 => 0.50, 3 | 1 => 0.45, 7 => 0.10, 4 => 0.15, _ => 0.30 }) { d.span(0.60, 1.0) } else { d.span(0.06, 0.40) }
+    let beard = if woman { 0.0 } else if d.luck(match head { 5 => 0.75, 2 => 0.50, 3 | 1 => 0.45, 7 => 0.10, 4 => 0.15, _ => 0.30 }) { d.span(0.60, 1.0) } else { d.span(0.12, 0.48) }
     let p = d.unit()
     let pattern = match body { 2 => 3.0, 3 => if p < 0.45 { 3.0 } else if p < 0.8 { 4.0 } else { 0.0 }, 4 => if p < 0.2 { 2.0 } else { 0.0 }, 1 => if p < 0.35 { 5.0 } else if p < 0.7 { 1.0 } else { 0.0 }, 5 | 9 => 0.0, 11 => if p < 0.55 { 6.0 } else { 0.0 }, 12 => if p < 0.35 { 7.3 } else if p < 0.47 { 2.0 } else if p < 0.75 { 7.8 } else { 0.0 },
         13 => if p < 0.55 { 4.0 } else if p < 0.7 { 2.0 } else { 0.0 }, 14 => if p < 0.25 { 4.0 } else if p < 0.5 { 6.0 } else { 0.0 }, 15 => if p < 0.35 { 2.0 } else if p < 0.6 { 1.0 } else { 0.0 }, 8 | 10 => if p < 0.13 { 2.0 } else if p < 0.5 { 1.0 } else { 0.0 }, _ => if p < 0.11 { 2.0 } else if p < 0.34 { 1.0 } else if p < 0.56 { 5.0 } else if p < 0.74 { 7.0 } else { 0.0 } }
@@ -223,7 +223,7 @@ fn mesh_of(o: Dress, part: i32, level: i32, main_: bool) -> i32 {
     let k = match part { 0 => if level < 2 || main_ { o.body } else { SHADE_BODIES[o.body.to_usize()] },
         1 => if level < 2 { o.head } else if main_ { FAR_HEADS[o.head.to_usize()] } else { SHADE_HEADS[o.head.to_usize()] },
         3 => if o.beard < 0.6 || level > 1 || !main_ || o.head == 2 || o.head == 6 { return -1 } else { BEARD },
-        _ => if o.cut > C_PIXIE { return -1 } else if level < 2 { o.cut } else if main_ { FAR_HAIRS[o.cut.to_usize()] } else { SHADE_HAIRS[o.cut.to_usize()] } }
+        _ => if o.cut > C_PIXIE { return -1 } else if !main_ { SHADE_HAIRS[o.cut.to_usize()] } else if level < 2 { o.cut } else { FAR_HAIRS[o.cut.to_usize()] } }
     k * 3 + level }
 fn mesh_at(d: Device, part: i32, m: i32) -> i32 { match part { 0 => level(d, MESH_BODY + m / 3 * 3, m % 3), 1 => level(d, MESH_HEAD + m / 3 * 3, m % 3), _ => level(d, MESH_HAIR + m / 3 * 3, m % 3) } }
 

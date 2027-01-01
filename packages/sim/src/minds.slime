@@ -1,0 +1,337 @@
+//! A hundred heads. One hidden hand gives the crowd its rhythm: it lets pressure build, sends groups in from several sides, lets go, and begins
+//! again a little harder. Everything else each of them decides for himself, from his nerve, his fear and what he is good at.
+use kit.*
+use bones.*
+use stage.*
+use move.*
+use crate.state.*
+use crate.touch.*
+use crate.doll.*
+use crate.rules.*
+use crate.king.*
+use crate.cling.*
+
+const P_BUILD: i32 = 0
+const P_STORM: i32 = 1
+const P_LULL: i32 = 2
+const ELBOW: f32 = 0.62            // how near two of them stand
+
+pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_mul(31u32) + 5u32)
+    for i in 0usize..SEATS { g.seat[i] = -1 }
+    for i in 0usize..TIES { g.tie[i].live = false }
+    for k in 0usize..MEN { let r = d.unit()
+        let role = if k % 12usize == 3usize { R_LEADER } else if r < 0.24 { R_BRAWLER } else if r < 0.44 { R_TACKLER } else if r < 0.68 { R_JUMPER } else if r < 0.92 { R_MOB } else { R_COWARD }
+        let bulk = d.span(0.86, 1.18)
+        s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: d.span(0.93, 1.06), seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
+        // they begin as a loose ring that closes from all sides
+        let a = k.to_f32() * 2.399963 + d.span(-0.15, 0.15)
+        let far_ = 9.0 + sqrt(k.to_f32()) * 1.35 + d.span(-0.7, 0.7)
+        let spot = from_heading(a) * far_
+        g.man[k] = Soul { form: F_LED, pos: spot, vel: vec2(0.0), shove: vec2(0.0), yaw: a + PI, role: role, nerve: (match role { R_LEADER => 1.15, R_BRAWLER => 0.95, R_COWARD => 0.45, _ => 0.75 }) + d.span(-0.15, 0.15), force: bulk * d.span(0.85, 1.15), pace: d.span(5.2, 6.7), bulk: bulk, size: s.man[k].size,
+            plan: A_WATCH, plan_t: 0.0, wait: d.span(0.0, 3.0), slot: a, ring: far_, goal: spot, variant: d.below(4), done: false, shout_t: d.span(2.0, 9.0), wave: 0, seat: -1, grip: 0.0,
+            tone: 0.3, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: if d.luck(0.5) { 1.0 } else { -1.0 }, lo: vec3(0.0), hi: vec3(0.0), away: far_, fear: 0.0, gone: false, last_hit: 0.0, state_t: 0.0, side: 0.0, push: vec2(0.0) }
+        g.walk[k] = no_man_walk()
+        embody(mut g, s, k) } }
+
+fn fit(g: Sim, s: Stage, k: usize) -> bool { !g.man[k].gone && g.man[k].form == F_LED && s.man[k].doing != S_RISE && g.man[k].seat < 0 }
+
+// ---------------------------------------------------------------- the rhythm
+pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
+    if g.rule.over != 0 { return }
+    g.rule.phase_t -= dt
+    g.rule.wave_t -= dt
+    g.rule.shouted -= dt
+    let left = g.rule.standing
+    let gone = 1.0 - left.to_f32() * 0.01
+    if left <= 10 && !g.rule.last_rush { g.rule.last_rush = true
+        // nobody waits any more
+        g.rule.wave += 1
+        let wave = g.rule.wave
+        for k in 0usize..MEN { if fit(g, s, k) { call(mut g, k, wave)
+                cry(mut g, mut s, k, 0.0, 1.0) } } }
+    if g.rule.phase_t <= 0.0 { g.rule.phase = (g.rule.phase + 1) % 3
+        g.rule.phase_t = match g.rule.phase { P_BUILD => g.dice.span(8.0, 12.0) - gone * 3.0, P_STORM => g.dice.span(7.0, 10.0) + gone * 5.0, _ => g.dice.span(3.5, 5.5) - gone * 1.5 } }
+    let mut busy = 0
+    let mut near_ = 0
+    for k in 0usize..MEN { if g.man[k].gone { continue }
+        if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE || g.man[k].plan == A_SPRING || s.man[k].doing == S_CLING { busy += 1 }
+        if g.man[k].form == F_LED && g.man[k].away < 7.5 { near_ += 1 } }
+    g.log.near_sum += near_.to_f32()
+    g.log.rushing_sum += busy.to_f32()
+    g.log.clung_sum += g.king.clinging.to_f32()
+    g.log.beats += 1
+    if near_ + g.king.clinging < 3 { g.log.quiet += dt
+        g.log.longest_quiet = max(g.log.longest_quiet, g.log.quiet) } else { g.log.quiet = 0.0 }
+    // how many may be at it at once
+    let room = match g.rule.phase { P_BUILD => 6.0 + gone * 6.0, P_STORM => 15.0 + gone * 10.0, _ => 3.0 + gone * 3.0 }
+    g.rule.heat = g.rule.heat + (room / 22.0 - g.rule.heat) * chase(0.8, dt)
+    if g.rule.wave_t <= 0.0 && busy < room.trunc_i32() {
+        g.rule.wave_t = match g.rule.phase { P_BUILD => g.dice.span(3.2, 5.0), P_STORM => g.dice.span(1.3, 2.4), _ => g.dice.span(4.0, 6.0) }
+        let many = min(room.trunc_i32() - busy, 3 + g.dice.below(6))
+        send(mut g, mut s, many) } }
+/// A group goes in from one side, rather from behind than from the front.
+fn send(mut g: Sim, mut s: Stage, many: i32) {
+    g.rule.wave += 1
+    let wave = g.rule.wave
+    let back = g.king.yaw + PI + g.dice.span(-1.9, 1.9)
+    let from = g.king.pos + from_heading(back) * 6.0
+    let mut sent = 0
+    for _ in 0..many { let mut best = -1
+        let mut worth = 15.0
+        for k in 0usize..MEN { if !fit(g, s, k) || g.man[k].plan > A_TAUNT || g.man[k].fear > g.man[k].nerve * 0.85 || g.man[k].wait > 2.5 { continue }
+            let v = dist(g.man[k].pos, from) - g.man[k].nerve * 2.5
+            if v < worth { worth = v
+                best = k.to_i32() } }
+        if best < 0 { break }
+        let k = best.to_usize()
+        call(mut g, k, wave)
+        if sent == 0 || g.man[k].role == R_LEADER || g.dice.luck(0.3) { cry(mut g, mut s, k, 0.0, 0.9) }
+        sent += 1 }
+    if sent > 0 { g.log.rushes += 1 } }
+fn call(mut g: Sim, k: usize, wave: i32) { g.man[k].plan = A_RUSH
+    g.man[k].plan_t = 0.0 - g.dice.span(0.0, 0.45)
+    g.man[k].wave = wave
+    g.man[k].done = false
+    g.man[k].side = g.dice.span(-0.9, 0.9) }
+fn cry(mut g: Sim, mut s: Stage, k: usize, fear: f32, loud: f32) { g.man[k].shout_t = g.dice.span(3.0, 9.0)
+    let at = g.body[k * PARTS + Q_HEAD].x
+    s.tell(E_SHOUT, at, vec3(0.0, loud, 0.0), fear, k.to_i32()) }
+
+// ---------------------------------------------------------------- one head
+fn plan(mut g: Sim, k: usize, what: i32) { g.man[k].plan = what
+    g.man[k].plan_t = 0.0
+    g.man[k].done = false }
+/// What he wants to do and where he wants to be. Gives the speed he would like to have.
+fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
+    let me = g.man[k]
+    g.man[k].plan_t += dt
+    g.man[k].wait -= dt
+    g.man[k].shout_t -= dt
+    let to = g.king.pos - me.pos
+    let l = max(len2(to), 0.01)
+    let n = to * (1.0 / l)
+    let calm = if g.rule.last_rush { 0.5 } else { 0.075 + 0.05 * me.nerve }
+    g.man[k].fear = max(me.fear - dt * calm, 0.0)
+    let left = g.rule.standing
+    if me.fear > me.nerve && me.plan != A_FLEE && !g.rule.last_rush && me.plan != A_STRIKE { plan(mut g, k, A_FLEE)
+        g.man[k].wait = g.dice.span(2.2, 4.6)
+        if g.dice.luck(0.5) { cry(mut g, mut s, k, 1.0, 0.8) } }
+    let ape_fast = len2(g.king.vel)
+    let coming = dot2(g.king.vel, n * -1.0)
+    // a swipe is coming: some are quick enough to jump back
+    if g.king.act == G_SWIPE && g.king.since < 0.12 && g.man[k].struck != 0 - g.king.serial && l < 3.9 && me.plan != A_STRIKE { g.man[k].struck = 0 - g.king.serial
+        if abs(wrap_angle(heading(n * -1.0) - g.king.yaw)) < 1.3 && g.dice.luck(0.42 * me.nerve) { g.man[k].shove = g.man[k].shove - n * 5.2 } }
+    match me.plan {
+        A_FLEE => { if g.man[k].wait < 0.0 && (me.fear < me.nerve * 0.55 || me.plan_t > 7.0) { plan(mut g, k, A_WATCH)
+                g.man[k].wait = g.dice.span(0.5, 2.5) }
+            let side = vec2(n.y, 0.0 - n.x) * (me.way * 0.35)
+            return dir2(n * -1.0 + side) * (if l < 17.0 { me.pace * 1.02 } else { 1.0 }) },
+        A_BACK => { if me.plan_t > 1.1 || l > 6.5 { plan(mut g, k, A_CIRCLE)
+                g.man[k].wait = g.dice.span(1.2, 4.0) }
+            return n * (-3.4) },
+        A_RUSH => { if me.plan_t < 0.0 { return vec2(0.0) }
+            if me.plan_t > 6.0 { plan(mut g, k, A_CIRCLE)
+                return vec2(0.0) }
+            return rush(mut g, mut s, k, to, l, n) },
+        A_STRIKE => { return hit_it(mut g, mut s, k, to, l, n) },
+        A_FEINT => { if me.plan_t > 0.55 { plan(mut g, k, A_BACK) }
+            return n * (if l > 3.0 { 4.6 } else { -2.0 }) },
+        _ => {},
+    }
+    // about the ring: nearer the braver, nearer the fewer are left
+    if coming > 1.5 && l < 5.4 && me.plan != A_RUSH { let side = vec2(n.y, 0.0 - n.x) * (if cross2(g.king.vel, me.pos - g.king.pos) > 0.0 { -1.0 } else { 1.0 })
+        // out of its way, to the side
+        return (side * 0.9 - n * 0.7) * (me.pace * 0.95) }
+    if l < 4.2 { if me.nerve > 0.6 && g.king.since > 0.15 && g.dice.luck(dt * 0.6) { let wave = g.rule.wave
+            call(mut g, k, wave)
+            return n * 3.0 }
+        return n * (if l < 3.2 { -4.8 } else { -3.4 }) }
+    if me.wait < 0.0 { g.man[k].wait = g.dice.span(1.4, 4.5)
+        let r = g.dice.unit()
+        if r < 0.16 && l < 9.0 { plan(mut g, k, A_FEINT)
+            if g.dice.luck(0.5) { cry(mut g, mut s, k, 0.15, 0.6) } } else if r < 0.5 { plan(mut g, k, A_TAUNT)
+            if me.shout_t < 0.0 { cry(mut g, mut s, k, 0.1, 0.55) } } else { plan(mut g, k, A_CIRCLE)
+            g.man[k].way = if g.dice.luck(0.5) { 1.0 } else { -1.0 } } }
+    let mut want = me.ring
+    if me.plan == A_TAUNT { want = min(want, l + 0.5) }
+    let out = vec2(0.0) - n
+    let a = heading(out)
+    // drift around with the others, a little each his own way
+    let step = if me.plan == A_CIRCLE { me.way * 0.30 } else { 0.0 }
+    let goal = g.king.pos + from_heading(a + step) * want
+    let d = goal - me.pos
+    let far_ = len2(d)
+    if far_ < 0.7 { return vec2(0.0) }
+    dir2(d) * min(far_ * 1.1, if far_ > 5.0 { me.pace * 0.9 } else if far_ > 2.2 { 3.4 } else { 1.7 }) }
+
+/// Goes in. What he does when he is there depends on what he is good at.
+fn rush(mut g: Sim, mut s: Stage, k: usize, to: vec2, l: f32, n: vec2) -> vec2 {
+    let me = g.man[k]
+    let storm = g.rule.phase == P_STORM || g.rule.last_rush
+    let grabby = me.role == R_JUMPER || me.role == R_TACKLER || (storm && hash2(k.to_i32(), me.wave, 9u32) < 0.38)
+    let low = me.role == R_TACKLER || (me.role != R_JUMPER && hash2(k.to_i32(), me.wave, 4u32) < 0.5)
+    let busy = g.king.clinging >= (if storm { 20 } else { 9 })
+    if grabby && !busy && g.king.act != G_LEAP && l < (if low { 2.9 } else { 3.5 }) && l > 1.1 { let seat = free_seat(g, k, !low)
+        if seat >= 0 { spring_at(mut g, mut s, k, seat)
+            if g.dice.luck(0.6) { cry(mut g, mut s, k, 0.05, 1.0) }
+            return n * 4.0 } }
+    if l < 2.15 { plan(mut g, k, A_STRIKE)
+        g.man[k].variant = V_HOOK + g.dice.below(4)
+        g.man[k].wait = 1.0 + g.dice.below(3).to_f32()
+        set_doing(mut g, mut s, k, S_ATTACK)
+        return n * 2.0 }
+    // fan out a little, and meet it where it will be
+    let side = vec2(n.y, 0.0 - n.x) * (me.side * sat((l - 2.5) / 5.0))
+    let meet = to + g.king.vel * min(l * 0.07, 0.5)
+    dir2(dir2(meet) + side) * (me.pace * (if l > 7.0 { 1.05 } else { 1.18 })) }
+fn hit_it(mut g: Sim, mut s: Stage, k: usize, to: vec2, l: f32, n: vec2) -> vec2 {
+    let me = g.man[k]
+    let t = man_act(S_ATTACK, me.variant)
+    let now = s.man[k].since
+    if !me.done && now >= t.hit { g.man[k].done = true
+        if l < 2.3 && g.king.up < 0.8 { let at = g.body[k * PARTS + Q_FORE].x
+            let harm = HARM_PUNCH * me.force * (if g.king.rampage > 0.0 { 0.35 } else { 1.0 }) * (if g.king.act == G_ROAR { 1.3 } else { 1.0 })
+            g.log.harm_blows += harm
+            g.log.punches += 1
+            s.tell(E_PUNCH, at, vec3(n.x, 0.1, n.y), 0.35 + 0.3 * me.force, k.to_i32())
+            g.king.jolt = g.king.jolt + vec3(n.x, 0.0, n.y) * (0.35 * me.force)
+            wound(mut g, mut s, harm) } }
+    if now >= t.long { g.man[k].wait -= 1.0
+        if g.man[k].wait <= 0.0 || l > 2.8 { set_doing(mut g, mut s, k, S_STAND)
+            plan(mut g, k, if l > 2.8 { A_RUSH } else { A_BACK })
+            g.man[k].wait = g.dice.span(0.0, 1.0) } else { s.man[k].since = 0.0
+            g.man[k].done = false
+            g.man[k].variant = V_HOOK + g.dice.below(4) } }
+    let along = g.king.vel * 0.85
+    if l > 1.5 { n * 4.2 + along } else if l < 1.15 { n * -1.5 + along } else { along } }
+
+/// Who stands how near: the boldest in front, and always enough of them.
+pub fn place_rings(mut g: Sim, s: Stage) {
+    let left = max(g.rule.standing, 1).to_f32()
+    let mut rank = 0
+    // the order of numbers is as good as any; nerve shifts it
+    for k in 0usize..MEN { if g.man[k].gone { continue }
+        let r = (rank.to_f32() + 0.5) / left
+        rank += 1
+        let i = r * left
+        let base = if i < 16.0 { 5.8 + i * 0.14 } else { 9.0 + sqrt((i - 16.0) * 0.9) * 1.3 }
+        g.man[k].ring = max(base + (0.8 - g.man[k].nerve) * 2.5, 4.8) + hash1(k.to_i32(), 3u32) * 1.2 } }
+
+// ---------------------------------------------------------------- legs
+pub fn walk_all(mut g: Sim, mut s: Stage, dt: f32) {
+    for k in 0usize..MEN { if g.man[k].form != F_LED { continue }
+        s.man[k].since += dt
+        g.man[k].away = dist(g.man[k].pos, g.king.pos)
+        let doing = s.man[k].doing
+        if doing == S_RISE { g.man[k].rise = max(g.man[k].rise - dt / 0.42, 0.0)
+            g.man[k].push = vec2(0.0)
+            g.man[k].vel = vec2(0.0)
+            if s.man[k].since >= man_act(S_RISE, g.man[k].belly).long { g.man[k].rise = 0.0
+                set_doing(mut g, mut s, k, S_STAND)
+                let next = if g.man[k].fear > g.man[k].nerve { A_FLEE } else { A_BACK }
+                plan(mut g, k, next)
+                g.man[k].wait = g.dice.span(0.4, 2.0) }
+            continue }
+        let want = if g.rule.over == 1 { vec2(0.0) } else if g.rule.over == 2 { cheer(mut g, mut s, k, dt) } else { think(mut g, mut s, k, dt) }
+        if g.man[k].form != F_LED { continue }
+        g.man[k].push = want }
+    steer(mut g, s, dt)
+    for k in 0usize..MEN { if g.man[k].form == F_LED { step(mut g, mut s, k, dt) } } }
+/// The men have won.
+fn cheer(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 { if s.man[k].doing == S_ATTACK { set_doing(mut g, mut s, k, S_STAND) }
+    g.man[k].plan = A_TAUNT
+    g.man[k].shout_t -= dt
+    if g.man[k].shout_t < 0.0 { cry(mut g, mut s, k, 0.0, 0.9) }
+    let d = g.king.pos - g.man[k].pos
+    let l = len2(d)
+    if l > 4.5 + hash1(k.to_i32(), 3u32) * 8.0 { d * (2.8 / l) } else { vec2(0.0) } }
+
+/// Everybody makes room for everybody, for what stands about and for who lies there.
+fn steer(mut g: Sim, s: Stage, dt: f32) {
+    for k in 0usize..MEN { if g.man[k].form != F_LED || s.man[k].doing == S_RISE { continue }
+        let p = g.man[k].pos
+        let mut v = g.man[k].push
+        let speed = len2(v)
+        let pushing = g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE
+        let mut aside = vec2(0.0)
+        for o in 0usize..MEN { if o == k { continue }
+            let d = p - g.man[o].pos
+            let l2 = dot2(d, d)
+            if l2 > 1.7 || l2 < 0.00001 { continue }
+            let l = sqrt(l2)
+            let n = d * (1.0 / l)
+            if g.man[o].form == F_LED { let room = if pushing { ELBOW } else { 1.15 }
+                if l < room { aside = aside + n * ((room - l) * (if pushing { 5.0 } else { 3.2 })) }
+                // slip past whoever is in front
+                if speed > 1.0 && l < 1.3 { let front = 0.0 - dot2(n, v) / speed
+                    if front > 0.5 { let t = vec2(n.y, 0.0 - n.x) * (if cross2(v, n) > 0.0 { -1.0 } else { 1.0 })
+                        aside = aside + t * ((1.3 - l) * 2.4) } } } else if s.man[o].doing == S_DOWN || s.man[o].doing == S_OUT { if l < 0.75 { aside = aside + n * ((0.75 - l) * 2.2) } } }
+        for i in 0usize..31usize { let o = g.wall[i]
+            let c = on_wall(o, p)
+            let d = p - c
+            let l = len2(d)
+            let r = o.r + 0.42
+            if l > r + 1.6 || l < 0.001 { continue }
+            let n = d * (1.0 / l)
+            let into = 0.0 - dot2(v, n)
+            if into > 0.0 && l < r + 1.2 { // along the wall instead of into it
+                let t = vec2(n.y, 0.0 - n.x)
+                let sign = if dot2(t, v) + g.man[k].way * 0.2 > 0.0 { 1.0 } else { -1.0 }
+                let share = sat((r + 1.2 - l) / 1.1)
+                v = v + n * (into * share) + t * (sign * into * share * 0.9) }
+            if l < r + 0.25 { aside = aside + n * 1.5 } }
+        for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].form == F_LED { continue }
+            let b = PROP0 + t
+            let d = p - vec2(g.body[b].x.x, g.body[b].x.z)
+            let r = 0.45 + g.body[b].r + flag(abs(g.body[b].a.y) < 0.7) * g.body[b].half * 0.6
+            let l = len2(d)
+            if l < r + 0.5 && l > 0.001 { let n = d * (1.0 / l)
+                let into = 0.0 - dot2(v, n)
+                if into > 0.0 { v = v + n * into + vec2(n.y, 0.0 - n.x) * (into * 0.8) }
+                if l < r { aside = aside + n * ((r - l) * 6.0) } } }
+        let a = len2(aside)
+        if a > 2.6 { aside = aside * (2.6 / a) }
+        g.man[k].push = v + aside } }
+
+fn step(mut g: Sim, mut s: Stage, k: usize, dt: f32) {
+    let rising = s.man[k].doing == S_RISE
+    if !rising { let goal = g.man[k].push
+        let d = goal - g.man[k].vel
+        let l = len2(d)
+        let pull = 17.0 * dt
+        g.man[k].vel = if l > pull { g.man[k].vel + d * (pull / l) } else { goal }
+        g.man[k].shove = g.man[k].shove * (1.0 - chase(5.0, dt))
+        let mut p = g.man[k].pos + (g.man[k].vel + g.man[k].shove) * dt
+        // never through anything, never into one another
+        for o in 0usize..MEN { if o == k || g.man[o].form != F_LED { continue }
+            let e = p - g.man[o].pos
+            let l2 = dot2(e, e)
+            if l2 < 0.2304 && l2 > 0.000001 { let m = sqrt(l2)
+                p = p + e * ((0.48 - m) * 0.5 / m) } }
+        for i in 0usize..31usize { let o = g.wall[i]
+            let c = on_wall(o, p)
+            let e = p - c
+            let m = len2(e)
+            let r = o.r + 0.27
+            if m < r && m > 0.001 { let n = e * (1.0 / m)
+                p = c + n * r
+                let into = dot2(g.man[k].vel, n)
+                if into < 0.0 { g.man[k].vel = g.man[k].vel - n * into } } }
+        let r = len2(p)
+        if r > MEADOW - 1.5 { p = p * ((MEADOW - 1.5) / r) }
+        g.man[k].pos = p }
+    let v = g.man[k].vel
+    let speed = len2(v)
+    let to = g.king.pos - g.man[k].pos
+    if !rising { let doing = s.man[k].doing
+        if doing != S_ATTACK { let next = if g.man[k].plan == A_FLEE && speed > 1.5 { S_FLEE } else if speed > 2.7 || (doing == S_RUN && speed > 2.3) { S_RUN } else if speed > 0.35 || (doing == S_WALK && speed > 0.2) { S_WALK } else { S_STAND }
+            set_doing(mut g, mut s, k, next) }
+        // eyes on the gorilla unless he runs elsewhere
+        let face = if speed > 2.9 && (g.man[k].plan == A_FLEE || g.man[k].plan == A_RUSH || g.man[k].away > 7.0) { heading(v) } else { heading(to) }
+        g.man[k].yaw = turn_to(g.man[k].yaw, face, dt * (if speed > 2.9 { 9.0 } else { 6.0 })) }
+    let y = lie(g, g.man[k].pos.x, g.man[k].pos.y).x
+    let doing = s.man[k].doing
+    let variant = if doing == S_RISE { g.man[k].belly } else if doing == S_ATTACK { g.man[k].variant } else { k.to_i32() }
+    let want = ManWant { doing: doing, since: s.man[k].since, variant: variant, yaw: g.man[k].yaw, vel: vec3(v.x, 0.0, v.y), look: s.ape_at[A_HEAD.to_usize()],
+        at: vec3(g.man[k].pos.x, y, g.man[k].pos.y), size: g.man[k].size, seed: s.man[k].seed, fear: sat(g.man[k].fear), tired: sat(1.0 - s.man[k].health) }
+    lead(mut g, mut s, k, want, dt) }

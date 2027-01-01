@@ -1,6 +1,7 @@
 //! The sky: sunlight scattered by air and haze, worked out by walking along a line of sight. It is painted once into a panorama (shaders/sky),
 //! and packages/view works out the light from all around with the very same functions, on the processor.
 use crate.frame.{sat, sq, unit, mix3, ramp}
+use crate.ground.{valley}
 
 const GROUND: f32 = 6360000.0
 const TOP: f32 = 6420000.0
@@ -58,13 +59,16 @@ pub fn clear_sky(d: vec3, sun: vec3, low: f32) -> vec3 {
     air * vec3(0.0000058, 0.0000135, 0.0000331) * ray + dust * (0.0000040 * mie) + more }
 
 // ---------------------------------------------------------------- the forest round about
-/// How high the tree tops stand over the horizon, seen from the middle of the clearing: the sine of the angle, by heading.
-pub fn rim_top(a: f32) -> f32 { 0.44 + 0.05 * sin(a * 3.0 + 0.6) + 0.035 * sin(a * 7.0 + 2.1) + 0.025 * sin(a * 17.0) + 0.015 * sin(a * 31.0 + 1.0) }
+/// How high the tree tops stand over the horizon, seen from the middle of the clearing: the sine of the angle, along `d`. Low where the valley opens.
+pub fn rim_top(d: vec3) -> f32 { let a = atan2(d.x, d.z)
+    let trees = 0.40 + 0.05 * sin(a * 3.0 + 0.6) + 0.035 * sin(a * 7.0 + 2.1) + 0.025 * sin(a * 17.0) + 0.015 * sin(a * 31.0 + 1.0)
+    let p = vec2(d.x, d.z) * (100.0 / max(sqrt(d.x * d.x + d.z * d.z), 0.0001))
+    trees + (0.03 - trees) * valley(p, 100.0) * 0.85 }
 /// What light comes from along `d` in the middle of the clearing: open sky, the wall of trees, the ground. `sky` is the clear sky there, `ink` the sun's light,
 /// `down` what falls on flat ground from above, divided by pi. Mirrors and the light from all around are made of it.
 pub fn surround(d: vec3, sky: vec3, sun: vec3, ink: vec3, down: vec3) -> vec3 {
     let flat = max(sqrt(d.x * d.x + d.z * d.z), 0.0001)
-    let top = rim_top(atan2(d.x, d.z))
+    let top = rim_top(d)
     let floor_ = (down + ink * (max(sun.y, 0.0) * 0.22)) * vec3(0.085, 0.095, 0.040)
     // leaves that face the sun, leaves it shines through, and shade between the trunks
     let face = max(0.0 - (d.x * sun.x + d.z * sun.z) / flat, 0.0)

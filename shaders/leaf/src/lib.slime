@@ -1,0 +1,374 @@
+//! All that grows and stands: leaves on cards, bark and stone, trees far away as pictures of themselves, mountains.
+//! Leaves are painted once into one sheet (`spray`, packages/view/src/land/leaves.slime says where each lies) and cut out of it by every plant.
+//! Slots: 8 trample map, 16 and 17 materials of the ground, 18 and 19 the sheet of leaves, 20 and 21 pictures of far trees, 22 noise.
+use common.*
+mod shapes
+use shapes.*
+
+@copy
+pub struct Corner {
+    @location(0) pub p: vec3, @location(1) pub n: vec2, @location(2) pub ink: vec4, @location(3) pub mat: vec4,
+    @location(5) pub w: vec4, @location(6) pub comb: vec4,
+    @location(7) pub a: vec4, @location(8) pub b: vec4, @location(9) pub c: vec4, @location(10) pub d: vec4,
+}
+@copy
+pub struct Grown {
+    @builtin(position) pub clip: vec4,
+    @location(0) pub at: vec3, @location(1) pub n: vec3,
+    @location(2) pub ink: vec4,       // tint in linear light, open 1 .. hidden 0
+    @location(3) pub mat: vec4,       // class, grain along x (bark), gloss, thin
+    @location(4) pub uv: vec2,        // in the sheet of leaves
+    @location(5) pub rest: vec3,      // the place for patterns of bark and stone, in metres
+    @location(6) pub side: vec3,      // where it faced at rest
+    @location(7) pub now: vec3, @location(8) pub was: vec3,
+    @location(9) pub own: vec4,       // the instance's `a`: -1, how wet or mossy, a chance, how much of it shows
+    @location(10) pub turn: vec4,     // and its `c`
+}
+const LEAFY: f32 = 31.0
+const SPOT: f32 = 0.99609375         // corners keep their place in the sheet in 256ths
+/// Where wind and feet have moved a corner. `a.w` above 2: something low that can be trodden down. `d.w`: how far wind moves its tips, in metres.
+fn moved(f: Frame, v: Corner, trod: texture2d<f32>, soft: sampler, blown: f32) -> vec3 {
+    let mut at = turned(v.c, v.p) * v.b.w + v.b.xyz
+    if v.comb.w <= 0.004 { return at }
+    let sway = v.comb.w * v.d.w * f.wind.z
+    let push = gust(at.xz, blown, f.wind.xy, v.a.z)
+    let quick = sin(blown * 4.1 + v.a.z * 40.0 + v.p.x * 5.0 + v.p.y * 3.0) * 0.5 + sin(blown * 6.7 + v.p.z * 7.0 + v.p.y * 4.0) * 0.5
+    at = at + vec3(push.x, (0.0 - abs(push.x) - abs(push.y)) * 0.25, push.y) * sway + unfold(v.n) * (quick * 0.10 * sway)
+    if v.a.w > 2.0 { let t = trod.sample_level(soft, at.xz * (0.5 / f.field.y) + vec2(0.5), 0.0)
+        let low = v.b.y
+        at.y = low + (at.y - low) * (1.0 - 0.72 * sat(t.x)) }
+    at }
+@gpu(vertex)
+pub fn grow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 8) trod: texture2d<f32>, @binding(0, 5) soft: sampler) -> Grown {
+    let at = moved(f, v, trod, soft, f.wind.w)
+    let was = moved(f, v, trod, soft, f.wind.w - 0.0233)
+    let side = unfold(v.n)
+    let class = floor(v.mat.x * 255.0 + 0.5)
+    Grown { clip: f.view * vec4(at, 1.0), at: at, n: turned(v.c, side), ink: vec4(lin(v.ink.xyz) * v.d.xyz, v.ink.w), mat: vec4(class, v.mat.y, v.mat.z, v.mat.w), uv: v.w.xy * SPOT, rest: v.p * v.b.w, side: side,
+        now: screen_of(f.still, at), was: screen_of(f.before, was), own: v.a, turn: v.c } }
+
+// ---------------------------------------------------------------- bark, wood and stone
+// Their relief comes from the same pictures as the ground's (shaders/ground), laid on from two or three sides, and moss gathers where rain
+// runs: on top, low down, and away from the sun.
+const MARGIN: f32 = 0.03125
+@copy
+struct Coat { a: vec4, b: vec4 }
+fn coat(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, cell: vec2, uv: vec2, ux: vec2, uy: vec2) -> Coat {
+    let g = vec2(0.5, 0.333333333) * (1.0 - 2.0 * MARGIN)
+    let at = (cell + vec2(MARGIN)) * vec2(0.5, 0.333333333) + fract(uv) * g
+    Coat { a: ta.sample_grad(soft, at, ux * g, uy * g), b: tb.sample_grad(soft, at, ux * g, uy * g) } }
+/// The surface at `p` (metres, in the thing's own space) that faces `side` there and `n` in the world. `mat.x` is its class, `mat.y` above a half:
+/// its grain runs along x and not up. `wet`: how mossy it is.
+fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4, wet: f32, turn: vec4, px: vec3, py: vec3, away: f32,
+    ta: texture2d<f32>, tb: texture2d<f32>, grit: texture2d<f32>, soft: sampler) -> Matter {
+    let stone = mat.x == 32.0
+    let along = mat.y > 0.5
+    let size = if stone { 0.4545 } else { 0.50 }
+    // a grain that runs up in the picture runs along the trunk
+    let q = if along { vec3(p.y, p.x, p.z) } else { p }
+    let qx = if along { vec3(px.y, px.x, px.z) } else { px }
+    let qy = if along { vec3(py.y, py.x, py.z) } else { py }
+    let o = if along { vec3(side.y, side.x, side.z) } else { side }
+    let cell = if stone { vec2(1.0, 2.0) } else { vec2(0.0, 2.0) }
+    let bend = (grit.sample_level(soft, vec2(q.x + q.z, q.y) * 0.11, 0.0).xy - vec2(0.5)) * 0.35
+    let wx = pow(abs(o.x), 3.0)
+    let wz = pow(abs(o.z), 3.0)
+    let wy = if stone { pow(abs(o.y), 3.0) } else { 0.0 }
+    let sum = 1.0 / max(wx + wy + wz, 0.0001)
+    let mut total = 0.0
+    let mut a = vec4(0.0)
+    let mut rough = 0.0
+    let mut open = 0.0
+    let mut slope = vec3(0.0)
+    if wx * sum > 0.04 { let s = coat(ta, tb, soft, cell, vec2(q.z, q.y) * size + bend, vec2(qx.z, qx.y) * size, vec2(qy.z, qy.y) * size)
+        let k = wx * sum
+        total = total + k
+        a = a + s.a * k
+        rough = rough + s.b.z * k
+        open = open + s.b.w * k
+        slope = slope + vec3(0.0, s.b.y - 0.5, s.b.x - 0.5) * k }
+    if wz * sum > 0.04 { let s = coat(ta, tb, soft, cell, vec2(q.x, q.y) * size + bend + vec2(0.31, 0.17), vec2(qx.x, qx.y) * size, vec2(qy.x, qy.y) * size)
+        let k = wz * sum
+        total = total + k
+        a = a + s.a * k
+        rough = rough + s.b.z * k
+        open = open + s.b.w * k
+        slope = slope + vec3(s.b.x - 0.5, s.b.y - 0.5, 0.0) * k }
+    if wy * sum > 0.04 { let s = coat(ta, tb, soft, cell, vec2(q.x, q.z) * size + bend, vec2(qx.x, qx.z) * size, vec2(qy.x, qy.z) * size)
+        let k = wy * sum
+        total = total + k
+        a = a + s.a * k
+        rough = rough + s.b.z * k
+        open = open + s.b.w * k
+        slope = slope + vec3(s.b.x - 0.5, 0.0, s.b.y - 0.5) * k }
+    let share = 1.0 / max(total, 0.05)
+    a = a * share
+    rough = rough * share
+    open = open * share
+    let mut body = a.xyz * ink.xyz * 2.2
+    // ---- moss
+    let broad = grit.sample_level(soft, vec2(at.x + at.z * 0.6, at.y * 0.8 + at.z * 0.3) * 0.13, 0.0)
+    let close_ = grit.sample_level(soft, vec2(at.x + at.z * 0.7, at.y + at.z * 0.2) * 0.61, 0.0)
+    let low = ramp(7.0, 0.0, at.y - ground_height(at.xz))
+    let shady = 0.5 - 0.5 * dot(n, unit(vec3(f.sun.x, 0.0, f.sun.z)))
+    let want = wet * (0.30 + 0.45 * sat(n.y) + 0.25 * shady + 0.38 * low) + (broad.x - 0.5) * 1.1 + (close_.x - 0.5) * 0.5 - (a.w - 0.5) * 0.25
+    let moss = ramp(0.42, 0.62, want)
+    if moss > 0.01 { let uv = (if abs(side.y) > 0.6 { p.xz } else if abs(side.x) > abs(side.z) { p.zy } else { p.xy }) * 0.9
+        let ux = (if abs(side.y) > 0.6 { px.xz } else if abs(side.x) > abs(side.z) { px.zy } else { px.xy }) * 0.9
+        let uy = (if abs(side.y) > 0.6 { py.xz } else if abs(side.x) > abs(side.z) { py.zy } else { py.xy }) * 0.9
+        let s = coat(ta, tb, soft, vec2(1.0, 1.0), uv, ux, uy)
+        body = mix3(body, s.a.xyz * (0.55 + 0.75 * broad.y), moss)
+        rough = mix(rough, 0.92, moss)
+        open = mix(open, 0.35 + 0.65 * s.b.w, moss)
+        slope = slope * (1.0 - moss * 0.6) + vec3(s.b.x - 0.5, s.b.y - 0.5, s.b.x - 0.5) * (moss * 0.5) }
+    // from the thing's own space to the world: only what lies along the surface counts
+    let s = if along { vec3(slope.y, slope.x, slope.z) } else { slope }
+    let flat = turned(turn, s - side * dot(s, side))
+    let g = unit(n)
+    let tilt = unit(g + flat * (2.4 * (1.0 - 0.6 * ramp(15.0, 60.0, away))))
+    let mut r = matter(body, tilt, rough)
+    r.open = ink.w * open
+    r.shine = 0.03
+    r }
+
+// ---------------------------------------------------------------- light on leaves
+/// A few taps of the sun's shadow: leaves are many and lie over each other.
+fn sun_on(f: Frame, p: vec3, spin: f32, shade: depth_texture2d, tap: comparison_sampler) -> f32 {
+    let u = vec3(sin(spin * 6.283), cos(spin * 6.283), sin(spin * 6.283 + 2.1)) * 0.055
+    let q = p + f.sun.xyz * 0.16
+    (sunlit_once(f, q + u, shade, tap) + sunlit_once(f, q - u, shade, tap)) * 0.5 }
+/// Light on one leaf that faces `n` toward the eye: what it throws back, what comes through it from behind in a yellower green, and the gloss of its wax.
+fn on_leaf(f: Frame, ink: vec3, n: vec3, v: vec3, thin: f32, gloss: f32, open: f32, sun: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
+    let l = f.sun.xyz
+    let nl = dot(n, l)
+    let through = ink * vec3(1.75, 1.45, 0.42) + vec3(0.012, 0.014, 0.0)
+    let ahead = pow(sat(0.0 - dot(v, l)), 5.0)
+    let front = sat(nl * 0.9 + 0.1)
+    let behind = sat(0.15 - nl * 0.85) * (0.75 + 1.7 * ahead) * thin
+    let h = unit(l + v)
+    let rough = 0.62 - 0.34 * gloss
+    let a2 = sq(rough * rough)
+    let nh = sat(dot(n, h))
+    let fr = 0.035 + 0.965 * pow(1.0 - sat(dot(v, h)), 5.0)
+    let spec = min(a2 / (3.14159 * sq(nh * nh * (a2 - 1.0) + 1.0)) * 0.25, 8.0) * fr * sat(nl * 3.0) / max(sat(dot(n, v)) * 0.6 + 0.4, 0.1)
+    let direct = (ink * front * 0.3183 + through * (behind * 0.3183) + vec3(spec * gloss)) * f.sun_ink.xyz * sun
+    let nv = sat(dot(n, v))
+    let r = v * -1.0 + n * (2.0 * dot(n, v))
+    let sheen = (0.03 + 0.5 * pow(1.0 - nv, 5.0)) * gloss
+    let body = around(f, n) * ink + around(f, n * -1.0) * through * (thin * 0.45)
+    Lit { direct: direct, soft: body * open + mirrored(f, r, rough, sky, soft) * (sheen * open * open) } }
+/// What the sheet of leaves shows at `uv`: thinned leaves far away keep the room they fill.
+fn cut(t: texture2d<f32>, soft: sampler, uv: vec2, dx: vec2, dy: vec2) -> vec4 {
+    let c = t.sample_grad(soft, uv, dx, dy)
+    let s = max(dot(dx, dx), dot(dy, dy)) * 4194304.0
+    vec4(c.xyz, c.w * (1.0 + 0.22 * clamp(0.5 * log2(max(s, 1.0)), 0.0, 5.0))) }
+/// Which way a spot of the sheet faces in the world: `s` its slope in the sheet, `g` the way the card itself faces.
+fn card_way(p: vec3, uv: vec2, s: vec2, g: vec3, px: vec3, py: vec3, ux: vec2, uy: vec2) -> vec3 {
+    let a = cross(py, g)
+    let b = cross(g, px)
+    let t = a * ux.x + b * uy.x
+    let q = a * ux.y + b * uy.y
+    let k = 1.0 / sqrt(max(max(dot(t, t), dot(q, q)), 0.0000000001))
+    unit(t * (s.x * k) + q * (s.y * k) + g * sqrt(max(1.0 - dot(s, s), 0.04))) }
+
+/// Where two levels of a plant meet, one takes the pixels the other leaves: `share` 0..1 of them, or below 0 those that -share leaves.
+fn hides(share: f32, noise: f32) -> bool { share >= 0.0 && noise >= share || share < 0.0 && noise < 1.0 + share }
+@gpu(fragment)
+pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,
+    @binding(0, 16) ga: texture2d<f32>, @binding(0, 17) gb: texture2d<f32>, @binding(0, 18) la: texture2d<f32>, @binding(0, 19) lb: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>) -> Paint {
+    let ux = dpdx(v.uv)
+    let uy = dpdy(v.uv)
+    let px = dpdx(v.at)
+    let py = dpdy(v.at)
+    let rx = dpdx(v.rest)
+    let ry = dpdy(v.rest)
+    let to = f.eye.xyz - v.at
+    let away = sqrt(dot(to, to))
+    let eye = to * (1.0 / away)
+    let noise = grain(v.clip.xy, f.jitter.z)
+    if hides(if v.own.w > 2.0 { v.own.w - 4.0 } else { v.own.w }, noise) { discard() }
+    if v.mat.x != LEAFY {
+        let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, away, ga, gb, grit, soft)
+        let l = lit(f, m, v.at, eye, sun_on(f, v.at, noise, shade, tap), sky, soft)
+        return paint(l.direct, l.soft, m.n, v.now, v.was) }
+    let c = cut(la, soft, v.uv, ux, uy)
+    if c.w < 0.5 { discard() }
+    let b = lb.sample_grad(soft, v.uv, ux, uy)
+    let g0 = unit(cross(px, py))
+    let g = g0 * (if dot(g0, eye) >= 0.0 { 1.0 } else { -1.0 })
+    let own = card_way(v.at, v.uv, (b.xy - vec2(0.5)) * 1.9, g, px, py, ux, uy)
+    let far_ = ramp(8.0, 45.0, away)
+    let n = unit(own + unit(v.n) * (0.35 + 0.75 * far_))
+    let ink = c.xyz * v.ink.xyz
+    let open = v.ink.w * mix(b.w, 1.0, far_ * 0.3)
+    let l = on_leaf(f, ink, n, eye, b.z * v.mat.w, v.mat.z * (1.0 - 0.5 * far_), open, sun_on(f, v.at, noise, shade, tap), sky, soft)
+    paint(l.direct, l.soft, n, v.now, v.was) }
+/// Trunks, logs and stones, which have no holes.
+@gpu(fragment)
+pub fn hard(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,
+    @binding(0, 16) ga: texture2d<f32>, @binding(0, 17) gb: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>) -> Paint {
+    let rx = dpdx(v.rest)
+    let ry = dpdy(v.rest)
+    let to = f.eye.xyz - v.at
+    let away = sqrt(dot(to, to))
+    let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, away, ga, gb, grit, soft)
+    let l = lit(f, m, v.at, to * (1.0 / away), sunlit(f, v.at, unit(v.n), grain(v.clip.xy, f.jitter.z), shade, tap), sky, soft)
+    paint(l.direct, l.soft, m.n, v.now, v.was) }
+
+// ---------------------------------------------------------------- shadows
+@copy
+pub struct Cast { @builtin(position) pub clip: vec4, @location(0) pub uv: vec2, @location(1) pub class: f32 }
+@gpu(vertex)
+pub fn cast(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 8) trod: texture2d<f32>, @binding(0, 5) soft: sampler) -> Cast {
+    let i = (k.a.x + 0.5).trunc_i32()
+    let c = f.shade[i] * vec4(moved(f, v, trod, soft, f.wind.w), 1.0)
+    let x = if i == 0 || i == 2 { 0.0 } else { 0.5 }
+    let y = if i < 2 { 0.0 } else { 0.5 }
+    Cast { clip: vec4((c.x - x) * 4.0 - 1.0, (c.y - y) * 4.0 - 1.0, c.z * 2.0 - 1.0, 1.0), uv: v.w.xy * SPOT, class: floor(v.mat.x * 255.0 + 0.5) } }
+@gpu(fragment)
+pub fn holes(v: Cast, @binding(0, 5) soft: sampler, @binding(0, 18) la: texture2d<f32>) -> @location(0) vec4 {
+    let c = la.sample(soft, v.uv)
+    if v.class == LEAFY && c.w < 0.42 { discard() }
+    vec4(0.0) }
+
+// ---------------------------------------------------------------- the sheet of leaves, painted once
+@copy
+pub struct Sprig { @builtin(position) pub clip: vec4, @location(0) pub uv: vec2, @location(1) pub c: vec4, @location(2) pub d: vec4, @location(3) pub t: vec3, @location(4) pub s: vec3, @location(5) pub b: vec4 }
+/// One leaf of the sheet. `a`: where its stalk is in the sheet, how long, which way it points (0 is up). `b`: half its width as a share of its length,
+/// how far it tips toward the eye, how far it rolls, how high it lies (0..1). `c`: its shape (shapes.slime), how much it curls, a chance, free.
+/// `d`: its colour and how much light comes through.
+@gpu(vertex)
+pub fn lay_leaf(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4) -> Sprig {
+    let x = if i == 1u32 || i == 2u32 || i == 4u32 { 1.0 } else { -1.0 }
+    let y = if i == 2u32 || i == 4u32 || i == 5u32 { 1.0 } else { 0.0 }
+    let t = vec3(sin(a.w) * cos(b.y), cos(a.w) * cos(b.y), sin(b.y))
+    let side = vec3(cos(a.w), 0.0 - sin(a.w), 0.0)
+    let up = cross(side, t)
+    let s = side * cos(b.z) + up * sin(b.z)
+    let q = t * (y * a.z) + s * (x * b.x * a.z)
+    Sprig { clip: vec4((a.x + q.x) * 2.0 - 1.0, (a.y + q.y) * 2.0 - 1.0, 1.0 - (b.w + q.z * 0.6) * 1.9, 1.0), uv: vec2(x, y), c: c, d: d, t: t, s: s, b: b } }
+@gpu(fragment)
+pub fn spray(v: Sprig) -> Two {
+    let p = leaf_shape(v.uv, v.c, v.b.x, v.d)
+    if p.open < 0.0 { discard() }
+    // the ground of a cell: the colour of its leaves with nothing there, so that edges do not turn dark
+    if v.c.x > 90.0 { return Two { a: vec4(v.d.xyz, 0.0), b: vec4(0.5, 0.5, 0.5, 1.0) } }
+    let n = unit(v.s * p.slope.x + v.t * p.slope.y + cross(v.s, v.t))
+    Two { a: vec4(p.ink, 1.0), b: vec4(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, p.thin, p.open) } }
+@copy
+pub struct Two { @location(0) pub a: vec4, @location(1) pub b: vec4 }
+@gpu(vertex)
+pub fn whole(@builtin(vertex_index) i: u32) -> Screen { sheet(i) }
+/// Leaves under others get less sky: darkens the sheet's last number by how much lies higher round about.
+@gpu(fragment)
+pub fn nestle(v: Screen, @binding(0, 11) deep: texture2d<f32>) -> @location(0) vec4 {
+    let at = vec2i(v.clip.x.trunc_i32(), v.clip.y.trunc_i32())
+    let here = deep.load(at, 0).x
+    let mut sum = 0.0
+    for i in 0..24 { let a = i.to_f32() * 2.3999632
+        let r = 2.0 + i.to_f32() * 1.1
+        let q = at + vec2i((cos(a) * r).trunc_i32(), (sin(a) * r).trunc_i32())
+        let d = here - deep.load(vec2i(clamp(q.x, 0, 2047), clamp(q.y, 0, 2047)), 0).x
+        sum = sum + sat(d * 26.0) * (1.0 - i.to_f32() / 30.0) }
+    vec4(1.0, 1.0, 1.0, 1.0 - 0.72 * sat(sum / 11.0)) }
+
+// ---------------------------------------------------------------- trees far away
+/// A whole tree painted from eight sides into a picture of 8 by 4 cells. `a`: the side as an angle, its column and row. `b`: half its width, its height.
+@gpu(vertex)
+pub fn sit(v: Corner) -> Grown {
+    let s = sin(v.a.x)
+    let c = cos(v.a.x)
+    let x = (v.p.x * c - v.p.z * s) / v.b.x
+    let z = (v.p.x * s + v.p.z * c) / v.b.x
+    let y = v.p.y / v.b.y
+    let side = unfold(v.n)
+    let class = floor(v.mat.x * 255.0 + 0.5)
+    let none = vec3(0.0, 0.0, 1.0)
+    Grown { clip: vec4((v.a.y + 0.5 + x * 0.48) * 0.25 - 1.0, (v.a.z + 0.01 + y * 0.97) * 0.5 - 1.0, 0.0 - z * 0.45, 1.0), at: v.p, n: side, ink: vec4(lin(v.ink.xyz), v.ink.w), mat: vec4(class, v.mat.y, v.mat.z, v.mat.w),
+        uv: v.w.xy * SPOT, rest: v.p, side: side, now: none, was: none, own: vec4(-1.0, 0.4, 0.5, 1.0), turn: vec4(0.0, 0.0, 0.0, 1.0) } }
+@gpu(fragment)
+pub fn sitting(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sampler, @binding(0, 16) ga: texture2d<f32>, @binding(0, 17) gb: texture2d<f32>,
+    @binding(0, 18) la: texture2d<f32>, @binding(0, 19) lb: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>) -> Two {
+    let ux = dpdx(v.uv)
+    let uy = dpdy(v.uv)
+    let rx = dpdx(v.rest)
+    let ry = dpdy(v.rest)
+    if v.mat.x != LEAFY { let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, 60.0, ga, gb, grit, soft)
+        return Two { a: vec4(m.ink, 1.0), b: vec4(m.n * 0.5 + vec3(0.5), m.open) } }
+    let c = cut(la, soft, v.uv, ux, uy)
+    if c.w < 0.5 { discard() }
+    let b = lb.sample_grad(soft, v.uv, ux, uy)
+    let n = unit(v.n + vec3(b.x - 0.5, 0.2, b.y - 0.5) * 0.9)
+    Two { a: vec4(c.xyz * v.ink.xyz, 1.0), b: vec4(n * 0.5 + vec3(0.5), v.ink.w * b.w) } }
+@copy
+pub struct Away { @builtin(position) pub clip: vec4, @location(0) pub at: vec3, @location(1) pub uv: vec2, @location(2) pub view: vec4, @location(3) pub own: vec4, @location(4) pub now: vec3, @location(5) pub was: vec3 }
+/// The picture of a far tree, turned to the eye. `a`: which tree, its heading, a chance, how much of it shows. `b`: place and size. `c`: half its width, its height. `d`: tint.
+@gpu(vertex)
+pub fn stand_far(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame) -> Away {
+    let x = if i == 1u32 || i == 2u32 || i == 4u32 { 1.0 } else { -1.0 }
+    let y = if i == 2u32 || i == 4u32 || i == 5u32 { 1.0 } else { 0.0 }
+    let to = f.eye.xyz - b.xyz
+    let l = max(sqrt(to.x * to.x + to.z * to.z), 0.01)
+    let u = vec2(to.x, to.z) * (1.0 / l)
+    let at = b.xyz + vec3(u.y, 0.0, 0.0 - u.x) * (x * c.x * b.w * 1.0167) + vec3(0.0, (y * 1.0062 + 0.002) * c.y * b.w, 0.0)
+    let side = fract((atan2(u.x, u.y) - a.y) * 0.15915494 + 1.0) * 8.0
+    let k = floor(side)
+    Away { clip: f.view * vec4(at, 1.0), at: at, uv: vec2(x * 0.5 + 0.5, y), view: vec4(k, side - k, a.x, a.y), own: vec4(d.xyz, a.w), now: screen_of(f.still, at), was: screen_of(f.before, at) } }
+@gpu(fragment)
+pub fn distant(v: Away, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,
+    @binding(0, 20) fa: texture2d<f32>, @binding(0, 21) fb: texture2d<f32>) -> Paint {
+    let noise = grain(v.clip.xy, f.jitter.z)
+    let ux = dpdx(v.uv) * vec2(0.122, 0.244)
+    let uy = dpdy(v.uv) * vec2(0.122, 0.244)
+    if hides(v.own.w, noise) { discard() }
+    let turn = v.view.x + (if ramp(0.3, 0.7, v.view.y) > noise { 1.0 } else { 0.0 })
+    let k = turn - floor(turn / 8.0) * 8.0
+    let uv = (vec2(k, v.view.z) + vec2(0.012) + v.uv * 0.976) * vec2(0.125, 0.25)
+    let c = cut(fa, soft, uv, ux, uy)
+    if c.w < 0.5 { discard() }
+    let b = fb.sample_grad(soft, uv, ux, uy)
+    let m = b.xyz * 2.0 - vec3(1.0)
+    let s = sin(v.view.w)
+    let q = cos(v.view.w)
+    let n = unit(vec3(m.x * q + m.z * s, m.y, m.z * q - m.x * s))
+    let eye = unit(f.eye.xyz - v.at)
+    let sun = sunlit_once(f, v.at + f.sun.xyz * 1.5, shade, tap) * sat(0.35 + b.w)
+    let l = on_leaf(f, c.xyz * v.own.xyz, n, eye, 0.55, 0.25, b.w, sun, sky, soft)
+    paint(l.direct, l.soft, n, v.now, v.was) }
+
+// ---------------------------------------------------------------- mountains
+@copy
+pub struct Hill { @builtin(position) pub clip: vec4, @location(0) pub at: vec3, @location(1) pub n: vec3, @location(2) pub ink: vec4, @location(3) pub now: vec3, @location(4) pub was: vec3 }
+@gpu(vertex)
+pub fn rise(@location(0) p: vec3, @location(1) n: vec2, @location(2) ink: vec4, @binding(0, 0) @uniform f: Frame) -> Hill {
+    let at = p * 10.0
+    Hill { clip: f.view * vec4(at, 1.0), at: at, n: unfold(n), ink: vec4(lin(ink.xyz), ink.w), now: screen_of(f.still, at), was: screen_of(f.before, at) } }
+/// Wooded slopes: crowns as small hills, then the air between, blue from afar and white where mist lies in the valleys.
+@gpu(fragment)
+pub fn wooded(v: Hill, @binding(0, 0) @uniform f: Frame, @binding(0, 22) grit: texture2d<f32>, @binding(0, 5) soft: sampler) -> Paint {
+    let to = f.eye.xyz - v.at
+    let away = sqrt(dot(to, to))
+    let eye = to * (1.0 / away)
+    let p = vec2(v.at.x + v.at.y * 0.35, v.at.z + v.at.y * 0.30)
+    let fine = ramp(900.0, 200.0, away)
+    let a = grit.sample(soft, p * 0.0125)
+    let b = grit.sample(soft, p * 0.0125 + vec2(0.006, 0.0))
+    let c = grit.sample(soft, p * 0.0125 + vec2(0.0, 0.006))
+    let big = grit.sample(soft, p * 0.0021)
+    let n = unit(unit(v.n) + vec3(b.z - a.z, 0.0, c.z - a.z) * (1.6 * (0.35 + 0.65 * fine)) + vec3(0.0, 0.1, 0.0))
+    let ink = v.ink.xyz * (0.55 + 0.75 * big.x) * (1.25 - 0.75 * a.z)
+    let open = v.ink.w * (1.15 - 0.6 * a.z)
+    let nl = sat(dot(n, f.sun.xyz) * 0.9 + 0.08)
+    let ahead = pow(sat(0.0 - dot(eye, f.sun.xyz)), 4.0)
+    let direct = ink * f.sun_ink.xyz * ((nl * 0.3183 + ahead * 0.05) * open)
+    let all = around(f, n) * ink * open
+    // the air: thin and blue high up, thick and pale below
+    let low = clamp((v.at.y + 62.0) / 95.0, 0.0, 1.0)
+    let mist = (1.0 - exp(0.0 - away * 0.0016)) * (1.0 - low) * (1.0 - low)
+    let air = vec3(1.0 - exp(0.0 - away * 0.00042), 1.0 - exp(0.0 - away * 0.00058), 1.0 - exp(0.0 - away * 0.00085))
+    let toward = pow(sat(0.0 - dot(eye, f.sun.xyz)), 3.0)
+    let blue = around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.55, 0.68, 0.80) + f.sun_ink.xyz * (0.05 * toward)
+    let pale = around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.80, 0.84, 0.86) + f.sun_ink.xyz * (0.035 + 0.09 * toward)
+    let d = direct * (vec3(1.0) - air) * (1.0 - mist)
+    let s = mix3(all * (vec3(1.0) - air) + blue * air, pale, mist)
+    paint(d, s, n, v.now, v.was) }

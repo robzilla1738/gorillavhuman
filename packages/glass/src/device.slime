@@ -103,6 +103,7 @@ const DEPTH_TEST: i32 = 2929
 const CULL_FACE: i32 = 2884
 const BLEND: i32 = 3042
 const OFFSET_FILL: i32 = 32823
+const SCISSOR_TEST: i32 = 3089
 
 /// Internal format, layout, type of the numbers.
 fn format_of(f: i32) -> [i32; 3] { match f {
@@ -386,6 +387,18 @@ impl Device {
             l.i(0)
             l.floats([1.0]) }
     }
+    /// Forgets the depth in one part of the target only. Right after `pass`.
+    pub fn wipe_depth(mut self, mut l: Link, x: i32, y: i32, w: i32, h: i32) { self.switch(mut l, SCISSOR_TEST, true)
+        l.call(GL, N_SCISSOR, 4)
+        l.i(x)
+        l.i(y)
+        l.i(w)
+        l.i(h)
+        l.call(GL, N_CLEAR_BUFFERFV, 3)
+        l.i(6145)
+        l.i(0)
+        l.floats([1.0])
+        self.switch(mut l, SCISSOR_TEST, false) }
     fn depth_mask(mut self, mut l: Link, on: bool) { l.call(GL, N_DEPTH_MASK, 1)
         l.yes(on)
         self.now_how = -1 }

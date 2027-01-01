@@ -12,6 +12,7 @@ mod land
 mod zoo
 mod sky
 mod post
+mod pace
 mod fx
 pub use ids.*
 pub use frame.*
@@ -22,21 +23,19 @@ use land.*
 use zoo.*
 use sky.*
 use post.*
+use pace.*
 use fx.*
 
 /// Filled with zeros before `open_view`.
 pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: ApeLook, land: LandLook, zoo: ZooLook, sky: SkyLook, post: PostLook, fx: FxLook,
     pub scale: f32, pub quality: i32,       // how wide the picture is drawn against the canvas; 0 plain .. 3 everything
-    pub pace: f32 }                         // how long the last frame really took, in seconds: whoever calls `show` sets it. While it is 0 scale and quality stay as they are
+    pub pace: f32,                          // how long the last frame really took, in seconds: whoever calls `show` sets it. While it is 0 nothing is adapted to it
+    pub asked: vec2,                        // a quality plus 1 and a scale to keep to; 0 leaves them to the time frames take
+    steps: Pace, far_shade: i32 }
 
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
-    v.scale = 1.0
-    v.quality = 3
-    v.frame.sheet = 4096
-    light_up(mut v.lights, 0.60, 2.35, 0.27)
-    d.texture(mut l, TEX_SHADE, F_DEPTH, v.frame.sheet, v.frame.sheet, 1, T_LINEAR | T_COMPARE)
-    d.target(mut l, TARGET_SHADE, [-1, -1, -1, -1], TEX_SHADE)
+    light_up(mut v.lights, 0.50, 2.46, 0.27)
     open_figures(mut v.figures, mut l, mut d, pack)
     open_ape(mut v.ape, mut l, mut d, pack)
     open_land(mut v.land, mut l, mut d, pack)
@@ -49,6 +48,14 @@ pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
 pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, wide: i32, tall: i32, dt: f32) {
     d.frame()
     d.size(mut l, wide, tall)
+    let choice = v.steps.choose(v.pace, v.asked, wide, tall)
+    v.quality = choice.x.trunc_i32()
+    v.scale = choice.y
+    let sheet = if v.quality > 1 { 4096 } else { 2048 }
+    if v.frame.sheet != sheet { v.frame.sheet = sheet
+        v.far_shade = 0
+        d.texture(mut l, TEX_SHADE, F_DEPTH, sheet, sheet, 1, T_LINEAR | T_COMPARE)
+        d.target(mut l, TARGET_SHADE, [-1, -1, -1, -1], TEX_SHADE) }
     let w = max((wide.to_f32() * v.scale).trunc_i32(), 16)
     let h = max((tall.to_f32() * v.scale).trunc_i32(), 16)
     let fresh = v.frame.wide != w || v.frame.tall != h
@@ -66,13 +73,19 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     gather(mut v.figures, mut l, mut d, s, v.frame, v.lights)
     gather_ape(mut v.ape, mut l, mut d, s, v.frame, v.lights, v.quality)
     d.tap(mut l, SLOT_BONES, TEX_BONES)
-    gather_land(mut v.land, mut l, mut d, s, v.frame, v.lights)
+    gather_land(mut v.land, mut l, mut d, s, v.frame, v.lights, v.quality)
     gather_zoo(mut v.zoo, mut l, mut d, s, v.frame, v.lights)
     gather_fx(mut v.fx, mut l, mut d, s, v.frame, v.lights, dt)
-    // ---- shadow maps
+    // ---- shadow maps. The third stands still and holds the whole forest: weaker cards draw it only every second or third frame
     let half_ = v.frame.sheet / 2
-    d.pass(mut l, TARGET_SHADE, WIPE_DEPTH, vec4(0.0))
-    for i in 0..4 { d.window(mut l, (i & 1) * half_, (i >> 1u32) * half_, half_, half_)
+    v.far_shade -= 1
+    let far_too = v.far_shade <= 0
+    if far_too { v.far_shade = 4 - max(v.quality, 1) }
+    d.pass(mut l, TARGET_SHADE, if far_too { WIPE_DEPTH } else { WIPE_NOTHING }, vec4(0.0))
+    if !far_too { d.wipe_depth(mut l, 0, 0, v.frame.sheet, half_)
+        d.wipe_depth(mut l, half_, half_, half_, half_) }
+    for i in 0..4 { if i == 2 && !far_too { continue }
+        d.window(mut l, (i & 1) * half_, (i >> 1u32) * half_, half_, half_)
         knobs(mut l, mut d, vec4(i.to_f32(), 0.0, 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
         draw_figures(v.figures, mut l, mut d, i)
         draw_ape(v.ape, mut l, mut d, i)

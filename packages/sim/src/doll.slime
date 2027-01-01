@@ -1,0 +1,216 @@
+//! Between a man as a pose and a man as eleven falling parts: who leads whom, and how one goes over into the other without a jolt.
+use kit.*
+use bones.*
+use stage.*
+use move.*
+use crate.state.*
+use crate.touch.*
+
+/// How heavy and how big the parts of man `k` are.
+fn weigh(mut g: Sim, s: Stage, k: usize) { let z = s.man[k].size
+    for p in 0usize..PARTS { let i = k * PARTS + p
+        let m = 1.0 / (z * z * z * g.man[k].bulk)
+        g.body[i].im = g.part[p].im * m
+        g.body[i].it = g.part[p].it * m / (z * z)
+        g.body[i].id = g.part[p].id * m / (z * z)
+        g.body[i].half = g.part[p].half * z
+        g.body[i].r = g.part[p].r * z
+        g.body[i].axis = g.part[p].axis } }
+fn weightless(mut g: Sim, k: usize) { for i in k * PARTS..(k + 1usize) * PARTS { g.body[i].im = 0.0
+        g.body[i].it = 0.0
+        g.body[i].id = 0.0 } }
+/// For the first time: sizes, and no speed.
+pub fn embody(mut g: Sim, s: Stage, k: usize) { weigh(mut g, s, k)
+    weightless(mut g, k)
+    for i in k * PARTS..(k + 1usize) * PARTS { g.body[i].v = vec3(0.0)
+        g.body[i].w = vec3(0.0) } }
+
+/// From here on he falls: every part keeps the speed it had.
+pub fn loosen(mut g: Sim, s: Stage, k: usize) {
+    if g.man[k].form == F_LOOSE { return }
+    let was = g.man[k].form
+    weigh(mut g, s, k)
+    g.man[k].form = F_LOOSE
+    g.man[k].quiet = 0.0
+    g.man[k].air = 0.0
+    for i in k * PARTS..(k + 1usize) * PARTS {
+        if was == F_ASLEEP { g.body[i].v = vec3(0.0)
+            g.body[i].w = vec3(0.0) } else {
+            let v = g.body[i].v
+            let w = g.body[i].w
+            g.body[i].v = v * min(1.0, 14.0 / max(sqrt(dot3(v, v)), 0.1))
+            g.body[i].w = w * min(1.0, 14.0 / max(sqrt(dot3(w, w)), 0.1)) } }
+    for h in k * HINGES..(k + 1usize) * HINGES { g.hinge[h].j = vec3(0.0)
+        g.hinge[h].tj = vec3(0.0)
+        g.hinge[h].acc0 = 0.0
+        g.hinge[h].acc1 = 0.0
+        g.hinge[h].acc2 = 0.0 } }
+/// He lies still: nothing moves him until something strikes.
+pub fn sleep(mut g: Sim, k: usize) { g.man[k].form = F_ASLEEP
+    weightless(mut g, k)
+    for i in k * PARTS..(k + 1usize) * PARTS { g.body[i].v = vec3(0.0)
+        g.body[i].w = vec3(0.0)
+        g.body[i].dx = vec3(0.0) } }
+
+/// What the muscles of a falling man pull toward: the turns of a pose, and how his hands and feet are held.
+pub fn aim_muscles(mut g: Sim, k: usize, turn: [vec4; 24], local: [vec4; 24]) {
+    for j in 0usize..HINGES { let a = g.part[g.link[j].a].bone.to_usize()
+        let b = g.part[g.link[j].b].bone.to_usize()
+        g.hinge[k * HINGES + j].goal = qmul(qinv(turn[a]), turn[b]) }
+    keep_ends(mut g, k, local) }
+fn keep_ends(mut g: Sim, k: usize, local: [vec4; 24]) { for e in 0usize..8usize { g.ends[k * 8usize + e] = local[end_bone(e)] } }
+fn end_bone(e: usize) -> usize { if e < 4usize { H_HAND.to_usize() + e } else { H_FOOT.to_usize() + e - 4usize } }
+
+/// Puts a walking man's pose on the stage and lets his parts follow it, so that whoever meets them meets them at their true speed.
+pub fn lead(mut g: Sim, mut s: Stage, k: usize, want: ManWant, dt: f32) {
+    let mut local = [no_turn(); 24]
+    let mut w = g.walk[k]
+    let hips = man_move(mut w, want, dt, mut local)
+    g.walk[k] = w
+    let mut turn = [no_turn(); 24]
+    let mut at = [vec3(0.0); 24]
+    human_stance(hips, local, want.size, mut turn, mut at)
+    // getting up: out of the way he lay, into the pose
+    let t = g.man[k].rise
+    if t > 0.0 { let m = ease(1.0 - t)
+        for b in 0usize..24usize { turn[b] = qmix(g.lay_turn[k * 24usize + b], turn[b], m) }
+        at[0] = blend3(g.lay_at[k], at[0], m)
+        string(turn, mut at, want.size) }
+    aim_muscles(mut g, k, turn, local)
+    let first = k * 24usize
+    for b in 0usize..24usize { s.man_turn[first + b] = turn[b]
+        s.man_at[first + b] = at[b] }
+    let per = 1.0 / dt
+    for p in 0usize..PARTS { let b = g.part[p].bone.to_usize()
+        let i = k * PARTS + p
+        let x = at[b] + qrot(turn[b], g.part[p].mid - h_rest(g.part[p].bone)) * want.size
+        let v = (x - g.body[i].x) * per
+        let fast = dot3(v, v)
+        g.body[i].v = if fast > 400.0 { vec3(g.man[k].vel.x, 0.0, g.man[k].vel.y) } else { v }
+        if fast > 400.0 { g.body[i].x = x }
+        g.body[i].w = spin_between(g.body[i].q, turn[b], per)
+        g.body[i].q = turn[b] } }
+/// How fast something has to spin to get from one turn to another in `1 / per` seconds.
+pub fn spin_between(a: vec4, b: vec4, per: f32) -> vec3 { let d = qmul(b, qinv(a))
+    let s = if d.w < 0.0 { -2.0 } else { 2.0 }
+    vec3(d.x, d.y, d.z) * (s * per) }
+/// Joints of all bones from the first, for turns in the world.
+fn string(turn: [vec4; 24], mut at: [vec3; 24], size: f32) { for b in 1..H_BONES { let p = h_parent(b)
+        at[b.to_usize()] = at[p.to_usize()] + qrot(turn[p.to_usize()], h_rest(b) - h_rest(p)) * size } }
+
+/// Shows a falling man: all bones from his eleven parts.
+pub fn show_doll(g: Sim, mut s: Stage, k: usize) {
+    let z = s.man[k].size
+    let first = k * 24usize
+    let b0 = k * PARTS
+    let hips = g.body[b0].q
+    let chest = g.body[b0 + 1usize].q
+    let head = g.body[b0 + 2usize].q
+    let root = g.body[b0].x + qrot(hips, h_rest(H_PELVIS) - g.part[0].mid) * z
+    let top = g.body[b0 + 1usize].x + qrot(chest, h_rest(H_CHEST) - g.part[1].mid) * z
+    let mut turn = [no_turn(); 24]
+    turn[0] = hips
+    turn[1] = qmix(hips, chest, 0.5)
+    turn[2] = chest
+    turn[3] = qmix(chest, head, 0.5)
+    turn[4] = head
+    turn[5] = head
+    turn[6] = chest
+    turn[7] = chest
+    for p in Q_ARM..PARTS { turn[g.part[p].bone.to_usize()] = g.body[b0 + p].q }
+    for e in 0usize..8usize { let b = end_bone(e)
+        turn[b] = qmul(turn[b - 2usize], g.ends[k * 8usize + e]) }
+    for b in 0..H_BONES { let i = b.to_usize()
+        s.man_turn[first + i] = turn[i]
+        if b == H_PELVIS { s.man_at[first] = root } else if b == H_CHEST { s.man_at[first + 2usize] = top } else { let p = h_parent(b)
+            s.man_at[first + i] = s.man_at[first + p.to_usize()] + qrot(turn[p.to_usize()], h_rest(b) - h_rest(p)) * z } } }
+
+/// A lying man begins to get up: remembers how he lay and turns his walking self the way the pose needs it.
+pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
+    let first = k * 24usize
+    for b in 0usize..24usize { g.lay_turn[first + b] = s.man_turn[first + b] }
+    g.lay_at[k] = s.man_at[first]
+    let b0 = k * PARTS
+    let front = qrot(g.body[b0 + 1usize].q, vec3(0.0, 0.0, 1.0))
+    g.man[k].belly = if front.y < 0.0 { 1 } else { 0 }
+    let hips = s.man_at[first]
+    let head = s.man_at[first + 4usize]
+    let along = vec2(head.x - hips.x, head.z - hips.z)
+    g.man[k].pos = vec2(hips.x, hips.z)
+    g.man[k].vel = vec2(0.0)
+    g.man[k].shove = vec2(0.0)
+    // which way the pose lays his head when it faces north
+    let size = s.man[k].size
+    let mut w = no_man_walk()
+    let mut local = [no_turn(); 24]
+    let want = ManWant { doing: S_RISE, since: 0.0, variant: g.man[k].belly, yaw: 0.0, vel: vec3(0.0), look: vec3(0.0, 1.0, 5.0), at: vec3(0.0), size: size, seed: s.man[k].seed, fear: 0.0, tired: 0.0 }
+    let at0 = man_move(mut w, want, 0.0166667, mut local)
+    let mut turn = [no_turn(); 24]
+    let mut at = [vec3(0.0); 24]
+    human_stance(at0, local, size, mut turn, mut at)
+    let lies = vec2(at[4].x - at[0].x, at[4].z - at[0].z)
+    g.man[k].yaw = if len2(lies) > 0.25 { heading(along) - heading(lies) } else if g.man[k].belly == 1 { heading(along) } else { heading(along) + PI }
+    g.man[k].rise = 1.0
+    g.walk[k] = no_man_walk()
+    weightless(mut g, k)
+    g.man[k].form = F_LED }
+
+// ---------------------------------------------------------------- where the gorilla is
+pub fn ahead(g: Sim) -> vec3 { vec3(sine(g.king.yaw), 0.0, cosine(g.king.yaw)) }
+pub fn floor_of(g: Sim) -> vec3 { vec3(g.king.pos.x, lie(g, g.king.pos.x, g.king.pos.y).x, g.king.pos.y) }
+pub fn before_king(g: Sim, by: f32) -> vec3 { floor_of(g) + ahead(g) * by }
+
+// ---------------------------------------------------------------- blows
+pub fn mass_of(g: Sim, s: Stage, k: usize) -> f32 { let z = s.man[k].size
+    77.0 * z * z * z * g.man[k].bulk }
+/// Flings man `k`: his middle gains `dv`, the parts near `at` more and the far ones less, so that he spins as one does who is struck there.
+pub fn fling(mut g: Sim, s: Stage, k: usize, at: vec3, dv: vec3, focus: f32) {
+    loosen(mut g, s, k)
+    g.man[k].plan = A_BACK
+    let first = k * PARTS
+    let mut sum = 0.0
+    let mut all = 0.0
+    let mut share = [0.0; 11]
+    for p in 0usize..PARTS { let d = g.body[first + p].x - at
+        let m = 1.0 / g.body[first + p].im
+        let w = 1.0 + focus / (1.0 + dot3(d, d) * 9.0)
+        share[p] = w
+        sum += w * m
+        all += m }
+    for p in 0usize..PARTS { g.body[first + p].v = g.body[first + p].v + dv * (share[p] * all / sum) } }
+/// Lets his whole body spin about its middle, `w` radians a second.
+pub fn whirl(mut g: Sim, k: usize, w: vec3) { let first = k * PARTS
+    let c = middle(g, k)
+    for i in first..first + PARTS { g.body[i].v = g.body[i].v + cross3(w, g.body[i].x - c)
+        g.body[i].w = g.body[i].w + w } }
+pub fn middle(g: Sim, k: usize) -> vec3 { let b = k * PARTS
+    g.body[b].x * 0.35 + g.body[b + 1usize].x * 0.45 + (g.body[b + 7usize].x + g.body[b + 8usize].x) * 0.10 }
+pub fn pace_of(g: Sim, k: usize) -> vec3 { let b = k * PARTS
+    g.body[b].v * 0.35 + g.body[b + 1usize].v * 0.45 + (g.body[b + 7usize].v + g.body[b + 8usize].v) * 0.10 }
+
+/// Whatever is not a number, or far outside the world, is put back. Gives true if something had to be.
+pub fn mend(mut g: Sim, k: usize) -> bool {
+    let first = k * PARTS
+    let mut bad = false
+    for i in first..first + PARTS { let x = g.body[i].x
+        let v = g.body[i].v
+        let w = g.body[i].w
+        let all = x.x + x.y + x.z + v.x + v.y + v.z + w.x + w.y + w.z + g.body[i].q.x + g.body[i].q.w
+        if !(all == all) || abs(x.x) > 70.0 || abs(x.z) > 70.0 || x.y > 60.0 || x.y < -8.0 || dot3(v, v) > 9000.0 { bad = true } }
+    if !bad { return false }
+    let p = g.man[k].pos
+    let spot = vec2(clamp(sane(p.x), -40.0, 40.0), clamp(sane(p.y), -40.0, 40.0))
+    g.man[k].pos = spot
+    let y = ground(spot.x, spot.y)
+    for q in 0usize..PARTS { let i = first + q
+        g.body[i].x = vec3(spot.x, y + 0.1, spot.y) + g.part[q].mid
+        g.body[i].q = no_turn()
+        g.body[i].v = vec3(0.0)
+        g.body[i].w = vec3(0.0) }
+    for h in k * HINGES..(k + 1usize) * HINGES { g.hinge[h].j = vec3(0.0)
+        g.hinge[h].tj = vec3(0.0)
+        g.hinge[h].acc0 = 0.0
+        g.hinge[h].acc1 = 0.0
+        g.hinge[h].acc2 = 0.0
+        g.hinge[h].goal = no_turn() }
+    true }

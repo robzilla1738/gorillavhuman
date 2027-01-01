@@ -162,7 +162,7 @@ pub fn stilled(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img:
 
 // ---------------------------------------------------------------- put together
 /// The picture with its corners darkened and the air in front of it. What lay at half and a quarter of the size is brought to full size
-/// from those neighbours that are as far away as the pixel itself. Knobs a: size of the half picture, b: of the quarter.
+/// from those neighbours that are as far away as the pixel itself. a is the distance. Knobs a: size of the half picture, b: of the quarter.
 @gpu(fragment)
 pub fn joined(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 10) depth: texture2d<f32>, @binding(0, 11) lit_: texture2d<f32>,
     @binding(0, 12) corners: texture2d<f32>, @binding(0, 13) air: texture2d<f32>, @binding(0, 14) far: texture2d<f32>) -> @location(0) vec4 {
@@ -195,7 +195,7 @@ pub fn joined(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unifo
         sum = sum + air.load(j, 0) * w
         all = all + w }
     let a = sum * (1.0 / all)
-    vec4(ink * a.w + a.xyz, 1.0)
+    vec4(ink * a.w + a.xyz, z)
 }
 
 // ---------------------------------------------------------------- smoothed over time
@@ -212,7 +212,7 @@ fn untamed(c: vec3, e: f32) -> vec3 { c * (1.0 / (max(1.0 - max(c.x, max(c.y, c.
 /// Mixes the new picture, shifted a little each frame, into all those before it, which move along with what they show. `size` may be smaller than `full`: then
 /// the finished picture gains the fine lines that no single frame holds. What the last frame hid, or what has changed, starts afresh.
 @gpu(fragment)
-pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 10) depth: texture2d<f32>, @binding(0, 11) now: texture2d<f32>, @binding(0, 12) way: texture2d<f32>,
+pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) now: texture2d<f32>, @binding(0, 12) way: texture2d<f32>,
     @binding(0, 13) old: texture2d<f32>, @binding(0, 14) past: texture2d<f32>, @binding(0, 5) soft: sampler, @binding(0, 24) near: sampler) -> Kept {
     let e = f.jitter.w
     let size = f.size.xy
@@ -228,11 +228,13 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mut hi = vec3(-100.0)
     let mut all = 0.0
     let mut sure = 0.0
-    let mut nearest = 2.0
+    let mut z = 100000.0
+    let mut own = 0.0
     let mut at = b
     for y in -1..2 { for x in -1..2 { let q = clamp(b + vec2(x.to_f32(), y.to_f32()), vec2(0.0), edge)
             let j = vec2i(q.x.trunc_i32(), q.y.trunc_i32())
-            let c = to_ycc(tamed(max(now.load(j, 0).xyz, vec3(0.0)), e))
+            let read = now.load(j, 0)
+            let c = to_ycc(tamed(max(read.xyz, vec3(0.0)), e))
             let o = b + vec2(x.to_f32() + 0.5, y.to_f32() + 0.5) - s
             let w = exp(-2.3 * dot(o, o))
             sure = max(sure, w)
@@ -242,21 +244,20 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
             wide2 = wide2 + c * c
             lo = min(lo, c)
             hi = max(hi, c)
-            let z = depth.load(j, 0).x
-            if z < nearest { nearest = z
+            if x == 0 && y == 0 { own = read.w }
+            if read.w < z { z = read.w
                 at = q } } }
     mid = mid * (1.0 / all)
     let mean = wide * (1.0 / 9.0)
     let dev = sqrt(max(wide2 * (1.0 / 9.0) - mean * mean, vec3(0.0)))
     let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
-    let z = far_of(f, nearest)
     let here = v.uv - m
     let fast = sqrt(dot(m * f.full.xy, m * f.full.xy))
     let p = past.sample_level(near, here, 0.0).xy
     // gone over the edge, or the last frame had something nearer there
     let lost = here.x < 0.0 || here.x > 1.0 || here.y < 0.0 || here.y > 1.0 || p.x < z * 0.88 - 0.25 || k.a.x > 0.5
     if lost { let c = from_ycc(mix3(mid, mean, 0.35))
-        return Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(far_of(f, depth.sample_level(near, v.uv + f.jitter.xy, 0.0).x), 1.0, 0.0, 0.0) } }
+        return Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, 1.0, 0.0, 0.0) } }
     // a sharp look at the old picture: Catmull and Rom's curve out of five soft taps
     let t = here * f.full.xy
     let c1 = floor(t - vec2(0.5)) + vec2(0.5)
@@ -288,7 +289,7 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let share = clamp(max(sure, 0.12) / (age + 1.0), 0.02, 1.0)
     let share2 = max(share, 0.035 + 0.12 * sat(fast * 0.05))
     let c = from_ycc(held + (mid - held) * share2)
-    Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(far_of(f, depth.sample_level(near, v.uv + f.jitter.xy, 0.0).x), age + max(sure, 0.12), 0.0, 0.0) }
+    Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, age + max(sure, 0.12), 0.0, 0.0) }
 }
 
 // ---------------------------------------------------------------- what moves

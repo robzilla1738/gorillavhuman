@@ -1,0 +1,101 @@
+//! Trunks of the eight giants, fallen trunks and stones: whatever somebody can stand before.
+use kit.*
+use sculpt.*
+use stage.*
+use crate.cards.*
+use crate.trees.*
+
+/// The trunk of a giant, 1.1 m thick to each side at the height of a chest, with roots like walls. Ends 18 m up, inside its crown.
+pub fn giant(k: i32, mut s: Shape) {
+    let mut d = dice(800u32 + k.to_u32())
+    let g = timber(0xffffffu32)
+    let mut c = clay(0.085, -1)
+    let lean = d.span(-0.5, 0.5)
+    c.add(tube([vec4(0.0, -0.8, 0.0, 1.50), vec4(0.0, 0.6, 0.0, 1.16), vec4(0.0, 2.5, 0.0, 1.02), vec4(lean * 0.2, 6.0, 0.1, 0.90), vec4(lean * 0.6, 11.0, -0.1, 0.78), vec4(lean * 0.2, 15.0, 0.0, 0.70), vec4(0.0, 17.5, 0.0, 0.52)]).fluted(5.0, 0.10, 0.25), g)
+    let n = if k == 0 { 7 } else { 6 }
+    for i in 0..n { let a = (i.to_f32() + d.span(-0.28, 0.28)) / n.to_f32() * TAU
+        let b = a + d.span(-0.35, 0.35)
+        let o = vec3(sine(a), 0.0, cosine(a))
+        let e = vec3(sine(b), 0.0, cosine(b))
+        let high = d.span(2.6, 4.6)
+        let far_ = d.span(2.6, 3.9)
+        let thin = d.span(0.13, 0.19)
+        // a buttress: a fin that leaves the trunk high up and runs out into a root
+        c.add(tube([vec4(o * 0.70 + vec3(0.0, high, 0.0), 0.24), vec4(o * 1.05 + vec3(0.0, high * 0.58, 0.0), 0.27), vec4(o * 1.45 + vec3(0.0, high * 0.24, 0.0), 0.28), vec4(blend3(o, e, 0.5) * 2.0 + vec3(0.0, 0.34, 0.0), 0.25), vec4(e * far_ * 0.82 + vec3(0.0, 0.06, 0.0), thin), vec4(e * far_ * 1.15 - vec3(0.0, 0.25, 0.0), 0.10)]).melt(0.30), g)
+        c.add(tube([vec4(o * 0.75 + vec3(0.0, high * 0.45, 0.0), 0.26), vec4(o * 1.25 + vec3(0.0, high * 0.16, 0.0), 0.24), vec4(o * 1.75 + vec3(0.0, -0.05, 0.0), 0.22)]).melt(0.22), g)
+        if i % 2 == 0 { let w = b + d.span(0.35, 0.7) * (if i % 4 == 0 { 1.0 } else { -1.0 })
+            let q = vec3(sine(w), 0.0, cosine(w))
+            c.add(tube([vec4(e * far_ * 0.55 + vec3(0.0, 0.10, 0.0), 0.17), vec4(blend3(e, q, 0.5) * far_ * 0.9 + vec3(0.0, 0.05, 0.0), 0.13), vec4(q * far_ * 1.25 - vec3(0.0, 0.12, 0.0), 0.08)]).melt(0.14), g) } }
+    // scars of fallen limbs
+    for i in 0..4 { let a = d.span(0.0, TAU)
+        let y = d.span(4.0, 12.0)
+        let o = vec3(sine(a), 0.0, cosine(a))
+        c.add(limb(o * 0.6 + vec3(0.0, y, 0.0), o * 1.02 + vec3(0.0, y + 0.15, 0.0), 0.34, 0.20).melt(0.25), g) }
+    // the fork
+    for i in 0..5 { let a = i.to_f32() * 1.2566 + 0.4
+        let o = vec3(sine(a), 0.0, cosine(a))
+        c.add(limb(vec3(0.0, 14.6, 0.0) + o * 0.2, vec3(0.0, 17.4, 0.0) + o * 1.5, 0.42, 0.28).melt(0.4), g) }
+    c.fire(mut s, 7500)
+    // creepers wind up the trunk
+    for i in 0..5 { let a = d.span(0.0, TAU)
+        let mut nodes: Vec<vec4> = Vec.new()
+        let w = d.span(-0.09, 0.09)
+        for j in 0..13 { let y = -0.1 + j.to_f32() * 1.35
+            let t = a + w * j.to_f32() * 2.0 + 0.12 * sine(j.to_f32() * 1.7 + i.to_f32())
+            let r = blend(1.22, 0.80, sat(y / 14.0)) + 0.45 * ramp(1.5, 0.0, y) + 0.05
+            nodes.push(vec4(sine(t) * r, y, cosine(t) * r, d.span(0.022, 0.045))) }
+        s.rod(nodes, timber(0xb0a492u32), 5, 30) }
+}
+/// What grows on a giant's trunk: climbing leaves, ferns in its forks, hanging ropes.
+pub fn dressing(mut s: Shape) {
+    let mut d = dice(850u32)
+    for i in 0..46 { let a = if i % 2 == 0 { 0.6 + d.span(-0.9, 0.9) } else { 3.9 + d.span(-0.7, 0.7) }
+        let y = 11.0 * sq(d.unit()) + 0.9
+        let o = vec3(sine(a), 0.0, cosine(a))
+        let r = blend(1.18, 0.84, sat(y / 13.0))
+        let size = d.span(0.8, 1.35)
+        let b = Bend { droop: 0.0, fold: 0.18, heart: vec3(0.0, y, 0.0), round: 0.5, sway: vec2(0.05, 0.35), shade: vec2(0.9, 0.65) }
+        card(mut s, curtain(), o * (r + 0.10) + vec3(0.0, y, 0.0), vec3(d.span(-0.25, 0.25), -1.0, d.span(-0.25, 0.25)) + o * 0.10, o, 0.0 - size, size, 2, b, glaze(0xe6ecd0u32, M_LEAF, 0).glossy(0.8).sheer(0.8)) }
+    // nests of fern where dead leaves gather
+    for i in 0..3 { let a = d.span(0.0, TAU)
+        let y = 5.0 + i.to_f32() * 3.4 + d.span(-1.0, 1.0)
+        let o = vec3(sine(a), 0.0, cosine(a))
+        let at = o * 0.95 + vec3(0.0, y, 0.0)
+        for j in 0..11 { let w = a + (j.to_f32() / 10.0 - 0.5) * 3.6
+            let q = vec3(sine(w), 0.0, cosine(w))
+            let long = d.span(0.9, 1.4)
+            card(mut s, if i == 1 { strap() } else { frond() }, at, q + vec3(0.0, d.span(0.3, 1.1), 0.0), vec3(0.0, 1.0, 0.0), long, long * 0.38, 4, Bend { droop: d.span(0.4, 0.8), fold: 0.2, heart: at, round: 0.3, sway: vec2(0.05, 0.6), shade: vec2(0.45, 1.0) }, glaze(0xf0f0c8u32, M_LEAF, 0).glossy(0.6).sheer(0.9)) } }
+    // ropes that hang from the crown to the ground
+    for i in 0..5 { let a = d.span(0.0, TAU)
+        let r = d.span(2.2, 5.5)
+        let x = sine(a) * r
+        let z = cosine(a) * r
+        let low = if i < 2 { 0.0 } else { d.span(1.5, 7.0) }
+        let w = d.span(-0.6, 0.6)
+        s.rod([vec4(x * 0.9, 19.5, z * 0.9, 0.035), vec4(x + w, 12.0, z, 0.032), vec4(x + w * 0.4, 6.0, z - w * 0.5, 0.030), vec4(x, low - 0.1, z, 0.026)], timber(0xa09484u32), 5, 14)
+        for j in 0..4 { let y = low + 1.0 + j.to_f32() * 2.2 + d.unit()
+            let b = d.span(0.0, TAU)
+            card(mut s, curtain(), vec3(x + w * 0.4, y + 0.6, z), vec3(0.0, -1.0, 0.0), vec3(sine(b), 0.0, cosine(b)), -0.9, 0.7, 1, Bend { droop: 0.0, fold: 0.15, heart: vec3(0.0), round: 0.0, sway: vec2(0.2, 0.5), shade: vec2(0.9, 0.9) }, glaze(0xf0f4d4u32, M_LEAF, 0).glossy(0.7).sheer(0.85)) } }
+}
+/// A boulder half sunk in the ground, 1 m to each side.
+pub fn boulder(k: i32, mut s: Shape) {
+    let mut c = clay(0.05, -1)
+    let g = glaze(0xffffffu32, M_ROCK, 0)
+    c.add(rock(vec3(0.0, 0.25, 0.0), if k == 0 { vec3(1.0, 0.72, 0.9) } else { vec3(0.95, 0.85, 1.0) }, 13 + k * 4, 0.05, 31u32 + k.to_u32()).cracked(0.55, 0.05, 0.06, 5u32), g)
+    if k == 1 { c.add(rock(vec3(0.75, 0.05, 0.5), vec3(0.45, 0.35, 0.4), 11, 0.04, 77u32), g) }
+    c.fire(mut s, 3200)
+}
+/// A fallen trunk along x, 6 m long and 1 m thick, broken at one end, rotting and mossy.
+pub fn fallen_trunk(mut s: Shape) {
+    let g = timber(0xe8dccau32).furred(1.0)
+    let heart_ = glaze(0xe0b080u32, M_BARK, 0).furred(1.0)
+    let mut c = clay(0.045, -1)
+    c.add(tube([vec4(-3.2, 0.42, 0.0, 0.52), vec4(-1.5, 0.44, 0.08, 0.50), vec4(0.5, 0.43, -0.06, 0.47), vec4(2.2, 0.42, 0.04, 0.45), vec4(3.3, 0.42, 0.0, 0.43)]).fluted(6.0, 0.05, 0.3), g)
+    c.carve(tube([vec4(3.6, 0.45, 0.0, 0.33), vec4(2.4, 0.45, 0.03, 0.29), vec4(1.5, 0.44, 0.0, 0.12)]), heart_)
+    c.carve(rock(vec3(3.5, 0.9, 0.1), vec3(0.45, 0.35, 0.5), 9, 0.02, 5u32), heart_)
+    c.carve(rock(vec3(-3.5, 0.55, 0.0), vec3(0.35, 0.6, 0.7), 9, 0.02, 8u32), heart_)
+    c.add(limb(vec3(-1.2, 0.75, 0.1), vec3(-1.5, 1.45, 0.25), 0.15, 0.07).melt(0.1), g)
+    c.add(limb(vec3(0.9, 0.7, -0.2), vec3(1.25, 1.15, -0.55), 0.11, 0.05).melt(0.1), g)
+    c.add(limb(vec3(-2.3, 0.4, 0.3), vec3(-2.6, 0.2, 1.0), 0.13, 0.06).melt(0.1), g)
+    c.fire(mut s, 4200)
+}

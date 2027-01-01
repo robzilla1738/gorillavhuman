@@ -102,8 +102,8 @@ pub fn coat(mut s: Shape, n: Net, pelt: bool) {
         let bare = !breast && made != M_PELT
         // short hair creeps in over the edges of the face, but not into the mouth
         let brim = bare && made != M_MOUTH && q.y > 1.40 && q.x < 0.16 && (q.y > 1.672 || sq(q.x / 0.126) + sq((q.y - 1.575) / 0.125) > 1.0 && q.z < 0.80)
-        v[at] = if brim { 0.022 / HAIR_LONG } else if bare { 0.0 } else if breast { blend(0.007, 0.018, sat(plate)) / HAIR_LONG } else { max(long, if q.y > 1.66 { 0.014 } else { 0.0 }) / HAIR_LONG }
-        v[at + 1usize] = if brim { 0.75 } else if bare { 0.0 } else if breast { blend(0.34, 0.78, sat(plate)) } else { blend(0.72, 1.0, ramp(-0.5, 0.0, m.y - m.z * 0.4 + 0.25 * m.x)) }
+        v[at] = if brim { 0.022 / HAIR_LONG } else if bare { 0.0 } else if breast { blend(0.009, 0.020, sat(plate)) / HAIR_LONG } else { max(long, if q.y > 1.66 { 0.014 } else { 0.0 }) / HAIR_LONG }
+        v[at + 1usize] = if brim { 0.75 } else if bare { 0.0 } else if breast { blend(0.66, 0.94, sat(plate)) } else { blend(0.72, 1.0, ramp(-0.5, 0.0, m.y - m.z * 0.4 + 0.25 * m.x)) }
         v[at + 2usize] = silver_at(q, sat(arm * 1.4))
         lie[at] = way.x * flip
         lie[at + 1usize] = way.y
@@ -123,7 +123,7 @@ pub fn coat(mut s: Shape, n: Net, pelt: bool) {
         let flat = dir3(way - w * dot3(way, w))
         let along = flat * 0.82
         let blot = noise3(p * 9.0, 41u32) * 0.6 + noise3(p * 31.0, 42u32) * 0.4
-        if wet && !pelt && mat != M_MOUTH { let ink = ink3(0x5e2b2cu32) * (0.84 + 0.32 * blot)
+        if wet && !pelt && mat != M_MOUTH { let ink = ink3(0x5a4240u32) * (0.84 + 0.32 * blot)
             s.corners[k + 4usize] = pack4(ink.x, ink.y, ink.z, c.w)
             s.corners[k + 5usize] = M_MOUTH.to_u32() | (153u32 << 16u32) }
         else if mat == M_PELT || mat == M_HIDE { let crown = ramp(1.70, 1.80, p.y + blot * 0.06 - 0.03) * ramp(0.30, 0.44, p.z)

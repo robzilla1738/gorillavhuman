@@ -1,0 +1,113 @@
+//! Outlines, veins and colours of leaves, ferns, petals and stalks for the sheet they are painted on.
+use common.*
+
+/// A spot of a leaf: its colour, its slope across and along, how much light comes through, how open it is. `open` below 0: nothing there.
+@copy
+pub struct Spot { pub ink: vec3, pub slope: vec2, pub thin: f32, pub open: f32 }
+pub const S_OVAL: f32 = 0.0        // pointed oval, as most trees have
+pub const S_SPOON: f32 = 1.0       // widest near its tip
+pub const S_STRAP: f32 = 2.0       // long, with ribs across, torn by wind: banana, ginger
+pub const S_HEART: f32 = 3.0
+pub const S_STALK: f32 = 4.0
+pub const S_PETAL: f32 = 5.0
+pub const S_LANCE: f32 = 6.0       // narrow: bamboo, grass
+pub const S_PINNA: f32 = 7.0       // one side branch of a fern, toothed
+pub const S_HAIR: f32 = 8.0        // a strand of beard lichen
+/// `uv`: across -1..1 and along 0..1. `c`: shape, curl, a chance, how worn. `wide`: half its width as a share of its length. `d`: colour, thinness.
+pub fn leaf_shape(uv: vec2, c: vec4, wide: f32, d: vec4) -> Spot {
+    let none = Spot { ink: vec3(0.0), slope: vec2(0.0), thin: 0.0, open: -1.0 }
+    if c.x > 90.0 { return Spot { ink: d.xyz, slope: vec2(0.0), thin: 0.5, open: 1.0 } }
+    let v = uv.y
+    let k = c.x
+    let bent = uv.x + (sin(v * 3.0 + c.z * 6.0) - 0.5) * 0.10 * (1.0 - step_up(k, 3.5) * (1.0 - step_up(k, 4.5)))
+    let u = abs(bent)
+    let noise = value2(vec2(bent * 3.0 + c.z * 50.0, v * 9.0 + c.z * 20.0))
+    let fine = value2(vec2(bent * 14.0 + c.z * 31.0, v * 40.0))
+    if k < 1.5 || k > 5.5 && k < 6.5 {
+        // the leaves of trees
+        let half = if k < 0.5 { pow(v, 0.62) * pow(1.0 - v, 0.80) * 1.66 } else if k < 1.5 { pow(v, 1.15) * pow(1.0 - v, 0.42) * 2.02 } else { pow(v, 0.45) * pow(1.0 - v, 0.70) * 1.52 }
+        let edge = half * (1.0 - 0.05 * c.w * abs(fract(v * 17.0) - 0.5))
+        if u > edge || v < 0.012 && u > 0.05 { return none }
+        let hole = ramp(0.80, 0.84, noise + c.w * 0.14 - u * 0.1)
+        if hole > 0.5 && c.w > 0.3 { return none }
+        let t = u / max(half, 0.02)
+        let ribs = if k > 5.0 { 0.0 } else { 1.0 }
+        let side = fract(v * 10.0 - u * (1.6 + wide))
+        let vein = (1.0 - sat(abs(side - 0.5) * 11.0)) * ribs * (1.0 - t * 0.5)
+        let mid = 1.0 - sat(u * 24.0 - 0.3 + v * 1.0)
+        let puff = (side - 0.5) * 0.55 * ribs * (1.0 - t)
+        let sign_ = if bent >= 0.0 { 1.0 } else { -1.0 }
+        let rot = ramp(0.60, 0.85, noise * 0.7 + t * 0.35) * c.w
+        let mut ink = d.xyz * (0.72 + 0.42 * fine + 0.30 * (noise - 0.5)) * (1.0 - 0.12 * t)
+        ink = ink + (d.xyz * 0.9 + vec3(0.02, 0.025, 0.005)) * (max(mid, vein * 0.35) * 0.7)
+        ink = mix3(ink, vec3(0.16, 0.085, 0.02), rot * 0.8)
+        return Spot { ink: ink, slope: vec2(sign_ * (0.42 - 0.75 * t) * (0.6 + c.y) + sign_ * puff * 0.4, c.y * (0.9 - 1.9 * v) + puff * 0.5), thin: d.w * (1.0 - 0.55 * max(mid, vein * 0.4)) * (1.0 - 0.4 * rot), open: 0.62 + 0.38 * ramp(0.0, 0.25, v) } }
+    if k < 2.5 {
+        // long, with ribs that run straight to the edge; wind tears it along them
+        let half = sat(pow(v * 7.0, 0.6)) * pow(1.0 - v, 0.38) * (1.0 - 0.16 * v)
+        let rib = v * 26.0 - u * 1.9
+        let strip = floor(rib + 0.5)
+        let torn = hash21(vec2(strip + 3.0, c.z * 77.0 + (if bent > 0.0 { 9.0 } else { 0.0 })))
+        let gap = abs(fract(rib + 0.5) - 0.0)
+        if u > half { return none }
+        if torn > 1.02 - 0.42 * c.w && gap < 0.035 + 0.22 * (u / max(half, 0.05)) * torn * c.w && u > 0.10 { return none }
+        if v < 0.13 && u > 0.05 + v * 0.3 { return none }
+        let t = u / max(half, 0.02)
+        let wave = sin(rib * 6.2831853)
+        let fold_ = sin(strip * 2.4 + c.z * 9.0) * 0.35
+        let mid = 1.0 - sat(u * 13.0 - 0.2)
+        let sign_ = if bent >= 0.0 { 1.0 } else { -1.0 }
+        let dry = ramp(0.72, 1.0, t * 0.8 + noise * 0.45) * c.w
+        let mut ink = d.xyz * (0.86 + 0.16 * wave * (1.0 - t * 0.5) + 0.35 * (noise - 0.5))
+        ink = mix3(ink, vec3(0.20, 0.13, 0.045), dry)
+        ink = mix3(ink, d.xyz * 1.7 + vec3(0.06, 0.07, 0.015), mid * 0.8)
+        return Spot { ink: ink, slope: vec2(sign_ * (0.55 - 0.9 * t) * (0.5 + c.y) + sign_ * mid * 0.5, c.y * (0.8 - 1.7 * v) + wave * 0.10 + fold_ * c.w), thin: d.w * (1.0 - 0.8 * mid) * (0.86 + 0.14 * wave), open: 0.7 + 0.3 * ramp(0.0, 0.3, v) } }
+    if k < 3.5 {
+        // a heart with its stalk set in where the two lobes meet
+        let y = v * 1.18 - 0.18
+        let half = if y >= 0.0 { pow(1.0 - y, 0.72) * (1.0 - 0.12 * sin(y * 3.1)) * 1.02 * sqrt(sat(y * 6.0 + 0.42)) } else { sqrt(sat(1.0 - sq(y / 0.18))) * 0.66 }
+        if u > half || y < 0.03 && u < 0.07 + (0.03 - y) * 0.9 { return none }
+        // veins fan out from there
+        let a = atan2(u, y + 0.03)
+        let r = sqrt(u * u + y * y)
+        let fan = fract(a * 3.3 - r * 0.35)
+        let vein = (1.0 - sat(abs(fan - 0.5) * (3.0 + 22.0 * r))) * sat(r * 5.0)
+        let mid = 1.0 - sat(u * 32.0 - 0.3)
+        let puff = (fan - 0.5) * 0.7 * sat(r * 2.0)
+        let sign_ = if bent >= 0.0 { 1.0 } else { -1.0 }
+        let t = u / max(half, 0.05)
+        let mut ink = d.xyz * (0.78 + 0.3 * fine + 0.35 * (noise - 0.5))
+        ink = ink + (d.xyz * 1.1 + vec3(0.03, 0.035, 0.008)) * (max(mid, vein * 0.8) * 0.65)
+        ink = mix3(ink, vec3(0.19, 0.13, 0.03), ramp(0.82, 1.0, t * 0.75 + noise * 0.5) * c.w)
+        return Spot { ink: ink, slope: vec2(sign_ * (0.25 - 0.8 * t) * (0.4 + c.y) + sign_ * puff * 0.45, c.y * (0.7 - 1.6 * v) + puff * 0.3), thin: d.w * (1.0 - 0.6 * max(mid, vein * 0.7)), open: 0.75 + 0.25 * ramp(0.0, 0.25, r) } }
+    if k < 4.5 {
+        // a stalk or twig, thinner toward its end
+        let half = 1.0 - 0.55 * v
+        if u > half { return none }
+        let x = bent / half
+        return Spot { ink: d.xyz * (0.7 + 0.5 * fine), slope: vec2(x * 1.4, 0.0), thin: 0.05, open: 0.9 } }
+    if k < 5.5 {
+        let half = sqrt(sat(sin(pow(v, 1.3) * 3.14159)))
+        if u > half { return none }
+        let line = 0.5 + 0.5 * sin(bent / max(half, 0.1) * 16.0)
+        return Spot { ink: mix3(d.xyz * 0.55, d.xyz, ramp(0.0, 0.5, v)) * (0.88 + 0.16 * line), slope: vec2(bent * 0.9, c.y * (0.5 - v)), thin: d.w, open: 0.6 + 0.4 * v } }
+    if k < 7.5 {
+        // a fern's side branch: leaflets along a thin rib
+        let half = pow(1.0 - v, 0.65) * sat(0.45 + v * 6.0)
+        let n = 13.0
+        let row = v * n - u * 0.55
+        let g = fract(row) * 2.0 - 1.0
+        let leaf_ = sqrt(sat(1.0 - g * g * 1.08))
+        let lobe = half * (0.30 + 0.70 * leaf_)
+        if u > lobe { return none }
+        let rib = 1.0 - sat(u * 16.0 - 0.2)
+        let sign_ = if bent >= 0.0 { 1.0 } else { -1.0 }
+        let ink = d.xyz * (0.72 + 0.30 * (1.0 - g * g) + 0.3 * (noise - 0.4)) + d.xyz * (rib * 0.35)
+        return Spot { ink: ink, slope: vec2(sign_ * (0.3 - 0.9 * u), g * 0.55 + c.y * (0.5 - v)), thin: d.w * (1.0 - 0.5 * rib), open: 0.60 + 0.40 * ramp(0.0, 0.35, u) } }
+    let wave = (value2(vec2(v * 7.0, c.z * 91.0)) - 0.5) * 1.3 * v
+    let strand = abs(uv.x - wave)
+    let half = (0.10 + 0.20 * fine) * (1.0 - v * 0.75)
+    let twig = abs(fract(v * 23.0 + c.z * 7.0) - 0.5) < 0.09 && strand < 0.42 * (1.0 - v)
+    if strand > half && !twig { return none }
+    Spot { ink: d.xyz * (0.7 + 0.6 * fine), slope: vec2((uv.x - wave) * 2.0, 0.0), thin: d.w, open: 0.8 } }
+fn step_up(x: f32, at: f32) -> f32 { if x > at { 1.0 } else { 0.0 } }

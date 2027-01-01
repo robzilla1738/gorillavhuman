@@ -8,7 +8,7 @@
 //! sky, post  40..63     40..79     20..59
 //! effects    64..79     80..89                 6..8    230..239
 //! hud        80..95     90..99     60..69     9..11    240..255
-//! land, once 96..101    (what paints its pictures when the game begins)
+//! land, once 96..102    (what paints its pictures when the game begins)
 pub const PIPE_SHADOW: i32 = 0
 pub const PIPE_SHADOW_LEAF: i32 = 1     // with holes
 pub const PIPE_FLOOR: i32 = 7

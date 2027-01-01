@@ -251,7 +251,8 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     w.alpha = ramp(0.0, 0.07, t) * (1.0 - go)
     w.color = blend3(vec3(1.0), w.color, ramp(0.10, 0.28, t))
     let x = p.w * 0.5 + go * 60.0 * u
-    let y = p.h * (if p.low { ABOVE } else if p.narrow { 0.30 } else { 0.265 })
+    // up on the tower he is where the word would stand
+    let y = p.h * (if b.count.feat == F_TOP { 0.66 } else if p.low { ABOVE } else if p.narrow { 0.30 } else { 0.265 })
     let _ = k.say(x, y, w)
     // what it was worth
     let mut n = calm(15.0 * u, bone(), 0.5)

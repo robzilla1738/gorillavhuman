@@ -1,0 +1,72 @@
+//! Limbs of two bones, and curves through key poses.
+use kit.*
+
+/// How the two bones of a limb are turned in the world.
+@copy pub struct Bent { pub upper: vec4, pub lower: vec4 }
+/// The turn that takes the unit vector `a` to `b` and, as near as can be, `side` to `goal`.
+fn carry_frame(a: vec3, side: vec3, b: vec3, goal: vec3) -> vec4 {
+    let s = dir3(side - a * dot3(a, side))
+    let g = dir3(goal - b * dot3(b, goal))
+    qmul(basis_turn(cross3(b, g), b, g), qinv(basis_turn(cross3(a, s), a, s)))
+}
+/// Bends a limb that hangs at `top` so that its end meets `goal`, the middle joint pointing toward `out`. `a` and `b` are its bones at rest,
+/// `axis` the hinge between them at rest: turning by a positive angle about it bends the limb. A goal out of reach is met as far as the limb
+/// goes, and it never stretches quite straight nor folds quite shut.
+pub fn bend_limb(top: vec3, goal: vec3, out: vec3, a: vec3, b: vec3, axis: vec3) -> Bent {
+    let la = sqrt(dot3(a, a))
+    let lb = sqrt(dot3(b, b))
+    let to = goal - top
+    let want = sqrt(dot3(to, to))
+    let soft = (la + lb) * 0.97
+    let give = (la + lb) * 0.997 - soft
+    let u = max(want - soft, 0.0) / give
+    let far = max(min(want, soft) + give * u / (1.0 + u), (la + lb) * 0.26)
+    let t = if want < 0.001 { vec3(0.0, -1.0, 0.0) } else { to * (1.0 / want) }
+    let along = clamp((la * la - lb * lb + far * far) / (2.0 * far), 0.0 - la, la)
+    let high = sqrt(max(la * la - along * along, 0.0))
+    let side = dir3(out - t * dot3(out, t))
+    let middle = t * along + side * high
+    let hinge = cross3(side, t)
+    Bent { upper: carry_frame(a * (1.0 / la), axis, middle * (1.0 / la), hinge), lower: carry_frame(b * (1.0 / lb), axis, (t * far - middle) * (1.0 / lb), hinge) }
+}
+/// The part of a turn that goes round `axis` (unit), as an angle.
+pub fn twist_of(q: vec4, axis: vec3) -> f32 { let s = q.x * axis.x + q.y * axis.y + q.z * axis.z
+    wrap_angle(2.0 * atan2(s, q.w)) }
+
+/// Slope of a smooth curve at a key between two others that never swings past a key: `a` and `b` are the slopes before and after it, `ta`, `tb` how long these last.
+fn easy(a: f32, b: f32, ta: f32, tb: f32) -> f32 { if a * b <= 0.0 { return 0.0 }
+    let u = 2.0 * tb + ta
+    let v = tb + 2.0 * ta
+    (u + v) / (u / a + v / b) }
+/// The curve through four keys at the moments `t`, at `now` between the second and the third.
+pub fn through(y: vec4, t: vec4, now: f32) -> f32 {
+    let h = max(t.z - t.y, 0.0001)
+    let s = (y.z - y.y) / h
+    let m = if t.y <= t.x { 0.0 } else { easy((y.y - y.x) / (t.y - t.x), s, t.y - t.x, h) }
+    let n = if t.w <= t.z { 0.0 } else { easy(s, (y.w - y.z) / (t.w - t.z), h, t.w - t.z) }
+    let x = sat((now - t.y) / h)
+    let r = 1.0 - x
+    y.y * (1.0 + 2.0 * x) * r * r + m * h * x * r * r + y.z * x * x * (3.0 - 2.0 * x) - n * h * x * x * r
+}
+test "a limb meets its goal" {
+    let a = vec3(0.1, -0.5, -0.1)
+    let b = vec3(-0.05, -0.45, 0.2)
+    let axis = dir3(cross3(a, b))
+    for i in 0..200 { let way = dir3(vec3(hash1(i, 1u32) - 0.5, hash1(i, 2u32) - 0.5, hash1(i, 3u32) - 0.5))
+        let goal = way * (0.3 + 0.65 * hash1(i, 4u32))
+        let r = bend_limb(vec3(0.0), goal, dir3(vec3(hash1(i, 5u32) - 0.5, hash1(i, 6u32) - 0.5, 0.2)), a, b, axis)
+        let d = qrot(r.upper, a) + qrot(r.lower, b) - goal
+        assert dot3(d, d) < 0.0001
+        // both turn about the same hinge, and bend the way they do at rest
+        let h = qrot(r.upper, axis)
+        assert dot3(h, qrot(r.lower, axis)) > 0.98
+        assert dot3(cross3(qrot(r.upper, a), qrot(r.lower, b)), h) > 0.0 }
+}
+test "curves pass through their keys" {
+    let y = vec4(0.0, 1.0, 3.0, 2.0)
+    let t = vec4(0.0, 0.1, 0.3, 0.6)
+    assert abs(through(y, t, 0.1) - 1.0) < 0.0001
+    assert abs(through(y, t, 0.3) - 3.0) < 0.0001
+    for i in 0..20 { let v = through(y, t, 0.1 + 0.01 * i.to_f32())
+        assert v >= 0.999 && v <= 3.001 }
+}

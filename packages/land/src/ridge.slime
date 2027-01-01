@@ -1,0 +1,66 @@
+//! The mountains: one sheet of land from behind the last trees to the horizon, wooded all over. In tens of metres, so that it fits a model.
+use kit.*
+use sculpt.*
+use stage.*
+use common.{ground_height, valley}
+
+const AROUND: i32 = 240
+const OUT: i32 = 46
+/// Distance of ring `j`: close together near the clearing, wide apart far off.
+fn ring_at(j: i32) -> f32 { 96.0 * pow(1380.0 / 96.0, j.to_f32() / (OUT - 1).to_f32()) }
+/// Noise with sharp crests, as rain cuts them.
+fn crest(x: f32, z: f32, seed: u32) -> f32 { let mut sum = 0.0
+    let mut size = 1.0
+    let mut much = 0.5
+    let mut w = 1.0
+    for k in 0u32..5u32 { let n = 1.0 - abs(noise2(x * size, z * size, seed + k) * 2.0 - 1.0)
+        let v = n * n * w
+        sum += v * much
+        w = sat(v * 1.6)
+        size *= 2.03
+        much *= 0.52 }
+    sum }
+fn high(x: f32, z: f32) -> f32 {
+    let r = len2(vec2(x, z))
+    let near_ = ground_height(vec2(x, z))
+    let v = valley(vec2(x, z), r)
+    // forest canopy close by: crowns as round hills
+    let crowns = (noise2(x * 0.11, z * 0.11, 41u32) - 0.3) * 6.0 + (noise2(x * 0.27, z * 0.27, 42u32) - 0.5) * 3.0
+    let close_ = near_ + blend(13.0, 10.0, v) + crowns
+    // in the valley the land lies low and misty until ridge after ridge stands across it; elsewhere it climbs at once
+    let a = x * 0.60 - z * 0.80
+    let b = x * 0.80 + z * 0.60
+    let bow = a + (noise2(b * 0.0031, a * 0.002, 51u32) - 0.5) * 190.0
+    let gap = ramp(190.0, 40.0, abs(b + 60.0 * sine(a * 0.006)))
+    let wall = ramp(300.0, 430.0, bow) * 0.38 + ramp(500.0, 660.0, bow) * 0.42 + ramp(780.0, 960.0, bow) * 0.72
+    let c = crest(x * 0.0026 + 3.7, z * 0.0026 + 1.3, 60u32)
+    let far_ = blend(-62.0 + 26.0 * crest(x * 0.006, z * 0.006, 80u32) + wall * (70.0 + 330.0 * c) * (1.0 - 0.62 * gap * (1.0 - ramp(700.0, 1000.0, a))), 20.0 + ramp(120.0, 800.0, r) * (40.0 + 420.0 * c), 1.0 - v)
+    blend(close_, far_, ramp(130.0, 330.0, r)) }
+pub fn ridge(mut s: Shape) {
+    let mut h: Vec<vec3> = Vec.new()
+    for j in 0..OUT { for i in 0..AROUND { let a = (i.to_f32() + (if j % 2 == 0 { 0.0 } else { 0.5 })) / AROUND.to_f32() * TAU
+            let r = ring_at(j)
+            let x = sine(a) * r
+            let z = cosine(a) * r
+            h.push(vec3(x, high(x, z), z)) } }
+    for j in 0..OUT { for i in 0..AROUND { let p = h[(j * AROUND + i).to_usize()]
+            let r = ring_at(j)
+            let e = max(r * 0.012, 1.5)
+            let n = dir3(vec3(high(p.x - e, p.z) - high(p.x + e, p.z), 2.0 * e, high(p.x, p.z - e) - high(p.x, p.z + e)))
+            // folds between the crests lie in the shade of what is around them
+            let all = (high(p.x - e * 5.0, p.z) + high(p.x + e * 5.0, p.z) + high(p.x, p.z - e * 5.0) + high(p.x, p.z + e * 5.0)) * 0.25
+            let open = clamp(0.62 + (p.y - all) / (e * 5.0) * 0.9, 0.18, 1.0)
+            // bare rock where it is too steep for trees
+            let rocky = ramp(0.52, 0.34, n.y + (noise2(p.x * 0.02, p.z * 0.03, 91u32) - 0.5) * 0.2) * ramp(250.0, 420.0, r)
+            let t = noise2(p.x * 0.012, p.z * 0.012, 90u32)
+            let ink = blend3(blend3(vec3(0.20, 0.29, 0.13), vec3(0.30, 0.36, 0.15), t), vec3(0.42, 0.40, 0.36), rocky)
+            s.stand(p * 0.1, n, Look { ink: ink, gloss: 0.0, fur: 0.0, thin: 0.0, mat: M_LEAF }, open, 0.0, vec4(0.0), vec4(1.0, 0.0, 0.0, 0.0)) } }
+    for j in 0..OUT - 1 { for i in 0..AROUND { let k = (i + 1) % AROUND
+            let a = j * AROUND + i
+            let b = j * AROUND + k
+            let c = a + AROUND
+            let d = b + AROUND
+            if j % 2 == 0 { s.face(a, c, b)
+                s.face(b, c, d) } else { s.face(a, c, d)
+                s.face(a, d, b) } } }
+}

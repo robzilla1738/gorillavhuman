@@ -28,6 +28,7 @@ fn begin(mut g: Sim, act: i32, variant: i32) { g.king.act = act
     g.king.since = 0.0
     g.king.variant = variant
     g.king.serial += 1
+    g.log.acts[act.to_usize()] += 1
     g.king.struck = 0
     g.king.swept = 0.0
     g.king.told = false
@@ -69,8 +70,13 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let act = ape_act(g.king.act, g.king.variant)
     let quick = if g.king.rampage > 0.0 { 0.78 } else { 1.0 }
     let easy = g.king.act == G_MOVE || g.king.act == G_HOLD || g.king.act == G_CHARGE
-    let free = easy || (g.king.act != G_LEAP && g.king.act != G_FALL && g.king.since >= act.free * quick)
+    // the third blow of a chain swings so wide that it takes a moment to come back from it
+    let wide = if g.king.act == G_SWIPE && g.king.chain == 2 { 0.24 } else { 0.05 }
+    let free = easy || (g.king.act != G_LEAP && g.king.act != G_FALL && g.king.since >= (act.free + wide) * quick)
     if g.rule.over == 0 && free && g.king.want_t > 0.0 && g.king.want != 0 { answer(mut g, mut s, w) }
+    // whom it has held for too long wriggles out of its fist
+    g.king.hold_t = if g.king.hold >= 0 { g.king.hold_t + dt } else { 0.0 }
+    if g.king.hold >= 0 && g.king.hold < FOLK && g.king.hold_t > 9.0 && easy { drop_held(mut g, mut s) }
     if g.king.act != G_MOVE && g.king.act != G_HOLD && g.king.act != G_CHARGE && g.king.act != G_LEAP && g.king.act != G_FALL && g.king.since >= act.long { settle(mut g) }
     move_king(mut g, mut s, w, dt)
     strike(mut g, mut s, w, dt)

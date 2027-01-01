@@ -1,0 +1,156 @@
+//! Trees. The eight giants have a trunk that can be walked up to (giants.slime) and a crown of their own; the forest behind them is made of five
+//! kinds, each in a fine and a coarse version. All stand on y = 0 with their roots a little below it.
+use kit.*
+use sculpt.*
+use stage.*
+use crate.cards.*
+
+pub const WOOD_DARK: u32 = 0x9a8f84u32
+pub const WOOD_PALE: u32 = 0xd8d0c4u32
+const GREENS: [u32; 3] = [0xc2c8b4u32, 0xe8ead0u32, 0xfffbd0u32]
+const COOL: [u32; 3] = [0xa8bcb0u32, 0xc6d8c0u32, 0xe6ecc8u32]
+const WARM: [u32; 3] = [0xd4d0a0u32, 0xf4e8b4u32, 0xffe09au32]
+
+pub fn timber(ink: u32) -> Glaze { glaze(ink, M_BARK, 0).glossy(0.1) }
+/// A limb that leaves `from` toward `way` and bends by `rise` upward (or down) on its way; returns its end.
+pub fn limb_out(mut s: Shape, from: vec3, way: vec3, long: f32, ra: f32, rb: f32, rise: f32, wild: f32, steps: i32, sides: i32, g: Glaze, mut d: Dice) -> vec3 {
+    let mut nodes: Vec<vec4> = Vec.new()
+    let mut p = from
+    let mut v = dir3(way)
+    nodes.push(vec4(p, ra))
+    for i in 0..steps { let t = (i.to_f32() + 1.0) / steps.to_f32()
+        v = dir3(v + vec3(d.span(-1.0, 1.0) * wild, rise / steps.to_f32() + d.span(-0.5, 0.5) * wild, d.span(-1.0, 1.0) * wild))
+        p = p + v * (long / steps.to_f32())
+        nodes.push(vec4(p, blend(ra, rb, pow(t, 0.8)))) }
+    s.rod(nodes, g, sides, steps + steps / 2)
+    p
+}
+/// The crown of a giant, for a trunk that ends about 17 m up: limbs that spread like the ribs of an umbrella, each with its clouds of leaves and gaps between.
+pub fn crown(k: i32, fine: bool, mut s: Shape) {
+    let mut d = dice(900u32 + k.to_u32())
+    let g = timber(WOOD_DARK).swaying(0.0)
+    let top = vec3(0.0, 24.5, 0.0)
+    let n = if k == 0 { 7 } else { 6 }
+    for i in 0..n { let a = (i.to_f32() + d.span(-0.25, 0.25)) / n.to_f32() * TAU
+        let out = vec3(sine(a), 0.0, cosine(a))
+        let from = vec3(0.0, d.span(13.5, 16.5), 0.0) + out * 0.35
+        let long = d.span(7.5, 10.0)
+        let end = limb_out(mut s, from, out + vec3(0.0, d.span(0.45, 0.95), 0.0), long, 0.30, 0.09, 0.35, 0.16, 5, if fine { 7 } else { 4 }, g, mut d)
+        for j in 0..4 { let t = 0.45 + 0.19 * j.to_f32()
+            let p = blend3(from, end, t) + vec3(d.span(-1.0, 1.0), 0.5, d.span(-1.0, 1.0))
+            let side_ = if j % 2 == 0 { 1.0 } else { -1.0 }
+            let way = out * 0.5 + vec3(out.z, 0.55, 0.0 - out.x) * (side_ * 0.9) + vec3(0.0, 0.5, 0.0)
+            let q = if j == 3 { end } else { limb_out(mut s, p, way, d.span(2.0, 3.6), 0.11, 0.035, 0.3, 0.2, 3, if fine { 5 } else { 3 }, g, mut d) }
+            let r = d.span(1.7, 2.6)
+            if d.luck(0.10) { continue }
+            let size = d.span(1.25, 1.7) * (if fine { 1.0 } else { 2.0 })
+            cloud(mut s, if fine { if k == 0 { spray() } else { whorl() } } else { clump() }, q + vec3(0.0, 0.5, 0.0), vec3(r * 1.15, r * 0.62, r * 1.15), if fine { 30 } else { 7 }, size, top, if k == 0 { GREENS } else { COOL }, mut d, 15.0, 27.0) } }
+    // the middle, a little higher than the rest
+    for i in 0..5 { let a = i.to_f32() * 1.2566 + 0.5
+        let q = vec3(sine(a) * 2.6, d.span(23.0, 26.0), cosine(a) * 2.6)
+        limb_out(mut s, vec3(sine(a) * 0.3, 16.0, cosine(a) * 0.3), q - vec3(0.0, 16.5, 0.0), 8.5, 0.24, 0.05, 0.0, 0.1, 4, if fine { 6 } else { 4 }, g, mut d)
+        cloud(mut s, if fine { if k == 0 { spray() } else { whorl() } } else { clump() }, q, vec3(2.5, 1.5, 2.5), if fine { 34 } else { 8 }, if fine { 1.5 } else { 2.9 }, top, if k == 0 { GREENS } else { COOL }, mut d, 15.0, 27.0) }
+}
+/// How tall each kind of the forest's trees is, and half of how wide: also how large its picture from afar is (packages/view/src/land/grove.slime).
+pub fn tree(k: i32, fine: bool, mut s: Shape) { match k {
+    0 => broad(fine, mut s),
+    1 => pole(fine, mut s),
+    2 => gnarled(fine, mut s),
+    3 => young(fine, mut s),
+    _ => tree_fern(mut s) } }
+fn sides(fine: bool, n: i32) -> i32 { if fine { n } else { max(n / 2, 3) } }
+/// A full tree with a deep crown, 24 m.
+fn broad(fine: bool, mut s: Shape) {
+    let mut d = dice(1001u32)
+    let g = timber(WOOD_DARK)
+    s.rod([vec4(0.1, -0.6, 0.0, 0.85), vec4(0.0, 0.6, 0.0, 0.52), vec4(0.1, 4.0, 0.1, 0.42), vec4(-0.2, 9.0, 0.0, 0.36), vec4(0.1, 14.0, 0.2, 0.26), vec4(0.0, 19.0, 0.0, 0.14), vec4(0.1, 22.0, 0.0, 0.05)], g, sides(fine, 10), if fine { 16 } else { 8 })
+    let heart = vec3(0.0, 15.0, 0.0)
+    let n = 15
+    for i in 0..n { let t = i.to_f32() / (n - 1).to_f32()
+        let a = i.to_f32() * 2.399963 + d.span(-0.3, 0.3)
+        let y = 7.5 + 13.5 * t
+        let out = vec3(sine(a), 0.0, cosine(a))
+        let reach = 5.2 * sqrt(sat(1.0 - sq(t * 1.05 - 0.28))) * d.span(0.75, 1.1)
+        let end = limb_out(mut s, vec3(0.0, y - 1.0, 0.0), out + vec3(0.0, 0.45, 0.0), reach, 0.15, 0.04, 0.2, 0.15, 3, sides(fine, 6), g, mut d)
+        let r = d.span(1.7, 2.5) * (1.0 - 0.25 * t)
+        cloud(mut s, if fine { spray() } else { clump() }, end + vec3(0.0, 0.4, 0.0), vec3(r * 1.1, r * 0.72, r * 1.1), if fine { 26 } else { 7 }, if fine { 1.45 } else { 2.6 }, heart, GREENS, mut d, 6.0, 22.0) }
+    cloud(mut s, if fine { spray() } else { clump() }, vec3(0.0, 21.8, 0.0), vec3(2.3, 1.7, 2.3), if fine { 26 } else { 7 }, if fine { 1.4 } else { 2.5 }, heart, GREENS, mut d, 6.0, 22.0)
+}
+/// A slender pale trunk with its leaves high in the light, 29 m.
+fn pole(fine: bool, mut s: Shape) {
+    let mut d = dice(1002u32)
+    let g = timber(WOOD_PALE)
+    s.rod([vec4(0.0, -0.6, 0.0, 0.60), vec4(0.0, 0.8, 0.0, 0.34), vec4(0.3, 7.0, -0.1, 0.29), vec4(0.2, 14.0, 0.2, 0.25), vec4(-0.2, 20.0, 0.1, 0.19), vec4(0.0, 26.0, 0.0, 0.08)], g, sides(fine, 9), if fine { 14 } else { 6 })
+    let heart = vec3(0.0, 23.0, 0.0)
+    for i in 0..11 { let t = i.to_f32() / 10.0
+        let a = i.to_f32() * 2.399963 + d.span(-0.3, 0.3)
+        let y = 17.5 + 8.5 * t
+        let out = vec3(sine(a), 0.0, cosine(a))
+        let end = limb_out(mut s, vec3(0.0, y - 1.2, 0.0), out + vec3(0.0, 0.8, 0.0), 3.9 * (1.0 - 0.45 * t) * d.span(0.8, 1.1), 0.10, 0.03, 0.2, 0.15, 3, sides(fine, 6), g, mut d)
+        let r = d.span(1.4, 2.0)
+        cloud(mut s, if fine { feather() } else { clump() }, end, vec3(r * 1.25, r * 0.55, r * 1.25), if fine { 22 } else { 6 }, if fine { 1.5 } else { 2.4 }, heart, WARM, mut d, 17.0, 27.5) }
+    // a few low shoots along the trunk
+    for i in 0..4 { let a = i.to_f32() * 2.1
+        cloud(mut s, if fine { spray() } else { clump() }, vec3(0.25 + sine(a) * 0.5, 4.0 + i.to_f32() * 3.1, cosine(a) * 0.5), vec3(0.7, 0.9, 0.7), if fine { 8 } else { 2 }, if fine { 0.9 } else { 1.6 }, heart, COOL, mut d, 2.0, 27.5) }
+}
+/// A crooked old tree, wide and low, hung with beards of lichen, 14 m.
+fn gnarled(fine: bool, mut s: Shape) {
+    let mut d = dice(1003u32)
+    let g = timber(WOOD_DARK)
+    s.rod([vec4(0.2, -0.6, 0.0, 1.0), vec4(0.0, 0.5, 0.0, 0.66), vec4(-0.5, 2.6, 0.2, 0.52), vec4(-0.2, 4.6, 0.5, 0.48), vec4(0.3, 6.2, 0.4, 0.40)], g, sides(fine, 10), if fine { 12 } else { 6 })
+    let heart = vec3(0.0, 8.5, 0.0)
+    for i in 0..8 { let a = i.to_f32() * 0.785 + d.span(-0.3, 0.3)
+        let out = vec3(sine(a), 0.0, cosine(a))
+        let from = if i % 2 == 0 { vec3(0.3, 6.0, 0.4) } else { vec3(-0.3, 4.2, 0.4) }
+        let end = limb_out(mut s, from, out + vec3(0.0, d.span(0.25, 0.9), 0.0), d.span(4.5, 6.5), 0.28, 0.07, 0.3, 0.38, 6, sides(fine, 7), g, mut d)
+        for j in 0..3 { let p = blend3(from, end, 0.5 + 0.25 * j.to_f32()) + vec3(d.span(-0.9, 0.9), d.span(0.4, 1.4), d.span(-0.9, 0.9))
+            let r = d.span(1.2, 1.9)
+            cloud(mut s, if fine { small() } else { clump() }, p, vec3(r * 1.2, r * 0.6, r * 1.2), if fine { 20 } else { 5 }, if fine { 1.15 } else { 2.1 }, heart, WARM, mut d, 4.0, 13.0)
+            for h in 0..(if fine { 4 } else { 1 }) { let b = d.span(0.0, TAU)
+                let w = vec3(sine(b), 0.0, cosine(b))
+                let long = d.span(0.9, 1.9) * (if fine { 1.0 } else { 1.5 })
+                card(mut s, beard(), p + vec3(d.span(-1.3, 1.3), -0.45, d.span(-1.3, 1.3)), vec3(0.0, 1.0, 0.0) * -1.0, w, long, long * 0.62, 2, Bend { sway: vec2(0.2, 1.0), shade: vec2(0.6, 0.85), heart: heart, round: 0.5, droop: 0.0, fold: 0.0 }, glaze(0xf0f0e0u32, M_LEAF, 0).glossy(0.0).sheer(0.9)) } } }
+}
+/// A young tree of the edge, leaves almost to the ground, 9 m. It closes the forest's wall.
+fn young(fine: bool, mut s: Shape) {
+    let mut d = dice(1004u32)
+    let g = timber(WOOD_DARK)
+    for k in 0..3 { let a = k.to_f32() * 2.1
+        s.rod([vec4(sine(a) * 0.3, -0.4, cosine(a) * 0.3, 0.16), vec4(sine(a) * 0.5, 2.5, cosine(a) * 0.5, 0.11), vec4(sine(a) * 1.2, 7.5, cosine(a) * 1.2, 0.03)], g, sides(fine, 6), 5) }
+    let heart = vec3(0.0, 4.0, 0.0)
+    for i in 0..13 { let t = i.to_f32() / 12.0
+        let a = i.to_f32() * 2.399963 + d.span(-0.3, 0.3)
+        let y = 1.3 + 7.0 * t
+        let reach = 2.5 * sqrt(sat(1.0 - sq(t * 1.3 - 0.42))) * d.span(0.7, 1.1)
+        let r = d.span(1.0, 1.6) * (1.0 - 0.2 * t)
+        cloud(mut s, if fine { if i % 3 == 0 { whorl() } else { spray() } } else { clump() }, vec3(sine(a) * reach, y, cosine(a) * reach), vec3(r, r * 0.85, r), if fine { 20 } else { 5 }, if fine { 1.05 } else { 1.9 }, heart, COOL, mut d, 0.0, 8.5) }
+}
+/// A tree fern: a shaggy trunk and a wheel of fronds, 6 m.
+fn tree_fern(mut s: Shape) {
+    let mut d = dice(1005u32)
+    s.rod([vec4(0.0, -0.4, 0.0, 0.24), vec4(0.05, 1.0, 0.0, 0.17), vec4(0.2, 3.0, 0.1, 0.15), vec4(0.25, 4.3, 0.1, 0.19)], timber(0x6a5646u32), 8, 8)
+    let top = vec3(0.25, 4.3, 0.1)
+    let n = 19
+    for i in 0..n { let a = i.to_f32() * 2.399963
+        let out = vec3(sine(a), 0.0, cosine(a))
+        let t = i.to_f32() / n.to_f32()
+        let long = d.span(2.2, 2.9)
+        let young_ = blend(0.10, 1.35, t)
+        let b = Bend { droop: blend(0.62, 0.34, t), fold: 0.22, heart: top + vec3(0.0, -1.5, 0.0), round: 0.35, sway: vec2(0.05, 1.0), shade: vec2(0.45, 1.0) }
+        card(mut s, frond(), top + out * 0.1, out + vec3(0.0, young_, 0.0), vec3(0.0, 1.0, 0.0) - out * 0.2, long, long * 0.48, 6, b, glaze(if i % 4 == 0 { 0xfff4c8u32 } else { 0xe4ecc8u32 }, M_LEAF, 0).glossy(0.35).sheer(0.9)) }
+    // a few old fronds hang down
+    for i in 0..4 { let a = i.to_f32() * 2.1 + 0.4
+        let out = vec3(sine(a), 0.0, cosine(a))
+        card(mut s, frond(), top + out * 0.12 - vec3(0.0, 0.1, 0.0), out * d.span(0.3, 0.6) + vec3(0.0, -1.0, 0.0), out, d.span(1.0, 1.6), 0.42, 3, Bend { sway: vec2(0.05, 0.5), shade: vec2(0.35, 0.5), heart: vec3(0.0), round: 0.0, droop: 0.0, fold: 0.3 }, glaze(0xb88858u32, M_LEAF, 0).glossy(0.0).sheer(0.5)) }
+}
+/// What a tree of the forest's wall throws as a shadow: a trunk and a few large clumps, 1 m high and wide to be scaled.
+pub fn hulk(mut s: Shape) {
+    let mut d = dice(1100u32)
+    s.rod([vec4(0.0, -0.02, 0.0, 0.016), vec4(0.0, 0.8, 0.0, 0.008)], timber(WOOD_DARK), 3, 2)
+    for i in 0..12 { let a = i.to_f32() * 2.399963
+        let y = 0.42 + 0.48 * i.to_f32() / 11.0
+        let out = vec3(sine(a), 0.0, cosine(a))
+        let at = out * (0.24 * sqrt(sat(1.0 - sq(i.to_f32() / 11.0 * 1.3 - 0.45)))) + vec3(0.0, y, 0.0)
+        let way = dir3(vec3(out.z, d.span(-0.3, 0.3), 0.0 - out.x))
+        card(mut s, clump(), at - way * 0.14, way, dir3(out * 0.6 + vec3(d.span(-0.4, 0.4), 0.7, d.span(-0.4, 0.4))), 0.28, 0.28, 1, bend(0.0, 0.0), glaze(0xffffffu32, M_LEAF, 0)) }
+}

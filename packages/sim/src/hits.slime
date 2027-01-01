@@ -19,7 +19,7 @@ pub fn let_go(mut g: Sim, mut s: Stage, k: usize) {
 pub fn blow(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32, cause: i32) {
     let first = g.man[k].struck != g.king.serial
     g.man[k].struck = g.king.serial
-    if s.man[k].doing == S_CLING { let_go(mut g, mut s, k) }
+    if g.man[k].seat >= 0 { let_go(mut g, mut s, k) }
     fling(mut g, s, k, at, dv, 1.8)
     let speed = len3(dv)
     let axis = dir3(vec3(dv.z, g.dice.span(-6.0, 6.0), 0.0 - dv.x))

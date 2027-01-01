@@ -11,7 +11,7 @@ use hud.*
 const V_NONE: i32 = 0
 const V_TITLE: i32 = 1
 const V_PLAY: i32 = 2
-const V_HERO: i32 = 3      // from below into his face while he roars in full rage
+const V_HERO: i32 = 3      // from below into his face while he roars
 const V_END: i32 = 4
 
 const OVER: f32 = 1.72 * A_SIZE      // the height it looks at: the back of his head
@@ -28,7 +28,7 @@ pub struct Camera {
     high: vec2, fall: f32, clear: f32, swing: f32, last_yaw: f32,      // `high`: 1 while he is up on the tower; `fall`: 1 while something great goes over near him
     shock: f32, tremor: f32, hurt: f32, flash: f32, lamp: f32,
     open: f32, low: f32, flier: i32, flies: f32,               // since the fight began; how low it is for a landing; who flies, and how much of the picture is his
-    shot: i32, shot_t: f32, hero: f32, hero_side: f32, round: f32, facing: f32,
+    shot: i32, shot_t: f32, hero: f32, hero_side: f32, roared: bool, round: f32, facing: f32,
     pub stands: f32,
 }
 /// What it showed until now is forgotten: behind a curtain it may be somewhere else at once.
@@ -46,6 +46,7 @@ pub fn behind_him(mut c: Camera, front: f32) { c.yaw = front
     c.still = 0.0
     c.shock = 0.0
     c.hero = 0.0
+    c.roared = false
     c.swing = 0.0
     c.hurt = 0.0
     c.high = vec2(0.0)
@@ -214,13 +215,13 @@ fn clear_side(s: Stage) -> f32 {
         if bad < worth { worth = bad
             best = side } }
     best }
-/// First nothing but his open mouth, from below and so near that it fills the picture; then, as he drums, back until one sees them tumble away behind him.
+/// It goes right up to his mouth as that opens, from below; then, as he drums, back until he stands there whole.
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
-    let back = ease(ramp(0.62, 1.45, t))
+    let back = ease(ramp(0.98, 1.65, t))
     let face = s.ape_at[A_HEAD.to_usize()] + ahead(s.ape.yaw, 0.0) * (0.16 * A_SIZE)
     let all = s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.22 * A_SIZE, 0.0)
-    Orbit { mid: blend3(face, all, back), yaw: s.ape.yaw + PI + c.hero_side - t * 0.09, pitch: blend(0.44, 0.24, back), dist: (1.62 - 0.12 * min(t, 0.7) + 1.9 * back) * A_SIZE, fov: fit(blend(0.56, 0.86, back), blend(0.44, 0.66, back), aspect), aside: 0.0 } }
+    Orbit { mid: blend3(face, all, back), yaw: s.ape.yaw + PI + c.hero_side - t * 0.09, pitch: blend(0.44, 0.24, back), dist: (1.62 - 0.52 * ease(ramp(0.10, 0.62, t)) + 1.75 * back) * A_SIZE, fov: fit(blend(0.56, 0.86, back), blend(0.44, 0.66, back), aspect), aside: 0.0 } }
 /// The heading nearest to `yaw` from which he can be seen from afar for the next quarter of a round, and not as a shadow before the sun.
 fn roomy(site: [Site; 6], mid: vec3, yaw: f32) -> f32 {
     let mut best = yaw
@@ -276,7 +277,9 @@ fn feel(mut c: Camera, s: Stage, b: Board, dt: f32) {
         if e.kind == E_RUNDOWN { c.hurt = 1.0 }
         if e.kind == E_BOMB { c.flash = 0.16 }
         if e.kind == E_SLAM || e.kind == E_LAND { c.flash = max(c.flash, 0.10 * e.power) }
-        if e.kind == E_ROAR && e.power > 0.95 { c.hero = 1.75
+        // in full rage, and the first time in a fight
+        if e.kind == E_ROAR && (e.power > 0.95 || !c.roared) { c.hero = 2.0
+            c.roared = true
             c.hero_side = clear_side(s) } }
     c.shock = max(c.shock - dt * 1.25, 0.0)
     c.hurt = max(c.hurt - dt * 2.6, 0.0)

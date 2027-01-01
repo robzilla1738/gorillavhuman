@@ -314,8 +314,9 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
         many[e.ring] += 1 }
     for i in 0..n { let e = far[order[i.to_usize()].to_usize()]
         let p = g.plants[e.tree.to_usize()]
-        let size = FAR_SIZE[e.kind.to_usize()]
-        h.add(vec4(e.kind.to_f32(), p.own * TAU, p.own, e.share), vec4(p.at, p.size), vec4(size.x, size.y, 0.0, 0.0), vec4(p.tint, 0.0)) }
+        let k = e.kind.to_usize()
+        let size = FAR_SIZE[k]
+        h.add(vec4(e.kind.to_f32(), p.own * TAU, p.own, e.share), vec4(p.at, p.size), vec4(size.x, size.y, three(k, 0), three(k, 3)), vec4(p.tint, three(k, 6))) }
     g.note(h, PASS_MAIN, PIPE_FAR, -1, first)
     let here = h.count
     h.add(vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0))
@@ -359,11 +360,17 @@ fn shadows(mut g: Grove, mut h: Heap, f: Frame, w: Lights, pass: i32, good: f32)
             if away(f, p.at) < (9.0 + 10.0 * tall) * good && casts_once(f, w, pass, p.at + vec3(0.0, tall * 0.5, 0.0), tall * 0.7 + 0.3) { send_one(mut h, p, 0.0, if tall < 2.0 { 5.0 } else { 1.0 }, SWAY[k.to_usize()]) } }
         g.note(h, pass, PIPE_SHADOW_LEAF, if small < 5 { MESH_PLANT_FAR + small } else if small == 7 { MESH_PLANT_FAR + 5 } else { MESH_PLANT + small }, first) }
 }
+/// How wide the pictures of the four far trees are, from the foot to the top, in 127ths of half the picture, over all four sides: no more of it is drawn than that,
+/// for a square would be four fifths holes. Measured in the painted pictures; who changes those trees measures again.
+const FAR_WIDE: [[i32; 9]; 4] = [[18, 18, 95, 106, 107, 107, 96, 96, 80], [20, 32, 32, 32, 110, 110, 110, 98, 84], [19, 36, 76, 92, 93, 97, 97, 58, 41], [81, 103, 103, 107, 107, 101, 101, 83, 52]]
+/// Three of them in one number.
+fn three(k: usize, i: usize) -> f32 { let w = FAR_WIDE[k]
+    (w[i] + w[i + 1] * 128 + w[i + 2] * 16384).to_f32() }
 /// Draws what was gathered for `pass`, near and solid things first.
 pub fn draw_grove(g: Grove, mut l: Link, mut d: Device, pass: i32, sky: bool) {
     for i in 0..g.batches { let b = g.batch[i.to_usize()]
         if b.pass != pass || (b.pipe == PIPE_FAR || b.pipe == PIPE_HILL) != sky { continue }
-        if b.mesh < 0 { d.sprites(mut l, b.pipe, 6, STREAM_LAND, b.first, b.count) } else { d.draw(mut l, b.pipe, b.mesh, STREAM_LAND, b.first, b.count) } } }
+        if b.mesh < 0 { d.strips(mut l, b.pipe, 18, STREAM_LAND, b.first, b.count) } else { d.draw(mut l, b.pipe, b.mesh, STREAM_LAND, b.first, b.count) } } }
 
 test "everything that grows finds room, and nothing grows in the way in" {
     let mut g = Grove { plants: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 6400], from: [0; 18], solid: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 16], solids: 0, batch: [Batch { pass: 0, pipe: 0, mesh: 0, first: 0, count: 0 }; 360], batches: 0 }

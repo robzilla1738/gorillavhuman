@@ -207,13 +207,13 @@ pub fn puff(v: Puff, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let a = six_a.sample(soft, uv)
     let b = six_b.sample(soft, uv)
     let g = grit.sample(soft, vec2(v.uv.x, v.uv.y) * (0.20 + 0.45 * v.own.w) + vec2(v.own.z * 0.07, 0.0 - v.own.y * 0.05))
-    // it thins out from its rims and along its own curls
+    // it thins out from its rims and along its own curls, and its rims get softer meanwhile
     let curl = mix(g.x * 0.6 + g.y * 0.4, g.w, 0.25 + 0.6 * v.own.w)
     let hold = a.w - v.own.y * 0.90 - (curl - 0.5) * (0.45 + 1.3 * v.own.y + 0.8 * v.own.w)
     let room = room_behind(f, depth, v.clip.xy, v.far - (b.w - 0.5) * v.own.z * 0.9)
     // single blades of grass do not cut it: it thins toward the ground itself
     let near_ = 0.22 * sat(1.5 - v.way.z)
-    let alpha = a.w * ramp(0.0, 0.70 - 0.35 * v.own.w, hold) * v.own.x * sat((room + near_) / (v.own.z * 0.34 + 0.05 + near_)) * sat(v.way.z * 5.0 + 0.6)
+    let alpha = a.w * ramp(0.0, 0.70 - 0.35 * v.own.w + 0.55 * v.own.y, hold) * v.own.x * sat((room + near_) / (v.own.z * 0.34 + 0.05 + near_)) * sat(v.way.z * 5.0 + 0.6)
     // most of a card is empty: that part costs no look into the shadows
     if alpha < 0.008 { discard() }
     let side = from_side(a, b, v.from)
@@ -223,7 +223,7 @@ pub fn puff(v: Puff, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     for i in 0..3 { sun = sun + sun_at(vec4(v.spot.xyz + v.along * (deep + i.to_f32() * 0.3), v.spot.w), shade, tap) * 0.3333 }
     // little of the sky gets down to its foot
     let low = 0.45 + 0.55 * sat(v.way.z * 0.9)
-    let light = v.sun * (sun * side * sqrt(side) * (1.0 + 0.5 * (curl - 0.5))) + v.sky * ((0.10 + 0.90 * from_side(a, b, v.top)) * low)
+    let light = v.sun * (sun * side * sqrt(side) * (1.0 + 1.3 * (curl - 0.5)) * (0.25 + 0.75 * low)) + v.sky * ((0.10 + 0.90 * from_side(a, b, v.top)) * low)
     Veil { ink: vec4(light * v.haze.w + v.haze.xyz, alpha), way: vec4(v.way.xy, 4.0, alpha) } }
 
 @copy

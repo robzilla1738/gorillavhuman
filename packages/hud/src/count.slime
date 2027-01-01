@@ -24,17 +24,28 @@ pub const F_SILENCED: i32 = 12   // who called the others on is down
 pub const F_ROUND: i32 = 13      // round and round with something in its fist
 pub const F_MANY: i32 = 14       // ten or more at once, and more than ever in this fight
 pub const F_BURST: i32 = 15      // eight or more who hung on it fly off at once
-pub const F_TIMBER: i32 = 16     // the tower falls
+pub const F_TIMBER: i32 = 16     // the tower of three falls
 pub const F_RAM: i32 = 17        // the trunk is broken or taken
 pub const F_LINE: i32 = 18
 pub const F_RAGE: i32 = 19
 pub const F_HALF: i32 = 20
 pub const F_LAST_TEN: i32 = 21
 pub const F_LAST: i32 = 22
-const FEATS: usize = 23
+// what the old zoo does to them
+pub const F_TOP: i32 = 23        // he stands on the watch tower
+pub const F_METEOR: i32 = 24     // and comes down from there
+pub const F_FELLED: i32 = 25     // the watch tower lies on them
+pub const F_BOOTH: i32 = 26
+pub const F_WHEEL: i32 = 27      // three or more were flung off it
+pub const F_TRUCK: i32 = 28      // it lies on its roof
+pub const F_GATE: i32 = 29
+const FEATS: usize = 30
 pub fn feat_name(f: i32, many: i32) -> str { match f { 1 => "SWATTED", 2 => "SMASH", 3 => "BOWLED OVER", 4 => "GET OFF", 5 => "CRATER", 6 => "STRIKE", 7 => "AIR MAIL",
     8 => if many < 20 { "NICE" } else if many < 35 { "BRUTAL" } else if many < 50 { "RELENTLESS" } else if many < 75 { "UNSTOPPABLE" } else if many < 100 { "FORCE OF NATURE" } else { "KING OF THE JUNGLE" }, 9 => "STAMPEDE",
-    10 => "EARTHQUAKE", 11 => "RETURN TO SENDER", 12 => "SILENCED", 13 => "MERRY-GO-ROUND", 14 => "WIPEOUT", 15 => "ERUPTION", 16 => "TIMBER", 17 => "RAM THIS", 18 => "LINE BROKEN", 19 => "RAMPAGE", 20 => "HALFWAY", 21 => "TEN LEFT", 22 => "ONE LEFT", _ => "" } }
+    10 => "EARTHQUAKE", 11 => "RETURN TO SENDER", 12 => "SILENCED", 13 => "MERRY-GO-ROUND", 14 => "WIPEOUT", 15 => "ERUPTION", 16 => "HOUSE OF CARDS", 17 => "RAM THIS", 18 => "LINE BROKEN", 19 => "RAMPAGE", 20 => "HALFWAY", 21 => "TEN LEFT", 22 => "ONE LEFT",
+    23 => "TOP OF THE WORLD", 24 => "METEOR", 25 => "TIMBER", 26 => "SOLD OUT", 27 => "FREE RIDE", 28 => "WRONG TURN", 29 => "NO EXIT", _ => "" } }
+/// Of two words at once the one with the higher rank stays.
+fn rank(f: i32) -> i32 { match f { F_TOP => 8, F_METEOR => 19, F_FELLED => 19, F_BOOTH => 9, F_WHEEL => 10, F_TRUCK => 18, F_GATE => 12, _ => f } }
 /// The row that deserves the next word after `n` blows.
 fn next_row(n: i32) -> i32 { if n < 10 { 10 } else if n < 20 { 20 } else if n < 35 { 35 } else if n < 50 { 50 } else { (n / 25 + 1) * 25 } }
 
@@ -43,8 +54,9 @@ pub struct Count {
     pub tally: Tally,
     pub feat: i32, pub since: f32, pub many: i32, pub far: f32,      // the word of the moment, how long it has been up, the number that goes with it
     act: i32, act_since: f32, struck: i32, told: i32, hit: [bool; 100],      // what the gorilla is at, how many it cost so far, and whom
-    ago: [f32; 24],                                                  // since each feat had its word
+    ago: [f32; 30],                                                  // since each feat had its word
     thrown: i32, from: vec3, quiet: f32, crashes: i32, row: i32, standing: i32,          // `row`: the next one that deserves a word
+    dived: bool, crush_t: f32, crushed: i32, flung: i32,             // he comes from the tower; the tower is down for so long yet, and on how many; flung off since the last blow
 }
 pub fn new_count(mut c: Count) { c.tally = no_tally()
     c.feat = F_NONE
@@ -57,6 +69,9 @@ pub fn new_count(mut c: Count) { c.tally = no_tally()
     c.row = next_row(0)
     for i in 0usize..100usize { c.hit[i] = false }
     for i in 0usize..FEATS { c.ago[i] = 99.0 }
+    c.dived = false
+    c.crush_t = 0.0
+    c.flung = 0
     c.standing = FOLK }
 /// As if the fight had already come as far as the stage says.
 pub fn set_count(mut c: Count, s: Stage) { c.standing = s.standing
@@ -64,7 +79,7 @@ pub fn set_count(mut c: Count, s: Stage) { c.standing = s.standing
     c.act = s.ape.doing
     c.act_since = 0.0 }
 /// A word comes up, if the last one has had its time or is the lesser one, and if the same has not been said within `rare` seconds.
-fn cheer(mut c: Count, feat: i32, many: i32, far: f32, rare: f32) { if (c.since < 2.2 && feat < c.feat) || c.ago[feat.to_usize()] < rare { return }
+fn cheer(mut c: Count, feat: i32, many: i32, far: f32, rare: f32) { if (c.since < 2.2 && rank(feat) < rank(c.feat)) || c.ago[feat.to_usize()] < rare { return }
     c.ago[feat.to_usize()] = 0.0
     c.feat = feat
     c.since = 0.0
@@ -91,13 +106,30 @@ pub fn watch(mut c: Count, s: Stage, dt: f32) {
                 c.from = e.at
                 c.quiet = 0.0
                 c.crashes = 0 },
-            E_CRASH => { c.crashes += 1 },
+            E_CRASH => { c.crashes += 1
+                if c.crush_t > 0.0 { c.crushed += 1 } },
             E_SHAKE => { one_more(mut c, e.who) },
             E_FOILED => { let n = e.power.trunc_i32()
                 match e.who { W_RAM => cheer(mut c, F_RAM, n, 0.0, 1.0), W_TOWER => cheer(mut c, F_TIMBER, n, 0.0, 1.0), W_THROW => cheer(mut c, F_SENDER, 0, 0.0, 6.0), W_CALLER => cheer(mut c, F_SILENCED, 0, 0.0, 1.0), W_LINE => cheer(mut c, F_LINE, n, 0.0, 1.0), _ => cheer(mut c, F_ROUND, n, 0.0, 6.0) } },
+            E_TOP => { cheer(mut c, F_TOP, 0, 0.0, 20.0) },
+            E_DIVE => { c.dived = true },
+            E_BOMB => { c.dived = false
+                c.struck = 0
+                cheer(mut c, F_METEOR, 0, 0.0, 1.0) },
+            E_CRUSH => { c.crush_t = 0.5
+                cheer(mut c, F_FELLED, c.crushed, 0.0, 1.0) },
+            E_TOPPLE => { c.crush_t = 3.0
+                c.crushed = 0 },
+            E_BURST => { if e.who == SITE_BOOTH { cheer(mut c, F_BOOTH, 0, 0.0, 1.0) } else if e.who == SITE_GATE { cheer(mut c, F_GATE, 0, 0.0, 1.0) } },
+            E_SPIN => { c.flung = 0 },
+            E_FLUNG => { c.flung += 1
+                if c.flung == 3 { cheer(mut c, F_WHEEL, 3, 0.0, 5.0) } else if c.feat == F_WHEEL { c.many = c.flung } },
+            E_ROLL => { if e.power > 0.95 { cheer(mut c, F_TRUCK, 0, 0.0, 5.0) } },
             E_ROAR => { if e.power > 0.95 { cheer(mut c, F_RAGE, 0, 0.0, 1.0) } },
             _ => {},
         } }
+    c.crush_t = max(c.crush_t - dt, 0.0)
+    if c.feat == F_FELLED && c.since < 0.6 { c.many = c.crushed }
     if c.struck > c.told { feat(mut c) }
     c.tally.hit = max(c.tally.hit, c.struck)
     follow_thrown(mut c, s, dt)
@@ -113,6 +145,9 @@ fn one_more(mut c: Count, k: i32) { if k < 0 || k >= FOLK || c.hit[k.to_usize()]
     c.hit[k.to_usize()] = true
     c.struck += 1 }
 fn feat(mut c: Count) { let n = c.struck
+    if c.feat == F_METEOR && c.since < 1.0 { c.many = n
+        c.told = n
+        return }
     let (f, least) = match c.act { G_SWIPE => (F_SWATTED, 4), G_SLAM => (if n >= 7 { F_QUAKE } else { F_SMASH }, 4), G_CHARGE => (if n >= 8 { F_STAMPEDE } else { F_BOWLED }, 5), G_LEAP => (F_CRATER, 4), G_SHAKE => (if n >= 8 { F_BURST } else { F_SHAKEN }, 4), _ => (F_SMASH, 5) }
     if n >= 10 && n > c.tally.hit { cheer(mut c, F_MANY, n, 0.0, 4.0) } else if n >= least { cheer(mut c, f, n, 0.0, 14.0) }
     c.told = n

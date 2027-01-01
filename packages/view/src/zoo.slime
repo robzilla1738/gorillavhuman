@@ -149,7 +149,7 @@ fn places(mut g: ZooLook, d: Device, s: Stage, f: Frame, w: Lights, pass: i32) {
     let q = qmul(t.turn, face)
     let was_q = qmul(o.turn, face)
     // from 200 on the boards of a thing are far apart: it is a wreck
-    let own = (if t.step == 3 { 200.0 } else { 50.0 }) + clamp(t.hurt * (if t.step == 3 { 1.0 } else { 0.5 }), 0.0, 0.99)
+    let own = (if t.step == 3 { 200.0 } else { 50.0 }) + clamp(t.hurt * (if t.step == 3 { 1.0 } else { 0.25 }), 0.0, 0.99)
     place_it(mut g, d, f, w, pass, MESH_PLACE, t.at + qrot(q, vec3(0.0, 4.5, 0.0)), 6.2, t.at, q, o.at, was_q, own)
     if t.step < 3 { let up = vec3(0.0, DECK + prop_half(P_FLOOR).y, 0.0)
         place_it(mut g, d, f, w, pass, prop_mesh(P_FLOOR), t.at + qrot(q, up), 3.1, t.at + qrot(q, up), q, o.at + qrot(was_q, up), was_q, own) }
@@ -159,7 +159,7 @@ fn places(mut g: ZooLook, d: Device, s: Stage, f: Frame, w: Lights, pass: i32) {
     let t = s.site[SITE_WHEEL.to_usize()]
     let o = g.was_site[SITE_WHEEL.to_usize()]
     // the faster it turns, the brighter its lamps
-    place_it(mut g, d, f, w, pass, MESH_PLACE + 4, t.at + vec3(0.0, 2.2, 0.0), 5.2, t.at, t.turn, o.at, o.turn, 51.0 + clamp(t.hurt, 0.0, 0.6))
+    place_it(mut g, d, f, w, pass, MESH_PLACE + 4, t.at + vec3(0.0, 2.2, 0.0), 5.2, t.at, t.turn, o.at, o.turn, 60.0 + floor(clamp(t.speed - 0.6, 0.0, 5.0) * 2.0))
     if s.site[SITE_BOOTH.to_usize()].step > 0 { place_it(mut g, d, f, w, pass, MESH_PLACE + 6, vec3(12.6, 1.0, 32.0), 2.6, vec3(0.0), no_turn(), vec3(0.0), no_turn(), 0.0) }
     let t = s.site[SITE_GATE.to_usize()]
     if t.step == 0 { let at = vec3(0.0, t.at.y + ARCH_AT, 39.53)

@@ -113,7 +113,7 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     let to = g.king.pos - me.pos
     let l = max(len2(to), 0.01)
     let n = to * (1.0 / l)
-    let calm = if g.rule.last_rush { 0.5 } else { 0.075 + 0.05 * me.nerve }
+    let calm = if g.rule.last_rush { 0.5 } else { 0.10 + 0.06 * me.nerve }
     g.man[k].fear = max(me.fear - dt * calm, 0.0)
     let left = g.rule.standing
     if g.rule.last_rush && me.plan < A_RUSH { let wave = g.rule.wave
@@ -127,7 +127,7 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     if g.king.act == G_SWIPE && g.king.since < 0.12 && g.man[k].struck != 0 - g.king.serial && l < 3.9 && me.plan != A_STRIKE { g.man[k].struck = 0 - g.king.serial
         if abs(wrap_angle(heading(n * -1.0) - g.king.yaw)) < 1.3 && g.dice.luck(0.42 * me.nerve) { g.man[k].shove = g.man[k].shove - n * 5.2 } }
     match me.plan {
-        A_FLEE => { if g.man[k].wait < 0.0 && (me.fear < me.nerve * 0.55 || me.plan_t > 7.0) { plan(mut g, k, A_WATCH)
+        A_FLEE => { if g.man[k].wait < 0.0 && (me.fear < me.nerve * 0.65 || me.plan_t > 6.0) { plan(mut g, k, A_WATCH)
                 g.man[k].wait = g.dice.span(0.5, 2.5) }
             let side = vec2(n.y, 0.0 - n.x) * (me.way * 0.35)
             return dir2(n * -1.0 + side) * (if l < 17.0 { me.pace * 1.02 } else { 1.0 }) },
@@ -225,7 +225,7 @@ pub fn place_rings(mut g: Sim, s: Stage) {
         let r = (rank.to_f32() + 0.5) / left
         rank += 1
         let i = r * left
-        let base = if i < 24.0 { 4.7 + i * 0.07 } else { 6.6 + sqrt((i - 24.0) * 0.8) * 0.9 }
+        let base = if i < 30.0 { 4.6 + i * 0.05 } else { 6.3 + sqrt((i - 30.0) * 0.8) * 0.9 }
         g.man[k].ring = max(base + (0.8 - g.man[k].nerve) * 2.0, 4.4) + hash1(k.to_i32(), 3u32) * 1.0 } }
 
 // ---------------------------------------------------------------- legs

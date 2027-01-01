@@ -128,9 +128,18 @@ catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
 | the audio thread, or its program from one kind of address | the other kind of address, then silence |
 | pointer lock | the rims of the window turn the camera |
 | the browser's store | nothing is kept between visits |
-| room on the card, as in a phone | what has been painted stays at half its size (`halve` in `Device`): about 160 MB of textures instead of 400 |
-| enough time for a frame | smaller and plainer pictures, step by step (`packages/view/src/pace.slime`); phones begin low |
+| room on the card | `Device.room`: 0 a phone or a card that was lost, 1 most machines, 2 a card with memory of its own. What has been painted stays at half its size where there is less (`halve`) |
+| enough time for a frame | smaller and plainer pictures, in ten steps (`packages/view/src/pace.slime`), and for the very weakest a smaller canvas |
+| a name of the card | it counts as weak until it has shown what it can |
+| a clock of the card (`EXT_disjoint_timer_query_webgl2`) | the pace goes by how long frames take, and tries |
 | the graphics card, taken away for a while | all that lies on it is in one struct, `Card` of `packages/play`; the page fills it with zeros and Slime makes it anew, the fight waits in the pause |
+
+**The first picture is a safe one.** `Force` reads the card's name (`packages/glass/src/force.slime`) and sets where the pace begins and how many pixels the canvas may have; while the title stands the pace goes
+to the step that fits, in the fight it only ever moves by one step up. It aims at frames that come evenly, in step with the screen, and leaves the card an eighth of its time.
+
+**Nothing is done for the first time in a fight.** What everything is made of is painted behind the veil, one piece in each frame (`make_ready`), so that the bar moves and no browser takes the card for hung. Then one
+small frame with everything in it is drawn that nobody sees, and `Device.rehearse` draws nothing once with each program and each mesh that was not in it: a browser builds its pipelines only at the first draw.
+Programs are linked, targets asked for and textures made before; what comes later are only targets of another size when the pace changes its step.
 
 A target that was needed once goes with `drop_target`: as long as it is there it keeps its textures on the card, even deleted ones.
 

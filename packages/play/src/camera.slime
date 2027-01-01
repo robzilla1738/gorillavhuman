@@ -104,16 +104,17 @@ fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
         if w.kind == W_NONE || w.step < 2 || w.since > 9.0 || c.still < 0.35 { continue }
         let off = wrap_angle(atan2(w.at.x - s.ape.at.x, w.at.z - s.ape.at.z) - c.yaw)
         if abs(off) > 0.45 { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.35, 0.9, c.still) * 1.5 * dt) } }
-    // so it does to the tower while that goes over, and to the truck that comes for him; from the tower it looks over all of them
+    // so it does to the tower while that goes over, and to the truck that comes for him; when he is up on the tower it stays among those in the clearing and looks up at him
     let tower = s.site[SITE_TOWER.to_usize()]
     let truck = s.site[SITE_TRUCK.to_usize()]
     let king = vec2(s.ape.at.x, s.ape.at.z)
     let falls = (tower.step == 1 || tower.step == 2 || tower.step == 3 && tower.since < 1.2) && s.ape.at.y < 3.0
     let comes = truck.step == 1 && len2(vec2(truck.at.x, truck.at.z) - king) > 6.0
     c.fall = near(c.fall, if falls && len2(vec2(tower.at.x, tower.at.z) - king) < 26.0 { 1.0 } else { 0.0 }, dt * 1.6)
-    if c.still > 0.35 && (c.high.x > 0.5 || falls || comes) { let to = if c.high.x > 0.5 && !falls { vec2(0.0) } else if falls { vec2(tower.at.x, tower.at.z) + qrot(tower.turn, vec3(0.0, 5.0, 0.0)).xz } else { vec2(truck.at.x, truck.at.z) }
+    if c.still > 0.35 && (c.high.x > 0.5 || falls || comes) { let top = c.high.x > 0.5 && !falls
+        let to = if top { king * 2.0 } else if falls { vec2(tower.at.x, tower.at.z) + qrot(tower.turn, vec3(0.0, 5.0, 0.0)).xz } else { vec2(truck.at.x, truck.at.z) }
         let off = wrap_angle(atan2(to.x - king.x, to.y - king.y) - c.yaw)
-        if abs(off) > 0.30 { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.35, 0.8, c.still) * (if falls { 2.6 } else { 1.7 }) * dt) } }
+        if abs(off) > (if top { 1.0 } else { 0.30 }) { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.35, 0.8, c.still) * (if falls { 2.6 } else { 1.7 }) * dt) } }
     // and when hardly anybody is left, to the nearest of them
     if s.standing > 0 && s.standing <= 3 && c.still > 0.5 && s.over == 0 { let mut near_ = 99.0
         let mut off = 0.0
@@ -171,11 +172,11 @@ fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let k = sat(c.high.x)
     let low = c.low * (1.0 - k)
     let calm = (1.0 - o) * (1.0 - k)
-    let mut mid = vec3(c.x.x, c.y.x + OVER - 0.5 * low - 4.1 * k * k, c.z.x)
+    let mut mid = vec3(c.x.x, c.y.x + OVER - 0.5 * low - 2.6 * k * k, c.z.x)
     if c.flies > 0.01 && c.flier >= 0 { let d = s.man_at[(c.flier * H_BONES + H_CHEST).to_usize()] - mid
         let l = max(sqrt(dot3(d, d)), 0.1)
         mid = mid + d * (min(0.40, 3.2 / l) * c.flies) }
-    Orbit { mid: mid, yaw: c.yaw + c.swing + TOWARD * calm, pitch: c.pitch * (1.0 - 0.4 * k) + up * (1.0 - k) + 0.20 * k + 0.26 * low - 0.09 * o, dist: c.dist.x + 8.2 * k + 2.3 * o - 1.2 * low - 0.9 * c.flies, fov: fit(c.fov.x + 0.13 * k + 0.07 * c.fall, 0.66, aspect), aside: (if aspect < 0.95 { 0.15 } else { BESIDE }) * calm } }
+    Orbit { mid: mid, yaw: c.yaw + c.swing + TOWARD * calm, pitch: c.pitch * (1.0 - 0.4 * k) + up * (1.0 - k) + 0.20 * k + 0.26 * low - 0.09 * o, dist: c.dist.x + 13.0 * k + 2.3 * o - 1.2 * low - 0.9 * c.flies, fov: fit(c.fov.x + 0.13 * k + 0.07 * c.fall, 0.66, aspect), aside: (if aspect < 0.95 { 0.15 } else { BESIDE }) * calm } }
 /// Low over the ground when he comes down from a leap, and along with somebody who flies while time goes slowly, or whom he has thrown.
 fn with_him(mut c: Camera, s: Stage, dt: f32) {
     let falls = s.ape.doing == G_LEAP && s.ape.since > 0.55

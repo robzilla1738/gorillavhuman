@@ -90,6 +90,9 @@ const MUD: vec3 = vec3(0.040, 0.027, 0.016)
 /// How much mud clings to a place, for so much `dirt` over all: it splashes up from below.
 fn muddy(p: vec3, dirt: f32) -> f32 { dirt * ramp(0.15, 1.0, value3(p * 6.0) * 0.5 + value3(p * 19.0) * 0.35 + 0.55 * ramp(1.0, 0.1, p.y)) }
 
+/// Light with a share of its colour taken out. Black hair and hide are mirrors of the sky, and under trees would be navy blue.
+fn paled(c: vec3, share: f32) -> vec3 { mix3(c, vec3(luma(c)), share) }
+
 /// How much of the sun reaches a hair: two hard taps (one on weak cards) in chance places within a few centimetres, which the smoothing over time
 /// turns into a soft edge.
 fn sun_on(f: Frame, p: vec3, side: vec3, xy: vec2, shade: depth_texture2d, tap: comparison_sampler) -> f32 {
@@ -144,7 +147,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let gray = if fract(r.x * 13.7 + r.y * 5.1) < share { 1.0 } else { 0.0 }
     let white = mix(gray, share, fine * 0.8)
     let mut ink = v.ink.xyz * (0.40 + 0.72 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
-    ink = mix3(ink, vec3(0.145, 0.150, 0.161) * (0.35 + 1.25 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
+    ink = mix3(ink, vec3(0.150, 0.151, 0.154) * (0.35 + 1.25 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     if v.state.x > 0.0 { let soil = muddy(v.root, v.state.x) * (0.55 + 0.45 * r.y) * mix(0.6, 1.0, k.own)
         ink = mix3(ink, MUD * (0.6 + 0.8 * r.x), soil) }
     // ---- light
@@ -171,7 +174,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.55, 1.0, tuft)
     let up = unit(n + t * 0.30)
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
-    let soft = (around(f, up) * (ink * (open * 0.95)) + around(f, toward) * ((0.018 + 0.060 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
+    let soft = (paled(around(f, up), 0.55) * (ink * (open * mix(0.95, 1.35, white))) + paled(around(f, toward), 0.75) * ((0.012 + 0.050 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
     paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), n, v.now, v.was)
 }
@@ -257,5 +260,5 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // the sky in a wet eye, which the brow would keep out: a spark of it is what makes him look alive
     if class < 7.5 { let h = unit(eye * 3.0 + vec3(0.0, 0.55, 0.0) + f.right.xyz * 0.40)
         glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, h)), 150.0) * 0.8) }
-    paint(direct, r.soft + glow, n, v.now, v.was)
+    paint(direct, (if class > 9.5 { paled(r.soft, 0.55) } else { r.soft }) + glow, n, v.now, v.was)
 }

@@ -171,8 +171,8 @@ fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
         c.rise = 0.45
         g.soft.add_puff(c)
         // steam off his back
-        let b = s.ape_at[A_WAIST.to_usize()] + vec3(g.chance.span(-0.35, 0.35), 0.42, g.chance.span(-0.35, 0.35)) * A_SIZE
-        let mut e = puff(b, vec3(0.0, 0.8, 0.0), 0.12, 0.50, 1.1, 0.09 * hot, shade3(vec3(0.86, 0.84, 0.82)), mut g.chance)
+        let b = s.ape_at[A_WAIST.to_usize()] + vec3(g.chance.span(-0.5, 0.5), 0.36, g.chance.span(-0.5, 0.5)) * A_SIZE
+        let mut e = puff(b, vec3(g.chance.span(-0.5, 0.5), 0.5, g.chance.span(-0.5, 0.5)), 0.20, 0.55, 0.9, 0.05 * hot, shade3(vec3(0.86, 0.84, 0.82)), mut g.chance)
         e.rise = 0.9
         e.cell = TORN + g.chance.below(2)
         e.high = 1.6

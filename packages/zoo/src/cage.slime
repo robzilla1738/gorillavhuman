@@ -4,7 +4,6 @@ use sculpt.*
 use stage.*
 use crate.parts.*
 use crate.masonry.*
-use crate.gate.{move_since}
 
 const X0: f32 = 25.0
 const X1: f32 = 32.0

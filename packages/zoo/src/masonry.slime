@@ -4,7 +4,6 @@ use sculpt.*
 use stage.*
 use crate.parts.*
 
-fn up3() -> vec3 { vec3(0.0, 1.0, 0.0) }
 /// The heading that lays a brick's x along `u` on the ground.
 pub fn along(u: vec2) -> f32 { atan2(0.0 - u.y, u.x) }
 

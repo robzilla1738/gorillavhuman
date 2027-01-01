@@ -183,7 +183,9 @@ fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     let half_ = dist * sine(f * 0.5) / cosine(f * 0.5)
     let share = if aspect < 0.95 { 0.54 } else { 0.34 }
     let look = OVER - half_ * share
-    Orbit { mid: vec3(c.x.x, c.y.x + look, c.z.x), yaw: c.facing + PI + blend(a, b2, t), pitch: atan2(look - blend(h0, h1, t) * A_SIZE, dist), dist: dist, fov: f, aside: 0.0 } }
+    Orbit { mid: vec3(c.x.x, c.y.x + look, c.z.x), yaw: c.facing + PI + blend(a, b2, t), pitch: atan2(look - blend(h0, h1, t) * A_SIZE, dist), dist: dist, fov: f,
+        // his head belongs under the I of the title: before the R it would make a B of it
+        aside: if a > 0.0 && aspect >= 0.95 { -0.12 * half_ * aspect } else { 0.0 } } }
 
 // ---------------------------------------------------------------- what shakes it
 fn feel(mut c: Camera, s: Stage, b: Board, dt: f32) {

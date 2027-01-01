@@ -181,6 +181,7 @@ impl Mouth {
         let set = knob(self.hiss_at, self.hiss_q)
         let hiss_g = self.hiss * 0.5 * evened(self.hiss_at, self.hiss_q, MID) * (0.35 + 0.65 * e)
         let g = self.loud * self.fade
+        let hissing = self.hiss > 0.002
         let v0 = self.was
         let v1 = self.voice
         let dv = (v1 - v0) * PART
@@ -211,7 +212,8 @@ impl Mouth {
             y = through(mut self.s[4], y, n4)
             // the hollows above the fifth would lift the top
             self.top += (y - self.top) * 0.27
-            x[i] = bend(y * 0.42 + (y - self.top) * edge) * g + mid(mut self.h, w, set) * hiss_g * g }
+            x[i] = bend(y * 0.42 + (y - self.top) * edge) * g
+            if hissing { x[i] += mid(mut self.h, w, set) * hiss_g * g } }
         for k in 0usize..5usize { self.s[k].a = tidy(self.s[k].a)
             self.s[k].b = tidy(self.s[k].b) }
         self.h.a = tidy(self.h.a)

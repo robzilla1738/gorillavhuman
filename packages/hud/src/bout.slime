@@ -21,6 +21,7 @@ pub struct Bout {
     shown: i32, next: f32, jump: f32, fell: [f32; 100],       // how many the strip shows standing, and since when the others lie
     health: f32, lost: f32, rage: f32, hot: f32, name: f32,
     blow_from: [f32; 5], blow_left: [f32; 5], blow: i32,
+    clear: f32,                                               // 0 while he has the picture for himself
     near: [f32; 12],                                          // how close somebody rushes up in each twelfth of the round
     pub learnt: i32, hinted: i32, hint: i32, hint_since: f32, age: f32, gone: f32,      // what he has done and been told of, a bit each; the hint that is up; how far he went
     ask: i32, ask_since: f32, fallen: i32, fallen_t: f32, told: i32, told_since: f32, won: f32, combo: i32, combo_since: f32,
@@ -48,6 +49,7 @@ pub fn new_bout(mut o: Bout) { o.shown = FOLK
     o.won = 0.0
     o.combo = 0
     o.deed = W_NONE
+    o.clear = 1.0
     o.deed_since = 99.0
     for i in 0usize..2usize { o.toward[i] = 0.0 } }
 
@@ -63,18 +65,20 @@ pub fn settle_bout(mut o: Bout, s: Stage) { o.shown = s.standing
 pub fn draw_bout(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan, fade: f32) {
     // when the last of them has come down the picture belongs to him alone
     o.won = if s.over == 1 { o.won + b.dt } else { 0.0 }
-    k.fade = fade * ramp(1.9, 1.5, o.won)
+    // so it does while he roars into it: there only a word comes, low
+    o.clear = near(o.clear, 1.0 - b.alone, b.dt * (if b.alone > 0.5 { 12.0 } else { 3.0 }))
+    k.fade = fade * ramp(1.9, 1.5, o.won) * o.clear
     k.dusk(p.w * 0.5, 75.0 * p.u, p.w, 150.0 * p.u, 1, 1.6, 0.34)
     trouble(mut o, mut k, s, b, p)
     standing(mut o, mut k, s, b, p)
     strength(mut o, mut k, s, b, p)
     combo(mut o, mut k, s, b, p)
-    // also for whoever has turned the sound off
-    if b.tuning.words || b.mute || b.tuning.loud == 0 { captions(mut o, mut k, s, b, p) }
+    if b.tuning.words { captions(mut o, mut k, s, b, p) }
     deeds(mut o, mut k, s, b, p)
-    feat_word(mut k, b, p)
     asks(mut o, mut k, s, b, p)
     hints(mut o, mut k, s, b, p)
+    k.fade = fade * ramp(1.9, 1.5, o.won)
+    feat_word(mut k, b, p)
     k.fade = 1.0
 }
 
@@ -85,10 +89,11 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     o.jump = max(o.jump - b.dt * 4.5, 0.0)
     // how many at one blow
     o.fallen_t += b.dt
-    if o.fallen_t > 0.9 { o.fallen = 0 }
+    if o.fallen_t > 0.9 && o.clear > 0.5 { o.fallen = 0 }
     for i in 0..s.event_count { if s.events[i.to_usize()].kind == E_OUT { o.fallen += 1
             o.fallen_t = 0.0 } }
-    while o.shown > s.standing && o.next <= 0.0 { o.shown -= 1
+    // who goes down while he roars is counted when one sees the number again
+    while o.shown > s.standing && o.next <= 0.0 && o.clear > 0.5 { o.shown -= 1
         o.fell[(FOLK - 1 - o.shown).to_usize()] = 0.0
         o.jump = 1.0
         o.next += 0.030 }
@@ -237,6 +242,12 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     if b.count.feat == F_NONE || b.count.since > 1.5 { return }
     let t = b.count.since
     let u = p.u
+    // over his own face there is none: small, and at the foot of the picture
+    if b.alone > 0.5 || b.count.feat == F_RAGE { let mut w = loud(34.0 * u, amber(), 0.5)
+        w.air = 16.0
+        w.alpha = ramp(0.15, 0.45, t) * ramp(1.5, 1.2, t)
+        let _ = k.text(feat_name(b.count.feat, b.count.many), p.w * 0.5, p.h * 0.90, w)
+        return }
     let heavy = b.count.feat == F_ROW || b.count.feat >= F_MANY && b.count.feat != F_BOOTH && b.count.feat != F_TOP && b.count.feat != F_WHEEL
     let base = (if heavy { 78.0 } else { 60.0 }) * (if p.low { 0.72 } else { 1.0 }) * u
     k.begin()
@@ -267,8 +278,8 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
         k.add(" METRES") } else if b.count.feat == F_ROW { k.add_number(b.count.many)
         k.add(" HITS") } else if b.count.feat == F_SENDER { k.add("RIGHT BACK AT THEM") } else if b.count.feat == F_SILENCED { k.add("NOBODY CALLS NOW") } else if b.count.feat == F_RAM { k.add("SPLINTERS") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add(if b.count.feat == F_LAST { "WHERE DID THEY ALL GO?" } else { "FINISH IT" }) } else if b.count.feat == F_CAUGHT { k.add("OUT OF THE AIR") } else if b.count.feat == F_FAINT { k.add("NOBODY EVEN TOUCHED HIM") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else if b.count.feat == F_TOP { k.add("LEAP, AND COME DOWN ON THEM") } else if b.count.feat == F_BOOTH { k.add("NO MORE TICKETS") } else if b.count.feat == F_TRUCK { k.add("FOUR KEEPERS GET OFF") } else if b.count.feat == F_GATE { k.add("THE ZOO IS CLOSED") } else if b.count.feat == F_METEOR && b.count.many < 2 { k.add("FROM THE TOP") } else if b.count.feat == F_FELLED && b.count.many < 2 { k.add("DOWN IT COMES") } else if b.count.feat == F_WHEEL { k.add_number(b.count.many)
         k.add(" WENT FLYING") } else if b.count.many > 1 { k.add_number(b.count.many)
-        k.add(" OUT AT ONCE") }
-    if b.count.feat != F_RAGE { let _ = k.say(x + 8.0 * u, y + base * 0.5 + 20.0 * u, n) }
+        k.add(" OUT") }
+    let _ = k.say(x + 8.0 * u, y + base * 0.5 + 20.0 * u, n)
 }
 
 /// What they begin together: what it is, the first time also what to do about it, and a sign at the rim as long as it is out of sight.

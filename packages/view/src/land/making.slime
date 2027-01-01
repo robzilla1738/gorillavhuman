@@ -68,7 +68,7 @@ pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
         let long = dist(o.a, o.b) * 0.5
         let turn_ = heading(o.b - o.a + vec2(0.0, 0.0001))
         // a wide ring of what gathers around it, and a narrow dark one at its foot
-        let e = match o.kind { 0 => vec4(8.5, 0.0, 0.95, 0.25), 7 => vec4(1.8, 0.0, 0.55, 0.6), 6 => vec4(1.1, 0.0, 0.35, 0.75), 5 => vec4(2.2, 0.35, 0.4, 0.8), 4 => vec4(1.5, 0.55, 0.2, 0.2), 3 => vec4(0.9, 0.0, 0.3, 0.7), _ => vec4(1.5, 0.0, 0.45, 0.8) }
+        let e = match o.kind { 0 => vec4(8.5, 0.0, 0.95, 0.25), 7 => vec4(1.8, 0.0, 0.55, 0.6), 6 => vec4(1.1, 0.0, 0.35, 0.75), 5 => vec4(2.2, 0.35, 0.4, 0.8), 4 => vec4(1.5, 0.55, 0.2, 0.2), 3 => vec4(0.9, 0.0, 0.3, 0.7), 8 => vec4(0.8, 0.45, 0.2, 0.2), 9 => vec4(0.9, 0.95, 0.1, 0.2), _ => vec4(1.5, 0.0, 0.45, 0.8) }
         for k in 0..2 { let wide = o.r + (if k == 0 { e.x } else { 0.55 })
             let c = if k == 0 { vec4(e.y, e.z, e.w, if o.kind == O_TREE { 0.45 } else { 0.18 }) } else { vec4(0.0, 0.0, 0.0, 0.62) }
             for v in [vec4(mid.x, mid.y, long + wide, turn_), vec4(10.0, 1.0, hash1(i, 5u32), wide), c, none] { for x in [v.x, v.y, v.z, v.w] { l.put(x.to_bits()) } } } }

@@ -60,3 +60,4 @@ pub const MESH_HULK: i32 = 193
 pub const MESH_GIANT_FAR: i32 = 194     // two levels of each trunk
 pub const MESH_ROCK_FAR: i32 = 198
 pub const MESH_STALK: i32 = 236         // stalks in seed, the turf that came last
+pub const MESH_LITTER: i32 = 237        // two spots of what visitors dropped

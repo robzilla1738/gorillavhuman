@@ -1,0 +1,78 @@
+//! What visitors dropped on the day the zoo was given up: a map of it, cups, tickets, a bag of popcorn, a balloon. Painted corner by corner, for the
+//! pipe of leaves. Two spots of it, each about a metre and a half wide.
+use kit.*
+use sculpt.*
+use stage.*
+
+fn paper(ink: u32) -> Glaze { glaze(ink, M_BARK, 0).glossy(0.15).sheer(0.12) }
+fn inks(a: vec3) -> u32 { (sat(a.x) * 255.0).trunc_i32().to_u32() * 65536u32 + (sat(a.y) * 255.0).trunc_i32().to_u32() * 256u32 + (sat(a.z) * 255.0).trunc_i32().to_u32() }
+/// A sheet on the ground round `at`, `wide` by `long`, turned by `a`, its height and its colour worked out from where on it one is, -1..1.
+fn sheet(mut s: Shape, at: vec3, a: f32, wide: f32, long: f32, n: i32, m: i32, high: fn(f32, f32) -> f32, ink: fn(f32, f32) -> vec3) {
+    let x = vec3(cosine(a), 0.0, 0.0 - sine(a))
+    let z = vec3(sine(a), 0.0, cosine(a))
+    for j in 0..m { for i in 0..n { let u = (i.to_f32() + 0.5) / n.to_f32() * 2.0 - 1.0
+            let v = (j.to_f32() + 0.5) / m.to_f32() * 2.0 - 1.0
+            let g = paper(inks(ink(u, v)))
+            let first = s.count()
+            for e in 0..4 { let p = (i + (e % 2)).to_f32() / n.to_f32() * 2.0 - 1.0
+                let q = (j + e / 2).to_f32() / m.to_f32() * 2.0 - 1.0
+                let t = 0.02
+                let slope = vec2(high(p + t, q) - high(p - t, q), high(p, q + t) - high(p, q - t)) * (1.0 / t)
+                s.leaf(at + x * (p * wide * 0.5) + z * (q * long * 0.5) + vec3(0.0, high(p, q), 0.0), dir3(vec3(0.0, 1.0, 0.0) - x * (slope.x / wide) - z * (slope.y / long)), g, 1.0, 0.0, vec2(0.0)) }
+            s.quad(first, first + 2, first + 3, first + 1) } }
+}
+/// A paper cup that lies on its side, with its lid and straw.
+fn cup(mut s: Shape, at: vec3, a: f32) {
+    let t = dir3(vec3(sine(a), 0.10, cosine(a)))
+    let red = paper(0xb03028u32)
+    let white = paper(0xd8d0bcu32)
+    for k in 0..4 { let y0 = 0.030 * k.to_f32()
+        let y1 = y0 + 0.030
+        s.turned(at, t, [vec2(0.029 + y0 * 0.12, y0), vec2(0.029 + y1 * 0.12, y1)], 12, if k % 2 == 0 { red } else { white }) }
+    s.turned(at, t, [vec2(0.0, 0.0), vec2(0.029, 0.0)], 12, white)
+    s.turned(at + t * 0.120, t, [vec2(0.046, 0.0), vec2(0.047, 0.006), vec2(0.040, 0.010), vec2(0.0, 0.009)], 12, white)
+    let out = dir3(cross3(t, vec3(0.0, 1.0, 0.0)) * 0.3 + t)
+    s.rod([vec4(at + t * 0.10, 0.0032), vec4(at + t * 0.165, 0.0032), vec4(at + t * 0.165 + out * 0.045, 0.0032)], red, 5, 5)
+}
+/// One of the two spots.
+pub fn dropped(k: i32, mut s: Shape) {
+    let mut d = dice(3100u32 + k.to_u32())
+    if k == 0 {
+        // the map, folded four times and never quite flat again
+        sheet(mut s, vec3(0.0, 0.030, 0.0), 0.4, 0.44, 0.31, 20, 14, |u: f32, v: f32| 0.022 * abs(fract((u + 1.0) * 1.0) * 2.0 - 1.0) + 0.010 * abs(v) + 0.03 * ramp(0.6, 1.0, u) * ramp(0.0, 1.0, v), |u: f32, v: f32| {
+            let trees = noise2(u * 3.1 + 7.0, v * 2.3 + 2.0, 61u32)
+            let way = abs(v - 0.35 * sine(u * 3.4))
+            if abs(u) > 0.90 || abs(v) > 0.86 { vec3(0.80, 0.75, 0.62) } else if v > 0.56 { vec3(0.16, 0.34, 0.24) } else if way < 0.09 { vec3(0.84, 0.72, 0.48) } else if dist(vec2(u, v), vec2(0.45, -0.45)) < 0.22 { vec3(0.36, 0.56, 0.64) } else if trees > 0.52 { vec3(0.42, 0.56, 0.32) } else { vec3(0.68, 0.72, 0.50) } })
+        cup(mut s, vec3(0.46, 0.036, 0.34), 1.1)
+        for i in 0..5 { let p = vec3(d.span(-0.7, 0.7), d.span(0.008, 0.016), d.span(-0.6, 0.7))
+            sheet(mut s, p, d.span(0.0, TAU), 0.030, 0.062, 1, 3, |u: f32, v: f32| 0.006 * v * v, |u: f32, v: f32| if abs(v) < 0.4 { vec3(0.78, 0.42, 0.14) } else { vec3(0.82, 0.70, 0.46) }) }
+        return }
+    // the balloon has lost most of its air; its string lies in loops
+    let b = vec3(-0.34, 0.075, 0.10)
+    let skin = glaze(0xc02820u32, M_BARK, 0).glossy(0.9).sheer(0.55)
+    let t = dir3(vec3(0.8, 0.12, 0.5))
+    s.turned(b - t * 0.10, t, [vec2(0.0, -0.030), vec2(0.014, -0.026), vec2(0.005, -0.012), vec2(0.030, 0.006), vec2(0.066, 0.045), vec2(0.082, 0.095), vec2(0.076, 0.145), vec2(0.048, 0.180), vec2(0.0, 0.192)], 16, skin)
+    let mut nodes: Vec<vec4> = Vec.new()
+    for i in 0..17 { let q = i.to_f32() / 16.0
+        let w = q * 9.0
+        nodes.push(vec4(b.x - 0.12 - 0.55 * q * 0.3 + sine(w) * 0.16 * sine(q * 2.8), 0.012 + 0.05 * ramp(0.1, 0.0, q) + 0.010 * (i % 3).to_f32(), b.z - 0.05 - 0.50 * q + cosine(w) * 0.13 * sine(q * 2.8), 0.0016)) }
+    s.rod(nodes, paper(0xe0dcd0u32), 4, 48)
+    // a bag of popcorn, trodden on
+    let m = s.mark()
+    for side in 0..4 { for j in 0..5 { let u = (j.to_f32() - 2.0) * 0.022
+            let g = paper(if j % 2 == 0 { 0xb83028u32 } else { 0xdcd4c0u32 })
+            let f = side.to_f32() * PI * 0.5
+            let o = vec3(sine(f), 0.0, cosine(f))
+            let x = vec3(cosine(f), 0.0, 0.0 - sine(f))
+            let deep = if side % 2 == 0 { 0.030 } else { 0.055 }
+            let w = if side % 2 == 0 { 1.0 } else { 0.55 }
+            let first = s.count()
+            for e in 0..4 { let p = x * ((u + (if e % 2 == 0 { -0.011 } else { 0.011 })) * w * (if e > 1 { 1.15 } else { 1.0 })) + o * (deep * (if e > 1 { 1.2 } else { 1.0 })) + vec3(0.0, if e > 1 { 0.19 } else { 0.0 }, 0.0)
+                s.leaf(p, o, g, 1.0, 0.0, vec2(0.0)) }
+            s.quad(first, first + 1, first + 3, first + 2) } }
+    s.place(m, vec3(0.30, 0.036, -0.12), qmul(turn(vec3(0.0, 1.0, 0.0), 0.7), turn(vec3(1.0, 0.0, 0.0), PI * 0.5 - 0.06)), 1.0)
+    for i in 0..26 { let r = d.span(0.007, 0.012)
+        let far_ = d.unit() * d.unit()
+        ball(mut s, vec3(0.44 + 0.34 * far_ + d.span(-0.05, 0.05), 0.012, 0.03 + 0.34 * far_ + d.span(-0.16, 0.16)), vec3(r * 1.2, r, r), paper(if i % 3 == 0 { 0xe8d49cu32 } else { 0xece4ccu32 }), 5, 3) }
+    cup(mut s, vec3(-0.05, 0.036, 0.52), 4.0)
+}

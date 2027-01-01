@@ -68,9 +68,11 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let tuft = grit.sample_level(soft, p * 0.47, 0.0)
     let trod_ = pressed(trod, soft, p, f.field.y)
     let many = ramp(v.b.x, v.b.y, away) * (1.0 - ramp(v.b.z, v.b.w, away)) * v.c.x
-    let worn = worn_down(place, close_, tuft)
+    // on the old path it grows in the joints between the stones
+    let stone = flag(p)
+    let worn = worn_down(place, close_, tuft) - 0.70 * ramp(-0.5, -0.01, stone.x)
     let room = (1.0 - ramp(0.06, 0.98, worn)) * (1.0 - 0.9 * ramp(0.25, 0.70, place.y + (close_.y - 0.5) * 0.9)) + 0.03
-    let here = sat((many * 1.15 - v.mat.y) * 7.0) * sat((room * 1.2 - v.ink.y * 1.05) * 6.0) * (1.0 - ramp(0.15, 0.5, trod_.z))
+    let here = ramp(0.03, 0.0, stone.x) * sat((many * 1.15 - v.mat.y) * 7.0) * sat((room * 1.2 - v.ink.y * 1.05) * 6.0) * (1.0 - ramp(0.15, 0.5, trod_.z))
     let down = sat(trod_.x)
     let tall = grows_to(place, close_, tuft) * (0.50 + 0.60 * v.mat.z + 0.55 * sq(v.mat.w)) * v.c.z * here * (0.45 + 0.55 * room) * (0.85 + 0.75 * rank(broad, close_)) * (1.0 - 0.80 * down)
     let angle = v.ink.z * 6.2831853
@@ -145,11 +147,12 @@ pub fn tuft(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: samp
     let trod_ = pressed(trod, soft, p, f.field.y)
     let green_ = meadow_tint(broad, close_)
     let tint = vec4(green_.xyz * (vec3(1.0) + vec3(0.06, 0.08, 0.30) * green_.w) * mix3(vec3(1.0), vec3(1.0, 0.87, 0.92), sat(place.x * 1.3)), sat(green_.w * 1.3 + 0.08 + place.x * 0.3))
-    let worn = worn_down(place, close_, thick)
+    let stone = flag(p)
+    let worn = worn_down(place, close_, thick) - 0.55 * ramp(-0.5, -0.01, stone.x)
     let room = 1.0 - ramp(0.02, 1.05, worn)
     let litter = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9)
     let share = ramp(v.b.x, v.b.y, away) * (1.0 - ramp(v.b.z, v.b.w, away)) * v.c.x
-    let here = sat((share * 1.15 - v.mat.y) * 7.0) * sat((room * (1.0 - 0.80 * litter) * 1.25 - v.ink.y * 1.05 + 0.015) * 5.0) * (1.0 - ramp(0.12, 0.45, trod_.z))
+    let here = ramp(0.03, 0.0, stone.x) * sat((share * 1.15 - v.mat.y) * 7.0) * sat((room * (1.0 - 0.80 * litter) * 1.25 - v.ink.y * 1.05 + 0.015) * 5.0) * (1.0 - ramp(0.12, 0.45, trod_.z))
     // ---- which kind
     let high = grows_to(place, close_, thick)
     let pick = v.ink.x
@@ -194,8 +197,10 @@ pub fn sward(v: Tuft, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     // where blades are smaller than a pixel chance decides, so that a tuft stays loose
     let dx = dpdx(v.uv) * 2048.0
     let dy = dpdy(v.uv) * vec2(2048.0, 4096.0)
-    let k = ramp(0.5, 2.5, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)))
-    let spin = fract(grain(v.clip.xy, f.jitter.z) * 7.13 + 0.37)
+    let l = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0))
+    let k = ramp(0.5, 2.5, l)
+    let mut spin = 0.0
+    if rushes(v.now, v.was, f.size.xy) { spin = stuck(v.uv * vec2(2048.0, 4096.0), l, floor(fract(v.ink.y * 37.0) * 16.0) * 0.0625) } else { spin = fract(grain(v.clip.xy, f.jitter.z) * 7.13 + 0.37) }
     if v.stem < 0.75 && c.w * (1.0 + (0.25 + 1.5 * v.stem) * k) + k * (0.40 - 0.80 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6) < 0.5 { discard() }
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))

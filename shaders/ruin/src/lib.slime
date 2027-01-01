@@ -402,7 +402,8 @@ pub fn stand_leaf(v: Corner, @binding(0, 0) @uniform f: Frame) -> Blade {
 @gpu(fragment)
 pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>) -> Paint {
     let c = cut(v.kind, v.spot, v.at, f.eye.w)
-    if c.x < 0.0 { discard() }
+    // spray has no edge: chance decides, and the frames smooth it
+    if c.x < (if v.kind.x == 7.0 && v.kind.y < 0.3 { grain(v.clip.xy, f.jitter.z) * 0.55 } else { 0.0 }) { discard() }
     let eye = unit(f.eye.xyz - v.at)
     let raw = unit(v.n)
     let n = if dot(raw, eye) < 0.0 { raw * -1.0 } else { raw }
@@ -411,7 +412,7 @@ pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     m.thin = 0.75
     if v.kind.x == 7.0 {
         // water on its way down: mostly what it mirrors, white where it breaks
-        m = matter(vec3(0.27, 0.30, 0.30) * min(c.y, 1.6), n, 0.28)
+        m = matter(vec3(0.42, 0.46, 0.46) * min(c.y, 1.7), n, 0.28)
         m.thin = 1.2 }
     let sun = sunlit(f, v.at, n, grain(v.clip.xy, f.jitter.z), shade, tap)
     let l = lit(f, m, v.at, eye, sun, sky, soft)

@@ -35,7 +35,8 @@ pub fn flag(p: vec2) -> vec4 { let none = vec4(-1.0, 0.0, 0.0, 0.0)
                 mid = m } else if l < two { two = l } } }
     // only whole stones, whose middles lie within its width. Some are gone
     let own = fract(mid.x * 7.31 + mid.y * 3.17)
-    if abs(off_path(mid * 0.6896552)) > 0.78 + 0.42 * own || own < 0.10 { return none }
+    let at = mid * 0.6896552
+    if abs(off_path(at)) > 0.78 + 0.42 * own || own < 0.10 || abs(at.y - 6.0) > 32.4 { return none }
     vec4((sqrt(two) - sqrt(one)) * 0.345 - 0.014 - 0.045 * fract(own * 9.7), own, (q.x - mid.x) * 0.6896552, (q.y - mid.y) * 0.6896552) }
 /// Where the earth of the clearing is trodden hoof-deep and water stands in it, 0..1.
 pub fn mire(p: vec2) -> f32 { let a = p - vec2(-5.5, 4.0)

@@ -168,7 +168,7 @@ fn leap(mut g: Sim, mut s: Stage, way: f32) {
     // a tower in the way is no reason to land on it, unless it means to climb it
     begin(mut g, G_LEAP, if high { 1 } else { 0 })
     g.king.dive = high
-    g.king.winded = min(g.king.winded + 0.40, 1.0)
+    g.king.winded = min(g.king.winded + 0.50, 1.0)
     g.king.leap_to = best }
 /// It has crouched; now it goes.
 fn take_off(mut g: Sim, mut s: Stage) { g.king.told = true
@@ -329,7 +329,7 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
         let at = floor_of(g)
         s.tell(E_CHARGE, at, ahead(g), 0.7, 0) }
     if charging { g.king.winded = min(g.king.winded + dt * 0.09, 1.0)
-        if !running || now < 4.4 { settle(mut g) } } else { g.king.winded = max(g.king.winded - dt * 0.11, 0.0) }
+        if !running || now < 4.4 { settle(mut g) } } else { g.king.winded = max(g.king.winded - dt * 0.09, 0.0) }
     keep_out(mut g, mut s) }
 
 /// Nothing that stands lets it through, unless it is high enough above.

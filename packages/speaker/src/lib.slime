@@ -15,6 +15,7 @@ pub mod forest
 pub mod grove
 pub mod band
 pub mod reel
+pub mod arena
 pub mod hear
 use tone.*
 use place.*
@@ -25,6 +26,7 @@ use forest.*
 use grove.*
 use band.*
 use reel.*
+use arena.*
 use hear.*
 
 /// Filled with zeros before `open`.
@@ -37,6 +39,7 @@ pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     open_beast(mut v.world.beast, s ^ 0xab5u32)
     gather_people(mut v.world.people, s)
     wake_forest(mut v.world.forest, s)
+    open_arena(mut v.world.arena, s)
     plant(mut v.grove, 1.5, 1.0)
     seat_band(mut v.band, s)
     v.disc.at = 1.0
@@ -74,7 +77,7 @@ pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
     // while the title waits the fight is only a dream behind the music
     v.dream += ((if n.screen == 0 { 0.5 } else { 1.0 }) - v.dream) * (1.0 - exp(0.0 - t / 0.5))
     v.hush += ((if n.screen == 2 { 0.06 } else { 1.0 - 0.45 * n.slow }) - v.hush) * (1.0 - exp(0.0 - t / 0.10))
-    let tune = (match v.band.piece { PIECE_FIGHT => 0.38, PIECE_TITLE => 0.74, _ => 0.92 }) * (1.0 - 0.80 * sat(1.4 * v.world.beast.heat)) * (1.0 - 0.45 * v.world.mind.thump)
+    let tune = (match v.band.piece { PIECE_FIGHT => 0.38, PIECE_TITLE => 0.74, _ => 0.92 }) * (1.0 - 0.80 * sat(1.4 * v.world.beast.heat)) * (1.0 - 0.45 * v.world.mind.thump) * (1.0 - 0.75 * v.world.arena.still)
     let tune0 = v.tune
     v.tune += (tune - v.tune) * (1.0 - exp(0.0 - t / 0.03))
     // what is above 2600 Hz comes a little forward, so that a blow stays crisp in all the din

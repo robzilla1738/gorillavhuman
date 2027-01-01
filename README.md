@@ -5,7 +5,7 @@ Nobody bleeds and nobody dies: people get knocked out.
 
 ![Eighty-one left, and three of them have built a tower](dist/picture.jpg)
 
-**To play**, open [`dist/index.html`](dist/index.html): a double click on the file is enough. It is one file, needs no server and no network, and asks for a browser of 2023 or later with WebGL 2.
+**[Play online](https://gorilla.slimelang.org/)** or open [`dist/index.html`](dist/index.html): a double click on the file is enough. It is one file, needs no server and no network, and asks for a browser of 2023 or later with WebGL 2.
 
 ## Controls
 

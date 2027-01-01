@@ -2,3 +2,5 @@ build/
 slime.lock
 
 .slime/
+
+.wrangler/

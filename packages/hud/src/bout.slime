@@ -408,9 +408,9 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     o.age += b.dt
     o.hint_since += b.dt
     o.gone += s.ape.speed * b.dt
-    let done = match s.ape.doing { G_SWIPE => L_SWIPE, G_SLAM => L_SLAM, G_GRAB => L_GRAB, G_LEAP => L_LEAP, G_CHARGE => L_CHARGE, G_CLIMB => L_CLIMB, _ => if o.gone > 6.0 { L_GO } else { -1 } }
+    let done = match s.ape.doing { G_SWIPE => L_SWIPE, G_SLAM => L_SLAM, G_GRAB => L_GRAB, G_LEAP => L_LEAP, G_CHARGE => L_CHARGE, G_CLIMB => L_CLIMB, _ => if o.gone > 4.0 { L_GO } else { -1 } }
     if done >= 0 { o.learnt = o.learnt | (1 << done.to_u32())
-        if done == o.hint && o.hint_since < HINT - 0.35 { o.hint_since = HINT - 0.35 } }
+        if (done == o.hint || o.hint == L_GO) && o.hint_since < HINT - 0.35 { o.hint_since = HINT - 0.35 } }
     if o.hint >= 0 && o.hint_since > HINT { // who still has not struck is told again
         if o.hint != L_SWIPE { o.hinted = o.hinted | (1 << o.hint.to_u32()) }
         o.hint = -1

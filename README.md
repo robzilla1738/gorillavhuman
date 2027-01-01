@@ -28,11 +28,11 @@ Keys count by where they are, not by what is printed on them. The settings hold 
 You are the gorilla. Put all hundred out before they wear you down. What you have not tried yet is told over the bar of your strength, when it is just the right thing.
 
 - Swipe at whoever runs up: one good blow puts the reckless ones out. Three in a row end in a wide one.
-- Slam or leap where they stand thickest. Both take breath: after two or three, wait a moment.
+- Slam or leap where they stand thickest. Both take your breath: do it twice in a row and the next one is weaker, until you have rested a moment.
 - They jump on you and hold on, and that is what wears you down most. Shake them off, or pull one off with a grab. Whom you hold you can swing round and round, and throw.
 - Blows fill the amber bar. When it is full, roar: for eight seconds you are quicker and nothing tires you.
 - What they begin together has one best answer, which is told when it begins: charge the battering ram, knock the feet of the pyramid away, swipe back what they throw.
-- The old zoo helps. Leap at the watch tower, jump down from it, and it falls on them. The ticket booth, the merry-go-round, the iron cage, the gate and the keepers' truck are worth a visit too.
+- The old zoo helps. Walk right up to the watch tower to climb it, and leap down into the thick of them; a few hard blows at its legs, and it falls on them. The ticket booth, the merry-go-round, the iron cage, the gate and the keepers' truck are worth a visit too.
 - The end gives a grade from D to S: for time, strength left, the longest row of blows and the biggest hit.
 
 ## What it is made of

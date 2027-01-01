@@ -34,8 +34,13 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 
 ## The fight
 
-Blows are counted in shares of a man: each has a `tough` of 1 to 5, half of them below 1.7, and a blow that costs less than `GLANCE` of one only pushes. `packages/sim/src/minds.slime` sets the rhythm: five lessons in the first
-quarter of a minute, then waves, and about every eighth man out the others begin something together (`packages/sim/src/wild.slime`). The last ten come at once.
+Blows are counted in shares of a man: each has a `tough` of 1 to 6, half of them below 1.45, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
+slam, of a landing or of a full turn with something in its fist is out, while a quick swipe mostly knocks over. The words of praise, and the small number beside the great one, count only who is out (`run` in `packages/hud/src/count.slime`).
+
+`packages/sim/src/minds.slime` sets the rhythm. All of them wait as one horseshoe before the gorilla, up to four deep: everybody has his `slot`, an angle off `rule.front`, and his `ring`, how far off; the front turns slowly to where the
+player looks, so that the crowd stands in the picture behind whoever attacks. Everything in the beginning goes by `rule.since`, the time since the fight counts: three run at 0.9 s, eight across the whole front at 2.6 s, then some from behind; after a
+quarter of a minute come waves, and about every eighth man out the others begin something together (`packages/sim/src/wild.slime`). Behind the title `only_gather` holds that time at nothing. The last ten come at once, again and
+again; the very last one (`packages/sim/src/last.slime`) looks round, puts his hands up, backs off, and faints if the gorilla comes near or roars. When the picture has seen him fly, `heap_up` lays everybody round the gorilla behind a cut.
 
 What they do together is a `Deed` on the stage (`W_*`; `step` 1 they gather, 2 they stand ready, 3 they come), and three events tell of it: `E_DEED` when it begins to show, `E_FOILED` when the gorilla
 answers it (`power`: how many went down), `E_MADE` when it strikes him. Each has one best answer: the ram is charged head-on, the pyramid loses its feet, what is thrown is struck back, the man on the

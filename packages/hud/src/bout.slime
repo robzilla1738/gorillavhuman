@@ -233,7 +233,7 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     if b.count.feat == F_NONE || b.count.since > 1.5 { return }
     let t = b.count.since
     let u = p.u
-    let heavy = b.count.feat == F_ROW || b.count.feat >= F_MANY
+    let heavy = b.count.feat == F_ROW || b.count.feat >= F_MANY && b.count.feat != F_BOOTH && b.count.feat != F_TOP && b.count.feat != F_WHEEL
     let base = (if heavy { 78.0 } else { 60.0 }) * (if p.low { 0.72 } else { 1.0 }) * u
     k.begin()
     k.add(feat_name(b.count.feat, b.count.many))
@@ -260,7 +260,8 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     k.begin()
     if b.count.feat == F_MAIL { k.add_tenths(b.count.far)
         k.add(" METRES") } else if b.count.feat == F_ROW { k.add_number(b.count.many)
-        k.add(" HITS") } else if b.count.feat == F_SENDER { k.add("RIGHT BACK AT THEM") } else if b.count.feat == F_SILENCED { k.add("NOBODY CALLS NOW") } else if b.count.feat == F_RAM { k.add("SPLINTERS") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add(if b.count.feat == F_LAST { "WHERE DID THEY ALL GO?" } else { "FINISH IT" }) } else if b.count.feat == F_CAUGHT { k.add("OUT OF THE AIR") } else if b.count.feat == F_FAINT { k.add("NOBODY EVEN TOUCHED HIM") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else if b.count.many > 1 { k.add_number(b.count.many)
+        k.add(" HITS") } else if b.count.feat == F_SENDER { k.add("RIGHT BACK AT THEM") } else if b.count.feat == F_SILENCED { k.add("NOBODY CALLS NOW") } else if b.count.feat == F_RAM { k.add("SPLINTERS") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add(if b.count.feat == F_LAST { "WHERE DID THEY ALL GO?" } else { "FINISH IT" }) } else if b.count.feat == F_CAUGHT { k.add("OUT OF THE AIR") } else if b.count.feat == F_FAINT { k.add("NOBODY EVEN TOUCHED HIM") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else if b.count.feat == F_TOP { k.add("LEAP, AND COME DOWN ON THEM") } else if b.count.feat == F_BOOTH { k.add("NO MORE TICKETS") } else if b.count.feat == F_TRUCK { k.add("FOUR KEEPERS GET OFF") } else if b.count.feat == F_GATE { k.add("THE ZOO IS CLOSED") } else if b.count.feat == F_METEOR && b.count.many < 2 { k.add("FROM THE TOP") } else if b.count.feat == F_FELLED && b.count.many < 2 { k.add("DOWN IT COMES") } else if b.count.feat == F_WHEEL { k.add_number(b.count.many)
+        k.add(" WENT FLYING") } else if b.count.many > 1 { k.add_number(b.count.many)
         k.add(" OUT AT ONCE") }
     if b.count.feat != F_RAGE { let _ = k.say(x + 8.0 * u, y + base * 0.5 + 20.0 * u, n) }
 }
@@ -309,8 +310,10 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     if want == 0 { return }
     let u = p.u
     let t = o.ask_since
-    let a = ramp(0.0, 0.15, t) * (if want == B_GRAB { ramp(3.0, 2.4, t) } else { 1.0 })
+    let a = ramp(0.0, 0.15, t) * (if want == B_GRAB { ramp(4.4, 3.9, t) } else { 1.0 })
     if a <= 0.0 { return }
+    // with somebody in its fist there are two things to do, told one after the other
+    let swing = want == B_GRAB && t < 1.7
     let high = 30.0 * u
     let y = if p.narrow { UNDER_BAR * u } else if p.low { p.h - 62.0 * u } else { p.h - 88.0 * u }
     let urgent = want == B_SHAKE
@@ -320,22 +323,22 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     w.fat = -1.0
     w.alpha = a
     k.begin()
-    k.add(if want == B_SHAKE { "SHAKE THEM OFF" } else if want == B_ROAR { "ROAR: RAMPAGE" } else { "THROW" })
+    k.add(if want == B_SHAKE { "SHAKE THEM OFF" } else if want == B_ROAR { "ROAR: RAMPAGE" } else if swing { "SWING IT ROUND" } else { "THROW" })
     let wide = k.width(w)
     // how wide the sign before it is depends on the hand: a key as wide as it is high does for all
     let lead = if b.hand == HAND_TOUCH { 0.0 } else { high + 12.0 * u }
     let x = p.w * 0.5 - (wide + lead) * 0.5
     let grow = 1.0 + 0.10 * pulse_ * (if urgent { 1.0 } else { 0.5 }) + 0.5 * ramp(0.16, 0.0, t)
     let _ = k.say(x + lead, y, w)
-    if lead > 0.0 { let _ = press_sign(mut k, b, want, x + high * 0.5 * (1.0 - grow), y, high * grow, a) }
+    if lead > 0.0 { let _ = press_sign(mut k, b, if swing { B_SWIPE } else { want }, x + high * 0.5 * (1.0 - grow), y, high * grow, a) }
 }
 /// What he has done by himself needs no hint, now or on another day (`known`: a bit each, kept between visits). The others come one after the other.
-const HINTS: i32 = 6
+const HINTS: i32 = 7
 fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     o.age += b.dt
     o.hint_since += b.dt
     o.gone += s.ape.speed * b.dt
-    let done = match s.ape.doing { G_SWIPE => 1, G_SLAM => 2, G_GRAB => 3, G_LEAP => 4, G_CHARGE => 5, _ => if o.gone > 6.0 { 0 } else { -1 } }
+    let done = match s.ape.doing { G_SWIPE => 1, G_SLAM => 2, G_GRAB => 3, G_LEAP => 4, G_CHARGE => 5, G_CLIMB => 6, _ => if o.gone > 6.0 { 0 } else { -1 } }
     if done >= 0 { o.learnt = o.learnt | (1 << done.to_u32())
         if done == o.hint && o.hint_since < 3.3 { o.hint_since = 3.3 } }
     let t = o.hint_since
@@ -357,17 +360,18 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let mut c = calm(14.0 * u, bone(), 0.0)
     c.alpha = a
     c.air = 10.0
-    let what = match o.hint { 0 => if b.hand == HAND_TOUCH { "LEFT THUMB: RUN AT THEM" } else { "RUN AT THEM" }, 1 => "SWIPE", 2 => "SLAM THE GROUND", 3 => "GRAB ONE, THEN THROW", 4 => "LEAP AT THEM", _ => "CHARGE THROUGH" }
+    let what = match o.hint { 0 => if b.hand == HAND_TOUCH { "LEFT THUMB: RUN AT THEM" } else { "RUN AT THEM" }, 1 => "SWIPE", 2 => "SLAM THE GROUND", 3 => "GRAB ONE, THEN THROW", 4 => "LEAP AT THEM", 6 => "LEAP AT THE WATCH TOWER", _ => "CHARGE THROUGH" }
     k.begin()
     k.add(what)
     let wide = k.width(c)
     // the sign before it: once to measure, far outside, and once to see
     let keep = k.n
-    let lead = hint_sign(mut k, b, o.hint, 10000000.0, y, high, a)
+    let sign = if o.hint == 6 { 4 } else { o.hint }
+    let lead = hint_sign(mut k, b, sign, 10000000.0, y, high, a)
     k.n = keep
     let gap = if lead > 0.0 { 11.0 * u } else { 0.0 }
     let x = if above { p.w * 0.5 - (wide + lead + gap) * 0.5 } else { p.edge }
-    let _ = hint_sign(mut k, b, o.hint, x, y, high, a)
+    let _ = hint_sign(mut k, b, sign, x, y, high, a)
     let _ = k.text(what, x + lead + gap, y, c)
 }
 fn hint_sign(mut k: Ink, b: Board, hint: i32, x: f32, y: f32, high: f32, alpha: f32) -> f32 { if hint == 0 { return if b.hand == HAND_TOUCH { 0.0 } else { go_sign(mut k, b, x, y, high, alpha) } }
@@ -376,7 +380,7 @@ fn hint_sign(mut k: Ink, b: Board, hint: i32, x: f32, y: f32, high: f32, alpha: 
 fn captions(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     o.told_since += b.dt
     for i in 0..s.event_count { let e = s.events[i.to_usize()]
-        let c = if e.kind == E_ROAR { 1 } else if e.kind == E_SHOUT && e.power < 0.3 { 2 } else if e.kind == E_SHOUT && e.power > 0.7 { 3 } else if e.kind == E_BREAK { 4 } else { 0 }
+        let c = if e.kind == E_ROAR { 1 } else if e.kind == E_SHOUT && e.power < 0.3 { 2 } else if e.kind == E_SHOUT && e.power > 0.7 { 3 } else if e.kind == E_BREAK || e.kind == E_BURST { 4 } else if e.kind == E_CREAK && e.power > 0.5 { 5 } else if e.kind == E_HORN { 6 } else { 0 }
         if c == 0 || o.told_since < 2.5 && (c != 1 || o.told == 1) { continue }
         o.told = c
         o.told_since = 0.0 }
@@ -385,4 +389,4 @@ fn captions(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     if p.thumbs && (o.ask != 0 || o.hint >= 0) { return }
     let mut c = calm(10.5 * p.u, ash(), if p.thumbs || p.narrow { 0.5 } else { 1.0 })
     c.alpha = ramp(0.0, 0.12, o.told_since) * ramp(2.2, 1.8, o.told_since)
-    let _ = k.text(match o.told { 1 => "THE SILVERBACK ROARS", 2 => "A BATTLE CRY", 3 => "SCREAMS", _ => "WOOD SPLINTERS" }, if p.thumbs || p.narrow { p.w * 0.5 } else { p.w - p.edge - 14.0 * p.u }, if p.narrow { (UNDER_BAR + 30.0) * p.u } else if p.thumbs { p.h - 62.0 * p.u } else { side_line(p) }, c) }
+    let _ = k.text(match o.told { 1 => "THE SILVERBACK ROARS", 2 => "A BATTLE CRY", 3 => "SCREAMS", 5 => "TIMBER CREAKS", 6 => "A CAR HORN", _ => "WOOD SPLINTERS" }, if p.thumbs || p.narrow { p.w * 0.5 } else { p.w - p.edge - 14.0 * p.u }, if p.narrow { (UNDER_BAR + 30.0) * p.u } else if p.thumbs { p.h - 62.0 * p.u } else { side_line(p) }, c) }

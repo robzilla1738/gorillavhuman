@@ -878,10 +878,12 @@ pub fn folk(v: Folk, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let class = floor(v.mat.x + 0.5)
     let fade = v.comb.w
     if fade != 0.0 { let g = grain(v.clip.xy, f.jitter.z + 11.0)
-        if (fade > 0.0) == (g > abs(fade)) { discard()
-            return no_paint() } }
-    if class == 2.0 && (v.mat.y < 0.96 || v.face.w < 0.5) && !hair_here(v, foot, grain(v.clip.xy, f.jitter.z + 3.0), soft, grit) { discard()
-        return no_paint() }
+        let gone1 = (fade > 0.0) == (g > abs(fade))
+        if gone1 { discard() }
+        if gone1 { return no_paint() } }
+    let gone2 = class == 2.0 && (v.mat.y < 0.96 || v.face.w < 0.5) && !hair_here(v, foot, grain(v.clip.xy, f.jitter.z + 3.0), soft, grit)
+    if gone2 { discard() }
+    if gone2 { return no_paint() }
     // the sun does not reach into mouths, under lids and into deep creases, which are too small for its map
     let near_by = sat(dot(n, f.sun.xyz) * 1.15 + 2.0 * v.ink.w * v.ink.w - 0.12)
     let sun = sunlit(f, v.at, n, grain(v.clip.xy, f.jitter.z), shade, tap) * ramp(0.06, 0.42, v.ink.w) * near_by

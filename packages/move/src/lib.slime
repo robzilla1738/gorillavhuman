@@ -7,6 +7,7 @@ use stage.*
 mod limb
 mod ape
 mod ape_keys
+mod heights
 mod man
 mod man_keys
 mod proof

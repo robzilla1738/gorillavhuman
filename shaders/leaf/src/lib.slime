@@ -209,9 +209,11 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let ex = ux * SHEET
     let ey = uy * SHEET
     let fine = 0.5 * log2(max(max(dot(ex, ex), dot(ey, ey)), 1.0))
-    let chance = if rush { stuck(v.uv * SHEET, fine, v.own.z) } else { fract(noise * 7.13 + 0.37) }
-    if hides(if v.own.w > 2.0 { v.own.w - 4.0 } else { v.own.w }, noise) || v.mat.x == LEAFY && loose(cut_.w, fine, chance) < 0.5 { discard()
-        return no_paint() }
+    let mut spin = fract(noise * 7.13 + 0.37)
+    if rush { spin = stuck(v.uv * SHEET, fine, v.own.z) }
+    let gone1 = hides(if v.own.w > 2.0 { v.own.w - 4.0 } else { v.own.w }, noise) || v.mat.x == LEAFY && loose(cut_.w, fine, spin) < 0.5
+    if gone1 { discard() }
+    if gone1 { return no_paint() }
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
     let eye = to * (1.0 / away)
@@ -224,8 +226,9 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
         let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, away, ga, gb, grit, soft)
         let l = lit(f, m, v.at, eye, sun_on(f, v.at, shade, tap) * grazed(f, v.n), sky, soft)
         return paint(l.direct, l.soft, m.n, v.now, v.was) }
-    if veils(f, v.at) > fract(noise * 3.7 + 0.11) { discard()
-        return no_paint() }
+    let gone2 = veils(f, v.at) > fract(noise * 3.7 + 0.11)
+    if gone2 { discard() }
+    if gone2 { return no_paint() }
     let b = lb.sample_level(soft, v.uv, fine * 0.8)
     let g0 = unit(cross(px, py))
     let g = g0 * (if dot(g0, eye) >= 0.0 { 1.0 } else { -1.0 })
@@ -248,8 +251,9 @@ pub fn hard(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
     let noise = grain(v.clip.xy, f.jitter.z)
-    if veils(f, v.at) > fract(noise * 3.7 + 0.11) { discard()
-        return no_paint() }
+    let gone3 = veils(f, v.at) > fract(noise * 3.7 + 0.11)
+    if gone3 { discard() }
+    if gone3 { return no_paint() }
     let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, away, ga, gb, grit, soft)
     let l = lit(f, m, v.at, to * (1.0 / away), sunlit(f, v.at, unit(v.n), noise, shade, tap) * grazed(f, v.n), sky, soft)
     paint(l.direct, l.soft, m.n, v.now, v.was) }
@@ -363,16 +367,19 @@ pub fn distant(v: Away, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let noise = if rush { speckle(v.clip.xy, f.jitter.z) } else { grain(v.clip.xy, f.jitter.z) }
     let ex = dpdx(v.uv) * 500.0
     let ey = dpdy(v.uv) * 500.0
-    if hides(v.own.w, noise) { discard()
-        return no_paint() }
+    let gone4 = hides(v.own.w, noise)
+    if gone4 { discard() }
+    if gone4 { return no_paint() }
     let turn = v.view.x + (if ramp(0.3, 0.7, v.view.y) > noise { 1.0 } else { 0.0 })
     let k = turn - floor(turn / 4.0) * 4.0
     let uv = (vec2(k, v.view.z) + vec2(0.012) + v.uv * 0.976) * 0.25
     let fine = 0.5 * log2(max(max(dot(ex, ex), dot(ey, ey)), 1.0))
     let c = fa.sample_level(soft, uv, fine)
-    let chance = if rush { stuck(uv * 2048.0, fine + 0.5, fract(v.view.w)) } else { fract(noise * 7.13 + 0.37) }
-    if loose(c.w, fine + 0.5, chance) < 0.5 { discard()
-        return no_paint() }
+    let mut spin = fract(noise * 7.13 + 0.37)
+    if rush { spin = stuck(uv * 2048.0, fine, fract(v.view.w)) }
+    let gone5 = loose(c.w, fine + 0.5, spin) < 0.5
+    if gone5 { discard() }
+    if gone5 { return no_paint() }
     let b = fb.sample_level(soft, uv, fine)
     let m = b.xyz * 2.0 - vec3(1.0)
     let s = sin(v.view.w)

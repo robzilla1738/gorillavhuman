@@ -67,7 +67,7 @@ impl Pace {
     fn many(self) -> i32 { max((0.0182 / self.screen).trunc_i32(), 1) }
     fn weigh(mut self, dt: f32, took: f32, calm: bool) {
         // one long frame is a hiccup, four are a card that cannot do it: straight to the plainest picture
-        self.stuck = if dt > 0.1 { self.stuck + 1 } else { 0 }
+        self.stuck = if dt > 0.095 { self.stuck + 1 } else { 0 }
         if self.stuck > 0 { if self.stuck == 4 { self.change(0 - STEPS)
                 self.raised = false
                 self.busy = 0.0 }

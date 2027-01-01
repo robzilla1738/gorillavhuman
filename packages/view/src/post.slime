@@ -79,6 +79,8 @@ pub fn size_post(mut g: PostLook, mut l: Link, mut d: Device, f: Frame) {
         for k in 0..GLOWS { room(mut l, mut d, AT_GLOW + k, TEX_GLOW + k, F_RGBA16F, part(f.full_wide, 2 << k.to_u32()), part(f.full_tall, 2 << k.to_u32()), T_LINEAR) }
         room(mut l, mut d, AT_BLUR, TEX_BLUR, F_RGBA16F, part(f.full_wide, 2), part(f.full_tall, 2), T_LINEAR) }
 }
+/// What was drawn so far is not to be seen in what comes.
+pub fn forget_post(mut g: PostLook) { g.fresh = 0 }
 /// One pass over all of a target. `a` and `b` are its knobs.
 fn over(mut l: Link, mut d: Device, target: i32, pipe: i32, a: vec4, b: vec4) {
     knobs(mut l, mut d, a, b, vec4(0.0), vec4(0.0))
@@ -101,7 +103,7 @@ pub fn post_light(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Ligh
     let fine = quality > 2
     let far = if fine { TEX_HALF } else { TEX_QUARTER }
     let air = size_of(d, far)
-    if !fine { over(mut l, mut d, AT_QUARTER, 45, vec4(0.0), vec4(0.0)) }
+    if !fine || g.fresh == 0 { over(mut l, mut d, AT_QUARTER, 45, vec4(0.0), vec4(0.0)) }
     room(mut l, mut d, AT_HAZE, TEX_HAZE, F_RGBA16F, air.x.trunc_i32(), air.y.trunc_i32(), 0)
     room(mut l, mut d, AT_HAZE2, TEX_HAZE2, F_RGBA16F, air.x.trunc_i32(), air.y.trunc_i32(), 0)
     d.tap(mut l, 14, far)

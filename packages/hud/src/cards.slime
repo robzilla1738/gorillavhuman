@@ -31,8 +31,11 @@ pub fn draw_tuning(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     k.fade = fade
     backdrop(mut k, p, 1.0, 0.45)
     let x = margin(p)
-    let n = row(p)
-    let y = p.h * 0.5 - n * (if b.full >= 0 { 3.2 } else { 2.8 })
+    // the rows move together where the window is low, so that the last one is still on it
+    let count = if b.full >= 0 { 8.15 } else { 7.15 }
+    let head = (if p.low { 52.0 } else { 92.0 }) * u
+    let n = min(row(p), (p.h - head - 30.0 * u) / count)
+    let y = (p.h + head - n * count) * 0.5
     let _ = k.text("SETTINGS", x, y - (if p.low { 34.0 } else { 62.0 }) * u, loud((if p.low { 34.0 } else { 58.0 }) * u, bone(), 0.0))
     let far = if p.narrow { p.w - 2.0 * x } else { 470.0 * u }
     for i in 0..8 { let what = menu_line(SCREEN_TUNING, i, b.full)

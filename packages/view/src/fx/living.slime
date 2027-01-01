@@ -165,8 +165,8 @@ pub fn send_air(g: Living, mut l: Link, f: Frame) {
         let t = m.age / m.life
         let wide = m.size * (0.8 + 0.5 * t)
         // thin near the eye, or it would be a veil
-        let here = sine(t * PI) * 0.15 * ramp(3.0, 9.0, away(f, m.at))
-        send_four(mut l, vec4(m.at.x, ground(m.at.x, m.at.z) + wide * 0.10, m.at.z, wide), vec4(ink, here, min(0.12 + 0.10 * sine(t * 9.0 + m.own * 9.0) + 0.30 * len2(m.v), 0.7), (TORN + (i % 2usize).to_i32()).to_f32()), vec4(0.0, 0.21, 0.0, 0.5), vec4(0.0)) }
+        let here = sine(t * PI) * 0.11 * ramp(3.0, 9.0, away(f, m.at))
+        send_four(mut l, vec4(m.at.x, ground(m.at.x, m.at.z) + wide * 0.10, m.at.z, wide), vec4(ink, here, min(0.12 + 0.10 * sine(t * 9.0 + m.own * 9.0) + 0.30 * len2(m.v), 0.7), (TORN + (i % 2usize).to_i32()).to_f32()), vec4(0.0, 0.24, 0.0, 0.25), vec4(0.0)) }
     for i in 0usize..SWARMS.to_usize() { let w = g.swarm[i]
         if away(f, w.xyz) < 22.0 && in_sight(f, w.xyz, 1.5) { send_four(mut l, w, vec4(i.to_f32() * 0.17, 0.75, 0.0, 0.0), vec4(0.0), vec4(0.0)) } } }
 /// Mist comes before the dust, gnats after it.

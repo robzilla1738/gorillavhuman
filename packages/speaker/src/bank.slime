@@ -37,11 +37,12 @@ pub const CHEST: [f32; 18] = [1.0, 1.0, 0.13, 1.47, 0.75, 0.10, 2.31, 0.34, 0.06
 const SPOTS: usize = 40usize
 pub struct Bank {
     v: [Layer; 96], spot: [Spot; 40], pub d: Dice, z: u32, x: [f32; 64],
-    now: usize, loud: f32, pub pitch: f32, pub late: f32,
+    now: usize, loud: f32, pub pitch: f32, pub rings: f32, pub rang: [f32; 24], pub late: f32,
 }
 pub fn open_bank(mut b: Bank, seed: u32) { b.d = dice(seed)
     b.z = b.d.bits() | 1u32
-    b.pitch = 1.0 }
+    b.pitch = 1.0
+    b.rings = 1.0 }
 
 impl Bank {
     /// Where the next layers sound, how far they carry, how much of them goes out among the trees, and how loud they are together.
@@ -54,6 +55,7 @@ impl Bank {
         self.now = best
         self.loud = loud
         self.pitch = 1.0
+        self.rings = 1.0
         self.late = 0.0 }
     /// A free slot, or that of the quietest layer.
     @no_alloc
@@ -112,7 +114,7 @@ impl Bank {
         for i in 0usize..many {
             let p = f * self.pitch * what[i * 3usize] * self.d.span(0.975, 1.025)
             let loud = g * what[i * 3usize + 1usize] * self.d.span(0.6, 1.3)
-            let long = slow * what[i * 3usize + 2usize] * self.d.span(0.8, 1.25)
+            let long = slow * self.rings * what[i * 3usize + 2usize] * self.d.span(0.8, 1.25)
             let x = p * soft
             let y = if p > 19000.0 { 0.0 } else { loud * exp(0.0 - x * x * 2.2) }
             let w = 6.2831853 * p * PERIOD
@@ -169,6 +171,7 @@ impl Bank {
     /// The next tick of all of them.
     @no_alloc
     pub fn tick(mut self, e: Ears, mut bus: Bus) {
+        for k in 0usize..24usize { self.rang[k] -= self.rang[k] * TICK_T * 0.9 }
         for k in 0usize..SPOTS { if self.spot[k].layers > 0 { for i in 0usize..TICK { self.spot[k].x[i] = 0.0 } } }
         for i in 0usize..SLOTS { if self.v[i].kind == IDLE { continue }
             if self.v[i].wait >= 64 { self.v[i].wait -= 64

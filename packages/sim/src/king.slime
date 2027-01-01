@@ -18,6 +18,8 @@ const PATIENCE: f32 = 0.30         // how long a press waits
 pub const LEAP_TIME: f32 = 0.92
 const LEAP_PULL: f32 = 19.0
 
+/// Where the player sends it, as a heading: to the right of the picture is where headings get smaller.
+fn way_of(w: Wish) -> f32 { w.yaw - heading(w.go) }
 /// Notes what was pressed.
 pub fn listen_to(mut g: Sim, w: Wish) {
     let k = if w.roar { G_ROAR } else if w.slam { G_SLAM } else if w.leap { G_LEAP } else if w.grab { G_GRAB } else if w.shake { G_SHAKE } else if w.swipe { G_SWIPE } else { 0 }
@@ -52,6 +54,9 @@ fn whom(g: Sim, s: Stage, yaw: f32, reach: f32, width: f32) -> i32 {
         if v < worth { worth = v
             best = k.to_i32() } }
     best }
+/// The one that is meant: where it is sent or the player looks, and if nobody is there, where it faces.
+fn meant(g: Sim, s: Stage, way: f32, reach: f32, width: f32) -> i32 { let k = whom(g, s, way, reach, width)
+    if k >= 0 { k } else { whom(g, s, g.king.yaw, reach, width) } }
 fn place_of(g: Sim, k: i32) -> vec2 { let m = middle(g, k.to_usize())
     vec2(m.x, m.z) }
 
@@ -92,9 +97,9 @@ fn answer(mut g: Sim, mut s: Stage, w: Wish) {
     let k = g.king.want
     g.king.want = 0
     let push_ = len2(w.go)
-    let way = if push_ > 0.3 { wished(w) } else { w.yaw }
+    let way = if push_ > 0.3 { way_of(w) } else { w.yaw }
     match k {
-        G_SWIPE => { let near_ = whom(g, s, if push_ > 0.3 { way } else { g.king.yaw }, 4.6, 1.5)
+        G_SWIPE => { let near_ = meant(g, s, way, 4.6, 1.5)
             let next = if g.king.chain_t > 0.0 { (g.king.chain + 1) % 3 } else { 0 }
             let how = if g.king.hold >= 0 { next * 2 % 4 } else { next }
             begin(mut g, G_SWIPE, how)
@@ -109,7 +114,7 @@ fn answer(mut g: Sim, mut s: Stage, w: Wish) {
         _ => { if g.king.hold >= 0 { begin(mut g, G_THROW, 0)
                 g.king.throw_yaw = w.yaw
                 g.king.throw_pitch = w.pitch } else { begin(mut g, G_GRAB, 0)
-                g.king.target = whom(g, s, if push_ > 0.3 { way } else { g.king.yaw }, 3.6, 1.7) } },
+                g.king.target = meant(g, s, way, 3.6, 1.7) } },
     } }
 
 fn roar_out(mut g: Sim, mut s: Stage, wild: bool) { begin(mut g, G_ROAR, if wild { 1 } else { 0 })
@@ -157,7 +162,7 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let strong = (1.0 - g.king.weight * 0.62) * (if wild { 1.22 } else { 1.0 })
     let go = w.go * min(1.0, 1.0 / max(len2(w.go), 0.001))
     let ease_ = len2(go)
-    let way = wished(w)
+    let way = way_of(w)
     let running = w.run && ease_ > 0.4 && (act == G_MOVE || act == G_CHARGE || act == G_HOLD)
     // how much of its legs each act leaves it
     let legs = match act { G_MOVE => 1.0, G_CHARGE => 1.0, G_HOLD => 0.92, G_SWIPE => 0.42, G_GRAB => 0.45, G_THROW => 0.3, G_SHAKE => 0.35, G_HURT => 0.25, _ => 0.0 }

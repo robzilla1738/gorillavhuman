@@ -8,7 +8,6 @@ use crate.weave.*
 
 /// The longest hair, in metres. The shells in packages/view and shaders/fur count with it too.
 pub const HAIR_LONG: f32 = 0.16
-const HIDE: u32 = 0x252223u32
 
 fn is_of(bone: i32, kind: i32) -> bool { bone == kind || kind >= A_PAIRS && bone == kind + 1 }
 /// How long hair is at a place of the left side that faces `n` and hangs on `bone`, in metres.
@@ -17,9 +16,9 @@ fn grown(bone: i32, p: vec3, n: vec3) -> f32 {
     let out = sat(0.5 + 0.5 * n.x)
     if bone == A_PELVIS { return 0.064 }
     if bone == A_WAIST { return blend(0.046, 0.050, ramp(-0.6, 0.2, n.y)) }
-    if bone == A_CHEST { return blend(0.026, 0.052, ramp(-0.5, 0.3, n.y - n.z * 0.3)) }
+    if bone == A_CHEST { return blend(0.022, 0.052, ramp(-0.6, 0.3, n.y - n.z * 0.4)) }
     if is_of(bone, A_CLAV) { return 0.056 }
-    if bone == A_NECK { return blend(0.030, 0.052, ramp(-0.2, 0.5, n.y)) }
+    if bone == A_NECK { return blend(0.018, 0.052, ramp(-0.35, 0.5, n.y - 0.3 * n.z)) }
     if bone == A_HEAD || bone == A_BROW || bone == A_LIP { let crown = ramp(1.70, 1.82, p.y)
         let side = blend(0.030, 0.044, ramp(1.62, 1.45, p.y))
         return blend(side, 0.046, crown) * ramp(0.016, 0.060, sqrt(dot3(p - vec3(0.182, 1.600, 0.545), p - vec3(0.182, 1.600, 0.545)))) * ramp(0.79, 0.66, p.z - ramp(1.64, 1.74, p.y) * 0.05) }
@@ -111,7 +110,7 @@ pub fn coat(mut s: Shape, n: Net, pelt: bool) {
         if mat == M_PELT || mat == M_HIDE { let crown = ramp(1.70, 1.80, p.y + blot * 0.06 - 0.03) * ramp(0.30, 0.44, p.z)
             let nape = ramp(1.36, 1.56, p.y) * (1.0 - crown)
             let fur = blend3(blend3(ink3(0x1e1d1eu32), ink3(0x2a221eu32), nape * 0.7), ink3(0x412b20u32), crown) * (0.80 + 0.40 * blot)
-            let ink = if pelt { fur } else { ink3(HIDE) * (0.84 + 0.32 * blot) }
+            let ink = if pelt { fur } else { c.xyz * (0.84 + 0.32 * blot) }
             s.corners[k + 4usize] = pack4(ink.x, ink.y, ink.z, c.w)
             s.corners[k + 5usize] = (if pelt { M_PELT } else { M_HIDE }).to_u32() | (byte(v[at]) << 8u32) | (byte(v[at + 1usize]) << 16u32) | (byte(if pelt { v[at + 2usize] } else { upright(p) }) << 24u32) }
         s.corners[k + 8usize] = pack_comb(along, 0.0) } }

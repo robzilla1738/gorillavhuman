@@ -66,7 +66,6 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     g.king.hoarse = max(g.king.hoarse - dt, 0.0)
     g.king.steady = max(g.king.steady - dt, 0.0)
     g.king.jolt = g.king.jolt * (1.0 - chase(9.0, dt))
-    g.king.flash = max(g.king.flash - dt * 4.0, 0.0)
     g.king.dirt = max(g.king.dirt - dt * 0.002, 0.0)
     g.king.sore = max(g.king.sore - dt * 0.025, 0.0)
     if g.king.rampage > 0.0 { g.king.rampage -= dt

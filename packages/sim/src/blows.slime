@@ -96,8 +96,8 @@ fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
         let height = g.dice.span(0.9, 1.5)
         let at = vec3(m.x - out.x * 0.2 - side.x * 0.2, if low { m.y } else { base.y + height }, m.z - out.y * 0.2 - side.y * 0.2)
         // the first in its way takes the most
-        let share = max(1.0 - 0.28 * g.king.struck.to_f32(), 0.35)
-        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 0.32 } else { 0.20 }) + flag(club >= 0) * 0.10 + flag(wild) * 0.15) * share, if club >= 0 { C_CLUB } else { C_FIST })
+        let share = max(1.0 - 0.2 * g.king.struck.to_f32(), 0.45)
+        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 0.46 } else { 0.29 }) + flag(club >= 0) * 0.10 + flag(wild) * 0.15) * share, if club >= 0 { C_CLUB } else { C_FIST })
         if club >= 0 { wear_club(mut g, mut s, club, 0.10) } }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
         let p = g.body[PROP0 + t].x
@@ -127,7 +127,7 @@ fn shock(mut g: Sim, mut s: Stage, at: vec3, from: f32, to: f32, far_: f32, forc
         let wild = flag(g.king.rampage > 0.0)
         let up = (2.6 + 5.6 * sqrt(near_) + wild * 1.2) * force * g.dice.span(0.85, 1.15)
         let side = (2.4 + 4.4 * near_ + wild) * force * g.dice.span(0.8, 1.25)
-        let harm = if l < 1.4 { 0.65 } else { 0.02 + 0.16 * near_ * near_ }
+        let harm = if l < 1.4 { 0.65 } else { 0.02 + 0.20 * near_ * near_ }
         if g.man[k].gone && g.man[k].form == F_ASLEEP && l > 3.0 { continue }
         blow(mut g, mut s, k, vec3(m.x - out.x * 0.3, at.y + 0.1, m.z - out.y * 0.3), vec3(out.x * side, up, out.y * side), harm * force, C_SLAM) }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }

@@ -7,8 +7,8 @@ use crate.touch.*
 use crate.doll.*
 
 pub const RAMPAGE: f32 = 10.0
-pub const HARM_PUNCH: f32 = 0.0120
-pub const HARM_CLING: f32 = 0.0080 // a second, the first of them
+pub const HARM_PUNCH: f32 = 0.0088
+pub const HARM_CLING: f32 = 0.0060 // a second, the first of them
 
 // what hurt somebody
 pub const C_FIST: i32 = 0
@@ -39,15 +39,15 @@ pub fn set_doing(mut g: Sim, mut s: Stage, k: usize, doing: i32) { if s.man[k].d
 /// Man `k` is hurt by `harm` (1: all he has). Everything that counts is counted here.
 pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, power: f32, cause: i32) {
     s.tell(E_HIT, at, way, sat(power), k.to_i32())
-    s.man[k].flash = 1.0
+    s.man[k].flash = 0.12 + 0.28 * sat(power)
     s.man[k].dirt = min(s.man[k].dirt + 0.05 + harm * 0.12, 1.0)
     g.log.blows += 1
     g.log.by[cause.to_usize()] += 1
     if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
-    g.man[k].stun = max(g.man[k].stun, 1.6 + harm * 7.0 + g.dice.span(0.0, 2.2))
+    g.man[k].stun = max(g.man[k].stun, 2.0 + harm * 7.0 + g.dice.span(0.0, 2.4))
     g.man[k].last_hit = cause.to_f32()
     if g.man[k].gone { return }
-    let cost = min(harm * g.dice.span(0.85, 1.15) / (0.72 + 0.28 * g.man[k].bulk * g.man[k].force), s.man[k].health)
+    let cost = min(harm * g.dice.span(0.85, 1.15) / g.man[k].tough, s.man[k].health)
     g.log.cost[cause.to_usize()] += cost
     s.man[k].health -= cost
     g.man[k].fear = min(g.man[k].fear + 0.18 + harm * 0.3, 1.4)
@@ -62,7 +62,7 @@ pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, 
         g.rule.score += base * min(1 + g.rule.combo / 5, 8) + kinds * 10
         if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + 0.0055 + 0.0015 * kinds.to_f32(), 1.0) } }
     if s.man[k].health <= 0.0 { put_out(mut g, mut s, k, at) } }
-pub fn combo_time(combo: i32) -> f32 { 2.6 - 1.6 * sat(combo.to_f32() / 60.0) }
+pub fn combo_time(combo: i32) -> f32 { 2.1 - 1.4 * sat(combo.to_f32() / 50.0) }
 fn many(bits: u32) -> i32 { let mut n = 0
     for i in 0..12 { if (bits & (1u32 << i.to_u32())) != 0u32 { n += 1 } }
     n }

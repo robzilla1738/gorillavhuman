@@ -1,14 +1,95 @@
 //! Every sound of the game, made as it is needed. Runs as a program of its own in the browser's audio thread (see `desk` in web/page.html).
+//!
+//! `hear` takes in what happens and decides who has to make a sound of it: the gorilla's throat (`beast`), a hundred people (`people`, `throat`), blows
+//! and things (`blows` laid out of the layers of `bank`), the forest (`forest`). Each puts its sound somewhere in space (`place`), the trees answer
+//! (`grove`), the band plays to it (`band`), and the tape (`reel`) brings it to the speed the moment has.
 use kit.*
+pub mod tone
+pub mod place
+pub mod bank
+pub mod blows
+pub mod throat
+pub mod beast
+pub mod people
+pub mod forest
+pub mod grove
+pub mod reel
+pub mod hear
+use tone.*
+use place.*
+use bank.*
+use beast.*
+use people.*
+use forest.*
+use grove.*
+use reel.*
+use hear.*
 
 /// Filled with zeros before `open`.
-pub struct Voice { rate: f32, seed: u32 }
+pub struct Voice { rate: f32, world: World, grove: Grove, bus: Bus, tape: Reel, guard: Guard, speed: f32, veil: f32, dark: [f32; 4], duck: f32, l: [f32; 128], r: [f32; 128], level: f32, up: f32 }
 @export("open")
 pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
-    v.seed = seed.wrapping_to_u32() }
-/// A message from the game: its kind, then its numbers.
+    let s = seed.wrapping_to_u32()
+    open_mind(mut v.world.mind, s)
+    open_bank(mut v.world.bank, s ^ 0x51u32)
+    open_beast(mut v.world.beast, s ^ 0xab5u32)
+    gather_people(mut v.world.people, s)
+    wake_forest(mut v.world.forest, s)
+    plant(mut v.grove, 1.5)
+    stand_guard(mut v.guard)
+    v.tape.at = 1.0
+    v.speed = 1.0
+    v.veil = 1.0
+    v.level = 1.0 }
+/// A message from the game: see `hear`.
 @export("tell")
-pub fn tell(mut v: Voice, m: [f32]) {}
+pub fn tell(mut v: Voice, m: [f32]) { listen(mut v.world, m) }
 /// The next 128 samples: left in the first half of `pcm`, right in the second.
 @export("render")
-pub fn render(mut v: Voice, mut pcm: [f32; 256]) { for i in 0usize..256usize { pcm[i] = 0.0 } }
+pub fn render(mut v: Voice, mut pcm: [f32; 256]) {
+    let n = v.world.mind.now
+    let t = 128.0 / v.rate
+    // time runs slower: everything in the world sinks and grows dull
+    let was = v.speed
+    v.speed += (1.0 - 0.56 * n.slow - v.speed) * (1.0 - exp(0.0 - t / 0.07))
+    let k = RATE / v.rate
+    while v.tape.hungry(max(was, v.speed) * k) { world_tick(mut v) }
+    v.tape.run(was * k, v.speed * k)
+    v.veil += ((if n.screen == 2 { 0.05 } else { 1.0 - 0.86 * sat(n.slow * 1.2) }) - v.veil) * (1.0 - exp(0.0 - t / 0.08))
+    v.up = min(v.up + t / 1.5, 1.0)
+    let to = v.world.mind.loud * v.world.mind.loud * smooth(v.up) * (if n.screen == 2 { 0.35 } else { 1.0 })
+    let from = v.level
+    v.level += (to - from) * (1.0 - exp(0.0 - t / 0.05))
+    let w = v.veil
+    for i in 0usize..128usize { let g = (from + (v.level - from) * i.to_f32() * 0.0078125) * 1.25
+        v.dark[0] += (v.tape.l_now[i] - v.dark[0]) * w
+        v.dark[1] += (v.dark[0] - v.dark[1]) * w
+        v.dark[2] += (v.tape.r_now[i] - v.dark[2]) * w
+        v.dark[3] += (v.dark[2] - v.dark[3]) * w
+        v.l[i] = v.dark[1] * g
+        v.r[i] = v.dark[3] * g }
+    for i in 0usize..4usize { v.dark[i] = tidy(v.dark[i]) }
+    v.guard.pass(mut v.l, mut v.r, v.rate)
+    for i in 0usize..128usize { pcm[i] = v.l[i]
+        pcm[128usize + i] = v.r[i] } }
+/// The next 64 samples of the world.
+@no_alloc
+fn world_tick(mut v: Voice) {
+    live(mut v.world)
+    empty_bus(mut v.bus)
+    let n = v.world.mind.now
+    // the ear is a part of the way from him to the eye
+    let e = ears(n.eye * 0.55 + (n.ape + vec3(0.0, 1.5, 0.0)) * 0.45, n.yaw)
+    v.world.people.tick(e, mut v.bus)
+    v.world.forest.tick(e, mut v.world.bank, mut v.bus)
+    // everybody makes way for the roar
+    let heat = v.world.beast.heat
+    let hush = 1.0 - 0.55 * sat(heat)
+    for i in 0usize..TICK { v.bus.l[i] *= hush
+        v.bus.r[i] *= hush
+        v.bus.out_l[i] *= hush
+        v.bus.out_r[i] *= hush }
+    v.world.beast.tick(e, mut v.bus)
+    v.world.bank.tick(e, mut v.bus)
+    v.grove.answer(mut v.bus)
+    v.tape.feed(v.bus.l, v.bus.r) }

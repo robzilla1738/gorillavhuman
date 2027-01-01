@@ -109,9 +109,9 @@ pub fn fallen_trunk(mut s: Shape) {
     c.add(tube([vec4(-3.2, 0.42, 0.0, 0.52), vec4(-1.5, 0.44, 0.08, 0.50), vec4(0.5, 0.43, -0.06, 0.47), vec4(2.2, 0.42, 0.04, 0.45), vec4(3.3, 0.42, 0.0, 0.43)]).fluted(7.0, 0.055, 0.3), g)
     // burls, and hollows where the wood has rotted away
     for i in 0..9 { let x = -2.8 + i.to_f32() * 0.66 + d.span(-0.2, 0.2)
-        let a = d.span(-1.9, 1.9)
-        let r = d.span(0.13, 0.27)
-        c.add(rock(vec3(x, 0.43 + cosine(a) * 0.40, sine(a) * 0.42), vec3(r * 1.9, r, r), 9, 0.03, 50u32 + i.to_u32()).melt(0.16), g) }
+        let a = d.span(0.8, 1.9) * (if i % 2 == 0 { 1.0 } else { -1.0 })
+        let r = d.span(0.08, 0.17)
+        c.add(rock(vec3(x, 0.43 + cosine(a) * 0.43, sine(a) * 0.45), vec3(r * 2.2, r, r), 9, 0.03, 50u32 + i.to_u32()).melt(0.12), g) }
     for i in 0..4 { let a = d.span(-1.7, 1.7)
         c.carve(rock(vec3(-2.2 + i.to_f32() * 1.35, 0.43 + cosine(a) * 0.54, sine(a) * 0.56), vec3(d.span(0.2, 0.5), 0.13, 0.15), 9, 0.02, 70u32 + i.to_u32()).melt(0.05), heart_) }
     c.carve(tube([vec4(3.6, 0.45, 0.0, 0.33), vec4(2.4, 0.45, 0.03, 0.29), vec4(1.5, 0.44, 0.0, 0.12)]), heart_)

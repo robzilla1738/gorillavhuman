@@ -97,7 +97,7 @@ fn litter(uv: vec2) -> Bit {
     let mut h = base * 0.22
     let mut ink = mix3(vec3(0.016, 0.010, 0.006), vec3(0.055, 0.034, 0.019), base)
     let mut rough = 0.9
-    for layer in 0..6 { let n = 10.0 + layer.to_f32()
+    for layer in 0..8 { let n = 12.0 + layer.to_f32()
         let per = vec2(n)
         let p = uv * n
         let seed = 40.0 + layer.to_f32() * 3.0
@@ -106,17 +106,17 @@ fn litter(uv: vec2) -> Bit {
                 let q = chance(c, per, seed + 1.0)
                 let o = chance(c, per, seed + 2.0)
                 let d = (p - c - vec2(0.1) - r * 0.8) * (2.0 / n)
-                let long = 0.040 + 0.062 * q.y * q.y
+                let long = 0.034 + 0.085 * q.y * q.y * q.y
                 let a = q.x * 6.2831853
                 let u = (d.x * cos(a) + d.y * sin(a)) / long
                 if abs(u) >= 1.0 { continue }
                 let w = d.y * cos(a) - d.x * sin(a) + (u * u - 0.3) * (o.x - 0.5) * long * 0.7
-                let half = long * (0.30 + 0.34 * o.y) * pow(1.0 - u * u, 0.75) * (1.0 - 0.28 * u)
+                let half = long * (0.17 + 0.36 * o.y * o.y) * (1.0 - u * u) * (1.0 - 0.35 * u)
                 let k = abs(w) / half
                 if k >= 1.0 { continue }
                 // it lies at a slant, its rim rolled up as it dried
                 let curl = (r.y - 0.25) * 0.20
-                let top = 0.20 + layer.to_f32() * 0.085 + r.x * 0.13 + curl * k * k + (o.x - 0.5) * u * 0.14 + (q.y - 0.5) * w / half * 0.10 - 0.05 * (1.0 - min(k * 9.0, 1.0))
+                let top = 0.20 + layer.to_f32() * 0.062 + r.x * 0.13 + curl * k * k + (o.x - 0.5) * u * 0.14 + (q.y - 0.5) * w / half * 0.10 - 0.05 * (1.0 - min(k * 9.0, 1.0))
                 if top <= h { continue }
                 h = top
                 let t = fract(r.x * 9.7 + q.y * 5.3)
@@ -204,15 +204,18 @@ fn bark(uv: vec2) -> Bit {
     let b = hill(p * vec2(25.0, 6.0) + vec2(bend * 3.0, 0.0), vec2(25.0, 6.0), 113.0)
     let ridge = 1.0 - abs(a * 2.0 - 1.0)
     let split = sat((1.0 - abs(b * 2.0 - 1.0) - 0.55) * 2.2)
-    let plate = stones(vec2(p.x * 16.0, p.y * 7.0 + bend * 2.0), vec2(16.0, 7.0), 114.0)
-    let crack = sat((plate.y - plate.x) * 3.2)
     let fine = hills(uv, vec2(64.0, 20.0), 3, 115.0)
+    // long plates with torn sides, and smaller ones that have split off them
+    let torn = vec2((fine - 0.5) * 1.1 + bend * 2.0, (fine - 0.5) * 0.8 + bend * 2.0)
+    let plate = stones(vec2(p.x * 17.0, p.y * 6.0) + torn, vec2(17.0, 6.0), 114.0)
+    let chip = stones(vec2(p.x * 34.0, p.y * 17.0) + torn * 1.5, vec2(34.0, 17.0), 117.0)
+    let crack = sat((plate.y - plate.x) * 3.4) * (0.62 + 0.38 * sat((chip.y - chip.x) * 4.0))
     let h = sat(0.16 + 0.42 * crack * (0.5 + 0.5 * ridge) + 0.24 * ridge - 0.20 * split + 0.20 * fine)
-    let mut ink = mix3(vec3(0.020, 0.014, 0.010), vec3(0.140, 0.108, 0.078), sat(h * 1.15 - 0.10 + (plate.z - 0.5) * 0.25))
-    ink = mix3(ink, vec3(0.165, 0.150, 0.125), sat(fine * 1.6 - 0.75) * crack * 0.6)
+    let mut ink = mix3(vec3(0.020, 0.014, 0.010), vec3(0.112, 0.083, 0.058), sat(h * 1.15 - 0.10 + (plate.z - 0.5) * 0.20 + (chip.z - 0.5) * 0.25))
+    ink = mix3(ink, vec3(0.130, 0.116, 0.094), sat(fine * 1.6 - 0.75) * crack * 0.6)
     let crust = hills(uv, vec2(6.0), 5, 116.0)
     let grey = ramp(0.56, 0.66, crust) * crack
-    ink = mix3(ink, mix3(vec3(0.20, 0.215, 0.17), vec3(0.33, 0.35, 0.28), fine), grey * 0.75)
+    ink = mix3(ink, mix3(vec3(0.13, 0.145, 0.11), vec3(0.24, 0.26, 0.20), fine), grey * 0.65)
     Bit { ink: ink, h: sat(h + grey * 0.05), rough: 0.84 } }
 /// Weathered stone with lichen, 2.2 m.
 fn rock(uv: vec2) -> Bit {

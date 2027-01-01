@@ -37,6 +37,7 @@ pub struct Pace {
     raised: bool,          // the last change was a step up
     stuck: i32,            // frames in a row of more than a tenth of a second
     idle: f32,             // not shorter than this whatever is drawn: something else than the picture takes the time, or the screen is slow. 0 if not
+    pub poor: bool,        // even the plainest picture is too much for this card: the canvas itself is to be smaller
     pub changes: i32,      // how often it changed its mind
 }
 impl Pace {
@@ -71,6 +72,7 @@ impl Pace {
         if self.stuck > 0 { if self.stuck == 4 { self.change(0 - STEPS)
                 self.raised = false
                 self.busy = 0.0 }
+            if self.stuck == 16 { self.poor = true }
             return }
         self.since += dt
         self.all += dt
@@ -103,6 +105,7 @@ impl Pace {
                     self.given_up = true
                     self.since = 0.25
                     return }
+                if self.step == 0 { self.poor = true }
                 let by = min(to - self.step, if self.step > 0 { -1 } else { 0 })
                 self.change(by)
                 self.patience = min(self.patience * 1.6, 60.0)
@@ -136,8 +139,14 @@ impl Pace {
             self.change(by)
             self.raised = false
             return }
+        // nothing plainer is left but a smaller canvas; if that does not help either it gets its size back
+        if late && self.step == 0 && self.since > 1.5 && !self.poor && self.vain < 3 { self.poor = true
+            self.before = self.mean
+            self.since = 0.0
+            return }
         // it is not the picture that takes the time: that is its pace, then, and back to where it was good
-        if self.since > 0.7 && self.vain >= 3 || late && self.step == 0 && self.since > 2.0 { self.vain = 0
+        if self.since > 0.7 && self.vain >= 3 || late && self.step == 0 && self.since > 2.0 { if self.mean > self.before * 0.94 { self.poor = false }
+            self.vain = 0
             self.before = 0.0
             self.slow_down()
             self.change(4)
@@ -163,7 +172,7 @@ impl Pace {
         self.since = 0.0 }
 }
 /// Filled with zeros, as in the game.
-fn still() -> Pace { Pace { step: 0, begun: false, roof: 0, screen: 0.0, aim: 0, given_up: false, mean: 0.0, short: 0.0, missed: 0.0, busy: 0.0, since: 0.0, all: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false, stuck: 0, idle: 0.0, changes: 0 } }
+fn still() -> Pace { Pace { step: 0, begun: false, roof: 0, screen: 0.0, aim: 0, given_up: false, mean: 0.0, short: 0.0, missed: 0.0, busy: 0.0, since: 0.0, all: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false, stuck: 0, idle: 0.0, poor: false, changes: 0 } }
 
 // ---------------------------------------------------------------- made-up machines
 /// A card that needs `all` seconds for the finest picture of two million pixels, on a screen of `hertz`. `tells`: its browser says how long the card was busy.
@@ -171,7 +180,7 @@ fn still() -> Pace { Pace { step: 0, begun: false, roof: 0, screen: 0.0, aim: 0,
 struct Machine { all: f32, hertz: f32, tells: bool, hot: f32, cpu: f32, hitch: f32, force: i32, small: bool }
 fn machine(all: f32, hertz: f32, tells: bool, force: i32) -> Machine { Machine { all: all, hertz: hertz, tells: tells, hot: 0.0, cpu: 0.004, hitch: 0.0, force: force, small: false } }
 /// What came of it: the step at the end, the share of frames that took longer than those before and after, changes before and after the third second, frames a second.
-struct Run { step: i32, uneven: f32, early: i32, later: i32, rate: f32 }
+struct Run { poor: bool, step: i32, uneven: f32, early: i32, later: i32, rate: f32 }
 fn run(m: Machine, seconds: f32, calm_for: f32) -> Run { let mut p = still()
     p.begin(m.force, m.small)
     let mut d = dice(77u32)
@@ -185,7 +194,7 @@ fn run(m: Machine, seconds: f32, calm_for: f32) -> Run { let mut p = still()
     let mut from = 0.0
     while t < seconds { let v = p.choose(dt, if m.tells { from } else { 0.0 }, t < calm_for, vec2(0.0), 1920, 1080)
         // the true cost is never quite what the table says, and scenes differ
-        let busy = m.all * COST[p.step.to_usize()] * (1.0 + 0.10 * sine(t * 0.9)) * d.span(0.94, 1.08) * (1.0 + m.hot * ramp(60.0, 240.0, t)) * (if v.x > 2.0 { 1.05 } else { 1.0 })
+        let busy = m.all * COST[p.step.to_usize()] * (if p.poor { 0.6 } else { 1.0 }) * (1.0 + 0.10 * sine(t * 0.9)) * d.span(0.94, 1.08) * (1.0 + m.hot * ramp(60.0, 240.0, t)) * (if v.x > 2.0 { 1.05 } else { 1.0 })
         let mut work = max(busy, m.cpu)
         if m.hitch > 0.0 && t > next { next += m.hitch
             work += 0.07 }
@@ -195,7 +204,7 @@ fn run(m: Machine, seconds: f32, calm_for: f32) -> Run { let mut p = still()
             if abs(dt - was) > 0.001 { uneven += 1 } } else { early = p.changes }
         was = dt
         t += dt }
-    Run { step: p.step, uneven: uneven.to_f32() / max(frames, 1).to_f32(), early: early, later: p.changes - early, rate: frames.to_f32() / max(t - 3.0, 0.1) } }
+    Run { poor: p.poor, step: p.step, uneven: uneven.to_f32() / max(frames, 1).to_f32(), early: early, later: p.changes - early, rate: frames.to_f32() / max(t - 3.0, 0.1) } }
 fn say(name: str, r: Run) { println("{name}: step {r.step}, {(r.rate * 10.0).round_i32()} tenths of a frame a second, {(r.uneven * 1000.0).round_i32()} of 1000 uneven, {r.early} changes early, {r.later} later") }
 test "three machines find their step behind the title and keep it" {
     for tells in [true, false] { println(if tells { "the card tells" } else { "nobody tells" })
@@ -223,6 +232,12 @@ test "screens of 75, 120 and 144 get frames in step" {
     for tells in [true, false] { for hertz in [75.0, 120.0, 144.0] { for all in [0.0065, 0.012, 0.024] { let r = run(machine(all, hertz, tells, FORCE_FAIR), 90.0, 5.0)
                 say("  {hertz.round_i32()} a second, card of {(all * 10000.0).round_i32()}", r)
                 assert r.rate > 54.0 && r.uneven < 0.06 && r.step >= 4 } } } }
+test "a card for which the plainest picture is too much gets a smaller canvas, others never do" {
+    for tells in [true, false] { let a = run(machine(0.165, 60.0, tells, FORCE_NONE), 60.0, 5.0)
+        say("  very old laptop", a)
+        assert a.step == 0 && a.poor && a.rate > 55.0
+        assert !run(machine(0.075, 60.0, tells, FORCE_NONE), 60.0, 5.0).poor
+        assert !run(machine(0.012, 30.0, tells, FORCE_NONE), 60.0, 5.0).poor } }
 test "a screen of thirty pictures a second is not the card's fault, nor is a slow processor" {
     let a = run(machine(0.012, 30.0, false, FORCE_FAIR), 60.0, 6.0)
     say("  slow screen", a)

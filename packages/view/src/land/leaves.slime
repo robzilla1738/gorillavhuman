@@ -87,7 +87,7 @@ pub fn lay_sheet(mut g: Heap) {
         for z in 0..2 { let e = if z == 0 { 1.0 } else { -1.0 }
             let size = 0.475 * pow(sine(pow(t, 0.72) * 3.05), 0.75) + 0.02
             let ink = blend3(mid * 1.05, blend3(fresh, lime, 0.5), 0.15 + 0.55 * t + 0.25 * d.unit())
-            c.leaf(mut g, 0.5, 0.12 + t * 1.80, e * (1.38 - 0.45 * t), size, 0.068, PINNA, ink, 0.95, 0.35, 0.0, d.span(-0.15, 0.05), d.span(-0.3, 0.3), 0.30 + 0.011 * i.to_f32() + 0.004 * z.to_f32()) } }
+            c.leaf(mut g, 0.5, 0.12 + t * 1.80, e * (1.38 - 0.45 * t), size, 0.050, PINNA, ink, 0.95, 0.35, 0.0, d.span(-0.15, 0.05), d.span(-0.3, 0.3), 0.30 + 0.011 * i.to_f32() + 0.004 * z.to_f32()) } }
     // 5: a long leaf torn by wind, two cells tall
     c = cell(mut g, 1.0, 1.0, 2.0, vec3(0.060, 0.125, 0.018))
     c.leaf(mut g, 0.5, 0.01, 0.0, 1.96, 0.235, STRAP, vec3(0.062, 0.130, 0.018), 1.0, 0.5, 0.75, 0.0, 0.0, 0.5)

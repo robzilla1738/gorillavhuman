@@ -1,0 +1,67 @@
+//! The order in which a mesh is drawn. The card remembers the last few corners it has worked out; triangles that lie together should come
+//! together, or it works out everything twice. After Sander, Nehab and Barczak, "Fast triangle reordering", 2007.
+const HELD: i32 = 16        // corners a card surely remembers
+
+/// The same triangles in a better order.
+pub fn in_order(indices: [u32], corners: usize) -> Vec<u32> {
+    let faces = indices.len() / 3usize
+    // which triangles each corner has
+    let mut first: Vec<i32> = Vec.with_capacity(corners + 1usize)
+    for _ in 0usize..corners + 1usize { first.push(0) }
+    for i in 0usize..indices.len() { first[indices[i].to_usize() + 1usize] += 1 }
+    let mut left: Vec<i32> = Vec.with_capacity(corners)
+    for c in 0usize..corners { left.push(first[c + 1usize])
+        first[c + 1usize] += first[c] }
+    let mut place: Vec<i32> = Vec.with_capacity(corners)
+    for c in 0usize..corners { place.push(first[c]) }
+    let mut of: Vec<i32> = Vec.with_capacity(indices.len())
+    for _ in 0usize..indices.len() { of.push(0) }
+    for i in 0usize..indices.len() { let c = indices[i].to_usize()
+        of[place[c].to_usize()] = (i / 3usize).to_i32()
+        place[c] += 1 }
+    let mut came: Vec<i32> = Vec.with_capacity(corners)      // when each corner was last worked out
+    for _ in 0usize..corners { came.push(0) }
+    let mut drawn: Vec<bool> = Vec.with_capacity(faces)
+    for _ in 0usize..faces { drawn.push(false) }
+    let mut out: Vec<u32> = Vec.with_capacity(indices.len())
+    let mut back: Vec<i32> = Vec.new()                         // corners seen, to go back to when a fan leads nowhere
+    let mut now = HELD + 1
+    let mut next = 0usize
+    let mut fan = 0
+    while fan >= 0 {
+        let from = out.len()
+        for k in first[fan.to_usize()]..first[fan.to_usize() + 1usize] { let t = of[k.to_usize()].to_usize()
+            if drawn[t] { continue }
+            drawn[t] = true
+            for j in 0usize..3usize { let c = indices[t * 3usize + j].to_usize()
+                out.push(c.to_u32())
+                back.push(c.to_i32())
+                left[c] -= 1
+                if now - came[c] > HELD { came[c] = now
+                    now += 1 } } }
+        // go on with the corner that will still be remembered when its fan is done, the oldest of them
+        let mut best = -1
+        fan = -1
+        for i in from..out.len() { let c = out[i].to_usize()
+            if left[c] <= 0 { continue }
+            let age = now - came[c]
+            let worth = if age + 2 * left[c] <= HELD { age } else { 0 }
+            if worth > best { best = worth
+                fan = c.to_i32() } }
+        while fan < 0 { match back.pop() { Some(c) => { if left[c.to_usize()] > 0 { fan = c } }, None => { break } } }
+        while fan < 0 && next < corners { if left[next] > 0 { fan = next.to_i32() } else { next += 1usize } }
+    }
+    out
+}
+test "nothing is lost" {
+    let mut grid: Vec<u32> = Vec.new()
+    for y in 0u32..12u32 { for x in 0u32..12u32 { let a = y * 13u32 + x
+            for c in [a, a + 1u32, a + 13u32, a + 1u32, a + 14u32, a + 13u32] { grid.push(c) } } }
+    let o = in_order(grid, 169usize)
+    assert o.len() == grid.len()
+    let mut sum = 0u32
+    let mut want = 0u32
+    for i in 0usize..144usize * 2usize { sum += (o[i * 3usize] + 1u32) * (o[i * 3usize + 1usize] + 3u32) + o[i * 3usize + 2usize]
+        want += (grid[i * 3usize] + 1u32) * (grid[i * 3usize + 1usize] + 3u32) + grid[i * 3usize + 2usize] }
+    assert sum == want
+}

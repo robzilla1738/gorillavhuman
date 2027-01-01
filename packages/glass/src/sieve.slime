@@ -1,0 +1,120 @@
+//! Meshes travel sorted: first all lowest bytes of x, then all next bytes, and so on, each as the step from the corner before. Neighbours are
+//! alike, so most of it is small numbers, and the page gets half as large. `sieve` is used by the build, `unsieve` once when the page opens.
+//! A mesh takes as many bytes sorted as it does plain: corners of 36 bytes, then indices. Places are kept to a fraction of a millimetre
+//! (two to the minus `fine` metres), directions to eleven bits.
+use crate.larder.*
+
+const PLANES: i32 = 33       // used of the 36: three for each of x y z, two for each half of the direction, one for each of the twenty bytes that follow
+fn up(d: i32) -> u32 { if d >= 0 { (d * 2).to_u32() } else { ((0 - d) * 2 - 1).to_u32() } }
+fn down(u: u32) -> i32 { let h = (u >> 1u32).to_i32()
+    if (u & 1u32) == 0u32 { h } else { 0 - h - 1 } }
+fn whole(x: f32) -> i32 { if x >= 0.0 { (x + 0.5).trunc_i32() } else { 0 - (0.5 - x).trunc_i32() } }
+fn short(u: u32) -> i32 { let v = (u & 65535u32).to_i32()
+    if v > 32767 { v - 65536 } else { v } }
+fn get(b: [u8], at: usize) -> u32 { b[at].to_u32() | (b[at + 1usize].to_u32() << 8u32) | (b[at + 2usize].to_u32() << 16u32) | (b[at + 3usize].to_u32() << 24u32) }
+
+/// How finely places are kept: the widest mesh still has to fit three bytes.
+pub fn fineness(b: [u8], corners: i32) -> u32 {
+    let mut far = 0.0
+    for i in 0..corners { for k in 0..3 { far = max(far, abs(f32.from_bits(get(b, (i * 36 + k * 4).to_usize())))) } }
+    if far < 8.0 { 13u32 } else if far < 64.0 { 11u32 } else { 8u32 }
+}
+/// Sorts a mesh: `wide` is the bytes of an index.
+pub fn sieve(b: [u8], corners: i32, indices: i32, wide: i32, fine: u32) -> Vec<u8> {
+    let mut o: Vec<u8> = Vec.with_capacity(b.len())
+    for _ in 0usize..b.len() { o.push(0u8) }
+    let n = corners.to_usize()
+    let grid = (1 << fine).to_f32()
+    let mut was = [0; 5]
+    for i in 0usize..n { let at = i * 36usize
+        for k in 0usize..5usize { let now = if k < 3usize { whole(f32.from_bits(get(b, at + k * 4usize)) * grid) } else { let h = short(get(b, at + 12usize) >> ((k.to_u32() - 3u32) * 16u32))
+                (h + if h >= 0 { 16 } else { -16 }) / 32 }
+            let u = up(now - was[k])
+            was[k] = now
+            let plane = if k < 3usize { k * 3usize } else { 9usize + (k - 3usize) * 2usize }
+            o[plane * n + i] = (u & 255u32).to_u8()
+            o[(plane + 1usize) * n + i] = ((u >> 8u32) & 255u32).to_u8()
+            if k < 3usize { o[(plane + 2usize) * n + i] = ((u >> 16u32) & 255u32).to_u8() } }
+        for k in 0usize..20usize { let before = if i == 0usize { 0u32 } else { b[at - 20usize + k].to_u32() }
+            o[(13usize + k) * n + i] = ((b[at + 16usize + k].to_u32() + 256u32 - before) & 255u32).to_u8() } }
+    // triangles: how far back from the newest corner; a coarser level, which has no corners of its own: the step from the index before
+    let from = n * 36usize
+    let m = indices.to_usize()
+    let w = wide.to_usize()
+    let mut top = 0
+    let mut last = 0
+    for i in 0usize..m { let at = from + i * w
+        let mut v = 0
+        for k in 0usize..w { v += b[at + k].to_i32() << (k.to_u32() * 8u32) }
+        let u = if n > 0usize { up(top - v) } else { up(v - last) }
+        last = v
+        top = max(top, v + 1)
+        for k in 0usize..w { o[from + k * m + i] = ((u >> (k.to_u32() * 8u32)) & 255u32).to_u8() } }
+    o
+}
+/// Puts a sorted mesh back in order where it lies. `hand` is room for a copy of it.
+pub fn unsieve(mut pack: [u32], e: Entry, mut hand: Vec<u32>) {
+    let first = (e.at >> 2u32).to_usize()
+    let words = ((e.bytes + 3) >> 2u32).to_usize()
+    hand.clear()
+    for i in 0usize..words { hand.push(pack[first + i]) }
+    let n = e.a.to_i32()
+    let cell = 1.0 / (1 << e.d).to_f32()
+    let mut was = [0; 5]
+    let mut bytes = [0u32; 5]
+    for i in 0..n { let at = first + (i * 9).to_usize()
+        for k in 0..5 { let j = k.to_usize()
+            let plane = if k < 3 { k * 3 } else { 9 + (k - 3) * 2 }
+            let mut u = byte_at(hand, plane * n + i) | (byte_at(hand, (plane + 1) * n + i) << 8u32)
+            if k < 3 { u = u | (byte_at(hand, (plane + 2) * n + i) << 16u32) }
+            was[j] += down(u) }
+        for k in 0usize..3usize { pack[at + k] = (was[k].to_f32() * cell).to_bits() }
+        pack[at + 3usize] = half(was[3] * 32) | (half(was[4] * 32) << 16u32)
+        for k in 0..5 { let j = k.to_usize()
+            let mut step = 0u32
+            for q in 0..4 { step = step | (byte_at(hand, (13 + k * 4 + q) * n + i) << (q.to_u32() * 8u32)) }
+            // four sums at once, none spilling into the next
+            bytes[j] = ((bytes[j] & 0x7f7f7f7fu32) + (step & 0x7f7f7f7fu32)) ^ ((bytes[j] ^ step) & 0x80808080u32)
+            pack[at + 4usize + j] = bytes[j] } }
+    let from = n * 36
+    let m = e.b.to_i32()
+    let wide = e.c.to_i32()
+    let mut top = 0
+    let mut last = 0
+    let mut low = 0u32
+    for i in 0..m {
+        let mut u = 0u32
+        for k in 0..wide { u = u | (byte_at(hand, from + k * m + i) << (k.to_u32() * 8u32)) }
+        let v = if n > 0 { top - down(u) } else { last + down(u) }
+        last = v
+        top = max(top, v + 1)
+        let at = (from + i * wide) >> 2u32
+        if wide == 4 { pack[first + at.to_usize()] = v.to_u32() } else if (i & 1) == 0 { low = v.to_u32()
+            pack[first + at.to_usize()] = low } else { pack[first + at.to_usize()] = low | (v.to_u32() << 16u32) } }
+}
+fn half(v: i32) -> u32 { (if v < 0 { v + 65536 } else { v }).to_u32() & 65535u32 }
+/// All meshes of the larder.
+pub fn unsieve_all(mut pack: [u32]) {
+    if pack.len() < 2usize { return }
+    let mut hand: Vec<u32> = Vec.new()
+    for i in 0..word_at(pack, 4).to_i32() { let e = entry(pack, i)
+        if e.kind == K_MESH { unsieve(mut pack, e, mut hand) } }
+}
+test "what is sorted comes back" {
+    for wide in [2, 4] { for corners in [0, 7] {
+        let mut b: Vec<u8> = Vec.new()
+        let mut x = 77u32
+        for i in 0..corners { for k in 0..9 { x = x.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
+                let w = if k < 3 { ((x >> 12u32).to_f32() / 1048576.0 * 9.0 - 4.5).to_bits() } else if k == 3 { x & 0xffe0ffe0u32 } else { x }
+                for q in 0u32..4u32 { b.push(((w >> (q * 8u32)) & 255u32).to_u8()) } } }
+        for i in [0, 1, 2, 2, 1, 3, 3, 4, 5, 6, 5, 4] { for q in 0..wide { b.push(if q == 0 { i.to_u8() } else { 0u8 }) } }
+        let s = sieve(b, corners, 12, wide, 13u32)
+        assert s.len() == b.len()
+        let mut pack: Vec<u32> = Vec.new()
+        for i in 0usize..b.len() / 4usize { pack.push(get(s, i * 4usize)) }
+        let mut hand: Vec<u32> = Vec.new()
+        unsieve(mut pack, Entry { kind: K_MESH, at: 0, bytes: b.len().to_i32(), a: corners.to_u32(), b: 12u32, c: wide.to_u32(), d: 13u32 }, mut hand)
+        for i in 0usize..b.len() / 4usize { let a = get(b, i * 4usize)
+            let z = pack[i]
+            if i < corners.to_usize() * 9usize && i % 9usize < 3usize { assert abs(f32.from_bits(a) - f32.from_bits(z)) < 0.0001 } else { assert a == z } } } }
+}

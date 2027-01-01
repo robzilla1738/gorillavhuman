@@ -105,11 +105,13 @@ try {
   link = x.__slime_bump_alloc(ROOM_LINK, 16)
   pack = {at: x.__slime_bump_alloc(larder.length, 16), n: larder.length}
   new Uint8Array(x.memory.buffer, pack.at, pack.n).set(larder)
+  const slice = x.__slime_bump_alloc(8, 16)   // how Slime takes an array it may write to: where it is and how long
+  new Uint32Array(x.memory.buffer, slice, 2).set([pack.at, pack.n >> 2])
   things[1] = globalThis; things[2] = document; things[3] = $('stage'); things[4] = navigator
   things[5] = speaker; things[6] = 'data:text/javascript,' + encodeURIComponent($('desk').textContent); things[7] = $('veil')
   const turn = now => {
     if (dead) return
-    try { x.step(game, link, pack.at, pack.n >> 2, now / 1000); carry() }
+    try { x.step(game, link, slice, now / 1000); carry() }
     catch (e) { if (e instanceof WebAssembly.RuntimeError) console.log(e.stack); return fail(e instanceof WebAssembly.RuntimeError ? Error('Slime stopped: ' + e.message + ', code ' + new Int32Array(x.memory.buffer)[x.__slime_trap_code?.value >> 2]) : e) }
     requestAnimationFrame(turn)
   }

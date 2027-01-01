@@ -9,3 +9,4 @@ path = "src/main.slime"
 
 [dependencies]
 kit = { path = "../../packages/kit" }
+glass = { path = "../../packages/glass" }

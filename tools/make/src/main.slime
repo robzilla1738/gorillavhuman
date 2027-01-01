@@ -1,9 +1,11 @@
 //! Builds the game into one page, dist/index.html. From the root of the repository:
-//!   SLIME=path/to/slime $SLIME run tools/make --backend native --grant-fs .
+//!   export SLIME=path/to/slime
+//!   $SLIME build tools/make --offline --release --opt speed --out build && SLIME_GRANT_FS_ROOT=. ./build/make
 //! ONLY=word makes just the pieces whose names hold that word (play, speaker, shade_sky, model_body0, ...) and no page.
 //! It compiles every package and shader that changed, makes the models, puts all of it in one larder and writes the page.
 use std.compress.{gzip_compress}
 use kit.*
+use glass.{sieve, fineness}
 mod files
 mod relax
 mod larder
@@ -85,8 +87,11 @@ pub fn main() uses { Fs, Process, Console, Clock } {
         for k in 1..4 { if exists("build/mesh/{name}_{k}.bin") { meshes.push("{name}_{k}") } } }
     for i in 0usize..meshes.len() { let b = read("build/mesh/{meshes[i]}.bin")
         if b.len() < 16usize { continue }
-        // four words first: kind, a, b, c
-        g.add(name_hash(meshes[i]), word(b, 0usize), b[16usize..b.len()], word(b, 4usize), word(b, 8usize), word(b, 12usize), 0u32) }
+        // four words first: kind, corners, indices, bytes of an index
+        let corners = word(b, 4usize)
+        let plain = b[16usize..b.len()]
+        let fine = fineness(plain, corners.to_i32())
+        g.add(name_hash(meshes[i]), word(b, 0usize), sieve(plain, corners.to_i32(), word(b, 8usize).to_i32(), word(b, 12usize).to_i32(), fine), corners, word(b, 8usize), word(b, 12usize), fine) }
     println("{count} shaders and {meshes.len()} goods")
     let pack = g.packed()
 

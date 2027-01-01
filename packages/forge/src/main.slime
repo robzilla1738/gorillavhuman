@@ -1,11 +1,13 @@
 //! Makes models and writes them down for the larder. `forge list` names all of them, `forge ape 0` makes one:
 //! build/mesh/NAME.bin and its coarser levels NAME_1.bin, NAME_2.bin, which use the corners of the first.
+mod order
 use kit.*
 use sculpt.*
 use ape.*
 use folk.*
 use land.*
 use zoo.*
+use order.*
 
 fn word(mut b: Vec<u8>, w: u32) { for k in 0u32..4u32 { b.push(((w >> (k * 8u32)) & 255u32).to_u8()) } }
 fn save(name: str, b: [u8]) uses { Fs, Console } { match Fs.write_atomic("mesh/{name}.bin", b) { Ok(_) => {}, Err(_) => println("error: cannot write {name}") } }
@@ -30,19 +32,21 @@ fn finish(name: str, s: Shape, levels: [f32; 3], bones: i32) uses { Fs, Console 
     let r = inspect(s, bones)
     println("{name}: {r.corners} corners, {r.faces} triangles, from {r.lo.x} {r.lo.y} {r.lo.z} to {r.hi.x} {r.hi.y} {r.hi.z}, {if r.sound() { "sound" } else { "UNSOUND" }}")
     if !r.sound() { println("  lost {r.lost} thin {r.thin} inward {r.inward} loose {r.loose} volume {r.volume}") }
+    let all = s.corners.len() / WORDS
+    let faces = in_order(s.indices, all)
     // corners in the order in which triangles want them
-    let mut new: Vec<i32> = Vec.with_capacity(s.corners.len() / WORDS)
-    for i in 0usize..s.corners.len() / WORDS { new.push(-1) }
+    let mut new: Vec<i32> = Vec.with_capacity(all)
+    for i in 0usize..all { new.push(-1) }
     let mut order: Vec<i32> = Vec.new()
-    for i in 0usize..s.indices.len() { let c = s.indices[i].to_usize()
+    for i in 0usize..faces.len() { let c = faces[i].to_usize()
         if new[c] < 0 { new[c] = order.len().to_i32()
             order.push(c.to_i32()) } }
-    save(name, pack(s, order, new, s.indices, true))
+    save(name, pack(s, order, new, faces, true))
     for k in 0usize..3usize { if levels[k] <= 0.0 { break }
         let mut left: Vec<u32> = Vec.new()
         coarser(s, 0usize, s.indices.len(), vec3(levels[k], 0.6, 0.0), mut left)
         println("  level {k + 1usize}: {left.len() / 3usize} triangles")
-        save("{name}_{k + 1usize}", pack(s, order, new, left, false)) }
+        save("{name}_{k + 1usize}", pack(s, order, new, in_order(left, all), false)) }
 }
 pub fn main() uses { Fs, Process, Console } {
     let what = Process.arg(1u32)

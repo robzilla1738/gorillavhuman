@@ -100,7 +100,7 @@ fn word_said(mut g: Game, name: u32, v: [f32; 3]) {
 }
 
 @export("step")
-pub fn step(mut g: Game, mut l: Link, pack: [u32], now: f64) {
+pub fn step(mut g: Game, mut l: Link, mut pack: [u32], now: f64) {
     l.begin()
     if !g.begun { start(mut g, mut l)
         g.last = now }
@@ -129,6 +129,7 @@ pub fn step(mut g: Game, mut l: Link, pack: [u32], now: f64) {
         return }
     if g.device.opened != 2 || !g.heard_hash { return }
     if !g.opened { g.opened = true
+        unsieve_all(mut pack)
         open_view(mut g.view, mut l, mut g.device, pack)
         open_hud(mut g.hud, mut l, mut g.device, pack) }
     if g.device.ready + g.device.broken < g.device.asked { g.device.poll(mut l)

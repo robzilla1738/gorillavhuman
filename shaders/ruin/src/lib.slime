@@ -392,9 +392,12 @@ pub fn worn(v: Worn, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let sun = sunlit(f, v.at, plain, grain(v.clip.xy, f.jitter.z), shade, tap)
     let mut l = lit(f, m, v.at, eye, sun * s.sun, sky, soft)
     if v.kind.x == WATER { let r = eye * -1.0 + n * (2.0 * dot(eye, n))
-        let w = woods(f, v.at, unit(vec3(r.x, max(r.y, 0.02), r.z)))
+        let ray = unit(vec3(r.x, max(r.y, 0.02), r.z))
+        let wood = woods(f, v.at, ray)
+        let near = cliff(f, v.at, ray)
+        let w = vec4(mix3(wood.xyz, near.xyz, near.w), max(wood.w, near.w))
         let clear = sat(1.0 - s.rough * 2.5)
-        l.soft = mix3(l.soft, around(f, n) * s.ink * s.open + w.xyz * (0.025 + 0.975 * pow(1.0 - sat(dot(eye, n)), 5.0)), w.w * clear) }
+        l.soft = mix3(l.soft, around(f, n) * s.ink * s.open + w.xyz * (0.05 + 0.95 * pow(1.0 - sat(dot(eye, n)), 3.6)), w.w * clear) }
     paint(l.direct + s.glow, l.soft, n, v.now, v.was)
 }
 

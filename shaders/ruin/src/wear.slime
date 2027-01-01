@@ -67,9 +67,21 @@ pub fn pool(v: Worn, f: Frame, n: vec3) -> Surface {
     let drift = value2(v.rest.xz * 3.1 + vec2(time * 0.02, 0.0)) * 0.6 + value2(v.rest.xz * 19.0) * 0.4
     let weed = ramp(0.60, 0.66, drift + v.wear.y * 0.28 - exp2(0.0 - away * 2.0) * 0.5)
     let dot_ = value2(v.rest.xz * 160.0)
-    let foam = ramp(0.42, 0.0, away + (b.x - 0.5) * 0.45)
+    // the fall is broad, and so is the white water where it lands
+    let foam = ramp(0.95, 0.10, away + (b.x - 0.5) * 0.9 + (a.x - 0.5) * 0.5)
     Surface { ink: mix3(mix3(vec3(0.009, 0.014, 0.007), vec3(0.085, 0.140, 0.022) * (0.5 + dot_), weed), vec3(0.34, 0.37, 0.35), foam * 0.7), n: bent(n, mix3(lean, vec3(dot_ - 0.5, 0.0, 0.5 - dot_) * 0.5, weed)), rough: mix(0.05, 0.6, max(weed, foam)), shine: 0.025,
         open: v.ink.w, fuzz: weed * 0.4, thin: 0.0, sun: 1.0, glow: vec3(0.0) } }
+/// What the pool mirrors of the mossy rock behind it and of the water that comes down there; in w how much of `ray` they take.
+pub fn cliff(f: Frame, p: vec3, ray: vec3) -> vec4 {
+    let toward = ray.x * 0.6 + ray.z * 0.8
+    if toward > -0.02 { return vec4(0.0) }
+    let far_ = ((-22.1 - p.x) * 0.6 + (-34.1 - p.z) * 0.8) / toward
+    let right = (p.x + ray.x * far_ + 24.0) * 0.8 - (p.z + ray.z * far_ + 32.0) * 0.6
+    let high = ray.y * far_
+    let crag = value2(vec2(right * 1.7, high * 2.3)) * 0.6 + value2(vec2(right * 6.0, high * 7.0)) * 0.4
+    let veil = value2(vec2(right * 9.0, high * 0.9 + f.eye.w * 1.9)) * 0.5 + value2(vec2(right * 23.0, high * 2.0 + f.eye.w * 3.1)) * 0.5
+    let fall = ramp(0.95, 0.35, abs(right - 3.45) + (veil - 0.5) * 0.5) * ramp(2.8, 2.2, high) * (0.35 + 0.65 * ramp(0.35, 0.65, veil))
+    vec4(around(f, vec3(0.4, 0.5, 0.6)) * mix3(vec3(0.050, 0.062, 0.026) * (0.3 + 1.6 * crag), vec3(0.75), fall), max(ramp(3.3, 2.9, high + (crag - 0.5) * 0.8), fall)) }
 /// What calm water at `p` mirrors along `ray` of the forest: lit crowns over dark gaps and pale trunks; and in w how much of it is forest and not sky.
 pub fn woods(f: Frame, p: vec3, ray: vec3) -> vec4 {
     let a = atan2(ray.x, ray.z)

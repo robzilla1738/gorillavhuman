@@ -257,7 +257,7 @@ pub fn hard(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let ry = dpdy(v.rest)
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
-    let noise = grain(v.clip.xy, f.jitter.z)
+    let noise = if rushes(v.now, v.was, f.size.xy) { speckle(v.clip.xy, f.jitter.z) } else { grain(v.clip.xy, f.jitter.z) }
     let gone3 = veils(f, v.at) > fract(noise * 3.7 + 0.11)
     if gone3 { discard() }
     if gone3 { return no_paint() }

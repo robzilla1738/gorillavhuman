@@ -1,0 +1,54 @@
+//! The place: a clearing in a misty rainforest where an old zoo is being swallowed by the trees. What stands still in it, as the fight must know it
+//! (people and the gorilla cannot walk through) and as packages/land and packages/view/src/land.slime show it. +z is north.
+use kit.*
+
+// ---------------------------------------------------------------- what stands still
+pub const O_TREE: i32 = 0        // a giant of the forest with buttress roots; `r` is the trunk at chest height
+pub const O_WALL: i32 = 1        // a broken wall of mossy stone from a to b
+pub const O_PILLAR: i32 = 2      // one of the two of the gate; an iron arch with the letters ZOO spans them
+pub const O_CAGE: i32 = 3        // one side of a great rusted cage, bars and all, from a to b
+pub const O_KIOSK: i32 = 4       // the ticket booth: a wooden hut with a sagging tin roof, 3.4 by 2.4 m, its front to the south
+pub const O_GROTTO: i32 = 5      // rockwork of the old gorilla house, with a trickle of water
+pub const O_ROCK: i32 = 6
+pub const O_LOG: i32 = 7         // a fallen trunk from a to b
+/// A thing that stands from `a` to `b` on the ground, `r` metres thick to each side and `tall` metres high.
+@copy pub struct Obstacle { pub kind: i32, pub a: vec2, pub b: vec2, pub r: f32, pub tall: f32 }
+pub const OBSTACLES: i32 = 31
+pub fn obstacle(i: i32) -> Obstacle { match i {
+    0 => spot(O_TREE, 22.0, 21.0, 1.10, 30.0), 1 => spot(O_TREE, -19.0, 25.0, 1.30, 34.0), 2 => spot(O_TREE, 35.0, 7.0, 0.90, 28.0), 3 => spot(O_TREE, -39.0, -14.0, 1.20, 32.0),
+    4 => spot(O_TREE, 9.0, -37.0, 1.20, 33.0), 5 => spot(O_TREE, -11.0, -41.0, 0.95, 27.0), 6 => spot(O_TREE, 37.0, -25.0, 1.15, 31.0), 7 => spot(O_TREE, -33.0, 27.0, 1.00, 29.0),
+    8 => spot(O_PILLAR, -3.4, 39.5, 0.55, 4.2), 9 => spot(O_PILLAR, 3.4, 39.5, 0.55, 4.2),
+    10 => line(O_WALL, -4.0, 39.5, -10.5, 38.6, 0.32, 2.3), 11 => line(O_WALL, -12.0, 38.2, -17.0, 36.4, 0.32, 1.3), 12 => line(O_WALL, 4.0, 39.5, 9.0, 39.0, 0.32, 2.3), 13 => line(O_WALL, 16.5, 36.8, 22.0, 33.6, 0.32, 1.6),
+    14 => line(O_WALL, -36.0, 9.0, -35.0, 2.0, 0.35, 1.7), 15 => line(O_WALL, -34.6, 0.0, -32.0, -6.0, 0.35, 1.0), 16 => line(O_WALL, -31.0, -8.0, -26.0, -14.0, 0.35, 1.9),
+    17 => line(O_CAGE, 25.0, -9.0, 32.0, -9.0, 0.10, 3.6), 18 => line(O_CAGE, 32.0, -9.0, 32.0, -16.0, 0.10, 3.6), 19 => line(O_CAGE, 32.0, -16.0, 25.0, -16.0, 0.10, 3.6), 20 => line(O_CAGE, 25.0, -16.0, 25.0, -14.0, 0.10, 3.6),
+    21 => line(O_KIOSK, 12.1, 32.0, 13.1, 32.0, 1.20, 2.9),
+    22 => spot(O_GROTTO, -24.0, -32.0, 4.60, 3.8), 23 => spot(O_GROTTO, -18.5, -35.5, 3.20, 2.6),
+    24 => line(O_LOG, -13.0, 11.5, -7.5, 15.0, 0.48, 0.95), 25 => line(O_LOG, 20.0, -24.0, 15.5, -28.5, 0.42, 0.84),
+    26 => spot(O_ROCK, 17.5, -4.5, 0.95, 1.0), 27 => spot(O_ROCK, 18.9, -3.4, 0.55, 0.6), 28 => spot(O_ROCK, -21.0, -9.5, 1.20, 1.2), 29 => spot(O_ROCK, -2.5, 27.5, 0.70, 0.7),
+    _ => spot(O_ROCK, 4.0, -22.0, 0.85, 0.9) } }
+fn spot(kind: i32, x: f32, z: f32, r: f32, tall: f32) -> Obstacle { Obstacle { kind: kind, a: vec2(x, z), b: vec2(x, z), r: r, tall: tall } }
+fn line(kind: i32, x: f32, z: f32, x2: f32, z2: f32, r: f32, tall: f32) -> Obstacle { Obstacle { kind: kind, a: vec2(x, z), b: vec2(x2, z2), r: r, tall: tall } }
+
+// ---------------------------------------------------------------- what can be thrown about: `Stage.prop`
+pub const P_NONE: i32 = 0
+pub const P_BENCH: i32 = 1       // a park bench, slats on iron legs
+pub const P_SIGN: i32 = 2        // a wooden signpost with two arrows ("GORILLAS", "EXIT")
+pub const P_LAMP: i32 = 3        // an old iron lamppost
+pub const P_BARREL: i32 = 4      // a steel drum, once green
+pub const P_CRATE: i32 = 5
+pub const P_BOULDER: i32 = 6
+pub const P_BIN: i32 = 7         // a litter bin
+/// The box around it at size 1, half of each side in metres. Its model has the middle of that box at the origin.
+pub fn prop_half(kind: i32) -> vec3 { match kind { 1 => vec3(0.85, 0.42, 0.33), 2 => vec3(0.55, 1.15, 0.06), 3 => vec3(0.22, 1.75, 0.22), 4 => vec3(0.30, 0.44, 0.30), 5 => vec3(0.42, 0.42, 0.42), 6 => vec3(0.48, 0.42, 0.45), 7 => vec3(0.26, 0.45, 0.26), _ => vec3(0.1) } }
+pub fn prop_mass(kind: i32) -> f32 { match kind { 1 => 45.0, 2 => 18.0, 3 => 90.0, 4 => 22.0, 5 => 28.0, 6 => 210.0, 7 => 14.0, _ => 1.0 } }
+/// Where each of the 24 stands when the fight begins: kind, x, z, heading.
+pub fn prop_start(i: i32) -> vec4 { match i {
+    0 => vec4(1.0, -7.0, 31.0, 2.6), 1 => vec4(1.0, 7.5, 27.0, 3.6), 2 => vec4(1.0, -27.0, 3.0, 1.7), 3 => vec4(1.0, 24.0, -2.0, 4.5),
+    4 => vec4(2.0, 3.2, 33.0, 0.3), 5 => vec4(2.0, -24.5, -4.0, 1.9), 6 => vec4(2.0, 20.0, -12.5, 5.0), 7 => vec4(3.0, -6.0, 24.0, 0.0),
+    8 => vec4(3.0, 11.5, 20.5, 0.0), 9 => vec4(3.0, -17.0, -19.0, 0.0), 10 => vec4(4.0, 15.3, 30.0, 0.0), 11 => vec4(4.0, 16.0, 30.8, 0.0),
+    12 => vec4(4.0, 23.0, -18.0, 0.0), 13 => vec4(4.0, -15.0, -28.0, 0.0), 14 => vec4(5.0, 9.6, 30.2, 0.4), 15 => vec4(5.0, 9.0, 31.3, 1.1),
+    16 => vec4(5.0, 27.5, -11.5, 0.2), 17 => vec4(6.0, 11.0, 4.0, 0.0), 18 => vec4(6.0, -13.5, -4.5, 1.0), 19 => vec4(6.0, -3.0, -14.5, 2.0),
+    20 => vec4(6.0, 5.0, 14.5, 4.0), 21 => vec4(7.0, -4.2, 32.4, 0.0), 22 => vec4(7.0, 24.6, 0.4, 0.0), _ => vec4(6.0, -15.0, 18.0, 5.0) } }
+test "nothing stands in the middle" { for i in 0..OBSTACLES { let o = obstacle(i)
+        assert len2(o.a) - o.r > 14.0 || o.kind == O_LOG
+        assert len2(o.a) + o.r < 47.0 && len2(o.b) < 47.0 } }

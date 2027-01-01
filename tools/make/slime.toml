@@ -1,0 +1,11 @@
+[package]
+name = "make"
+version = "0.1.0"
+edition = "0.5"
+
+[[bin]]
+name = "make"
+path = "src/main.slime"
+
+[dependencies]
+kit = { path = "../../packages/kit" }

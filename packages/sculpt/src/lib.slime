@@ -1,0 +1,20 @@
+//! The potter's bench: everything solid in the game is made here from numbers, when the game is built. How to use it: docs/SCULPTING.md.
+//! `Shape` is the finished model (packed corners and triangles). `Clay` grows soft and carved bodies out of forms.
+//! `wares` makes thin and hard things directly: rods, sheets, blades, leaves, chains.
+use kit.*
+mod pack
+mod shape
+mod form
+mod clay
+mod trim
+mod coarse
+mod fire
+mod wares
+mod proof
+pub use pack.*
+pub use shape.{Glaze, glaze, Look, look_of, ink3, Carry, carried, Shape, shape, pack_shares, ball, grid}
+pub use form.{Form, orb, egg, limb, cone, disc, brick, wedge, hoop, lathe, tube, coil, plate, petal, rock, crystal, half, facing, curve, evenly}
+pub use wares.{Mark, Dab, V_FEATHER, V_LEAF, V_PETAL, V_SCALE, V_TONGUE}
+pub use proof.{inspect, Report}
+pub use clay.{Clay, clay, Touch, twin_bone}
+pub use coarse.{coarser}

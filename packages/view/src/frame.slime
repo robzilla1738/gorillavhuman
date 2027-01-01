@@ -1,0 +1,176 @@
+//! The camera, the sun and everything else in the uniform block `Frame` (shaders/common/src/frame.slime). Keep both in step.
+use kit.*
+use glass.*
+use stage.*
+use crate.ids.*
+use common.{clear_sky, sun_through, sky_dir}
+
+pub const FRAME_WORDS: i32 = 220
+pub const NEAR: f32 = 0.12
+pub const FAR: f32 = 1400.0
+
+/// Where the picture is taken from.
+@copy
+pub struct Eye { pub at: vec3, pub yaw: f32, pub pitch: f32, pub roll: f32, pub fov: f32, pub focus: f32, pub blur: f32 }   // yaw 0 looks along +z; fov is the height of the view in radians
+/// Things the game adds to the picture's mood.
+@copy
+pub struct Mood { pub rage: f32, pub slow: f32, pub hurt: f32, pub flash: f32 }
+
+pub struct Lights {
+    pub sun: vec3, pub ink: vec3, pub strength: f32, pub sh: [vec4; 9], pub haze: f32, pub thin: f32, pub air: vec3, pub exposure: f32,
+}
+pub struct Frame {
+    pub count: i32, pub wide: i32, pub tall: i32,     // of the picture, which may be smaller than the canvas
+    pub eye: vec3, pub right: vec3, pub up: vec3, pub front: vec3, pub tan_x: f32, pub tan_y: f32,
+    pub still: [f32; 16], pub before: [f32; 16], pub view: [f32; 16], pub jitter: vec2, pub old_jitter: vec2,
+    pub shade: [[f32; 16]; 4], pub ball: [vec4; 4], pub sheet: i32,
+    pub wind: f32, pub time: f32,
+}
+
+fn halton(i: i32, base: i32) -> f32 { let mut f = 1.0
+    let mut r = 0.0
+    let mut k = i
+    while k > 0 { f = f / base.to_f32()
+        r += f * (k % base).to_f32()
+        k = k / base }
+    r }
+/// The sun's place and what the sky sends down, worked out once.
+pub fn light_up(mut w: Lights, height: f32, around: f32) {
+    w.sun = dir3(vec3(sine(around) * cosine(height), sine(height), cosine(around) * cosine(height)))
+    w.strength = 22.0
+    w.ink = sun_through(w.sun) * w.strength
+    let mut c = [vec3(0.0); 9]
+    let mut down = vec3(0.0)
+    // twice: first the sky alone, then the ground as well, which throws back what falls on it
+    for turn in 0..2 { let ground = if turn == 0 { vec3(0.0) } else { (down + w.ink * (max(w.sun.y, 0.0) * 0.3183)) * vec3(0.10, 0.11, 0.05) }
+        c = [vec3(0.0); 9]
+        for j in 0..24 { for i in 0..48 { let y = -1.0 + (j.to_f32() + 0.5) / 12.0
+                let r = sqrt(max(1.0 - y * y, 0.0))
+                let a = (i.to_f32() + 0.5) / 48.0 * TAU
+                let d = vec3(sine(a) * r, y, cosine(a) * r)
+                let e = (if y > 0.0 { clear_sky(d, w.sun) * w.strength } else { ground }) * (12.566371 / 1152.0)
+                c[0] = c[0] + e * 0.0795775
+                c[1] = c[1] + e * (d.y * 0.1591549)
+                c[2] = c[2] + e * (d.z * 0.1591549)
+                c[3] = c[3] + e * (d.x * 0.1591549)
+                c[4] = c[4] + e * (d.x * d.y * 0.2984155)
+                c[5] = c[5] + e * (d.y * d.z * 0.2984155)
+                c[6] = c[6] + e * ((3.0 * d.z * d.z - 1.0) * 0.0248680)
+                c[7] = c[7] + e * (d.x * d.z * 0.2984155)
+                c[8] = c[8] + e * ((d.x * d.x - d.y * d.y) * 0.0746039) } }
+        // what falls on flat ground, divided by pi
+        down = c[0] + c[1] - c[6] - c[8] }
+    for k in 0usize..9usize { w.sh[k] = vec4(c[k], 0.0) }
+    w.haze = 0.0032
+    w.thin = 0.045
+    w.air = (c[0] + c[1] * 0.4) * vec3(0.75, 0.82, 0.92)
+    w.exposure = 0.55
+}
+
+pub fn aim(mut f: Frame, w: Lights, e: Eye, wide: i32, tall: i32, hero: vec3, dt: f32, shake: vec2) {
+    f.count += 1
+    f.time += dt
+    f.wind += dt * 1.4
+    let cp = cosine(e.pitch)
+    f.front = vec3(sine(e.yaw) * cp, sine(e.pitch), cosine(e.yaw) * cp)
+    let side = vec3(0.0 - cosine(e.yaw), 0.0, sine(e.yaw))
+    let top = cross3(side, f.front)
+    f.right = side * cosine(e.roll) + top * sine(e.roll)
+    f.up = top * cosine(e.roll) - side * sine(e.roll)
+    f.eye = e.at
+    f.tan_y = sine(e.fov * 0.5) / cosine(e.fov * 0.5)
+    f.tan_x = f.tan_y * wide.to_f32() / tall.to_f32()
+    let fresh = f.wide != wide || f.tall != tall
+    f.wide = wide
+    f.tall = tall
+    f.before = f.still
+    f.still = mul4(lens(e.fov, wide.to_f32() / tall.to_f32(), NEAR, FAR), sight(f.eye, f.right, f.up, f.front))
+    if fresh || f.count <= 1 { f.before = f.still }
+    f.old_jitter = f.jitter
+    let k = f.count % 8 + 1
+    f.jitter = vec2((halton(k, 2) - 0.5) / wide.to_f32(), (halton(k, 3) - 0.5) / tall.to_f32()) * shake
+    f.view = f.still
+    // a shift in uv is twice that in clip space, times w
+    for c in 0usize..4usize { f.view[c * 4usize] += f.still[c * 4usize + 3usize] * f.jitter.x * 2.0
+        f.view[c * 4usize + 1usize] += f.still[c * 4usize + 3usize] * f.jitter.y * 2.0 }
+    // ---- shadow maps: three along the view and one tight round the gorilla
+    let reach = [7.5, 22.0, 85.0, 2.9]
+    for i in 0..4 { let r = reach[i.to_usize()]
+        let mid = if i == 3 { hero } else { let c = f.eye + f.front * (r * 0.72)
+            vec3(c.x, max(c.y * 0.5, 0.5), c.z) }
+        shade_box(mut f, w, i, mid, r) }
+}
+/// A box of light `r` metres to each side of `mid`, moved in whole texels so that edges stand still.
+fn shade_box(mut f: Frame, w: Lights, i: i32, mid: vec3, r: f32) {
+    let s = w.sun
+    let right = dir3(cross3(vec3(0.0, 1.0, 0.0), s))
+    let up = cross3(s, right)
+    let texel = 4.0 * r / f.sheet.to_f32()
+    let x = floor(dot3(right, mid) / texel) * texel
+    let y = floor(dot3(up, mid) / texel) * texel
+    let deep = r + 60.0
+    let far_ = r + (if i == 3 { 6.0 } else { 40.0 })
+    let z = dot3(s, mid)
+    // to 0..1 inside its own quarter of the sheet; depth 0 toward the sun
+    let k = 0.25 / r
+    let ox = if i == 0 || i == 2 { 0.25 } else { 0.75 }
+    let oy = if i < 2 { 0.25 } else { 0.75 }
+    let kz = 1.0 / (deep + far_)
+    f.shade[i.to_usize()] = [right.x * k, up.x * k, 0.0 - s.x * kz, 0.0, right.y * k, up.y * k, 0.0 - s.y * kz, 0.0, right.z * k, up.z * k, 0.0 - s.z * kz, 0.0,
+        ox - x * k, oy - y * k, (z + deep) * kz, 1.0]
+    f.ball[i.to_usize()] = vec4(right * x + up * y + s * z, r)
+}
+/// Could anything within `r` of `p` be seen?
+pub fn in_sight(f: Frame, p: vec3, r: f32) -> bool {
+    let d = p - f.eye
+    let z = dot3(d, f.front)
+    if z < 0.0 - r { return false }
+    let x = abs(dot3(d, f.right))
+    let y = abs(dot3(d, f.up))
+    x - z * f.tan_x < r * sqrt(1.0 + f.tan_x * f.tan_x) && y - z * f.tan_y < r * sqrt(1.0 + f.tan_y * f.tan_y)
+}
+/// Could it throw a shadow into map `i`?
+pub fn in_shade(f: Frame, w: Lights, i: i32, p: vec3, r: f32) -> bool {
+    let b = f.ball[i.to_usize()]
+    let d = p - b.xyz
+    let a = d - w.sun * dot3(d, w.sun)
+    let reach = b.w * 1.42 + r
+    dot3(a, a) < reach * reach }
+
+fn num(mut l: Link, x: f32) { l.put(x.to_bits()) }
+fn four(mut l: Link, v: vec3, w: f32) { num(mut l, v.x)
+    num(mut l, v.y)
+    num(mut l, v.z)
+    num(mut l, w) }
+fn all(mut l: Link, m: [f32; 16]) { for i in 0usize..16usize { num(mut l, m[i]) } }
+/// Sends the block to the card, slot 0.
+pub fn send(f: Frame, w: Lights, mut l: Link, mut d: Device, e: Eye, m: Mood, hero: vec4, quality: i32) {
+    d.uniforms(mut l, 0, FRAME_WORDS)
+    all(mut l, f.view)
+    all(mut l, f.still)
+    all(mut l, f.before)
+    for i in 0usize..4usize { all(mut l, f.shade[i]) }
+    for i in 0usize..4usize { four(mut l, f.ball[i].xyz, f.ball[i].w) }
+    for i in 0usize..9usize { four(mut l, w.sh[i].xyz, 0.0) }
+    four(mut l, f.eye, f.time)
+    four(mut l, f.right, f.tan_x)
+    four(mut l, f.up, f.tan_y)
+    four(mut l, f.front, FAR)
+    four(mut l, vec3(f.wide.to_f32(), f.tall.to_f32(), 1.0 / f.wide.to_f32()), 1.0 / f.tall.to_f32())
+    four(mut l, vec3(f.jitter.x, f.jitter.y, (f.count % 1024).to_f32()), w.exposure)
+    four(mut l, w.sun, 1.0 / f.sheet.to_f32())
+    four(mut l, w.ink, w.haze)
+    four(mut l, w.air, w.thin)
+    four(mut l, vec3(0.8, 0.6, 1.0), f.wind)
+    four(mut l, vec3(128.0, 40.0, 1.0), quality.to_f32())
+    four(mut l, hero.xyz, hero.w)
+    four(mut l, vec3(m.rage, m.slow, m.hurt), m.flash)
+    four(mut l, vec3(e.focus, e.blur, 0.5), NEAR)
+    d.streamed(mut l)
+}
+/// Up to sixteen free numbers for the next draws, slot 1.
+pub fn knobs(mut l: Link, mut d: Device, a: vec4, b: vec4, c: vec4, e: vec4) {
+    d.uniforms(mut l, 1, 16)
+    for v in [a, b, c, e] { four(mut l, v.xyz, v.w) }
+    d.streamed(mut l) }
+test "the frame fills its block" { assert FRAME_WORDS == 7 * 16 + 4 * 4 + 9 * 4 + 14 * 4 }

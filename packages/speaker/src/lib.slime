@@ -1,0 +1,14 @@
+//! Every sound of the game, made as it is needed. Runs as a program of its own in the browser's audio thread (see `desk` in web/page.html).
+use kit.*
+
+/// Filled with zeros before `open`.
+pub struct Voice { rate: f32, seed: u32 }
+@export("open")
+pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
+    v.seed = seed.wrapping_to_u32() }
+/// A message from the game: its kind, then its numbers.
+@export("tell")
+pub fn tell(mut v: Voice, m: [f32]) {}
+/// The next 128 samples: left in the first half of `pcm`, right in the second.
+@export("render")
+pub fn render(mut v: Voice, mut pcm: [f32; 256]) { for i in 0usize..256usize { pcm[i] = 0.0 } }

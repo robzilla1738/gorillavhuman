@@ -1,0 +1,33 @@
+//! Numbers packed into the 36 bytes of a corner. The layout is in docs/CONTRACTS.md.
+use kit.*
+pub const WORDS: usize = 9usize      // words of a corner: place x y z, normal, ink and shade, surface, bones, shares, comb
+pub fn byte(x: f32) -> u32 { (sat(x) * 255.0 + 0.5).trunc_i32().to_u32() }
+pub fn sbyte(x: f32) -> u32 { let v = clamp(x, -1.0, 1.0) * 127.0
+    (if v < 0.0 { (v - 0.5).trunc_i32() } else { (v + 0.5).trunc_i32() }).wrapping_to_u32() & 255u32 }
+pub fn signed8(b: u32) -> f32 { let v = (b & 255u32).to_i32()
+    (if v > 127 { v - 256 } else { v }).to_f32() / 127.0 }
+fn short(x: f32) -> u32 { let v = clamp(x, -1.0, 1.0) * 32767.0
+    (if v < 0.0 { (v - 0.5).trunc_i32() } else { (v + 0.5).trunc_i32() }).wrapping_to_u32() & 65535u32 }
+fn long_(b: u32) -> f32 { let v = (b & 65535u32).to_i32()
+    (if v > 32767 { v - 65536 } else { v }).to_f32() / 32767.0 }
+pub fn pack4(a: f32, b: f32, c: f32, d: f32) -> u32 { byte(a) | (byte(b) << 8u32) | (byte(c) << 16u32) | (byte(d) << 24u32) }
+pub fn split4(w: u32) -> vec4 { vec4((w & 255u32).to_f32(), ((w >> 8u32) & 255u32).to_f32(), ((w >> 16u32) & 255u32).to_f32(), (w >> 24u32).to_f32()) * (1.0 / 255.0) }
+/// A direction as two numbers of 16 bits: folded onto an octahedron, as `unfold` in shaders/common reads it.
+pub fn pack_normal(v: vec3) -> u32 { let k = 1.0 / max(abs(v.x) + abs(v.y) + abs(v.z), 0.000001)
+    let x = v.x * k
+    let y = v.y * k
+    if v.z >= 0.0 { short(x) | (short(y) << 16u32) } else {
+        short((1.0 - abs(y)) * (if x >= 0.0 { 1.0 } else { -1.0 })) | (short((1.0 - abs(x)) * (if y >= 0.0 { 1.0 } else { -1.0 })) << 16u32) } }
+pub fn unpack_normal(w: u32) -> vec3 { let x = long_(w)
+    let y = long_(w >> 16u32)
+    let z = 1.0 - abs(x) - abs(y)
+    let t = max(0.0 - z, 0.0)
+    dir3(vec3(x + (if x >= 0.0 { 0.0 - t } else { t }), y + (if y >= 0.0 { 0.0 - t } else { t }), z)) }
+/// Which way hair lies (its length says how flat: 0 stands straight up, 1 lies on the skin) and how it sways in the wind.
+pub fn pack_comb(c: vec3, sway: f32) -> u32 { sbyte(c.x) | (sbyte(c.y) << 8u32) | (sbyte(c.z) << 16u32) | (sbyte(sway) << 24u32) }
+/// Painted colour from `0xrrggbb` to a packed word with shade.
+pub fn paint(c: u32, a: f32) -> u32 { ((c >> 16u32) & 255u32) | (c & 65280u32) | ((c & 255u32) << 16u32) | (byte(a) << 24u32) }
+test "directions keep their way" {
+    for i in 0..200 { let n = dir3(vec3(hash1(i, 1u32) - 0.5, hash1(i, 2u32) - 0.5, hash1(i, 3u32) - 0.5))
+        assert dot3(n, unpack_normal(pack_normal(n))) > 0.99999 }
+}

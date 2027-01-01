@@ -1,0 +1,9 @@
+//! The browser and the graphics card, spoken to from Slime. `Link` carries calls to the page, `Device` draws with WebGL 2, `larder` holds what the build made.
+pub mod names
+pub mod link
+pub mod larder
+pub mod device
+pub use names.*
+pub use link.*
+pub use larder.*
+pub use device.*

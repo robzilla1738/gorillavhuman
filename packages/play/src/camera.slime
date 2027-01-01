@@ -1,0 +1,14 @@
+//! Where the picture is taken from: behind the gorilla, shaken by what it does.
+use kit.*
+use bones.*
+use stage.*
+use view.{Eye, Mood}
+
+pub struct Camera { begun: bool, turned: f32 }
+pub fn follow(mut c: Camera, s: Stage, w: Wish, screen: i32, dt: f32) -> Eye {
+    c.turned += dt * 0.12
+    let yaw = c.turned
+    let pitch = -0.14
+    let look = vec3(sine(yaw) * cosine(pitch), sine(pitch), cosine(yaw) * cosine(pitch))
+    Eye { at: s.ape.at + vec3(0.0, 1.4, 0.0) - look * 7.0, yaw: yaw, pitch: pitch, roll: 0.0, fov: 0.75, focus: 7.0, blur: 0.0 } }
+pub fn mood(c: Camera, s: Stage) -> Mood { Mood { rage: s.ape.rage, slow: s.slow, hurt: 0.0, flash: 0.0 } }

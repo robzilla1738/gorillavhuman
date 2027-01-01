@@ -1,0 +1,62 @@
+//! Chance and noise.
+pub fn hash21(p: vec2) -> f32 { let q = fract(vec3(p.x, p.y, p.x) * 0.1031)
+    let r = q + vec3(dot(q, vec3(q.y, q.z, q.x) + vec3(33.33)))
+    fract((r.x + r.y) * r.z) }
+pub fn hash22(p: vec2) -> vec2 { let q = fract(vec3(p.x, p.y, p.x) * vec3(0.1031, 0.1030, 0.0973))
+    let r = q + vec3(dot(q, vec3(q.y, q.z, q.x) + vec3(33.33)))
+    fract(vec2((r.x + r.y) * r.z, (r.x + r.z) * r.y)) }
+pub fn hash31(p: vec3) -> f32 { let q = fract(p * 0.1031)
+    let r = q + vec3(dot(q, vec3(q.z, q.y, q.x) + vec3(31.32)))
+    fract((r.x + r.y) * r.z) }
+pub fn hash33(p: vec3) -> vec3 { let q = fract(p * vec3(0.1031, 0.1030, 0.0973))
+    let r = q + vec3(dot(q, vec3(q.y, q.x, q.z) + vec3(33.33)))
+    fract(vec3((r.x + r.y) * r.z, (r.x + r.x) * r.y, (r.y + r.x) * r.x)) }
+/// Smooth random hills in space, 0..1.
+pub fn value3(p: vec3) -> f32 {
+    let i = floor(p)
+    let f = fract(p)
+    let u = f * f * (vec3(3.0) - f * 2.0)
+    let a = mix(mix(hash31(i), hash31(i + vec3(1.0, 0.0, 0.0)), u.x), mix(hash31(i + vec3(0.0, 1.0, 0.0)), hash31(i + vec3(1.0, 1.0, 0.0)), u.x), u.y)
+    let b = mix(mix(hash31(i + vec3(0.0, 0.0, 1.0)), hash31(i + vec3(1.0, 0.0, 1.0)), u.x), mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), u.x), u.y)
+    mix(a, b, u.z)
+}
+pub fn value2(p: vec2) -> f32 {
+    let i = floor(p)
+    let f = fract(p)
+    let u = f * f * (vec2(3.0) - f * 2.0)
+    mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y)
+}
+/// The same with how it slopes: x is the height, yzw which way it rises. For bumps that need no texture.
+pub fn hills3(p: vec3) -> vec4 {
+    let i = floor(p)
+    let w = fract(p)
+    let u = w * w * (vec3(3.0) - w * 2.0)
+    let du = w * (vec3(1.0) - w) * 6.0
+    let a = hash31(i)
+    let b = hash31(i + vec3(1.0, 0.0, 0.0))
+    let c = hash31(i + vec3(0.0, 1.0, 0.0))
+    let d = hash31(i + vec3(1.0, 1.0, 0.0))
+    let e = hash31(i + vec3(0.0, 0.0, 1.0))
+    let g = hash31(i + vec3(1.0, 0.0, 1.0))
+    let h = hash31(i + vec3(0.0, 1.0, 1.0))
+    let j = hash31(i + vec3(1.0, 1.0, 1.0))
+    let k1 = b - a
+    let k2 = c - a
+    let k3 = e - a
+    let k4 = a - b - c + d
+    let k5 = a - c - e + h
+    let k6 = a - b - e + g
+    let k7 = b + c + e + j - a - d - g - h
+    vec4(a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z,
+        du.x * (k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z), du.y * (k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x), du.z * (k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y))
+}
+/// Even, still grain, 0..1. With `step` going up by one each frame it averages out over time.
+pub fn grain(xy: vec2, step: f32) -> f32 { let p = xy + vec2(5.588238) * (step - 64.0 * floor(step * 0.015625))
+    fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) }
+pub fn layers2(p: vec2, n: i32) -> f32 { let mut sum = 0.0
+    let mut amp = 0.5
+    let mut q = p
+    for _ in 0..n { sum = sum + value2(q) * amp
+        q = vec2(q.x * 1.6 + q.y * 1.2, q.y * 1.6 - q.x * 1.2) + vec2(17.3, 9.1)
+        amp = amp * 0.5 }
+    sum }

@@ -1,0 +1,13 @@
+[package]
+name = "sim"
+version = "0.1.0"
+edition = "0.5"
+
+[lib]
+path = "src/lib.slime"
+
+[dependencies]
+kit = { path = "../kit" }
+bones = { path = "../bones" }
+stage = { path = "../stage" }
+move = { path = "../move" }

@@ -1,0 +1,21 @@
+//! From light to picture: the main pass has left TEX_LIT, TEX_WAY and TEX_DEPTH.
+use kit.*
+use glass.*
+use stage.*
+use crate.ids.*
+use crate.frame.{Frame, Lights, knobs}
+
+pub struct PostLook { wide: i32, tall: i32 }
+pub fn open_post(mut g: PostLook, mut l: Link, mut d: Device, pack: [u32]) { d.pipe(mut l, pack, 42, "post.screen", "post.picture", 0) }
+/// Makes its own textures and targets when the picture has a new size. The main target is made by lib.slime.
+pub fn size_post(mut g: PostLook, mut l: Link, mut d: Device, f: Frame) { g.wide = f.wide
+    g.tall = f.tall }
+/// Right after the main pass: hidden corners get darker, haze comes in. Afterwards TARGET_AIR is the picture so far; effects are drawn over it.
+pub fn post_light(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lights) {}
+/// The rest, onto the canvas.
+pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lights) {
+    d.tap(mut l, 10, TEX_DEPTH)
+    d.tap(mut l, 11, TEX_LIT)
+    d.pass(mut l, 0, WIPE_FORGET, vec4(0.0))
+    d.sheet(mut l, 42)
+}

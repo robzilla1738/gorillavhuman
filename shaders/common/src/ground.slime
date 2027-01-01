@@ -1,0 +1,20 @@
+//! The lie of the land: one function for the physics, the feet, the camera and the shaders. Inside the meadow (46 m) it stays nearly flat.
+/// Height of the ground at x, z in metres.
+pub fn ground_height(p: vec2) -> f32 {
+    let r = sqrt(p.x * p.x + p.y * p.y)
+    let low = sin(p.x * 0.113 + 1.3) * sin(p.y * 0.127 + 0.4) * 0.20 + sin(p.x * 0.31 + p.y * 0.17) * 0.05 + sin(p.y * 0.43 - p.x * 0.21 + 2.0) * 0.035
+    // beyond the meadow it climbs into the forest
+    let t = clamp((r - 44.0) / 70.0, 0.0, 1.0)
+    let a = p.x / max(r, 1.0)
+    let b = p.y / max(r, 1.0)
+    let rim = t * t * (3.0 - 2.0 * t) * (11.0 + 5.0 * sin(a * 3.1 + 0.7) * sin(b * 2.3 + 1.9) + 2.5 * sin(p.x * 0.07) * sin(p.y * 0.083))
+    low * clamp(r * 0.2, 0.3, 1.0) + rim
+}
+/// Which way it faces there.
+pub fn ground_normal(p: vec2) -> vec3 {
+    let e = 0.15
+    let x = ground_height(p + vec2(e, 0.0)) - ground_height(p - vec2(e, 0.0))
+    let z = ground_height(p + vec2(0.0, e)) - ground_height(p - vec2(0.0, e))
+    let n = vec3(0.0 - x, 2.0 * e, 0.0 - z)
+    n * (1.0 / sqrt(n.x * n.x + n.y * n.y + n.z * n.z))
+}

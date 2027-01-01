@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Gorilla v 100 Humans</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0c0a;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+#veil{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#0b0c0a;color:#d9cfb8;font:600 15px/1.5 system-ui,sans-serif;letter-spacing:.02em;transition:opacity .8s;pointer-events:none}
+#veil b{display:block;font-size:clamp(28px,6vw,64px);line-height:1;letter-spacing:-.02em;margin-bottom:18px}
+#veil i{display:block;height:3px;width:min(320px,70vw);margin:14px auto 0;background:#2a2b26}
+#veil i u{display:block;height:100%;width:0;background:#d9a441}
+</style>
+<canvas id="stage" tabindex="0"></canvas>
+<div id="veil"><b>Gorilla v 100 Humans</b><span id="say">Waking the silverback</span><i><u id="bar"></u></i></div>
+<!--PARTS-->
+<script id="desk" type="text/plain">
+registerProcessor('desk', class extends AudioWorkletProcessor {
+  constructor({processorOptions: {program, seed}}) {
+    super()
+    const x = this.x = new WebAssembly.Instance(new WebAssembly.Module(program), {env: {__slime_print_str() {}}}).exports
+    const alloc = n => x.__slime_bump_alloc(n, 16)
+    this.voice = alloc(ROOM_VOICE); this.note = alloc(256); this.pcm = alloc(1024)
+    x.open(this.voice, sampleRate, seed)
+    this.port.onmessage = ({data}) => { new Float32Array(x.memory.buffer, this.note, data.length).set(data); x.tell(this.voice, this.note, data.length) }
+  }
+  process(_, [[l, r]]) {
+    this.x.render(this.voice, this.pcm)
+    const out = new Float32Array(this.x.memory.buffer, this.pcm, 256)
+    l.set(out.subarray(0, 128)); (r || l).set(out.subarray(128, 256))
+    return true
+  }
+})
+</script>
+<script type="module">
+// The one part of this game that is not Slime: a browser can only start WebAssembly from JavaScript. It knows nothing about the game.
+// Slime writes calls into its memory ("on object 8 call bindBuffer with 34962 and object 401") and this carries them out in order.
+const $ = id => document.getElementById(id)
+const fail = e => { $('veil').style.opacity = 1; $('say').textContent = e.message ?? e; dead = true; console.error(e) }
+const open = async id => {
+  const text = atob($(id).textContent.trim()), raw = Uint8Array.from(text, c => c.charCodeAt(0))
+  return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+}
+const views = [Uint8Array, Uint16Array, Uint32Array, Float32Array, Int32Array, Int8Array, Int16Array], letters = new TextDecoder()
+let dead = false, x, link, pack, mem, u32, f32
+const names = [], things = [], FIRST = 4096
+const fresh = () => { if (mem !== x.memory.buffer) { mem = x.memory.buffer; u32 = new Uint32Array(mem); f32 = new Float32Array(mem) } }
+const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0 }
+// What happened, for Slime to read on its next step: a kind and some numbers.
+function tell(kind, values) {
+  fresh()
+  const at = link >> 2, n = u32[at + 1]
+  if (n + values.length + 3 > FIRST) return
+  u32[at + 2 + n] = kind | values.length << 16
+  values.forEach((v, i) => { if (typeof v === 'string') u32[at + 3 + n + i] = hash(v); else f32[at + 3 + n + i] = typeof v === 'number' ? v : v ? 1 : 0 })
+  u32[at + 1] = n + 1 + values.length
+}
+let at
+const text = () => { const n = u32[at++], s = letters.decode(new Uint8Array(mem, at * 4, n)); at += n + 3 >> 2; return s }
+function arg() {
+  const kind = u32[at++]
+  switch (kind) {
+    case 0: return undefined
+    case 1: return null
+    case 2: return u32[at++] | 0
+    case 3: return f32[at++]
+    case 4: return true
+    case 5: return false
+    case 6: return things[u32[at++]]
+    case 7: return text()
+    case 8: return JSON.parse(text(), (_, v) => typeof v === 'string' && v[0] === '@' ? things[+v.slice(1)] : v)
+    case 9: { const T = views[u32[at++]], n = u32[at++], v = new T(mem, at * 4, n * 4 / T.BYTES_PER_ELEMENT); at += n; return v }
+    case 10: { const T = views[u32[at++]], from = u32[at++], n = u32[at++]; return new T(mem, pack.at + from, n / T.BYTES_PER_ELEMENT) }
+    case 11: return names[u32[at++]]
+    case 12: { const n = u32[at++], v = [...u32.subarray(at, at + n)]; at += n; return v }
+  }
+  throw Error('A call with an unknown argument: ' + kind)
+}
+const args = n => { const a = []; for (let i = 0; i < n; i++) a.push(arg()); return a }
+function carry() {
+  fresh()
+  const end = (at = (link >> 2) + FIRST) + u32[link >> 2]
+  while (at < end) {
+    const head = u32[at++], n = head >>> 8
+    switch (head & 255) {
+      case 1: { const o = things[u32[at++]], f = u32[at++], out = u32[at++], r = o[names[f]](...args(n)); if (out) things[out] = r; break }
+      case 2: { const f = u32[at++], out = u32[at++]; things[out] = new globalThis[names[f]](...args(n)); break }
+      case 3: { const o = things[u32[at++]], f = names[u32[at++]]; o[f] = arg(); break }
+      case 4: { const o = things[u32[at++]], f = names[u32[at++]]; things[u32[at++]] = o?.[f]; break }
+      case 5: { const v = things[u32[at++]]; tell(u32[at++], [typeof v === 'object' ? !!v : v]); break }
+      case 6: { const v = String(things[u32[at++]] ?? ''); tell(u32[at++], [...v].map(c => c.codePointAt(0))); break }
+      case 7: { const id = u32[at++]; names[id] = text(); break }
+      case 8: { const o = things[u32[at++]], name = names[u32[at++]], kind = u32[at++], stop = u32[at++], fields = text().split(',').filter(Boolean).map(f => f.split('.'))
+        o.addEventListener(name, e => { if (stop && e.cancelable) e.preventDefault(); tell(kind, fields.map(f => f.reduce((v, k) => v?.[k], e))) }, {passive: !stop}); break }
+      case 9: { const v = things[u32[at++]], kind = u32[at++], out = u32[at++]; Promise.resolve(v).then(r => { if (out) things[out] = r; tell(kind, [1]) }, () => tell(kind, [0])); break }
+      case 10: things[u32[at++]] = undefined; break
+      default: throw Error('An unknown call: ' + (head & 255))
+    }
+  }
+}
+try {
+  const [play, speaker, larder] = await Promise.all(['play', 'speaker', 'larder'].map(open))
+  x = (await WebAssembly.instantiate(play, {env: {__slime_print_str: (p, n) => console.log(letters.decode(new Uint8Array(x.memory.buffer, p, n)))}})).instance.exports
+  const game = x.__slime_bump_alloc(ROOM_GAME, 16)
+  link = x.__slime_bump_alloc(ROOM_LINK, 16)
+  pack = {at: x.__slime_bump_alloc(larder.length, 16), n: larder.length}
+  new Uint8Array(x.memory.buffer, pack.at, pack.n).set(larder)
+  things[1] = globalThis; things[2] = document; things[3] = $('stage'); things[4] = navigator
+  things[5] = speaker; things[6] = 'data:text/javascript,' + encodeURIComponent($('desk').textContent); things[7] = $('veil')
+  const turn = now => {
+    if (dead) return
+    try { x.step(game, link, pack.at, pack.n >> 2, now / 1000); carry() }
+    catch (e) { if (e instanceof WebAssembly.RuntimeError) console.log(e.stack); return fail(e instanceof WebAssembly.RuntimeError ? Error('Slime stopped: ' + e.message + ', code ' + new Int32Array(x.memory.buffer)[x.__slime_trap_code?.value >> 2]) : e) }
+    requestAnimationFrame(turn)
+  }
+  requestAnimationFrame(turn)
+} catch (e) { fail(e) }
+</script>

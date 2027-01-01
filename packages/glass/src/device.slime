@@ -1,0 +1,568 @@
+//! The graphics card, spoken to through `Link`: textures, targets, pipelines, meshes and draws by number, for WebGL 2.
+//! Everything drawn shares one corner format and one instance format (docs/CONTRACTS.md, "Corners"), so any mesh fits any pipeline.
+//! Texture slots and uniform slots in a shader (`@binding(0, n)`) are the units used here: `tap(n, texture)`.
+use kit.*
+use crate.names.*
+use crate.link.*
+use crate.larder.*
+
+// objects of the page, by number
+const GL: i32 = 8
+const SCRATCH: i32 = 9
+const SCRATCH2: i32 = 10
+const CONSOLE: i32 = 11
+const PARALLEL: i32 = 12
+const CRISP: i32 = 13
+const TEX: i32 = 100
+const BUF: i32 = 300
+const FRAMES: i32 = 400
+const PROGRAM: i32 = 500
+const VERTEX: i32 = 700
+const FRAGMENT: i32 = 900
+const ARRAYS: i32 = 1100
+const CORNERS: i32 = 1400
+const INDICES: i32 = 1700
+
+/// News of the card has kinds from here on; `Device.hear` deals with it.
+pub const NEWS_GLASS: i32 = 4096
+const NEWS_LINKED: i32 = 5000
+const NEWS_FACT: i32 = 6000
+
+pub const MAX_PIPES: i32 = 128
+pub const MAX_TEXTURES: i32 = 128
+pub const MAX_TARGETS: i32 = 80
+pub const MAX_MESHES: i32 = 256
+
+// ---------------------------------------------------------------- texture formats and traits
+pub const F_RGBA8: i32 = 0
+pub const F_RGBA16F: i32 = 1
+pub const F_RGB11F: i32 = 2
+pub const F_DEPTH: i32 = 3      // 32 bit float depth
+pub const F_RGBA32F: i32 = 4
+pub const F_R8: i32 = 5
+pub const F_SRGB8: i32 = 6
+pub const F_R32F: i32 = 7
+pub const F_RG16F: i32 = 8
+pub const F_R16F: i32 = 9
+pub const F_RG8: i32 = 10
+pub const T_LINEAR: i32 = 1
+pub const T_REPEAT: i32 = 2
+pub const T_COMPARE: i32 = 4    // for `depth.compare`
+pub const T_CRISP: i32 = 8      // anisotropic, for the ground seen flat
+pub const T_REPEAT_X: i32 = 16  // around only: panoramas
+
+// ---------------------------------------------------------------- how a pipeline draws
+pub const P_WRITE: i32 = 1      // tests and writes depth
+pub const P_TEST: i32 = 2       // tests only
+pub const P_EQUAL: i32 = 4      // only where depth is exactly equal
+pub const P_BACK: i32 = 8       // back faces left out
+pub const P_FRONT: i32 = 16     // front faces left out
+pub const P_OVER: i32 = 32      // colours come multiplied by alpha; alpha 0 is pure light
+pub const P_ADD: i32 = 64
+pub const P_TIMES: i32 = 128
+pub const P_BIAS: i32 = 256     // pushed back a little, for shadow maps
+pub const P_MIX: i32 = 512      // plain alpha: colour over what is there, target's alpha kept
+pub const P_NO_COLOR: i32 = 1024
+pub const P_MAX: i32 = 2048     // the larger of both
+
+pub const WIPE_COLOR: i32 = 1
+pub const WIPE_DEPTH: i32 = 2
+pub const WIPE_NOTHING: i32 = 0
+pub const WIPE_FORGET: i32 = 4  // what was there is not needed: cheaper on tiled cards
+
+@copy pub struct Tex { pub format: i32, pub w: i32, pub h: i32, pub levels: i32, pub traits: i32 }
+@copy pub struct Target { pub w: i32, pub h: i32, pub colors: i32, pub depth: bool, pub made: bool }
+@copy pub struct Pipe { pub state: i32, pub taps: u32, pub blocks: u32, pub how: i32 }   // state: 0 none, 1 asked for, 2 compiled, 3 ready, 4 broken
+@copy pub struct Mesh { pub indices: i32, pub corners: i32, pub wide: bool, pub made: bool }
+
+/// Fill with zeros before use; that is a device nobody has opened yet.
+pub struct Device {
+    pub wide: i32, pub tall: i32,
+    pub opened: i32,          // 0 not yet, 1 waiting for facts, 2 open, -1 this browser cannot
+    pub crisp: i32, pub parallel: i32, pub floats: i32, pub half_floats: i32,
+    pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 256],
+    pub asked: i32, pub ready: i32, pub broken: i32,
+    now_pipe: i32, now_how: i32, now_arrays: i32, taps: [i32; 32],
+    sizes: [i32; 32],
+    pub draws: i32, pub triangles: i32,
+}
+
+const ARRAY_BUFFER: i32 = 34962
+const ELEMENT_ARRAY_BUFFER: i32 = 34963
+const UNIFORM_BUFFER: i32 = 35345
+const STATIC_DRAW: i32 = 35044
+const DYNAMIC_DRAW: i32 = 35048
+const TEXTURE_2D: i32 = 3553
+const FRAMEBUFFER: i32 = 36160
+const FLOAT: i32 = 5126
+const HALF: i32 = 5131
+const UBYTE: i32 = 5121
+const BYTE: i32 = 5120
+const SHORT: i32 = 5122
+const DEPTH_TEST: i32 = 2929
+const CULL_FACE: i32 = 2884
+const BLEND: i32 = 3042
+const OFFSET_FILL: i32 = 32823
+
+/// Internal format, layout, type of the numbers.
+fn format_of(f: i32) -> [i32; 3] { match f {
+    0 => [32856, 6408, UBYTE],
+    1 => [34842, 6408, HALF],
+    2 => [35898, 6407, HALF],
+    3 => [36012, 6402, FLOAT],
+    4 => [34836, 6408, FLOAT],
+    5 => [33321, 6403, UBYTE],
+    6 => [35907, 6408, UBYTE],
+    7 => [33326, 6403, FLOAT],
+    8 => [33327, 33319, HALF],
+    9 => [33325, 6403, HALF],
+    _ => [33323, 33319, UBYTE],
+} }
+
+impl Device {
+    // ------------------------------------------------------------ opening
+    /// Asks the page for the card. After the next step `opened` is 2, or -1 where WebGL 2 is missing.
+    pub fn open(mut self, mut l: Link) {
+        self.opened = 1
+        l.call_to(CANVAS, N_GET_CONTEXT, GL, 2)
+        l.text("webgl2")
+        l.json("{\"alpha\":false,\"depth\":false,\"stencil\":false,\"antialias\":false,\"powerPreference\":\"high-performance\",\"preserveDrawingBuffer\":false}")
+        l.get(WINDOW, N_CONSOLE, CONSOLE)
+        l.ask(GL, NEWS_FACT)
+    }
+    fn facts(mut self, mut l: Link) {
+        l.call_to(GL, N_GET_EXTENSION, SCRATCH, 1)
+        l.text("EXT_color_buffer_float")
+        l.ask(SCRATCH, NEWS_FACT + 1)
+        l.call_to(GL, N_GET_EXTENSION, SCRATCH, 1)
+        l.text("EXT_color_buffer_half_float")
+        l.ask(SCRATCH, NEWS_FACT + 2)
+        l.call_to(GL, N_GET_EXTENSION, SCRATCH, 1)
+        l.text("OES_texture_float_linear")
+        l.call_to(GL, N_GET_EXTENSION, PARALLEL, 1)
+        l.text("KHR_parallel_shader_compile")
+        l.ask(PARALLEL, NEWS_FACT + 3)
+        l.call_to(GL, N_GET_EXTENSION, CRISP, 1)
+        l.text("EXT_texture_filter_anisotropic")
+        l.ask(CRISP, NEWS_FACT + 4)
+        l.call_to(GL, N_CREATE_VERTEX_ARRAY, ARRAYS + MAX_MESHES, 0)      // nothing at all
+        l.call_to(GL, N_CREATE_VERTEX_ARRAY, ARRAYS + MAX_MESHES + 1, 0)  // instances only
+        l.call(GL, N_PIXEL_STOREI, 2)
+        l.i(3317)
+        l.i(1)
+        self.reset()
+    }
+    fn reset(mut self) { self.now_pipe = -1
+        self.now_how = -1
+        self.now_arrays = -1
+        for i in 0usize..32usize { self.taps[i] = -1 } }
+    /// Gives news of the card its due. Returns true if it was that.
+    pub fn hear(mut self, mut l: Link, pack: [u32], e: News) -> bool {
+        if e.kind < NEWS_GLASS { return false }
+        let yes = l.number(e, 0) > 0.5
+        if e.kind >= NEWS_FACT { match e.kind - NEWS_FACT {
+                0 => { if yes { self.facts(mut l) } else { self.opened = -1 } },
+                1 => { self.floats = if yes { 1 } else { 0 } },
+                2 => { self.half_floats = if yes { 1 } else { 0 } },
+                3 => { self.parallel = if yes { 1 } else { 0 } },
+                _ => { self.crisp = if yes { 1 } else { 0 }
+                    self.opened = if self.floats == 1 { 2 } else { -1 } },
+            }
+            return true }
+        if e.kind >= NEWS_LINKED { let id = e.kind - NEWS_LINKED
+            if yes { self.settle(mut l, id) } else { self.explain(mut l, id) }
+            return true }
+        let id = e.kind - NEWS_GLASS
+        if yes && self.pipes[id.to_usize()].state == 1 { self.pipes[id.to_usize()].state = 2
+            l.call_to(GL, N_GET_PROGRAM_PARAMETER, SCRATCH, 2)
+            l.h(PROGRAM + id)
+            l.i(35714)
+            l.ask(SCRATCH, NEWS_LINKED + id) }
+        true
+    }
+
+    // ------------------------------------------------------------ pipelines
+    /// Starts to compile a pipeline out of two entry points of the larder, named "package.function". `how` adds up P_ numbers.
+    pub fn pipe(mut self, mut l: Link, pack: [u32], id: i32, vertex: str, fragment: str, how: i32) {
+        let v = find(pack, name_hash(vertex))
+        let f = find(pack, name_hash(fragment))
+        self.asked += 1
+        self.pipes[id.to_usize()] = Pipe { state: if v.kind == K_SHADER && f.kind == K_SHADER { 1 } else { 4 }, taps: v.a | f.a, blocks: v.b | f.b, how: how }
+        if v.kind != K_SHADER || f.kind != K_SHADER { self.broken += 1
+            l.call(CONSOLE, N_LOG, 3)
+            l.text("The larder has no such shader:")
+            l.text(vertex)
+            l.text(fragment)
+            return }
+        l.call_to(GL, N_CREATE_PROGRAM, PROGRAM + id, 0)
+        self.stage(mut l, pack, v, VERTEX + id, 35633, id)
+        self.stage(mut l, pack, f, FRAGMENT + id, 35632, id)
+        l.call(GL, N_LINK_PROGRAM, 1)
+        l.h(PROGRAM + id)
+    }
+    fn stage(mut self, mut l: Link, pack: [u32], e: Entry, object: i32, kind: i32, id: i32) {
+        l.call_to(GL, N_CREATE_SHADER, object, 1)
+        l.i(kind)
+        l.call(GL, N_SHADER_SOURCE, 2)
+        l.h(object)
+        l.bytes_text(pack, e.at, e.bytes)
+        l.call(GL, N_COMPILE_SHADER, 1)
+        l.h(object)
+        l.call(GL, N_ATTACH_SHADER, 2)
+        l.h(PROGRAM + id)
+        l.h(object)
+    }
+    /// Asks how far the compiling is. Once a step while `ready + broken < asked`.
+    pub fn poll(mut self, mut l: Link) {
+        let mut asked = 0
+        for id in 0..MAX_PIPES { if self.pipes[id.to_usize()].state == 1 && asked < 24 { asked += 1
+                if self.parallel == 1 { l.call_to(GL, N_GET_PROGRAM_PARAMETER, SCRATCH, 2)
+                    l.h(PROGRAM + id)
+                    l.i(37297)
+                    l.ask(SCRATCH, NEWS_GLASS + id) } else if asked < 3 { self.pipes[id.to_usize()].state = 2
+                    l.call_to(GL, N_GET_PROGRAM_PARAMETER, SCRATCH, 2)
+                    l.h(PROGRAM + id)
+                    l.i(35714)
+                    l.ask(SCRATCH, NEWS_LINKED + id) } } }
+    }
+    fn settle(mut self, mut l: Link, id: i32) {
+        self.pipes[id.to_usize()].state = 3
+        self.ready += 1
+        l.call(GL, N_USE_PROGRAM, 1)
+        l.h(PROGRAM + id)
+        self.now_pipe = -1
+        let p = self.pipes[id.to_usize()]
+        for n in 0..32 { let bit = 1u32 << n.to_u32()
+            if (p.taps & bit) != 0u32 { l.call_to(GL, N_GET_UNIFORM_LOCATION, SCRATCH, 2)
+                l.h(PROGRAM + id)
+                l.numbered("T", n)
+                l.call(GL, N_UNIFORM1I, 2)
+                l.h(SCRATCH)
+                l.i(n) }
+            if (p.blocks & bit) != 0u32 { l.call_to(GL, N_GET_UNIFORM_BLOCK_INDEX, SCRATCH, 2)
+                l.h(PROGRAM + id)
+                l.numbered("U", n)
+                l.call(GL, N_UNIFORM_BLOCK_BINDING, 3)
+                l.h(PROGRAM + id)
+                l.h(SCRATCH)
+                l.i(n) } }
+        l.call(GL, N_DELETE_SHADER, 1)
+        l.h(VERTEX + id)
+        l.call(GL, N_DELETE_SHADER, 1)
+        l.h(FRAGMENT + id)
+    }
+    fn explain(mut self, mut l: Link, id: i32) {
+        self.pipes[id.to_usize()].state = 4
+        self.broken += 1
+        for object in [VERTEX + id, FRAGMENT + id] { l.call_to(GL, N_GET_SHADER_INFO_LOG, SCRATCH, 1)
+            l.h(object)
+            l.call(CONSOLE, N_LOG, 3)
+            l.text("SHADER BROKEN, pipe")
+            l.i(id)
+            l.h(SCRATCH) }
+        l.call_to(GL, N_GET_PROGRAM_INFO_LOG, SCRATCH, 1)
+        l.h(PROGRAM + id)
+        l.call(CONSOLE, N_LOG, 2)
+        l.text("PROGRAM BROKEN")
+        l.h(SCRATCH)
+    }
+    pub fn is_ready(self, id: i32) -> bool { self.pipes[id.to_usize()].state == 3 }
+
+    // ------------------------------------------------------------ textures
+    /// Makes texture `id`, or makes it anew if its size changed. `levels` 0 is a full chain of smaller pictures (fill it with `mips`).
+    pub fn texture(mut self, mut l: Link, id: i32, format: i32, w: i32, h: i32, levels: i32, traits: i32) {
+        let mut n = levels
+        if n == 0 { n = 1
+            while (max(w, h) >> n.to_u32()) > 0 { n += 1 } }
+        let old = self.textures[id.to_usize()]
+        if old.w == w && old.h == h && old.format == format && old.levels == n && old.traits == traits { return }
+        if old.w > 0 { l.call(GL, N_DELETE_TEXTURE, 1)
+            l.h(TEX + id) }
+        self.textures[id.to_usize()] = Tex { format: format, w: w, h: h, levels: n, traits: traits }
+        l.call_to(GL, N_CREATE_TEXTURE, TEX + id, 0)
+        self.hold(mut l, id)
+        let f = format_of(format)
+        l.call(GL, N_TEX_STORAGE2_D, 5)
+        l.i(TEXTURE_2D)
+        l.i(n)
+        l.i(f[0])
+        l.i(w)
+        l.i(h)
+        let soft = (traits & T_LINEAR) != 0
+        self.trait_of(mut l, 10242, if (traits & (T_REPEAT | T_REPEAT_X)) != 0 { 10497 } else { 33071 })
+        self.trait_of(mut l, 10243, if (traits & T_REPEAT) != 0 { 10497 } else { 33071 })
+        self.trait_of(mut l, 10240, if soft { 9729 } else { 9728 })
+        self.trait_of(mut l, 10241, if n > 1 { if soft { 9987 } else { 9984 } } else if soft { 9729 } else { 9728 })
+        if (traits & T_COMPARE) != 0 { self.trait_of(mut l, 34892, 34894)
+            self.trait_of(mut l, 34893, 515) }
+        if (traits & T_CRISP) != 0 && self.crisp == 1 { l.call(GL, N_TEX_PARAMETERF, 3)
+            l.i(TEXTURE_2D)
+            l.i(34046)
+            l.f(8.0) }
+    }
+    fn trait_of(self, mut l: Link, what: i32, value: i32) { l.call(GL, N_TEX_PARAMETERI, 3)
+        l.i(TEXTURE_2D)
+        l.i(what)
+        l.i(value) }
+    /// Texture `id` on the unit used for filling, 31.
+    fn hold(mut self, mut l: Link, id: i32) { self.unit(mut l, 31, id) }
+    fn unit(mut self, mut l: Link, n: i32, id: i32) { l.call(GL, N_ACTIVE_TEXTURE, 1)
+        l.i(33984 + n)
+        l.call(GL, N_BIND_TEXTURE, 2)
+        l.i(TEXTURE_2D)
+        l.h(TEX + id)
+        self.taps[n.to_usize()] = id }
+    /// Fills a part of texture `id`. Right after this give the numbers with `l.view(...)` and `l.put(...)`, or with `l.larder(...)`.
+    pub fn pixels(mut self, mut l: Link, id: i32, level: i32, x: i32, y: i32, w: i32, h: i32) {
+        self.hold(mut l, id)
+        let f = format_of(self.textures[id.to_usize()].format)
+        l.call(GL, N_TEX_SUB_IMAGE2_D, 9)
+        l.i(TEXTURE_2D)
+        l.i(level)
+        l.i(x)
+        l.i(y)
+        l.i(w)
+        l.i(h)
+        l.i(f[1])
+        l.i(f[2])
+    }
+    pub fn mips(mut self, mut l: Link, id: i32) { self.hold(mut l, id)
+        l.call(GL, N_GENERATE_MIPMAP, 1)
+        l.i(TEXTURE_2D) }
+    /// Only levels `from..=to` can be read, so another one can be drawn into meanwhile. Undo with 0, 1000.
+    pub fn levels(mut self, mut l: Link, id: i32, from: i32, to: i32) { self.hold(mut l, id)
+        self.trait_of(mut l, 33084, from)
+        self.trait_of(mut l, 33085, to) }
+    /// Puts texture `id` on slot `n` of the shaders until another takes its place.
+    pub fn tap(mut self, mut l: Link, n: i32, id: i32) { if self.taps[n.to_usize()] != id { self.unit(mut l, n, id) } }
+
+    // ------------------------------------------------------------ targets
+    /// Something to draw into: up to four colour textures (-1 for none) and a depth texture (-1 for none), all of one size. 0 is the screen.
+    pub fn target(mut self, mut l: Link, id: i32, colors: [i32; 4], depth: i32) { self.target_at(mut l, id, colors, depth, 0) }
+    /// The same into level `level` of the colour textures.
+    pub fn target_at(mut self, mut l: Link, id: i32, colors: [i32; 4], depth: i32, level: i32) {
+        if !self.targets[id.to_usize()].made { l.call_to(GL, N_CREATE_FRAMEBUFFER, FRAMES + id, 0) }
+        l.call(GL, N_BIND_FRAMEBUFFER, 2)
+        l.i(FRAMEBUFFER)
+        l.h(FRAMES + id)
+        let mut n = 0
+        let mut w = 1
+        let mut h = 1
+        for k in 0usize..4usize { if colors[k] < 0 { continue }
+            self.attach(mut l, 36064 + n, colors[k], level)
+            w = max(self.textures[colors[k].to_usize()].w >> level.to_u32(), 1)
+            h = max(self.textures[colors[k].to_usize()].h >> level.to_u32(), 1)
+            n += 1 }
+        if depth >= 0 { self.attach(mut l, 36096, depth, 0)
+            if n == 0 { w = self.textures[depth.to_usize()].w
+                h = self.textures[depth.to_usize()].h } }
+        l.call(GL, N_DRAW_BUFFERS, 1)
+        match n { 0 => l.list([0]), 1 => l.list([36064]), 2 => l.list([36064, 36065]), 3 => l.list([36064, 36065, 36066]), _ => l.list([36064, 36065, 36066, 36067]) }
+        self.targets[id.to_usize()] = Target { w: w, h: h, colors: n, depth: depth >= 0, made: true }
+    }
+    fn attach(self, mut l: Link, point: i32, texture: i32, level: i32) { l.call(GL, N_FRAMEBUFFER_TEXTURE2_D, 5)
+        l.i(FRAMEBUFFER)
+        l.i(point)
+        l.i(TEXTURE_2D)
+        l.h(TEX + texture)
+        l.i(level) }
+    /// From here on draws go into target `id`. `wipe` adds up WIPE_ numbers; `color` fills the first colour, the others get zeros, depth gets 1.
+    pub fn pass(mut self, mut l: Link, id: i32, wipe: i32, color: vec4) {
+        let t = if id == 0 { Target { w: self.wide, h: self.tall, colors: 1, depth: false, made: true } } else { self.targets[id.to_usize()] }
+        l.call(GL, N_BIND_FRAMEBUFFER, 2)
+        l.i(FRAMEBUFFER)
+        if id == 0 { l.nothing() } else { l.h(FRAMES + id) }
+        self.window(mut l, 0, 0, t.w, t.h)
+        self.depth_mask(mut l, true)
+        if (wipe & WIPE_FORGET) != 0 && t.colors > 0 { l.call(GL, N_INVALIDATE_FRAMEBUFFER, 2)
+            l.i(FRAMEBUFFER)
+            if id == 0 { l.list([6144]) } else { match t.colors { 1 => l.list([36064]), 2 => l.list([36064, 36065]), 3 => l.list([36064, 36065, 36066]), _ => l.list([36064, 36065, 36066, 36067]) } } }
+        if (wipe & WIPE_COLOR) != 0 { for i in 0..t.colors { l.call(GL, N_CLEAR_BUFFERFV, 3)
+                l.i(6144)
+                l.i(i)
+                if i == 0 { l.floats([color.x, color.y, color.z, color.w]) } else { l.floats([0.0, 0.0, 0.0, 0.0]) } } }
+        if (wipe & WIPE_DEPTH) != 0 && t.depth { l.call(GL, N_CLEAR_BUFFERFV, 3)
+            l.i(6145)
+            l.i(0)
+            l.floats([1.0]) }
+    }
+    fn depth_mask(mut self, mut l: Link, on: bool) { l.call(GL, N_DEPTH_MASK, 1)
+        l.yes(on)
+        self.now_how = -1 }
+    /// Only this part of the target is drawn into (for several shadow maps in one).
+    pub fn window(self, mut l: Link, x: i32, y: i32, w: i32, h: i32) { l.call(GL, N_VIEWPORT, 4)
+        l.i(x)
+        l.i(y)
+        l.i(w)
+        l.i(h) }
+    /// The size of the canvas in pixels.
+    pub fn size(mut self, mut l: Link, w: i32, h: i32) { if w == self.wide && h == self.tall { return }
+        self.wide = w
+        self.tall = h
+        l.set(CANVAS, N_WIDTH)
+        l.i(w)
+        l.set(CANVAS, N_HEIGHT)
+        l.i(h) }
+
+    // ------------------------------------------------------------ buffers
+    /// Uniform slot `n` (0..7) gets `words` numbers: put them in right after this, with `l.put`.
+    pub fn uniforms(mut self, mut l: Link, n: i32, words: i32) {
+        if self.sizes[n.to_usize()] == 0 { l.call_to(GL, N_CREATE_BUFFER, BUF + n, 0) }
+        self.sizes[n.to_usize()] = words
+        l.call(GL, N_BIND_BUFFER_BASE, 3)
+        l.i(UNIFORM_BUFFER)
+        l.i(n)
+        l.h(BUF + n)
+        l.call(GL, N_BUFFER_DATA, 3)
+        l.i(UNIFORM_BUFFER)
+        l.view(V_U32, words)
+    }
+    /// Stream `n` (0..15) gets `words` numbers for instances: put them in right after this, then call `streamed`.
+    pub fn stream(mut self, mut l: Link, n: i32, words: i32) {
+        let b = 8 + n
+        if self.sizes[b.to_usize()] == 0 { l.call_to(GL, N_CREATE_BUFFER, BUF + b, 0) }
+        self.sizes[b.to_usize()] = words
+        l.call(GL, N_BIND_BUFFER, 2)
+        l.i(ARRAY_BUFFER)
+        l.h(BUF + b)
+        l.call(GL, N_BUFFER_DATA, 3)
+        l.i(ARRAY_BUFFER)
+        l.view(V_U32, words)
+    }
+    /// Ends what `uniforms` or `stream` began.
+    pub fn streamed(mut self, mut l: Link) { l.i(DYNAMIC_DRAW) }
+
+    // ------------------------------------------------------------ meshes
+    /// Makes mesh `id` out of the larder's `name`. Returns false if there is none.
+    pub fn mesh(mut self, mut l: Link, pack: [u32], id: i32, name: u32) -> bool { self.level(mut l, pack, id, name, id) }
+    /// The same for a coarser level, which has only triangles of its own and uses the corners of mesh `of`.
+    pub fn level(mut self, mut l: Link, pack: [u32], id: i32, name: u32, of: i32) -> bool {
+        let e = find(pack, name)
+        if e.kind != K_MESH || id == of && e.a == 0u32 { return false }
+        l.call_to(GL, N_CREATE_VERTEX_ARRAY, ARRAYS + id, 0)
+        if id == of { l.call_to(GL, N_CREATE_BUFFER, CORNERS + id, 0) }
+        l.call_to(GL, N_CREATE_BUFFER, INDICES + id, 0)
+        self.arrays(mut l, ARRAYS + id)
+        let corners = e.a.to_i32() * 36
+        for part in 0..2 { let target = if part == 0 { ARRAY_BUFFER } else { ELEMENT_ARRAY_BUFFER }
+            l.call(GL, N_BIND_BUFFER, 2)
+            l.i(target)
+            l.h(if part == 0 { CORNERS + of } else { INDICES + id })
+            if part == 0 && id != of { continue }
+            l.call(GL, N_BUFFER_DATA, 3)
+            l.i(target)
+            l.larder(V_U8, if part == 0 { e.at } else { e.at + corners }, if part == 0 { corners } else { e.bytes - corners })
+            l.i(STATIC_DRAW) }
+        // where, facing, colour, surface, bones, shares, comb
+        self.attribute(mut l, 0, 3, FLOAT, false, 36, 0)
+        self.attribute(mut l, 1, 2, SHORT, true, 36, 12)
+        self.attribute(mut l, 2, 4, UBYTE, true, 36, 16)
+        self.attribute(mut l, 3, 4, UBYTE, true, 36, 20)
+        l.call(GL, N_ENABLE_VERTEX_ATTRIB_ARRAY, 1)
+        l.i(4)
+        l.call(GL, N_VERTEX_ATTRIB_IPOINTER, 5)
+        l.i(4)
+        l.i(4)
+        l.i(UBYTE)
+        l.i(36)
+        l.i(24)
+        self.attribute(mut l, 5, 4, UBYTE, true, 36, 28)
+        self.attribute(mut l, 6, 4, BYTE, true, 36, 32)
+        self.meshes[id.to_usize()] = Mesh { indices: e.b.to_i32(), corners: e.a.to_i32(), wide: e.c == 4u32, made: true }
+        true
+    }
+    fn arrays(mut self, mut l: Link, object: i32) { if self.now_arrays == object { return }
+        self.now_arrays = object
+        l.call(GL, N_BIND_VERTEX_ARRAY, 1)
+        l.h(object) }
+    fn attribute(self, mut l: Link, place: i32, count: i32, kind: i32, unit: bool, stride: i32, from: i32) {
+        l.call(GL, N_ENABLE_VERTEX_ATTRIB_ARRAY, 1)
+        l.i(place)
+        l.call(GL, N_VERTEX_ATTRIB_POINTER, 6)
+        l.i(place)
+        l.i(count)
+        l.i(kind)
+        l.yes(unit)
+        l.i(stride)
+        l.i(from) }
+    /// Instances come from stream `stream`, sixteen numbers each, beginning with number `first`.
+    fn instances(mut self, mut l: Link, stream: i32, first: i32) {
+        l.call(GL, N_BIND_BUFFER, 2)
+        l.i(ARRAY_BUFFER)
+        l.h(BUF + 8 + stream)
+        for k in 0..4 { self.attribute(mut l, 7 + k, 4, FLOAT, false, 64, first * 64 + k * 16)
+            l.call(GL, N_VERTEX_ATTRIB_DIVISOR, 2)
+            l.i(7 + k)
+            l.i(1) } }
+
+    // ------------------------------------------------------------ drawing
+    fn put_on(mut self, mut l: Link, pipe: i32) -> bool {
+        let p = self.pipes[pipe.to_usize()]
+        if p.state != 3 { return false }
+        if self.now_pipe != pipe { self.now_pipe = pipe
+            l.call(GL, N_USE_PROGRAM, 1)
+            l.h(PROGRAM + pipe) }
+        if self.now_how != p.how { self.now_how = p.how
+            let how = p.how
+            self.switch(mut l, DEPTH_TEST, (how & (P_WRITE | P_TEST | P_EQUAL)) != 0)
+            l.call(GL, N_DEPTH_FUNC, 1)
+            l.i(if (how & P_EQUAL) != 0 { 514 } else { 515 })
+            l.call(GL, N_DEPTH_MASK, 1)
+            l.yes((how & P_WRITE) != 0)
+            self.switch(mut l, CULL_FACE, (how & (P_BACK | P_FRONT)) != 0)
+            l.call(GL, N_CULL_FACE, 1)
+            l.i(if (how & P_FRONT) != 0 { 1028 } else { 1029 })
+            self.switch(mut l, OFFSET_FILL, (how & P_BIAS) != 0)
+            l.call(GL, N_POLYGON_OFFSET, 2)
+            l.f(1.6)
+            l.f(3.0)
+            self.switch(mut l, BLEND, (how & (P_OVER | P_ADD | P_TIMES | P_MIX | P_MAX)) != 0)
+            l.call(GL, N_BLEND_EQUATION, 1)
+            l.i(if (how & P_MAX) != 0 { 32776 } else { 32774 })
+            l.call(GL, N_BLEND_FUNC_SEPARATE, 4)
+            let f = if (how & P_ADD) != 0 { [1, 1, 1, 1] } else if (how & P_TIMES) != 0 { [774, 0, 774, 0] } else if (how & P_MIX) != 0 { [770, 771, 0, 1] } else { [1, 771, 1, 771] }
+            for v in f { l.i(v) }
+            l.call(GL, N_COLOR_MASK, 4)
+            for _ in 0..4 { l.yes((how & P_NO_COLOR) == 0) } }
+        true
+    }
+    fn switch(self, mut l: Link, what: i32, on: bool) { l.call(GL, if on { N_ENABLE } else { N_DISABLE }, 1)
+        l.i(what) }
+    /// Draws mesh `mesh` `count` times, with instances from `stream` beginning at `first`.
+    pub fn draw(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32, first: i32, count: i32) {
+        let m = self.meshes[mesh.to_usize()]
+        if count <= 0 || !m.made || !self.put_on(mut l, pipe) { return }
+        self.arrays(mut l, ARRAYS + mesh)
+        self.instances(mut l, stream, first)
+        l.call(GL, N_DRAW_ELEMENTS_INSTANCED, 5)
+        l.i(4)
+        l.i(m.indices)
+        l.i(if m.wide { 5125 } else { 5123 })
+        l.i(0)
+        l.i(count)
+        self.draws += 1
+        self.triangles += m.indices / 3 * count
+    }
+    /// Draws `corners` corners without a mesh `count` times: the shader makes them from `vertex_index`. Instances from `stream`, or -1 for none.
+    pub fn sprites(mut self, mut l: Link, pipe: i32, corners: i32, stream: i32, first: i32, count: i32) { self.loose(mut l, pipe, 4, corners, stream, first, count) }
+    /// The same as one strip of triangles for each instance.
+    pub fn strips(mut self, mut l: Link, pipe: i32, corners: i32, stream: i32, first: i32, count: i32) { self.loose(mut l, pipe, 5, corners, stream, first, count) }
+    fn loose(mut self, mut l: Link, pipe: i32, mode: i32, corners: i32, stream: i32, first: i32, count: i32) {
+        if count <= 0 || !self.put_on(mut l, pipe) { return }
+        if stream < 0 { self.arrays(mut l, ARRAYS + MAX_MESHES) } else { self.arrays(mut l, ARRAYS + MAX_MESHES + 1)
+            self.instances(mut l, stream, first) }
+        l.call(GL, N_DRAW_ARRAYS_INSTANCED, 4)
+        l.i(mode)
+        l.i(0)
+        l.i(corners)
+        l.i(count)
+        self.draws += 1
+        self.triangles += (if mode == 4 { corners / 3 } else { corners - 2 }) * count
+    }
+    /// One triangle over the whole target.
+    pub fn sheet(mut self, mut l: Link, pipe: i32) { self.sprites(mut l, pipe, 3, -1, 0, 1) }
+    /// Begins a frame: counts start over and nothing is taken for granted.
+    pub fn frame(mut self) { self.draws = 0
+        self.triangles = 0
+        self.reset() }
+}

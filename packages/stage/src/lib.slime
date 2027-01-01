@@ -1,0 +1,124 @@
+//! What there is to see and hear at this moment. The game (packages/sim) fills it every step; the picture, the sound and the score board read it
+//! and know nothing else of the game. Also the numbers that models, build and picture agree on.
+use kit.*
+use bones.*
+use common.{ground_height, ground_normal}
+mod scene
+pub use scene.*
+
+pub const FOLK: i32 = 100
+pub const FOLK_BONES: i32 = 2400     // FOLK * H_BONES
+pub const EVENTS: i32 = 96
+pub const PROPS: i32 = 24
+/// The clearing is round and this wide from its middle; nobody gets farther. Dense forest beyond. What stands in it: scene.slime.
+pub const MEADOW: f32 = 46.0
+
+// ---------------------------------------------------------------- what things are made of (the class of a corner)
+pub const M_SKIN: i32 = 1
+pub const M_HAIR: i32 = 2
+pub const M_CLOTH: i32 = 3       // cotton, jersey
+pub const M_DENIM: i32 = 4
+pub const M_LEATHER: i32 = 5
+pub const M_RUBBER: i32 = 6
+pub const M_EYE: i32 = 7
+pub const M_TEETH: i32 = 8
+pub const M_MOUTH: i32 = 9
+pub const M_NAIL: i32 = 10
+pub const M_METAL: i32 = 11
+pub const M_HIDE: i32 = 20       // the gorilla's bare black skin
+pub const M_PELT: i32 = 21       // skin under fur
+pub const M_BARK: i32 = 30
+pub const M_LEAF: i32 = 31
+pub const M_ROCK: i32 = 32
+pub const M_WOOD: i32 = 33
+pub const M_SOIL: i32 = 34
+
+// ---------------------------------------------------------------- what a man is doing
+pub const S_STAND: i32 = 0
+pub const S_WALK: i32 = 1
+pub const S_RUN: i32 = 2
+pub const S_ATTACK: i32 = 3
+pub const S_CLING: i32 = 4       // hangs on the gorilla
+pub const S_HELD: i32 = 5        // in the gorilla's hand
+pub const S_FLY: i32 = 6         // knocked or thrown through the air
+pub const S_DOWN: i32 = 7        // on the ground, will get up
+pub const S_RISE: i32 = 8
+pub const S_FLEE: i32 = 9
+pub const S_OUT: i32 = 10        // knocked out for good
+
+// ---------------------------------------------------------------- what the gorilla is doing
+pub const G_MOVE: i32 = 0
+pub const G_SWIPE: i32 = 1
+pub const G_SLAM: i32 = 2        // both fists into the ground
+pub const G_CHARGE: i32 = 3
+pub const G_LEAP: i32 = 4
+pub const G_ROAR: i32 = 5        // stands up, beats its chest
+pub const G_GRAB: i32 = 6
+pub const G_HOLD: i32 = 7        // walks about with somebody in its hand
+pub const G_THROW: i32 = 8
+pub const G_SHAKE: i32 = 9       // throws off those that cling
+pub const G_HURT: i32 = 10
+pub const G_FALL: i32 = 11       // beaten
+
+@copy pub struct Man { pub doing: i32, pub since: f32, pub size: f32, pub seed: f32, pub build: i32, pub health: f32, pub fear: f32, pub flash: f32, pub dirt: f32, pub grit: f32 }
+@copy pub struct Ape { pub doing: i32, pub since: f32, pub at: vec3, pub yaw: f32, pub speed: f32, pub health: f32, pub rage: f32, pub breath: f32, pub clinging: i32, pub mouth: f32, pub flash: f32, pub dirt: f32 }
+
+// ---------------------------------------------------------------- what just happened
+pub const E_STEP: i32 = 1        // the gorilla's hand or foot comes down; who: which limb
+pub const E_SWING: i32 = 2       // an arm goes through the air
+pub const E_HIT: i32 = 3         // somebody is struck; who: the man
+pub const E_SLAM: i32 = 4
+pub const E_LAND: i32 = 5        // the gorilla lands after a leap
+pub const E_LEAP: i32 = 6
+pub const E_ROAR: i32 = 7
+pub const E_BEAT: i32 = 8        // one beat on the chest
+pub const E_GRAB: i32 = 9
+pub const E_THROW: i32 = 10
+pub const E_THUD: i32 = 11       // a body comes down; who: the man
+pub const E_CRASH: i32 = 12      // bodies strike each other
+pub const E_PUNCH: i32 = 13      // a man hits the gorilla
+pub const E_CLING: i32 = 14
+pub const E_SHAKE: i32 = 15      // the gorilla throws off a man
+pub const E_SHOUT: i32 = 16      // a man yells: `power` 0 battle cry .. 1 fear
+pub const E_OUT: i32 = 17        // a man is out for good
+pub const E_CHARGE: i32 = 18
+pub const E_BREAK: i32 = 19      // a prop breaks to bits; who: its kind (P_*)
+pub const E_KNOCK: i32 = 22      // a prop is struck or comes down hard; who: its kind
+pub const E_WIN: i32 = 20
+pub const E_LOSE: i32 = 21
+@copy pub struct Event { pub kind: i32, pub at: vec3, pub way: vec3, pub power: f32, pub who: i32 }
+@copy pub struct Prop { pub kind: i32, pub at: vec3, pub turn: vec4, pub size: f32, pub hurt: f32 }   // P_* (P_NONE once it is broken to bits), middle of its box, 0..1 how battered
+
+pub struct Stage {
+    pub time: f32,            // seconds of play, slowed when the action is
+    pub dt: f32,              // how much of it this step took
+    pub slow: f32,            // 0 usual speed .. 1 nearly still
+    pub ape: Ape,
+    pub ape_turn: [vec4; 32], pub ape_at: [vec3; 32],
+    pub man: [Man; 100],
+    pub man_turn: [vec4; 2400], pub man_at: [vec3; 2400],      // man k's bone b is at k * H_BONES + b
+    pub prop: [Prop; 24],
+    pub events: [Event; 96], pub event_count: i32,             // only of this step
+    pub standing: i32,        // men not yet out
+    pub score: i32, pub combo: i32, pub combo_left: f32,
+    pub over: i32,            // 0 playing, 1 the gorilla won, 2 the men won
+}
+impl Stage {
+    pub fn tell(mut self, kind: i32, at: vec3, way: vec3, power: f32, who: i32) {
+        if self.event_count >= EVENTS { return }
+        self.events[self.event_count.to_usize()] = Event { kind: kind, at: at, way: way, power: power, who: who }
+        self.event_count += 1 }
+}
+
+/// What the player wants, from keys, mouse, pad or fingers.
+@copy pub struct Wish {
+    pub go: vec2,             // on the ground, seen from the camera's yaw: x right, y ahead, up to 1 long
+    pub yaw: f32,             // which way the camera looks (a heading: 0 looks along +z)
+    pub pitch: f32,
+    pub run: bool, pub swipe: bool, pub slam: bool, pub grab: bool, pub leap: bool, pub roar: bool, pub shake: bool,   // true in the step they are pressed; `run` while held
+}
+pub fn no_wish() -> Wish { Wish { go: vec2(0.0), yaw: 0.0, pitch: 0.0, run: false, swipe: false, slam: false, grab: false, leap: false, roar: false, shake: false } }
+
+/// Height of the ground, and which way it faces. One function for everybody, also for the shaders (shaders/common/src/ground.slime).
+pub fn ground(x: f32, z: f32) -> f32 { ground_height(vec2(x, z)) }
+pub fn ground_face(x: f32, z: f32) -> vec3 { ground_normal(vec2(x, z)) }

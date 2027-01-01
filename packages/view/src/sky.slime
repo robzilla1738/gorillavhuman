@@ -1,0 +1,25 @@
+//! The sky, and its light as a panorama others mirror.
+use kit.*
+use glass.*
+use stage.*
+use crate.ids.*
+use crate.frame.{Frame, Lights, knobs}
+
+pub struct SkyLook { painted: i32 }
+pub fn open_sky(mut g: SkyLook, mut l: Link, mut d: Device, pack: [u32]) {
+    d.pipe(mut l, pack, 40, "sky.screen", "sky.panorama", 0)
+    d.pipe(mut l, pack, 41, "sky.behind", "sky.sky", P_TEST)
+    d.texture(mut l, TEX_SKY, F_RGBA16F, 512, 256, 0, T_LINEAR | T_REPEAT_X)
+    d.target(mut l, 20, [TEX_SKY, -1, -1, -1], -1)
+}
+/// Before the first pass.
+pub fn gather_sky(mut g: SkyLook, mut l: Link, mut d: Device, f: Frame, w: Lights) {
+    if g.painted == 1 { return }
+    g.painted = 1
+    knobs(mut l, mut d, vec4(w.sun, w.strength), vec4(0.0), vec4(0.0), vec4(0.0))
+    d.pass(mut l, 20, 0, vec4(0.0))
+    d.sheet(mut l, 40)
+    d.mips(mut l, TEX_SKY)
+}
+/// Last in the main pass, where nothing else was drawn.
+pub fn draw_sky(g: SkyLook, mut l: Link, mut d: Device) { d.sheet(mut l, 41) }

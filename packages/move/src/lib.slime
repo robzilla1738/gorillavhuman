@@ -1,0 +1,8 @@
+//! How bodies hold themselves. The fight says what somebody is doing and for how long; this says how every bone is turned for it.
+use kit.*
+use bones.*
+use stage.*
+mod ape
+mod man
+pub use ape.*
+pub use man.*

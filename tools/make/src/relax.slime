@@ -1,0 +1,283 @@
+//! From exact shaders to quick ones. The newest Slime works out every sum and product of a shader with whole numbers, so that all graphics cards
+//! agree to the last bit. A picture does not need that and no card could draw it in time. This puts the card's own arithmetic back, leaves out
+//! whatever is then unused, and gives textures and uniforms short names that say their slot: `T5`, `U0`.
+use kit.*
+
+@copy
+struct Item { from: usize, to: usize, name: u32, kind: i32, kept: bool }   // kind: 0 always kept, 1 function, 2 constant or struct
+/// The text of one shader and which slots it uses, a bit for each.
+pub struct Relaxed { pub text: Vec<u8>, pub taps: u32, pub blocks: u32, pub strange: Vec<u8> }
+
+fn letter(c: u8) -> bool { c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8 || c == 95u8 || c >= 48u8 && c <= 57u8 }
+fn put(mut out: Vec<u8>, s: str) { let b = s.as_bytes()
+    for i in 0usize..b.len() { out.push(b[i]) } }
+fn put_part(mut out: Vec<u8>, b: [u8], from: usize, to: usize) { for i in from..to { out.push(b[i]) } }
+fn starts(b: [u8], at: usize, s: str) -> bool { let t = s.as_bytes()
+    if at + t.len() > b.len() { return false }
+    for i in 0usize..t.len() { if b[at + i] != t[i] { return false } }
+    true }
+fn word_end(b: [u8], at: usize) -> usize { let mut i = at
+    while i < b.len() && letter(b[i]) { i += 1usize }
+    i }
+fn hash_part(b: [u8], from: usize, to: usize) -> u32 { bytes_hash(b[from..to]) }
+/// Where the bracket that opens at `at` closes.
+fn closing(b: [u8], at: usize) -> usize { let mut deep = 0
+    let mut i = at
+    while i < b.len() { if b[i] == 40u8 { deep += 1 } else if b[i] == 41u8 { deep -= 1
+            if deep == 0 { return i } }
+        i += 1usize }
+    i }
+/// Arithmetic that is one sign on every card.
+fn sign_of(name: str) -> str { match name {
+    "slime_exact_mul" => " * ", "slime_exact_add" => " + ", "slime_exact_sub" => " - ", "slime_exact_div" => " / ", "slime_exact_div_native_guarded" => " / ",
+    "slime_exact_lt" => " < ", "slime_exact_gt" => " > ", "slime_exact_le" => " <= ", "slime_exact_ge" => " >= ", "slime_exact_eq" => " == ", "slime_exact_ne" => " != ",
+    _ => "" } }
+/// What a helper does, in the card's own words: result|arguments|value. Its name ends in "_" if it ended in a digit.
+fn native(name: str) -> str { match name {
+    "slime_exact_sqrt" => "float|float x|sqrt(x)",
+    "slime_exact_sqrt_native_guarded" => "float|float x|sqrt(x)",
+    "slime_exact_rsqrt" => "float|float x|inversesqrt(x)",
+    "slime_exact_sin" => "float|float x|sin(x)",
+    "slime_exact_cos" => "float|float x|cos(x)",
+    "slime_exact_tan" => "float|float x|tan(x)",
+    "slime_exact_asin" => "float|float x|asin(clamp(x, -1.0, 1.0))",
+    "slime_exact_acos" => "float|float x|acos(clamp(x, -1.0, 1.0))",
+    "slime_exact_atan" => "float|float x|atan(x)",
+    "slime_exact_atan2_" => "float|float y, float x|atan(y, x)",
+    "slime_exact_exp" => "float|float x|exp(x)",
+    "slime_exact_exp2_" => "float|float x|exp2(x)",
+    "slime_exact_log" => "float|float x|log(x)",
+    "slime_exact_log2_" => "float|float x|log2(x)",
+    "slime_exact_pow" => "float|float x, float y|pow(x, y)",
+    "slime_exact_hypot" => "float|float x, float y|sqrt(x * x + y * y)",
+    "slime_exact_fma" => "float|float a, float b, float c|a * b + c",
+    "slime_exact_fma_native_guarded" => "float|float a, float b, float c|a * b + c",
+    "slime_exact_length2_" => "float|vec2 v|length(v)",
+    "slime_exact_length3_" => "float|vec3 v|length(v)",
+    "slime_exact_length4_" => "float|vec4 v|length(v)",
+    "slime_exact_normalize2_" => "vec2|vec2 v|v * inversesqrt(max(dot(v, v), 1e-24))",
+    "slime_exact_normalize3_" => "vec3|vec3 v|v * inversesqrt(max(dot(v, v), 1e-24))",
+    "slime_exact_normalize4_" => "vec4|vec4 v|v * inversesqrt(max(dot(v, v), 1e-24))",
+    _ => "" } }
+
+/// Copies `b[from..to]`, turning calls for exact arithmetic into plain signs and slot names into short ones.
+fn plainly(b: [u8], from: usize, to: usize, mut out: Vec<u8>, mut taps: u32, mut blocks: u32) {
+    let mut i = from
+    while i < to {
+        if !letter(b[i]) { out.push(b[i])
+            i += 1usize
+            continue }
+        let e = word_end(b, i)
+        if starts(b, i, "slime_exact_") && e < to && b[e] == 40u8 {
+            let word = text_of(b, i, e)
+            let sign = sign_of(word)
+            if sign.len() > 0usize { let end = closing(b, e)
+                // the comma between the two, outside any inner brackets
+                let mut deep = 0
+                let mut mid = e + 1usize
+                while mid < end { if b[mid] == 40u8 { deep += 1 } else if b[mid] == 41u8 { deep -= 1 } else if b[mid] == 44u8 && deep == 0 { break }
+                    mid += 1usize }
+                out.push(40u8)
+                plainly(b, e + 1usize, mid, mut out, mut taps, mut blocks)
+                put(mut out, sign)
+                plainly(b, mid + 2usize, end, mut out, mut taps, mut blocks)
+                out.push(41u8)
+                i = end + 1usize
+                continue }
+        }
+        if starts(b, i, "_group_0_binding_") { let mut n = 0u32
+            let mut k = i + 17usize
+            while k < e && b[k] >= 48u8 && b[k] <= 57u8 { n = n * 10u32 + (b[k] - 48u8).to_u32()
+                k += 1usize }
+            put(mut out, "T")
+            if n > 9u32 { out.push(48u8 + (n / 10u32).to_u8()) }
+            out.push(48u8 + (n % 10u32).to_u8())
+            i = e
+            continue }
+        put_part(mut out, b, i, e)
+        i = e
+    }
+}
+fn text_of(b: [u8], from: usize, to: usize) -> String { match String.from_utf8(b[from..to]) { Ok(s) => s, Err(_) => String.new() } }
+fn blank(c: u8) -> bool { c == 32u8 || c == 10u8 || c == 13u8 || c == 9u8 }
+
+/// Everything of a shader that stands on its own: functions, constants, structs, inputs and outputs, in order.
+fn items(b: [u8]) -> Vec<Item> {
+    let mut all: Vec<Item> = Vec.new()
+    let mut i = 0usize
+    while i < b.len() {
+        while i < b.len() && blank(b[i]) { i += 1usize }
+        if i >= b.len() { break }
+        let from = i
+        if b[i] == 35u8 { while i < b.len() && b[i] != 10u8 { i += 1usize }
+            all.push(Item { from: from, to: i, name: 0u32, kind: 0, kept: true })
+            continue }
+        let mut deep = 0
+        let mut body = false
+        let mut bracket = 0usize
+        while i < b.len() { let c = b[i]
+            if c == 40u8 && bracket == 0usize && deep == 0 { bracket = i }
+            if c == 123u8 { deep += 1
+                if bracket > 0usize && deep == 1 { body = true } }
+            if c == 125u8 { deep -= 1
+                if deep == 0 && body { i += 1usize
+                    break } }
+            if c == 59u8 && deep == 0 { i += 1usize
+                break }
+            i += 1usize }
+        let mut it = Item { from: from, to: i, name: 0u32, kind: 0, kept: false }
+        if body { let mut a = bracket
+            while a > from && letter(b[a - 1usize]) { a -= 1usize }
+            it.name = hash_part(b, a, bracket)
+            it.kind = 1 } else if starts(b, from, "const ") || starts(b, from, "struct ") {
+            // the name is the third word of a constant ("const vec2 NAME"), the second of a struct
+            let mut a = word_end(b, from) + 1usize
+            if starts(b, from, "const ") { a = word_end(b, a)
+                while a < i && !letter(b[a]) || a < i && b[a - 1usize] == 91u8 { a += 1usize } }
+            it.name = hash_part(b, a, word_end(b, a))
+            it.kind = 2 } else { it.kept = true }
+        all.push(it) }
+    all
+}
+/// The whole way from an exact shader to a quick one.
+pub fn relax(b: [u8]) -> Relaxed {
+    let mut r = Relaxed { text: Vec.new(), taps: 0u32, blocks: 0u32, strange: Vec.new() }
+    // first the signs, so that the helpers behind them are no longer called
+    let mut first: Vec<u8> = Vec.with_capacity(b.len())
+    let raw = items(b)
+    for n in 0usize..raw.len() { let it = raw[n]
+        if it.kind == 1 { let mut at = it.from
+            while b[at] != 40u8 { at += 1usize }
+            let mut a = at
+            while letter(b[a - 1usize]) { a -= 1usize }
+            let name = text_of(b, a, at)
+            if sign_of(name).len() > 0usize { continue }
+            let own = native(name)
+            if own.len() > 0usize { let parts = own.split("|")
+                put(mut first, parts[0usize])
+                first.push(32u8)
+                put(mut first, name)
+                first.push(40u8)
+                put(mut first, parts[1usize])
+                first.push(41u8)
+                first.push(123u8)
+                put(mut first, "return ")
+                put(mut first, parts[2usize])
+                first.push(59u8)
+                first.push(125u8)
+                first.push(10u8)
+                continue } }
+        plainly(b, it.from, it.to, mut first, mut r.taps, mut r.blocks)
+        first.push(10u8) }
+    // then only what `main` still reaches
+    let c = first.as_slice()
+    let mut all = items(c)
+    let mut place: Map<u32, i32> = Map.new()
+    for n in 0usize..all.len() { if all[n].name != 0u32 { place.insert(all[n].name, n.to_i32()) } }
+    let mut open: Vec<usize> = Vec.new()
+    let start = name_hash("main")
+    for n in 0usize..all.len() { if all[n].kept || all[n].name == start { all[n].kept = true
+            open.push(n) } }
+    while open.len() > 0usize { let n = match open.pop() { Some(v) => v, None => { break } }
+        let mut i = all[n].from
+        while i < all[n].to { if !letter(c[i]) { i += 1usize
+                continue }
+            let e = word_end(c, i)
+            match place.get(hash_part(c, i, e)) { Some(k) => { let k2 = k.to_usize()
+                    if !all[k2].kept { all[k2].kept = true
+                        open.push(k2) } }, None => {} }
+            i = e } }
+    for n in 0usize..all.len() { let it = all[n]
+        if !it.kept { continue }
+        if starts(c, it.from, "uniform ") { self_slot(c, it, mut r)
+            continue }
+        // a helper nobody has told us about would still be slow
+        if it.kind == 1 { let mut at = it.from
+            while c[at] != 32u8 { at += 1usize }
+            if starts(c, at + 1usize, "slime_") && native(text_of(c, at + 1usize, word_end(c, at + 1usize))).len() == 0usize {
+                put_part(mut r.strange, c, at + 1usize, word_end(c, at + 1usize))
+                r.strange.push(32u8) } }
+        put_part(mut r.text, c, it.from, it.to)
+        r.text.push(10u8) }
+    r
+}
+/// A uniform: a texture ("uniform highp sampler2D T5;") or a block ("uniform Name { Type T0; };"), which gets the name its slot says.
+fn self_slot(c: [u8], it: Item, mut r: Relaxed) {
+    let mut end = it.to
+    while c[end - 1usize] != 59u8 || end > it.from + 3usize && c[end - 2usize] == 32u8 { end -= 1usize }
+    let mut block = false
+    for i in it.from..it.to { if c[i] == 123u8 { block = true } }
+    // the last name before the last "T<number>;"
+    let mut i = it.to
+    while i > it.from { i -= 1usize
+        if c[i] == 84u8 && !letter(c[i - 1usize]) && c[i + 1usize] >= 48u8 && c[i + 1usize] <= 57u8 { break } }
+    let mut n = 0u32
+    let mut k = i + 1usize
+    while c[k] >= 48u8 && c[k] <= 57u8 { n = n * 10u32 + (c[k] - 48u8).to_u32()
+        k += 1usize }
+    if !block { r.taps = r.taps | (1u32 << n)
+        put_part(mut r.text, c, it.from, it.to)
+        r.text.push(10u8)
+        return }
+    r.blocks = r.blocks | (1u32 << n)
+    let mut open = it.from
+    while c[open] != 123u8 { open += 1usize }
+    put(mut r.text, "layout(std140) uniform U")
+    if n > 9u32 { r.text.push(48u8 + (n / 10u32).to_u8()) }
+    r.text.push(48u8 + (n % 10u32).to_u8())
+    r.text.push(32u8)
+    put_part(mut r.text, c, open, it.to)
+    r.text.push(10u8)
+}
+test "signs come back and dead helpers go" {
+    let src = "#version 300 es\nprecision highp float;\nstruct F {{\n vec4 a;\n}};\nconst uvec2 TBL[2] = uvec2[2](uvec2(1u), uvec2(2u));\nuniform F_block_0Fragment {{ F _group_0_binding_0_fs; }};\nuniform highp sampler2D _group_0_binding_12_fs;\nfloat slime_exact_mul(float a, float b) {{\n return a;\n}}\nfloat slime_exact_sin(float x) {{ return float(TBL[0].x); }}\nvoid main() {{\n float x = slime_exact_mul(slime_exact_mul(_group_0_binding_0_fs.a.x, 2.0), (1.0));\n x = slime_exact_sin(x) + texture(_group_0_binding_12_fs, vec2(x)).x;\n}}\n"
+    let r = relax(src.as_bytes())
+    let t = text_of(r.text, 0usize, r.text.len())
+    println(t)
+    assert t.contains("((T0.a.x * 2.0) * (1.0))")
+    assert t.contains("return sin(x)")
+    assert !t.contains("TBL")
+    assert t.contains("layout(std140) uniform U0 {{")
+    assert r.taps == 4096u32 && r.blocks == 1u32
+}
+
+/// Where each part of a corner and of an instance comes in (docs/CONTRACTS.md). The compiler leaves out what a vertex shader does not read and
+/// then counts anew, so the number a part was given has to be put back by its name.
+const PARTS: [str; 11] = ["p", "n", "ink", "mat", "j", "w", "comb", "a", "b", "c", "d"]
+fn digits(b: [u8], at: usize) -> i32 { let mut n = 0
+    let mut i = at
+    while i < b.len() && b[i] >= 48u8 && b[i] <= 57u8 { n = n * 10 + b[i].to_i32() - 48
+        i += 1usize }
+    n }
+pub fn seat(b: [u8]) -> Vec<u8> {
+    let mut place = [-1; 32]
+    let mark = " = _p2vs_location"
+    for i in 1usize..b.len() { if b[i] != 32u8 || !starts(b, i, mark) { continue }
+        let mut k = i
+        while k > 0usize && letter(b[k - 1usize]) { k -= 1usize }
+        // "v_ink_1": what stands between the first and the last bar
+        let mut from = k
+        while from < i && b[from] != 95u8 { from += 1usize }
+        from += 1usize
+        let mut to = from
+        while to < i && b[to] != 95u8 { to += 1usize }
+        let name = text_of(b, from, to)
+        for p in 0usize..11usize { if name == PARTS[p] { place[digits(b, i + mark.len()).to_usize()] = p.to_i32() } } }
+    let mut out: Vec<u8> = Vec.with_capacity(b.len() + 64usize)
+    let mut i = 0usize
+    let head = "layout(location = "
+    while i < b.len() { if b[i] == 108u8 && starts(b, i, head) { let mut end = i + head.len()
+            while letter(b[end]) { end += 1usize }
+            if starts(b, end, ") in ") { let n = place[digits(b, i + head.len()).to_usize()]
+                if n >= 0 { put(mut out, "{head}{n}")
+                    i = end
+                    continue } } }
+        out.push(b[i])
+        i += 1usize }
+    out
+}
+test "corners keep their seats" {
+    let s = seat("layout(location = 1) in uvec4 _p2vs_location1;\nlayout(location = 2) in vec4 _p2vs_location2;\nvoid main() {{\n uvec4 v_j_1 = _p2vs_location1;\n vec4 v_ink = _p2vs_location2;\n".as_bytes())
+    let t = text_of(s, 0usize, s.len())
+    assert t.starts_with("layout(location = 4) in uvec4 _p2vs_location1;\nlayout(location = 2) in vec4")
+}

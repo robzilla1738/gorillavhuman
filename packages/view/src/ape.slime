@@ -1,0 +1,30 @@
+//! The gorilla's picture: bare skin, then fur in many thin shells. Its bones are sent by figures.slime as lines 0 and 1 of the bone texture.
+use kit.*
+use glass.*
+use bones.*
+use stage.*
+use crate.ids.*
+use crate.frame.{Frame, Lights, in_sight, in_shade}
+use crate.figures.{fine, level}
+
+const PIPE_APE: i32 = 16
+const MESH_APE: i32 = 0         // and its coarser levels
+const STREAM_APE: i32 = 1
+pub struct ApeLook { shown: [i32; 8] }
+pub fn open_ape(mut g: ApeLook, mut l: Link, mut d: Device, pack: [u32]) {
+    d.pipe(mut l, pack, PIPE_APE, "solid.body", "solid.flesh", P_WRITE | P_BACK)
+    fine(mut l, mut d, pack, MESH_APE, "ape")
+}
+/// Before the first pass.
+pub fn gather_ape(mut g: ApeLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights) {
+    let hero = s.ape_at[A_CHEST.to_usize()]
+    for pass in 0..5 { g.shown[pass.to_usize()] = if if pass == PASS_MAIN { in_sight(f, hero, 2.4) } else { in_shade(f, w, pass, hero, 2.4) } { 1 } else { 0 } }
+    d.stream(mut l, STREAM_APE, 16)
+    for v in [0.0, -1.0, 0.0, 0.0, s.ape.dirt, s.ape.flash, s.ape.rage, s.ape.health, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] { l.put(v.to_bits()) }
+    d.streamed(mut l)
+}
+pub fn draw_ape(g: ApeLook, mut l: Link, mut d: Device, pass: i32) {
+    if g.shown[pass.to_usize()] == 0 { return }
+    let mesh = level(d, MESH_APE, if pass < PASS_MAIN { 1 } else { 0 })
+    d.draw(mut l, if pass < PASS_MAIN { PIPE_SHADOW } else { PIPE_APE }, mesh, STREAM_APE, 0, 1)
+}

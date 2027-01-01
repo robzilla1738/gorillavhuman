@@ -1,0 +1,62 @@
+//! Makes models and writes them down for the larder. `forge list` names all of them, `forge ape 0` makes one:
+//! build/mesh/NAME.bin and its coarser levels NAME_1.bin, NAME_2.bin, which use the corners of the first.
+use kit.*
+use sculpt.*
+use ape.*
+use folk.*
+use land.*
+
+fn word(mut b: Vec<u8>, w: u32) { for k in 0u32..4u32 { b.push(((w >> (k * 8u32)) & 255u32).to_u8()) } }
+fn save(name: str, b: [u8]) uses { Fs, Console } { match Fs.write_atomic("mesh/{name}.bin", b) { Ok(_) => {}, Err(_) => println("error: cannot write {name}") } }
+/// Four words (kind, corners, triangle corners, bytes of a number), then corners, then numbers.
+fn pack(s: Shape, order: Vec<i32>, new: Vec<i32>, indices: [u32], whole: bool) -> Vec<u8> {
+    let wide = order.len() > 65535usize
+    let mut b: Vec<u8> = Vec.with_capacity(order.len() * 36usize + indices.len() * 4usize + 16usize)
+    word(mut b, 2u32)
+    word(mut b, if whole { order.len().to_u32() } else { 0u32 })
+    word(mut b, indices.len().to_u32())
+    word(mut b, if wide { 4u32 } else { 2u32 })
+    if whole { for i in 0usize..order.len() { let k = order[i].to_usize() * WORDS
+            for j in 0usize..WORDS { word(mut b, s.corners[k + j]) } } }
+    for i in 0usize..indices.len() { let v = new[indices[i].to_usize()].to_u32()
+        b.push((v & 255u32).to_u8())
+        b.push(((v >> 8u32) & 255u32).to_u8())
+        if wide { b.push(((v >> 16u32) & 255u32).to_u8())
+            b.push((v >> 24u32).to_u8()) } }
+    b
+}
+fn finish(name: str, s: Shape, levels: [f32; 3], bones: i32) uses { Fs, Console } {
+    let r = inspect(s, bones)
+    println("{name}: {r.corners} corners, {r.faces} triangles, from {r.lo.x} {r.lo.y} {r.lo.z} to {r.hi.x} {r.hi.y} {r.hi.z}, {if r.sound() { "sound" } else { "UNSOUND" }}")
+    if !r.sound() { println("  lost {r.lost} thin {r.thin} inward {r.inward} loose {r.loose} volume {r.volume}") }
+    // corners in the order in which triangles want them
+    let mut new: Vec<i32> = Vec.with_capacity(s.corners.len() / WORDS)
+    for i in 0usize..s.corners.len() / WORDS { new.push(-1) }
+    let mut order: Vec<i32> = Vec.new()
+    for i in 0usize..s.indices.len() { let c = s.indices[i].to_usize()
+        if new[c] < 0 { new[c] = order.len().to_i32()
+            order.push(c.to_i32()) } }
+    save(name, pack(s, order, new, s.indices, true))
+    for k in 0usize..3usize { if levels[k] <= 0.0 { break }
+        let mut left: Vec<u32> = Vec.new()
+        coarser(s, 0usize, s.indices.len(), vec3(levels[k], 0.6, 0.0), mut left)
+        println("  level {k + 1usize}: {left.len() / 3usize} triangles")
+        save("{name}_{k + 1usize}", pack(s, order, new, left, false)) }
+}
+pub fn main() uses { Fs, Process, Console } {
+    let what = Process.arg(1u32)
+    let mut k = 0
+    let digits = Process.arg(2u32)
+    for d in digits.as_bytes() { k = k * 10 + d.to_i32() - 48 }
+    if what == "list" || what == "" { for i in 0..ape_many() { println("ape {i} {ape_name(i)}") }
+        for i in 0..folk_many() { println("folk {i} {folk_name(i)}") }
+        for i in 0..land_many() { println("land {i} {land_name(i)}") }
+        return }
+    let mut s = shape()
+    if what == "ape" { ape_make(k, mut s)
+        finish(ape_name(k), s, ape_levels(k), 40) }
+    if what == "folk" { folk_make(k, mut s)
+        finish(folk_name(k), s, folk_levels(k), 24) }
+    if what == "land" { land_make(k, mut s)
+        finish(land_name(k), s, land_levels(k), 255) }
+}

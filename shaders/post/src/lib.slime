@@ -1,0 +1,20 @@
+//! From light to picture.
+use common.*
+
+@gpu(vertex)
+pub fn screen(@builtin(vertex_index) i: u32) -> Screen { sheet(i) }
+fn film(c: vec3) -> vec3 { let a = c * (c * 2.51 + vec3(0.03))
+    let b = c * (c * 2.43 + vec3(0.59)) + vec3(0.14)
+    clamp(a / b, vec3(0.0), vec3(1.0)) }
+fn painted(c: vec3) -> vec3 { let s = sqrt(c)
+    let q = sqrt(s)
+    clamp(s * 0.662002687 + q * 0.684122060 - sqrt(q) * 0.323583601 - c * 0.0225411470, vec3(0.0), vec3(1.0)) }
+@gpu(fragment)
+pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 10) depth: texture2d<f32>, @binding(0, 11) lit: texture2d<f32>, @binding(0, 24) near: sampler) -> @location(0) vec4 {
+    let c = lit.sample_level(near, v.uv, 0.0).xyz
+    let z = depth.sample_level(near, v.uv, 0.0).x
+    let p = place(f, v.uv, z)
+    let h = if z >= 1.0 { 0.0 } else { haze_to(f, p) }
+    let hazed = mix3(c, haze_ink(f, unit(p - f.eye.xyz)), h)
+    vec4(painted(film(hazed * f.jitter.w)), 1.0)
+}

@@ -1,0 +1,14 @@
+//! The clearing: ground, grass, stones, trees and the mountains behind.
+use kit.*
+use glass.*
+use bones.*
+use stage.*
+use crate.ids.*
+use crate.frame.{Frame, Lights, in_sight, in_shade, knobs}
+
+pub struct LandLook { begun: bool }
+pub fn open_land(mut g: LandLook, mut l: Link, mut d: Device, pack: [u32]) { d.pipe(mut l, pack, PIPE_FLOOR, "solid.floor_corner", "solid.flesh", P_WRITE) }
+/// Before the first pass: may draw into its own targets (ground map, trample map) and fill its streams. Leaves slots 7 and 8 set.
+pub fn gather_land(mut g: LandLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights) { g.begun = true }
+/// In passes 0..3 what throws shadows, in PASS_MAIN all of it.
+pub fn draw_land(g: LandLook, mut l: Link, mut d: Device, f: Frame, pass: i32) { if pass == PASS_MAIN { d.sprites(mut l, PIPE_FLOOR, 6, -1, 0, 1) } }

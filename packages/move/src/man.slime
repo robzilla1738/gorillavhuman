@@ -1,0 +1,26 @@
+//! How people move.
+use kit.*
+use bones.*
+use stage.*
+
+@copy pub struct ManWant {
+    pub doing: i32, pub since: f32, pub variant: i32,     // S_*, seconds since it began, which version of it (any number)
+    pub yaw: f32, pub vel: vec3,                          // where the hips face, how he moves over the ground
+    pub look: vec3,                                       // what he looks at, in the world
+    pub at: vec3,                                         // the ground under his hips
+    pub size: f32, pub seed: f32, pub fear: f32, pub tired: f32,
+}
+/// What one man's movement remembers. Zeros at first.
+@copy pub struct ManWalk { pub begun: bool, pub phase: f32, pub yaw: f32, pub lean: vec2 }
+/// Turns of his bones against their parents (bone 0: in the world), and where his hips are. The fight drives his body toward this, so it is a
+/// wish, not yet what happens. For S_FLY it is how he braces; for S_DOWN and S_RISE `variant & 1` says if he lies on his belly.
+pub fn man_move(mut w: ManWalk, a: ManWant, dt: f32, mut local: [vec4; 24]) -> vec3 {
+    for b in 0usize..24usize { local[b] = no_turn() }
+    local[0] = turn(vec3(0.0, 1.0, 0.0), a.yaw)
+    local[H_ARM.to_usize()] = turn(vec3(0.0, 0.0, 1.0), -0.6)
+    local[(H_ARM + 1).to_usize()] = turn(vec3(0.0, 0.0, 1.0), 0.6)
+    a.at + vec3(0.0, h_rest(0).y * a.size, 0.0)
+}
+/// How long it takes and when it lands: blows at the gorilla (S_ATTACK), getting up (S_RISE).
+@copy pub struct ManAct { pub long: f32, pub hit: f32 }
+pub fn man_act(doing: i32, variant: i32) -> ManAct { match doing { 3 => ManAct { long: 0.7, hit: 0.3 }, 8 => ManAct { long: 1.3, hit: 0.0 }, _ => ManAct { long: 1.0, hit: 0.0 } } }

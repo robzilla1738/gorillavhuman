@@ -1,0 +1,57 @@
+//! The sky: sunlight scattered by air and haze, worked out by walking along a line of sight. It is painted once into a panorama (shaders/sky),
+//! and packages/view works out the light from all around with the very same functions, on the processor.
+use crate.frame.{sat, sq, unit, mix3, ramp}
+
+const GROUND: f32 = 6360000.0
+const TOP: f32 = 6420000.0
+/// Where a direction lies in the panorama: once round in x, straight down 0 to straight up 1 in y, finer near the horizon.
+pub fn sky_uv(d: vec3) -> vec2 { let y = clamp(d.y, -1.0, 1.0)
+    let e = (if y >= 0.0 { 1.0 } else { -1.0 }) * sqrt(atan2(abs(y), sqrt(1.0 - y * y)) * 0.636619772)
+    vec2(atan2(d.x, d.z) * 0.159154943 + 0.5, e * 0.5 + 0.5) }
+pub fn sky_dir(uv: vec2) -> vec3 { let e = uv.y * 2.0 - 1.0
+    let y = (if e >= 0.0 { 1.0 } else { -1.0 }) * e * e * 1.57079633
+    let a = (uv.x - 0.5) * 6.28318531
+    vec3(sin(a) * cos(y), sin(y), cos(a) * cos(y)) }
+/// How far along `d` from height `h` above the middle of the world until the shell of radius `r`.
+fn shell(h: f32, y: f32, r: f32) -> f32 { let b = h * y
+    0.0 - b + sqrt(max(b * b - h * h + r * r, 0.0)) }
+/// How thick air, haze and ozone are at height `h` in metres.
+fn thick(h: f32) -> vec3 { vec3(exp(0.0 - h / 8000.0), exp(0.0 - h / 1200.0), max(0.0, 1.0 - abs(h - 25000.0) / 15000.0)) }
+/// What light loses over a column of air.
+fn lost(t: vec3) -> vec3 { let k = vec3(0.0000058, 0.0000135, 0.0000331) * t.x + vec3(0.0000052) * t.y + vec3(0.00000065, 0.00000188, 0.000000085) * t.z
+    vec3(exp(0.0 - k.x), exp(0.0 - k.y), exp(0.0 - k.z)) }
+fn column(h: f32, y: f32) -> vec3 { let l = shell(h, y, TOP) / 6.0
+    let mut sum = vec3(0.0)
+    for i in 0..6 { let s = (i.to_f32() + 0.5) * l
+        sum = sum + thick(sqrt(h * h + s * s + 2.0 * h * s * y) - GROUND) * l }
+    sum }
+/// The sun's colour after its way through the air, seen from the ground.
+pub fn sun_through(sun: vec3) -> vec3 { lost(column(GROUND + 1200.0, max(sun.y, 0.01))) }
+/// The clear sky along `d`, for a sun of strength 1.
+pub fn clear_sky(d: vec3, sun: vec3) -> vec3 {
+    let h = GROUND + 1200.0
+    let y = max(d.y, 0.002)
+    let l = shell(h, y, TOP)
+    let mu = dot(d, sun)
+    let ray = 0.0596831 * (1.0 + mu * mu)
+    let g = 0.76
+    let mie = 0.1193662 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(max(1.0 + g * g - 2.0 * g * mu, 0.0001), 1.5))
+    let mut way = vec3(0.0)
+    let mut air = vec3(0.0)
+    let mut dust = vec3(0.0)
+    let mut last = 0.0
+    for i in 0..16 { let t = sq((i.to_f32() + 1.0) / 16.0) * l
+        let step = t - last
+        let s = last + step * 0.5
+        last = t
+        let r = sqrt(h * h + s * s + 2.0 * h * s * y)
+        let k = thick(r - GROUND) * step
+        way = way + k
+        // toward the sun from there
+        let up = (h * sun.y + s * mu) / r
+        let c = lost(way - k * 0.5 + column(r, max(up, 0.0)))
+        air = air + c * k.x
+        dust = dust + c * k.y }
+    // twice scattered light, roughly: it fills the sky opposite the sun
+    let more = vec3(0.0000058, 0.0000135, 0.0000331) * air * 0.028
+    air * vec3(0.0000058, 0.0000135, 0.0000331) * ray + dust * (0.0000040 * mie) + more }

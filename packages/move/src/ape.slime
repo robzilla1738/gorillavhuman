@@ -1,0 +1,38 @@
+//! The gorilla's movement.
+use kit.*
+use bones.*
+use stage.*
+
+/// Times of one thing it does, in seconds. The fight strikes between `hit_from` and `hit_to` with the limbs in `limbs`
+/// (1 left hand, 2 right hand, 4 left foot, 8 right foot, 16 head and shoulders) and lets the player begin something else from `free` on.
+@copy pub struct Act { pub long: f32, pub hit_from: f32, pub hit_to: f32, pub free: f32, pub limbs: i32 }
+pub fn ape_act(doing: i32, variant: i32) -> Act { match doing {
+    1 => Act { long: 0.62, hit_from: 0.18, hit_to: 0.34, free: 0.38, limbs: if (variant & 1) == 0 { 2 } else { 1 } },   // swipe: 0 right, 1 left, 2 both arms wide, 3 backhand
+    2 => Act { long: 1.05, hit_from: 0.50, hit_to: 0.60, free: 0.80, limbs: 3 },       // slam
+    3 => Act { long: 99.0, hit_from: 0.0, hit_to: 99.0, free: 0.0, limbs: 16 },        // charge, while it runs
+    4 => Act { long: 99.0, hit_from: 0.0, hit_to: 99.0, free: 0.0, limbs: 15 },        // leap, until it lands
+    5 => Act { long: 2.10, hit_from: 0.35, hit_to: 0.60, free: 1.60, limbs: 0 },       // roar and drum on the chest
+    6 => Act { long: 0.55, hit_from: 0.16, hit_to: 0.30, free: 0.40, limbs: 2 },       // grab, always with the right hand
+    8 => Act { long: 0.70, hit_from: 0.30, hit_to: 0.34, free: 0.50, limbs: 2 },       // throw: lets go at hit_from
+    9 => Act { long: 1.10, hit_from: 0.20, hit_to: 0.90, free: 0.95, limbs: 0 },       // shake
+    10 => Act { long: 0.45, hit_from: 0.0, hit_to: 0.0, free: 0.25, limbs: 0 },        // hurt
+    _ => Act { long: 1.0, hit_from: 0.0, hit_to: 0.0, free: 0.0, limbs: 0 } } }
+/// What the fight asks for in one step.
+@copy pub struct ApeWant {
+    pub doing: i32, pub since: f32, pub variant: i32,     // G_*, seconds since it began, which version of it
+    pub at: vec3, pub yaw: f32, pub vel: vec3,            // the spot on the ground under its middle (y is the ground there), where it heads, how it moves over the ground
+    pub up: f32, pub up_vel: f32,                         // above the ground in a leap
+    pub look: vec3, pub aim: vec3,                        // where it looks; what a hand goes for (grab, swipe, throw)
+    pub weight: f32,                                      // 0..1 of its strength is taken by those that cling to it
+    pub rage: f32, pub breath: f32,                       // 0..1; breath: how winded it is
+    pub jolt: vec3,                                       // a push it just felt, metres a second; dies away by itself
+}
+/// All it remembers from step to step. Zeros at first.
+pub struct ApeWalk { begun: bool, phase: f32 }
+/// Sets `s.ape_turn` and `s.ape_at`, and tells `E_STEP` and `E_BEAT` when a limb comes down or a fist meets the chest.
+pub fn ape_move(mut w: ApeWalk, a: ApeWant, dt: f32, mut s: Stage) {
+    let mut local = [no_turn(); 32]
+    local[0] = turn(vec3(0.0, 1.0, 0.0), a.yaw)
+    let p = a_rest(0)
+    ape_stance(a.at + vec3(0.0, a.up, 0.0) + qrot(local[0], p), local, mut s.ape_turn, mut s.ape_at)
+}

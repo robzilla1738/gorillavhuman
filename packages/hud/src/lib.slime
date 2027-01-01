@@ -1,0 +1,15 @@
+//! Words, bars and menus over the picture. Everything is drawn by shaders/hud from instances: no fonts, no pictures.
+use kit.*
+use glass.*
+use stage.*
+
+// which screen is up
+pub const SCREEN_TITLE: i32 = 0
+pub const SCREEN_FIGHT: i32 = 1
+pub const SCREEN_PAUSE: i32 = 2
+pub const SCREEN_END: i32 = 3
+/// Filled with zeros before `open_hud`.
+pub struct Hud { begun: bool }
+pub fn open_hud(mut h: Hud, mut l: Link, mut d: Device, pack: [u32]) {}
+/// Draws straight onto the canvas (`wide` by `tall` pixels), after the picture. `since`: real seconds this screen has been up; `best`: most men put down before.
+pub fn draw_hud(mut h: Hud, mut l: Link, mut d: Device, s: Stage, screen: i32, since: f32, best: i32, wide: i32, tall: i32, dt: f32) { h.begun = true }

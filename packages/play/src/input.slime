@@ -1,0 +1,12 @@
+//! Keys, mouse, pad and fingers, made into a `Wish`.
+use kit.*
+use glass.*
+use stage.*
+
+// kinds of news this part asks for: 100..199
+pub struct Hands { begun: bool }
+pub fn open_hands(mut h: Hands, mut l: Link) { h.begun = true }
+/// One thing that happened, if its kind is 100..199.
+pub fn hand_news(mut h: Hands, mut l: Link, e: News) {}
+/// What the player wants in this step. Presses count once.
+pub fn wish(mut h: Hands, mut l: Link, yaw: f32, pitch: f32, dt: f32) -> Wish { no_wish() }

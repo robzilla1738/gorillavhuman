@@ -1,0 +1,48 @@
+//! The fight: who does what, who hits whom, and what bodies do when they are hit. Fills the `Stage`.
+use kit.*
+use bones.*
+use stage.*
+use move.*
+
+/// Everything the fight remembers that is not to be seen. Zeros at first.
+pub struct Sim { seed: u32, begun: bool, walk: ApeWalk, men: [ManWalk; 100] }
+/// Sets everybody up for a new fight.
+pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
+    g.seed = seed
+    s.time = 0.0
+    s.over = 0
+    s.standing = FOLK
+    s.ape = Ape { doing: G_MOVE, since: 0.0, at: vec3(0.0, ground(0.0, 0.0), 0.0), yaw: 0.0, speed: 0.0, health: 1.0, rage: 0.0, breath: 0.0, clinging: 0, mouth: 0.0, flash: 0.0, dirt: 0.0 }
+    let mut d = dice(seed)
+    for k in 0..FOLK { s.man[k.to_usize()] = Man { doing: S_STAND, since: 0.0, size: d.span(0.93, 1.06), seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 } }
+    for i in 0..PROPS { let p = prop_start(i)
+        let kind = p.x.trunc_i32()
+        s.prop[i.to_usize()] = Prop { kind: kind, at: vec3(p.y, ground(p.y, p.z) + prop_half(kind).y, p.z), turn: turn(vec3(0.0, 1.0, 0.0), p.w), size: 1.0, hurt: 0.0 } }
+    g.begun = true
+}
+/// One step of `dt` real seconds.
+pub fn fight(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
+    s.event_count = 0
+    s.dt = dt
+    s.time += dt
+    let want = still_ape(s)
+    ape_move(mut g.walk, want, dt, mut s)
+    for k in 0..FOLK { let a = k.to_f32() * 2.399963
+        let r = 5.0 + sqrt(k.to_f32()) * 1.35
+        let x = sine(a) * r
+        let z = cosine(a) * r
+        let want = ManWant { doing: S_STAND, since: s.time, variant: k, yaw: a + PI, vel: vec3(0.0), look: vec3(0.0, 1.2, 0.0), at: vec3(x, ground(x, z), z), size: s.man[k.to_usize()].size, seed: s.man[k.to_usize()].seed, fear: 0.0, tired: 0.0 }
+        stand_man(mut s, mut g.men[k.to_usize()], k, want, dt) }
+}
+pub fn still_ape(s: Stage) -> ApeWant { ApeWant { doing: s.ape.doing, since: s.ape.since, variant: 0, at: s.ape.at, yaw: s.ape.yaw, vel: vec3(0.0), up: 0.0, up_vel: 0.0, look: s.ape.at + vec3(sine(s.ape.yaw) * 8.0, 1.5, cosine(s.ape.yaw) * 8.0),
+    aim: s.ape.at + vec3(sine(s.ape.yaw) * 1.6, 1.0, cosine(s.ape.yaw) * 1.6), weight: 0.0, rage: s.ape.rage, breath: s.ape.breath, jolt: vec3(0.0) } }
+/// Puts man `k` exactly where the movement wants him, without any physics.
+pub fn stand_man(mut s: Stage, mut w: ManWalk, k: i32, a: ManWant, dt: f32) {
+    let mut local = [no_turn(); 24]
+    let hips = man_move(mut w, a, dt, mut local)
+    let mut t = [no_turn(); 24]
+    let mut p = [vec3(0.0); 24]
+    human_stance(hips, local, a.size, mut t, mut p)
+    for b in 0usize..24usize { s.man_turn[k.to_usize() * 24usize + b] = t[b]
+        s.man_at[k.to_usize() * 24usize + b] = p[b] }
+}

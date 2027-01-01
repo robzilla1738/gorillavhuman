@@ -1,0 +1,84 @@
+//! Reading, writing and running things, for the build.
+use kit.*
+
+pub fn read(path: str) -> Vec<u8> uses { Fs } { match Fs.read_bytes(path) { Ok(b) => b, Err(_) => Vec.new() } }
+pub fn read_text(path: str) -> String uses { Fs } { let b = read(path)
+    match String.from_utf8(b) { Ok(s) => s, Err(_) => String.new() } }
+pub fn write(path: str, b: [u8]) -> bool uses { Fs, Console } { match Fs.write_atomic(path, b) { Ok(_) => true, Err(_) => { println("Could not write {path}")
+            false } } }
+pub fn names(dir: str) -> Vec<String> uses { Fs } { match Fs.read_dir(dir) { Ok(v) => v, Err(_) => Vec.new() } }
+pub fn exists(path: str) -> bool uses { Fs } { match Fs.exists(path) { Ok(y) => y, Err(_) => false } }
+/// Everything in a folder and below it, as one number.
+pub fn tree(dir: str, seed: u32) -> u32 uses { Fs } {
+    let mut h = seed
+    let all = names(dir)
+    let mut i = 0usize
+    while i < all.len() { let path = "{dir}/{all[i]}"
+        if all[i].ends_with(".slime") || all[i].ends_with(".toml") { h = (h ^ bytes_hash(read(path))).wrapping_mul(16777619u32) ^ name_hash(all[i]) } else if !all[i].contains(".") { h = tree(path, h) }
+        i += 1usize }
+    h
+}
+/// A package and all it leans on, as one number: the same as last time means there is nothing to build.
+pub fn package(dir: str, seed: u32) -> u32 uses { Fs } {
+    let mut h = tree(dir, seed)
+    let toml = read_text("{dir}/slime.toml")
+    let parts = toml.split("path = \"../")
+    let mut i = 1usize
+    while i < parts.len() { let to = match parts[i].find("\"") { Some(n) => n, None => 0usize }
+        let mut name = String.new()
+        let b = parts[i].as_bytes()
+        match String.from_utf8(b[0usize..to]) { Ok(s) => { name = s }, Err(_) => {} }
+        // relative to the package: "../kit" beside it, "../../packages/kit" from the root
+        let mut up = 0usize
+        while name.starts_with("../") { let rest = name.replace("../", "")
+            name = rest
+            up = 1usize }
+        let base = if up == 1usize { String.new() } else { match dir.split_once("/") { Some(p) => String.from("{p.0}/"), None => String.new() } }
+        h = package("{base}{name}", h)
+        i += 1usize }
+    h
+}
+/// One thing to run, unless what it makes is already made from the same sources.
+pub struct Job { pub name: String, pub command: String, pub stamp: u32 }
+fn hex_of(n: u32) -> String { "{n:x}" }
+fn stamped(j: Job) -> bool uses { Fs } { read_text("build/stamps/{j.name}") == hex_of(j.stamp) }
+/// Runs those with `only` in their names that are not made yet, `at_once` side by side, each with its own log. Returns the names of those that failed.
+pub fn run_all(jobs: Vec<Job>, at_once: usize, only: str) -> i32 uses { Fs, Process, Console, Clock } {
+    let scope = match Process.child_scope_open() { Ok(h) => h, Err(_) => { println("Cannot start programs here.")
+            return 1 } }
+    let mut bad = 0
+    let mut next = 0usize
+    let mut busy: Vec<u64> = Vec.new()
+    let mut who: Vec<usize> = Vec.new()
+    while next < jobs.len() || busy.len() > 0usize {
+        while next < jobs.len() && busy.len() < at_once {
+            if stamped(jobs[next]) || !jobs[next].name.contains(only) { next += 1usize
+                continue }
+            let _ = Fs.remove("build/stamps/{jobs[next].name}")
+            let args = "-c\0({jobs[next].command}) > build/logs/{jobs[next].name}.txt 2>&1"
+            match Process.child_spawn(scope, "/bin/bash", args.as_bytes()) { Ok(c) => { busy.push(c)
+                    who.push(next) }, Err(_) => { println("Could not start {jobs[next].name}")
+                    bad += 1 } }
+            next += 1usize }
+        let mut k = 0usize
+        while k < busy.len() { match Process.child_wait(scope, busy[k], 40u64) { Ok(code) => { let j = who[k]
+                    if code == 0 { let done = hex_of(jobs[j].stamp)
+                        let _ = write("build/stamps/{jobs[j].name}", done.as_bytes())
+                        println("  made {jobs[j].name}") } else { bad += 1
+                        println("  FAILED {jobs[j].name}")
+                        complain("build/logs/{jobs[j].name}.txt") }
+                    let _ = busy.swap_remove(k)
+                    let _ = who.swap_remove(k) }, Err(_) => { k += 1usize } } }
+    }
+    let _ = Process.child_scope_close(scope, 100u64)
+    bad
+}
+fn complain(path: str) uses { Fs, Console } {
+    let text = read_text(path)
+    let lines = text.lines()
+    let mut shown = 0
+    for i in 0usize..lines.len() { if shown > 0 || lines[i].starts_with("error") || lines[i].contains("trap") { println(lines[i])
+            shown += 1 }
+        if shown > 60 { return } }
+    if shown == 0 { for i in 0usize..lines.len() { if i + 25usize > lines.len() { println(lines[i]) } } }
+}

@@ -1,0 +1,30 @@
+//! The gorilla's model. Made once, when the game is built.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+
+/// How many models this package makes, what they are called, and how much each coarser level may differ (metres; 0 ends the list).
+pub fn ape_many() -> i32 { 1 }
+pub fn ape_name(k: i32) -> str { "ape" }
+pub fn ape_levels(k: i32) -> [f32; 3] { [0.006, 0.02, 0.0] }
+pub fn ape_make(k: i32, mut s: Shape) {
+    // a sketch: every bone a limb
+    let skin = glaze(0x2a2624u32, M_HIDE, 0)
+    let mut c = clay(0.03, A_PAIRS)
+    let fur = glaze(0x1d1a19u32, M_PELT, A_CHEST).furred(0.6)
+    c.add(tube([vec4(0.0, 0.92, -0.62, 0.22), vec4(0.0, 1.02, -0.3, 0.34), vec4(0.0, 1.14, 0.05, 0.42), vec4(0.0, 1.25, 0.3, 0.36)]).melt(0.1), fur.on(A_PELVIS).chained(3, 1))
+    c.add(egg(vec3(0.0, 1.55, 0.56), vec3(0.17, 0.22, 0.24)).melt(0.12), fur.on(A_HEAD))
+    c.add(egg(vec3(0.0, 1.48, 0.72), vec3(0.11, 0.12, 0.12)).melt(0.05), skin.on(A_HEAD))
+    c.twin = true
+    c.add(limb(a_rest(A_ARM), a_rest(A_FOREARM), 0.17, 0.12).melt(0.1), fur.on(A_ARM))
+    c.add(limb(a_rest(A_FOREARM), a_rest(A_HAND), 0.13, 0.08).melt(0.06), fur.on(A_FOREARM))
+    c.add(limb(a_rest(A_HAND), a_rest(A_KNUCKLES), 0.08, 0.07).melt(0.05), skin.on(A_HAND))
+    c.add(limb(a_rest(A_KNUCKLES), a_rest(A_TIPS), 0.05, 0.04).melt(0.04), skin.on(A_KNUCKLES))
+    c.add(limb(a_rest(A_THIGH), a_rest(A_SHIN), 0.2, 0.13).melt(0.1), fur.on(A_THIGH))
+    c.add(limb(a_rest(A_SHIN), a_rest(A_FOOT), 0.13, 0.08).melt(0.06), fur.on(A_SHIN))
+    c.add(limb(a_rest(A_FOOT), a_rest(A_TOES), 0.08, 0.05).melt(0.05), skin.on(A_FOOT))
+    c.fire(mut s, 12000)
+    let m = Mark { corner: 0, index: 0 }
+    s.brush(m, |d| Dab { comb: dir3(vec3(d.n.x * 0.2, -0.8, -0.6)) * 0.7, ..d })
+}

@@ -1,0 +1,109 @@
+//! The sun with its shadows, light from all around, and what surfaces make of both.
+use crate.frame.*
+use crate.noise.*
+use crate.sky.*
+
+// ---------------------------------------------------------------- shadow
+/// Which shadow map covers `p` best: the gorilla's own close to it, else the nearest that holds the point. -1 for none.
+fn map_for(f: Frame, p: vec3) -> i32 {
+    let h = p - f.ball[3].xyz
+    if dot(h, h) < sq(f.ball[3].w * 0.92) { return 3 }
+    for i in 0..3 { let c = f.shade[i] * vec4(p, 1.0)
+        let x = if i == 0 || i == 2 { 0.0 } else { 0.5 }
+        let y = if i < 2 { 0.0 } else { 0.5 }
+        let e = f.sun.w * 4.0
+        if c.x > x + e && c.x < x + 0.5 - e && c.y > y + e && c.y < y + 0.5 - e { return i } }
+    -1
+}
+/// How much of the sun reaches `p` on a surface facing `n`, 0..1. `spin` turns the taps: give it `grain(...)` so the noise averages out over time.
+pub fn sunlit(f: Frame, p: vec3, n: vec3, spin: f32, depth: depth_texture2d, tap: comparison_sampler) -> f32 {
+    let k = map_for(f, p)
+    if k < 0 { return 1.0 }
+    // a step off the surface, so that it does not shade itself
+    let texel = f.ball[k].w * 4.0 * f.sun.w
+    let slant = sat(1.0 - dot(n, f.sun.xyz))
+    let q = p + n * (texel * (0.6 + 1.8 * slant)) + f.sun.xyz * (texel * 0.5)
+    let c = (f.shade[k] * vec4(q, 1.0)).xyz
+    let wide = max(0.028 / (f.ball[k].w * 4.0), f.sun.w * 1.2)
+    let a = spin * 6.2831853
+    let u = vec2(cos(a), sin(a))
+    let v = vec2(0.0 - u.y, u.x)
+    let mut sum = 0.0
+    for i in 0..8 { let r = sqrt((i.to_f32() + 0.5) * 0.125) * wide
+        let t = i.to_f32() * 2.3999632
+        sum = sum + depth.compare(tap, c.xy + u * (cos(t) * r) + v * (sin(t) * r), c.z) }
+    sum * 0.125
+}
+/// The same with one hard tap, for haze and grass.
+pub fn sunlit_once(f: Frame, p: vec3, depth: depth_texture2d, tap: comparison_sampler) -> f32 {
+    let k = map_for(f, p)
+    if k < 0 { return 1.0 }
+    let c = (f.shade[k] * vec4(p, 1.0)).xyz
+    depth.compare(tap, c.xy, c.z - 0.0004) }
+
+// ---------------------------------------------------------------- light from all around
+/// Light that falls on a surface facing `n` from the whole sky and the ground, already divided by pi.
+pub fn around(f: Frame, n: vec3) -> vec3 {
+    max(f.sh[0].xyz + f.sh[1].xyz * n.y + f.sh[2].xyz * n.z + f.sh[3].xyz * n.x + f.sh[4].xyz * (n.x * n.y) + f.sh[5].xyz * (n.y * n.z)
+        + f.sh[6].xyz * (3.0 * n.z * n.z - 1.0) + f.sh[7].xyz * (n.x * n.z) + f.sh[8].xyz * (n.x * n.x - n.y * n.y), vec3(0.0)) }
+/// What a mirror of this roughness sees along `r`. The panorama's smaller pictures are its blurred ones.
+pub fn mirrored(f: Frame, r: vec3, rough: f32, sky: texture2d<f32>, soft: sampler) -> vec3 {
+    let c = sky.sample_level(soft, sky_uv(r), sqrt(rough) * 6.0).xyz
+    // below the horizon it sees the ground, lit by the sky
+    let low = around(f, vec3(0.0, -1.0, 0.0))
+    mix3(low, c, ramp(-0.25, 0.12, r.y)) }
+
+// ---------------------------------------------------------------- surfaces
+/// A surface as light sees it. `ink` is the colour of its body, `shine` how much it mirrors straight on (skin 0.028, cloth 0.04, wet 0.05),
+/// `open` 1 .. 0 deep in a crease, `thin` how much light comes through from behind, `wrap` how far light creeps round (skin 0.3), `fuzz` light at the rim (cloth, short hair).
+@copy
+pub struct Matter { pub ink: vec3, pub n: vec3, pub rough: f32, pub shine: f32, pub open: f32, pub thin: f32, pub wrap: vec3, pub fuzz: f32 }
+pub fn matter(ink: vec3, n: vec3, rough: f32) -> Matter { Matter { ink: ink, n: n, rough: rough, shine: 0.04, open: 1.0, thin: 0.0, wrap: vec3(0.0), fuzz: 0.0 } }
+@copy
+pub struct Lit { pub direct: vec3, pub soft: vec3 }
+/// Light on a surface at `p` seen along `v` (from the point to the eye), `sun` of it reached by the sun.
+pub fn lit(f: Frame, m: Matter, p: vec3, v: vec3, sun: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
+    let l = f.sun.xyz
+    let nl = dot(m.n, l)
+    let nv = max(dot(m.n, v), 0.02)
+    let h = unit(l + v)
+    let nh = sat(dot(m.n, h))
+    let vh = sat(dot(v, h))
+    let a = max(m.rough * m.rough, 0.002)
+    let a2 = a * a
+    // highlights: GGX with the Smith term folded into the lower part
+    let d = a2 / (3.14159265 * sq(nh * nh * (a2 - 1.0) + 1.0))
+    let k = sat(nl)
+    let g = 0.5 / max(k * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(k * k * (1.0 - a2) + a2), 0.0001)
+    let fr = m.shine + (1.0 - m.shine) * pow(1.0 - vh, 5.0)
+    // the body: light creeps round by `wrap`, a colour each, as it does under skin
+    let w = m.wrap
+    let body = max(vec3(nl) + w, vec3(0.0)) / ((vec3(1.0) + w) * (vec3(1.0) + w))
+    let back = m.thin * pow(sat(dot(v, vec3(0.0) - unit(l + m.n * 0.35))), 3.0) + m.thin * 0.25 * sat(0.0 - nl)
+    let rim = m.fuzz * pow(1.0 - nv, 3.0)
+    let direct = (m.ink * ((body * (1.0 - fr) + vec3(back) + vec3(rim * sat(nl + 0.4))) * 0.318309886) + vec3(min(d * g * fr, 40.0) * k)) * f.sun_ink.xyz * sun
+    // from all around: the body takes the sky's average, the shine a mirror's view dimmed by roughness (Karis' fit)
+    let r = v * -1.0 + m.n * (2.0 * dot(m.n, v))
+    let c0 = vec4(-1.0, -0.0275, -0.572, 0.022) * m.rough + vec4(1.0, 0.0425, 1.04, -0.04)
+    let c1 = min(c0.x * c0.x, exp2(-9.28 * nv)) * c0.x + c0.y
+    let sheen = m.shine * (c1 * -1.04 + c0.z) + (c1 * 1.04 + c0.w)
+    let deep = sat(pow(nv + m.open, exp2(-16.0 * m.rough - 1.0)) - 1.0 + m.open)
+    // light that bounces about in a crease takes on its colour
+    let open = vec3(m.open) + m.ink * (m.open * (1.0 - m.open) * 1.2)
+    let soft_ink = around(f, m.n) * m.ink * open * (1.0 - sheen) + around(f, m.n) * m.ink * (rim * 0.8) + mirrored(f, r, m.rough, sky, soft) * (sheen * deep)
+    Lit { direct: direct, soft: soft_ink } }
+
+// ---------------------------------------------------------------- the air
+/// How much haze lies between the eye and `p`, 0..1. It is thickest near the ground.
+pub fn haze_to(f: Frame, p: vec3) -> f32 {
+    let d = p - f.eye.xyz
+    let l = sqrt(dot(d, d))
+    let k = f.air.w
+    let y = d.y * k
+    let part = if abs(y) < 0.001 { 1.0 } else { (1.0 - exp(0.0 - y)) / y }
+    1.0 - exp(0.0 - f.sun_ink.w * l * exp(0.0 - max(f.eye.y, 0.0) * k) * part) }
+/// The colour of the haze looking along `d`: bright toward the sun.
+pub fn haze_ink(f: Frame, d: vec3) -> vec3 { let c = dot(d, f.sun.xyz)
+    let g = 0.72
+    let glow = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5) * 0.0796
+    f.air.xyz + f.sun_ink.xyz * (glow * 0.35) }

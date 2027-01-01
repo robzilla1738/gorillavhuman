@@ -1,0 +1,14 @@
+//! Tells the speaker (packages/speaker, in the browser's audio thread) what happens.
+use kit.*
+use glass.*
+use bones.*
+use stage.*
+use view.{Eye}
+
+// kinds of news this part asks for: 200..299; objects of the page it makes: 40..59
+pub struct Ear { begun: bool }
+/// The player has touched a key or a button: only now may a page make sounds.
+pub fn wake(mut e: Ear, mut l: Link) {}
+pub fn ear_news(mut e: Ear, mut l: Link, n: News) {}
+/// Once a frame, after the fight's step.
+pub fn hear_stage(mut e: Ear, mut l: Link, s: Stage, eye: Eye, screen: i32, dt: f32) { e.begun = true }

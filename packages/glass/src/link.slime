@@ -1,0 +1,146 @@
+//! The line to the browser. Slime writes calls into `out`; web/page.html carries them out in order after every step and answers in `inn`.
+//! A call names an object by its number, a function by its name's number (names.slime) and gives arguments one by one:
+//! `l.call(GL, N_BIND_BUFFER, 2); l.i(ARRAY_BUFFER); l.h(buffer)` is `gl.bindBuffer(gl.ARRAY_BUFFER, buffer)`.
+use crate.names.*
+
+pub const INBOX: i32 = 4094
+pub const OUTBOX: i32 = 1572864
+/// The page's own objects.
+pub const WINDOW: i32 = 1
+pub const DOCUMENT: i32 = 2
+pub const CANVAS: i32 = 3
+pub const NAVIGATOR: i32 = 4
+pub const SPEAKER: i32 = 5
+pub const DESK: i32 = 6
+pub const VEIL: i32 = 7
+/// Kinds of numbers in a view.
+pub const V_U8: i32 = 0
+pub const V_U16: i32 = 1
+pub const V_U32: i32 = 2
+pub const V_F32: i32 = 3
+pub const V_I32: i32 = 4
+
+/// The page reads `n` words from `out` and leaves `got` words in `inn`. Its shape is known to web/page.html: keep both in step.
+pub struct Link { pub n: i32, pub got: i32, pub inn: [u32; 4094], pub out: [u32; 1572864] }
+
+/// One thing that happened: its kind, how many values it brought and where they are.
+@copy
+pub struct News { pub kind: i32, pub count: i32, pub at: i32 }
+
+impl Link {
+    /// Starts a new list of calls. What came in stays until `clear_news`.
+    pub fn begin(mut self) { self.n = 0 }
+    pub fn clear_news(mut self) { self.got = 0 }
+    /// The next thing that happened from place `at` on; `kind` is -1 when there is no more. Go on at `news.at + news.count`.
+    pub fn news(self, at: i32) -> News {
+        if at >= self.got { return News { kind: -1, count: 0, at: at } }
+        let w = self.inn[at.to_usize()]
+        News { kind: (w & 65535u32).to_i32(), count: (w >> 16u32).to_i32(), at: at + 1 }
+    }
+    pub fn number(self, e: News, i: i32) -> f32 { if i >= e.count { 0.0 } else { f32.from_bits(self.inn[(e.at + i).to_usize()]) } }
+    /// A text that came along arrives as its `kit.name_hash`.
+    pub fn word(self, e: News, i: i32) -> u32 { if i >= e.count { 0u32 } else { self.inn[(e.at + i).to_usize()] } }
+
+    pub fn put(mut self, w: u32) { self.out[self.n.to_usize()] = w
+        self.n += 1 }
+    fn int(mut self, w: i32) { self.put(w.wrapping_to_u32()) }
+    fn head(mut self, op: u32, args: i32) { self.put(op | (args.to_u32() << 8u32)) }
+    /// Tells the page every name in names.slime. Once, first of all.
+    pub fn introduce(mut self) { for i in 0..NAMES { self.head(7u32, 0)
+            self.int(i)
+            self.letters(name_of(i)) } }
+    /// `object.name(...)`, `args` arguments follow.
+    pub fn call(mut self, object: i32, name: i32, args: i32) { self.call_to(object, name, 0, args) }
+    /// The same, keeping what it answers as object `out`.
+    pub fn call_to(mut self, object: i32, name: i32, out: i32, args: i32) { self.head(1u32, args)
+        self.int(object)
+        self.int(name)
+        self.int(out) }
+    /// `out = new name(...)`
+    pub fn make(mut self, name: i32, out: i32, args: i32) { self.head(2u32, args)
+        self.int(name)
+        self.int(out) }
+    /// `object.name = ...`, one argument follows.
+    pub fn set(mut self, object: i32, name: i32) { self.head(3u32, 1)
+        self.int(object)
+        self.int(name) }
+    /// `out = object.name`; nothing if there is no such object.
+    pub fn get(mut self, object: i32, name: i32, out: i32) { self.head(4u32, 0)
+        self.int(object)
+        self.int(name)
+        self.int(out) }
+    /// Sends the value of an object back as news of this kind: a number, 1 or 0 for yes, no, there or not there, or the hash of a text.
+    pub fn ask(mut self, object: i32, kind: i32) { self.head(5u32, 0)
+        self.int(object)
+        self.int(kind) }
+    /// Sends a text back letter by letter.
+    pub fn ask_text(mut self, object: i32, kind: i32) { self.head(6u32, 0)
+        self.int(object)
+        self.int(kind) }
+    /// From now on, `event` on `object` arrives as news of this kind with these fields of it ("clientX,clientY"). `stop` keeps the browser from acting on it.
+    pub fn listen(mut self, object: i32, event: i32, kind: i32, stop: bool, fields: str) { self.head(8u32, 0)
+        self.int(object)
+        self.int(event)
+        self.int(kind)
+        self.put(if stop { 1u32 } else { 0u32 })
+        self.letters(fields) }
+    /// When the promise in `object` is kept, its value becomes object `out` and news of this kind says 1, or 0 if it was broken.
+    pub fn wait(mut self, object: i32, kind: i32, out: i32) { self.head(9u32, 0)
+        self.int(object)
+        self.int(kind)
+        self.int(out) }
+    pub fn forget(mut self, object: i32) { self.head(10u32, 0)
+        self.int(object) }
+
+    // ------------------------------------------------------------ arguments
+    pub fn nothing(mut self) { self.put(1u32) }
+    pub fn i(mut self, v: i32) { self.put(2u32)
+        self.int(v) }
+    pub fn f(mut self, v: f32) { self.put(3u32)
+        self.put(v.to_bits()) }
+    pub fn yes(mut self, v: bool) { self.put(if v { 4u32 } else { 5u32 }) }
+    pub fn h(mut self, object: i32) { self.put(6u32)
+        self.int(object) }
+    pub fn text(mut self, s: str) { self.put(7u32)
+        self.letters(s) }
+    /// An object literal written as JSON. "@12" in it stands for object 12.
+    pub fn json(mut self, s: str) { self.put(8u32)
+        self.letters(s) }
+    /// Numbers written right here: `count` words follow, put in with `put`.
+    pub fn view(mut self, kind: i32, count: i32) { self.put(9u32)
+        self.int(kind)
+        self.int(count) }
+    /// `bytes` bytes of the larder from `from` on, seen as numbers of this kind.
+    pub fn larder(mut self, kind: i32, from: i32, bytes: i32) { self.put(10u32)
+        self.int(kind)
+        self.int(from)
+        self.int(bytes) }
+    pub fn name(mut self, name: i32) { self.put(11u32)
+        self.int(name) }
+    pub fn list(mut self, v: [i32]) { self.put(12u32)
+        self.int(v.len().to_i32())
+        for k in 0usize..v.len() { self.int(v[k]) } }
+    pub fn floats(mut self, v: [f32]) { self.view(V_F32, v.len().to_i32())
+        for k in 0usize..v.len() { self.put(v[k].to_bits()) } }
+    fn letters(mut self, s: str) {
+        let b = s.as_bytes()
+        self.int(b.len().to_i32())
+        let mut w = 0u32
+        for k in 0usize..b.len() { let part = (k & 3usize).to_u32() * 8u32
+            w = w | (b[k].to_u32() << part)
+            if (k & 3usize) == 3usize { self.put(w)
+                w = 0u32 } }
+        if (b.len() & 3usize) != 0usize { self.put(w) }
+    }
+    /// A text that lies in the larder, beginning at a whole word.
+    pub fn bytes_text(mut self, pack: [u32], from: i32, bytes: i32) { self.put(7u32)
+        self.int(bytes)
+        let first = (from >> 2u32).to_usize()
+        for k in 0usize..((bytes + 3) >> 2u32).to_usize() { self.put(pack[first + k]) } }
+    /// A letter and a number below 100: "t7".
+    pub fn numbered(mut self, letter: str, n: i32) { let c = letter.as_bytes()[0usize].to_u32()
+        self.put(7u32)
+        if n < 10 { self.int(2)
+            self.put(c | ((48 + n).to_u32() << 8u32)) } else { self.int(3)
+            self.put(c | ((48 + n / 10).to_u32() << 8u32) | ((48 + n % 10).to_u32() << 16u32)) } }
+}

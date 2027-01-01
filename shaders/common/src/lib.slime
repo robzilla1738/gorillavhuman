@@ -1,0 +1,29 @@
+//! What every shader shares: the frame, corners and bones, noise, the sun and its shadows, light on surfaces, the sky and the air.
+//! `Frame` is filled word by word in packages/view/src/frame.slime: keep both in step.
+//! Everything is in metres and linear light. WebGL clip space: depth runs from -w to w. Pictures of the screen have (0, 0) at the lower left.
+mod frame
+mod noise
+mod corner
+mod light
+mod sky
+mod ground
+pub use frame.*
+pub use noise.*
+pub use corner.*
+pub use light.*
+pub use sky.*
+pub use ground.*
+
+/// Never drawn. The compiler wants every function that takes a texture to be used by some shader; here they all are, so packages may use a few.
+/// The build leaves out entry points whose names begin with "keep".
+@gpu(fragment)
+fn keep_all(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: texture2d<f32>, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler,
+    @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>) -> @location(0) vec4 {
+    let p = vec3(v.uv, 1.0)
+    let j = vec4u(0u32, 1u32, 2u32, 3u32)
+    let w = vec4(0.25)
+    let s = stand(p, p, p, j, w, w, w, w, bones)
+    let h = stand_here(p, j, w, w, w, w, bones)
+    let l = lit(f, matter(p, p, 0.5), p, p, sunlit(f, p, p, 0.5, shade, tap) + sunlit_once(f, p, shade, tap), sky, soft)
+    vec4(s.at + h + l.direct + l.soft, haze_to(f, p))
+}

@@ -1,0 +1,60 @@
+# Who does what, and what they agree on
+
+**The game.** A silverback against a hundred people, in a clearing of a misty rainforest where an old zoo is being swallowed by the trees. Everything is written
+in Slime. It should look like a film: low warm sun through mist, wet leaves, real anatomy, real weight. And it should be wild fun: bodies fly, pile up, cling and get shaken off.
+Nobody bleeds; people get knocked out.
+
+**Space.** Metres, seconds, y up, +z north. A creature at rest faces +z; its left is +x. A yaw of 0 looks along +z and grows toward +x. Light is linear. The sun stands low in the south-east.
+
+## Parts
+
+| | |
+|---|---|
+| `tools/make` | the build: compiles what changed, relaxes shaders, bakes models, packs `dist/index.html` |
+| `web/page.html` | the one page; its small script only carries out the calls Slime writes down |
+| `packages/glass` | that line to the browser (`Link`), the graphics card (`Device`), the larder |
+| `packages/kit` | numbers, chance, turns |
+| `packages/bones` | both skeletons and what a pose is |
+| `packages/stage` | all there is to see and hear at a moment (`Stage`), the numbers everybody agrees on, the place (`scene.slime`) |
+| `packages/sculpt`, `ape`, `folk`, `land`, `forge` | models, made when the game is built |
+| `packages/move` | how bodies hold themselves |
+| `packages/sim` | the fight: physics, wits, blows, rules. Fills the `Stage` |
+| `packages/view` | the picture of a `Stage`; a file for each part |
+| `packages/hud` | words, bars and menus |
+| `packages/play` | the loop: input, camera, screens, sound messages |
+| `packages/speaker` | all sounds, as a program of its own in the audio thread |
+| `shaders/common` | frame block, corners, noise, light, sky, air, ground |
+| `shaders/solid` people and hard things, `fur` gorilla, `ground` `grass` `leaf` land, `sky`, `post`, `fx`, `hud` | |
+
+**The flow of a frame** (`packages/play/src/lib.slime`): wish → `fight` fills the stage → camera → `show` draws → `draw_hud` → `hear_stage`.
+The fight knows nothing of the picture, the picture nothing of the rules.
+
+## Corners and instances
+
+Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),
+`j` four bones u8, `w` their shares u8, `comb` snorm8×3 + sway. Instances are four vectors `a b c d`:
+
+- **With bones** (people, gorilla): `a.x` first line in the bone texture (gorilla 0, man k: 2 + 2k), `a.y` the man's number (-1 gorilla), `a.z` part (0 body, 1 head), `a.w` his seed 0..1;
+  `b`: pattern 0..1, grit (sweat), fear, health; `c`: shoes, extra colour, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float.
+- **Without bones**: `a.x = -1`, `b` place and size, `c` turn, `d` and `a.yzw` free.
+
+Slot of a colour in `mat.w` for cloth, denim, leather, rubber (`.sheer(k)`): 0 as painted, 0.4 top, 0.6 bottom, 0.8 shoes, 1.0 extra. Paint such parts near white so the colour can multiply.
+
+The bone texture holds three rows of a matrix for each bone, this frame in the creature's first line, the last frame in the next.
+
+## Passes
+
+`gather_*` of each part (fills streams, may draw into targets of its own) → four shadow maps in one sheet (near, middle, far, the gorilla's own) → main pass into light (`TEX_LIT`: rgb, share of
+light from all around in alpha), way (`TEX_WAY`: movement in uv, folded normal), depth → `post_light` → effects → `post_finish`. Numbers of pipes, textures, targets, streams and meshes: `packages/view/src/ids.slime`.
+Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)`. Things with holes `discard()`; grain that differs every frame is smoothed over time by the TAA.
+
+## Budgets (a middling laptop, 1080p, 60 frames)
+
+- Triangles on screen about 1.5 million, draws under 400. Gorilla 40 000 and its shells. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.
+- The step of the fight under 4 ms, all else on the processor under 3 ms. No memory is ever asked for while playing: fixed arrays only.
+- The page under 15 MB, ready in under five seconds.
+
+## Looking at it
+
+`tools/make` from the root: `slime build tools/make --offline --release --opt speed --out build && SLIME=... SLIME_GRANT_FS_ROOT=. ./build/make`. Logs are in `build/logs`.
+The words behind the address (`#on=-1&yaw=30&dist=4...`) are explained at the top of `packages/play/src/lib.slime`.

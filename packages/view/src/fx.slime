@@ -1,0 +1,15 @@
+//! Dust, clods, blades of grass, rings of pressed air: what the fight throws up.
+use kit.*
+use glass.*
+use stage.*
+use crate.ids.*
+use crate.frame.{Frame, Lights, knobs, in_sight}
+
+pub struct FxLook { begun: bool }
+pub fn open_fx(mut g: FxLook, mut l: Link, mut d: Device, pack: [u32]) {}
+/// Once a frame: hears what happened (`s.events`), moves everything on by `dt`, fills its streams.
+pub fn gather_fx(mut g: FxLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, dt: f32) { g.begun = true }
+/// Solid bits, in the main pass and in the shadow maps.
+pub fn draw_bits(g: FxLook, mut l: Link, mut d: Device, pass: i32) {}
+/// Soft things, drawn over the lit picture (TARGET_AIR) with P_OVER. TEX_DEPTH is on slot 10: what lies behind it must be left out by the shader.
+pub fn draw_fx(g: FxLook, mut l: Link, mut d: Device) {}

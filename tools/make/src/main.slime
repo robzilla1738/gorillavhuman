@@ -1,0 +1,103 @@
+//! Builds the game into one page, dist/index.html. From the root of the repository:
+//!   SLIME=path/to/slime $SLIME run tools/make --backend native --grant-fs .
+//! ONLY=word makes just the pieces whose names hold that word (play, speaker, shade_sky, model_body0, ...) and no page.
+//! It compiles every package and shader that changed, makes the models, puts all of it in one larder and writes the page.
+use std.compress.{gzip_compress}
+use kit.*
+mod files
+mod relax
+mod larder
+use files.*
+use larder.*
+
+/// Entry points of a shader package: the names are in its manifest, one record each.
+fn shaders(name: str, mut g: Goods) -> i32 uses { Fs, Console } {
+    let m = read_text("build/shade/{name}/{name}.manifest.json")
+    let parts = m.split("\"source_name\":\"")
+    let mut n = 0
+    let mut inside = false
+    for i in 0usize..parts.len() {
+        // the records before "glsl_es" are about other languages
+        if inside && !parts[i].starts_with("keep") { let head = match parts[i].split_once("\"") { Some(p) => p.0, None => "" }
+            let tail = match parts[i].split_once("\"file\":\"") { Some(p) => p.1, None => "" }
+            let file = match tail.split_once("\"") { Some(p) => p.0, None => "" }
+            let vertex = file.contains(".vert.")
+            let raw = read("build/shade/{name}/{file}")
+            let r = relax.relax(raw)
+            if r.strange.len() > 0usize { match String.from_utf8(r.strange) { Ok(s) => println("  {name}.{head} still does exact arithmetic: {s}"), Err(_) => {} } }
+            let text = if vertex { relax.seat(r.text) } else { r.text.clone() }
+            g.add(name_hash("{name}.{head}"), 1u32, text, r.taps, r.blocks, if vertex { 1u32 } else { 2u32 }, 0u32)
+            let _ = write("build/shade/{name}/{head}.quick.glsl", text)
+            n += 1 }
+        if parts[i].contains("\"glsl_es\"") { inside = true } }
+    if n == 0 { println("  shaders/{name} has no entry points?") }
+    n
+}
+/// How many bytes a struct takes in the web build.
+fn room(json: str) -> String uses { Fs } { let t = read_text(json)
+    match t.split_once("\"cpu_size_bytes\":") { Some(p) => match p.1.split_once(",") { Some(q) => String.from(q.0), None => String.from("0") }, None => String.from("0") } }
+fn part(mut page: Vec<u8>, id: str, b: [u8]) uses { Console } {
+    let z = gzip_compress(b)
+    push(mut page, "<script id=\"{id}\" type=\"text/plain\">")
+    base64(z, mut page)
+    push(mut page, "</script>\n")
+    println("  {id}: {b.len() / 1024usize} KB, {z.len() / 1024usize} KB packed")
+}
+fn push(mut out: Vec<u8>, s: str) { let b = s.as_bytes()
+    for i in 0usize..b.len() { out.push(b[i]) } }
+
+pub fn main() uses { Fs, Process, Console, Clock } {
+    let slime = match Process.env("SLIME") { Some(s) => String.from(s), None => String.from("slime") }
+    let only = match Process.env("ONLY") { Some(s) => String.from(s), None => String.new() }
+    for dir in ["build/stamps", "build/logs", "build/shade", "build/mesh", "build/wasm", "dist"] { let _ = Fs.mkdir_p(dir) }
+    let guard = "ulimit -v 6000000"
+    let mut jobs: Vec<Job> = Vec.new()
+    for name in ["play", "speaker"] { let dir = "packages/{name}"
+        jobs.push(Job { name: String.from(name), stamp: package(dir, 1u32), command: "{guard}; {slime} build {dir} --offline --lib --target web --release --opt speed --simd128 --host-allocator --out build/wasm" }) }
+    jobs.push(Job { name: String.from("room_game"), stamp: package("packages/play", 2u32), command: "{slime} inspect layout packages/play --type Game --target web --json > build/game.json" })
+    jobs.push(Job { name: String.from("room_link"), stamp: package("packages/play", 3u32), command: "{slime} inspect layout packages/play --type LinkRoom --target web --json > build/link.json" })
+    jobs.push(Job { name: String.from("room_voice"), stamp: package("packages/speaker", 4u32), command: "{slime} inspect layout packages/speaker --type Voice --target web --json > build/voice.json" })
+    let shades = names("shaders")
+    for i in 0usize..shades.len() { let n = shades[i].clone()
+        if n == "common" || n.contains(".") { continue }
+        jobs.push(Job { stamp: package("shaders/{n}", 5u32), command: "mkdir -p build/shade/{n} && {slime} build shaders/{n} --offline --lib --target web --release --emit-shaders --emit-glsl-es --out build/shade/{n}", name: "shade_{n}" }) }
+    // the models: a program of its own, then one run of it for each model
+    jobs.push(Job { name: String.from("forge"), stamp: package("packages/forge", 6u32), command: "{guard}; {slime} build packages/forge --offline --release --opt speed --out build && ./build/forge list > build/models.txt" })
+    let mut bad = run_all(jobs, 4usize, only)
+    let mut models: Vec<Job> = Vec.new()
+    if bad == 0 { let list = read_text("build/models.txt")
+        let lines = list.lines()
+        for i in 0usize..lines.len() { let w = lines[i].split(" ")
+            if w.len() < 3usize { continue }
+            models.push(Job { name: "model_{w[2]}", stamp: package("packages/{w[0]}", 7u32), command: "{guard}; rm -f build/mesh/{w[2]}.bin build/mesh/{w[2]}_*.bin; cd build && SLIME_GRANT_FS_ROOT=. ./forge {w[0]} {w[1]}" }) }
+        bad = run_all(models, 4usize, only) }
+    if bad > 0 { println("{bad} failed. The whole story is in build/logs.")
+        Process.exit(1)
+        return }
+    if only.len() > 0usize { return }
+
+    let mut g = goods()
+    let mut count = 0
+    for i in 0usize..shades.len() { if shades[i] != "common" && !shades[i].contains(".") { count += shaders(shades[i], mut g) } }
+    let mut meshes: Vec<String> = Vec.new()
+    for i in 0usize..models.len() { let name = models[i].name.replace("model_", "")
+        meshes.push(name.clone())
+        for k in 1..4 { if exists("build/mesh/{name}_{k}.bin") { meshes.push("{name}_{k}") } } }
+    for i in 0usize..meshes.len() { let b = read("build/mesh/{meshes[i]}.bin")
+        if b.len() < 16usize { continue }
+        // four words first: kind, a, b, c
+        g.add(name_hash(meshes[i]), word(b, 0usize), b[16usize..b.len()], word(b, 4usize), word(b, 8usize), word(b, 12usize), 0u32) }
+    println("{count} shaders and {meshes.len()} goods")
+    let pack = g.packed()
+
+    let template = read_text("web/page.html")
+    let mut page: Vec<u8> = Vec.new()
+    match template.split_once("<!--PARTS-->") { Some(p) => {
+            push(mut page, p.0)
+            part(mut page, "play", read("build/wasm/play.wasm"))
+            part(mut page, "speaker", read("build/wasm/speaker.wasm"))
+            part(mut page, "larder", pack)
+            let end = p.1.replace("ROOM_GAME", room("build/game.json")).replace("ROOM_LINK", room("build/link.json")).replace("ROOM_VOICE", room("build/voice.json"))
+            push(mut page, end) }, None => println("web/page.html has no place for the parts") }
+    if write("dist/index.html", page) { println("dist/index.html, {page.len() / 1024usize} KB") }
+}

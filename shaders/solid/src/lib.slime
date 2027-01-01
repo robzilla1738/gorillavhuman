@@ -1,0 +1,66 @@
+//! People, and hard things: rocks, wood, props. Also the shadow maps' shaders for everything made of corners.
+use common.*
+
+@copy
+pub struct Corner {
+    @location(0) pub p: vec3, @location(1) pub n: vec2, @location(2) pub ink: vec4, @location(3) pub mat: vec4,
+    @location(4) pub j: vec4u, @location(5) pub w: vec4, @location(6) pub comb: vec4,
+    @location(7) pub a: vec4, @location(8) pub b: vec4, @location(9) pub c: vec4, @location(10) pub d: vec4,
+}
+/// Colours of a man, unpacked: see `look_of_man` in packages/view/src/figures.slime.
+fn unpack(x: f32) -> vec3 { let r = floor(x / 65536.0)
+    let g = floor((x - r * 65536.0) / 256.0)
+    lin(vec3(r, g, x - r * 65536.0 - g * 256.0) * (1.0 / 255.0)) }
+
+@gpu(vertex)
+pub fn body(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: texture2d<f32>) -> Skin {
+    let rest = unfold(v.n)
+    let s = stand(v.p, rest, v.comb.xyz, v.j, v.w, v.a, v.b, v.c, bones)
+    let class = floor(v.mat.x * 255.0 + 0.5)
+    let slot = floor(v.mat.w * 5.0 + 0.5)
+    let mut ink = lin(v.ink.xyz)
+    if v.a.x >= 0.0 {
+        if class == 1.0 || class == 10.0 { ink = ink * unpack(v.d.x) }
+        else if class == 2.0 { ink = ink * unpack(v.d.y) }
+        else if class >= 3.0 && class <= 6.0 {
+            if slot == 2.0 { ink = ink * unpack(v.d.z) } else if slot == 3.0 { ink = ink * unpack(v.d.w) } else if slot == 4.0 { ink = ink * unpack(v.c.x) } else if slot == 5.0 { ink = ink * unpack(v.c.y) } } }
+    Skin { clip: f.view * vec4(s.at, 1.0), at: s.at, n: s.n, ink: vec4(ink, v.ink.w), mat: vec4(class, v.mat.y, v.mat.z, v.mat.w), rest: v.p, side: rest, comb: s.comb,
+        now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: v.a, look: v.b }
+}
+@gpu(fragment)
+pub fn flesh(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler,
+    @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>) -> Paint {
+    let n = unit(v.n)
+    let eye = unit(f.eye.xyz - v.at)
+    let mut m = matter(v.ink.xyz, n, 0.75)
+    m.open = v.ink.w
+    if v.mat.x < 1.5 { m.rough = 0.48
+        m.shine = 0.028
+        m.wrap = vec3(0.34, 0.12, 0.06)
+        m.thin = v.mat.w * 0.5 }
+    let sun = sunlit(f, v.at, n, grain(v.clip.xy, f.jitter.z), shade, tap)
+    let l = lit(f, m, v.at, eye, sun, sky, soft)
+    paint(l.direct, l.soft, n, v.now, v.was)
+}
+
+// ---------------------------------------------------------------- shadow maps
+/// Where a point lies on tile `k` of the sheet of shadow maps, as clip space of that tile.
+fn on_tile(f: Frame, k: i32, p: vec3) -> vec4 { let c = f.shade[k] * vec4(p, 1.0)
+    let x = if k == 0 || k == 2 { 0.0 } else { 0.5 }
+    let y = if k < 2 { 0.0 } else { 0.5 }
+    vec4((c.x - x) * 4.0 - 1.0, (c.y - y) * 4.0 - 1.0, c.z * 2.0 - 1.0, 1.0) }
+@gpu(vertex)
+pub fn shadow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 2) bones: texture2d<f32>) -> @builtin(position) vec4 {
+    on_tile(f, (k.a.x + 0.5).trunc_i32(), stand_here(v.p, v.j, v.w, v.a, v.b, v.c, bones)) }
+@gpu(fragment)
+pub fn dark() -> @location(0) vec4 { vec4(0.0) }
+
+// ---------------------------------------------------------------- a floor to stand on until there is a meadow
+@gpu(vertex)
+pub fn floor_corner(@builtin(vertex_index) i: u32, @binding(0, 0) @uniform f: Frame) -> Skin {
+    let q = vec2(if i == 1u32 || i == 2u32 || i == 4u32 { 1.0 } else { -1.0 }, if i == 2u32 || i == 4u32 || i == 5u32 { 1.0 } else { -1.0 }) * 300.0
+    let p = vec3(q.x, 0.0, q.y)
+    let up = vec3(0.0, 1.0, 0.0)
+    Skin { clip: f.view * vec4(p, 1.0), at: p, n: up, ink: vec4(0.10, 0.12, 0.045, 1.0), mat: vec4(34.0, 0.0, 0.2, 0.0), rest: p, side: up, comb: up,
+        now: screen_of(f.still, p), was: screen_of(f.before, p), own: vec4(-1.0), look: vec4(0.0) }
+}

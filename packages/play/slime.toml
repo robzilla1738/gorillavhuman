@@ -1,0 +1,17 @@
+[package]
+name = "play"
+version = "0.1.0"
+edition = "0.5"
+
+[lib]
+path = "src/lib.slime"
+
+[dependencies]
+kit = { path = "../kit" }
+glass = { path = "../glass" }
+bones = { path = "../bones" }
+stage = { path = "../stage" }
+sim = { path = "../sim" }
+view = { path = "../view" }
+move = { path = "../move" }
+hud = { path = "../hud" }

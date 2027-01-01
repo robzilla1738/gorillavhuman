@@ -1,0 +1,43 @@
+//! Puts shaders, meshes and other goods together in one piece for the game. Read by packages/glass/src/larder.slime.
+use kit.*
+use crate.files.*
+
+pub struct Goods { pub head: Vec<u32>, pub body: Vec<u8> }
+pub fn goods() -> Goods { Goods { head: Vec.new(), body: Vec.new() } }
+impl Goods {
+    pub fn add(mut self, name: u32, kind: u32, data: [u8], a: u32, b: u32, c: u32, d: u32) {
+        while (self.body.len() & 3usize) != 0usize { self.body.push(0u8) }
+        for w in [name, kind, self.body.len().to_u32(), data.len().to_u32(), a, b, c, d] { self.head.push(w) }
+        for i in 0usize..data.len() { self.body.push(data[i]) }
+    }
+    pub fn packed(self) -> Vec<u8> {
+        let mut out: Vec<u8> = Vec.with_capacity(self.head.len() * 4usize + self.body.len() + 8usize)
+        let count = self.head.len() / 8usize
+        let start = (8usize + self.head.len() * 4usize).to_u32()
+        push_word(mut out, 1146245452u32)   // "LARD"
+        push_word(mut out, count.to_u32())
+        for i in 0usize..self.head.len() { push_word(mut out, if i % 8usize == 2usize { self.head[i] + start } else { self.head[i] }) }
+        for i in 0usize..self.body.len() { out.push(self.body[i]) }
+        out
+    }
+}
+pub fn push_word(mut out: Vec<u8>, w: u32) { for k in 0u32..4u32 { out.push(((w >> (k * 8u32)) & 255u32).to_u8()) } }
+pub fn word(b: [u8], at: usize) -> u32 { b[at].to_u32() | (b[at + 1usize].to_u32() << 8u32) | (b[at + 2usize].to_u32() << 16u32) | (b[at + 3usize].to_u32() << 24u32) }
+
+/// The bytes as letters a page can hold.
+pub fn base64(b: [u8], mut out: Vec<u8>) {
+    let abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".as_bytes()
+    let mut i = 0usize
+    while i < b.len() {
+        let x = b[i].to_u32() << 16u32 | (if i + 1usize < b.len() { b[i + 1usize].to_u32() << 8u32 } else { 0u32 }) | (if i + 2usize < b.len() { b[i + 2usize].to_u32() } else { 0u32 })
+        out.push(abc[(x >> 18u32).to_usize()])
+        out.push(abc[((x >> 12u32) & 63u32).to_usize()])
+        out.push(if i + 1usize < b.len() { abc[((x >> 6u32) & 63u32).to_usize()] } else { 61u8 })
+        out.push(if i + 2usize < b.len() { abc[(x & 63u32).to_usize()] } else { 61u8 })
+        i += 3usize }
+}
+test "letters" {
+    let mut v: Vec<u8> = Vec.new()
+    base64("Many hands".as_bytes(), mut v)
+    match String.from_utf8(v) { Ok(s) => { assert s == "TWFueSBoYW5kcw==" }, Err(_) => { assert false } }
+}

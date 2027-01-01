@@ -38,8 +38,8 @@ pub fn first_tuning() -> Tuning { Tuning { look: 5, invert: false, shake: 2, lou
 
 /// 0 D, 1 C, 2 B, 3 A, 4 S
 pub fn grade(t: Tally) -> i32 { if !t.won { return if t.out >= 80 { 1 } else { 0 } }
-    let quick = ramp(330.0, 150.0, t.time)
-    let p = quick * 0.45 + sat(t.health) * 0.25 + sat(t.combo.to_f32() / 250.0) * 0.20 + sat(t.hit.to_f32() / 40.0) * 0.10
+    let quick = ramp(300.0, 140.0, t.time)
+    let p = quick * 0.45 + sat(t.health) * 0.25 + sat(t.combo.to_f32() / 90.0) * 0.20 + sat(t.hit.to_f32() / 22.0) * 0.10
     if p > 0.72 { 4 } else if p > 0.48 { 3 } else { 2 } }
 
 /// A place that can be pressed.

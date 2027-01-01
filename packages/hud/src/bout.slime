@@ -17,6 +17,7 @@ pub struct Bout {
     near: [f32; 12],                                          // how close somebody rushes up in each twelfth of the round
     learnt: i32, hinted: i32, hint: i32, hint_since: f32, age: f32,      // what he has done and been told of, a bit each; the hint that is up
     ask: i32, ask_since: f32, told: i32, told_since: f32, combo: i32, combo_since: f32,
+    deed: i32, deed_since: f32, toward: [f32; 2],            // what they have just begun together; how clear the sign at the rim is
 }
 pub fn new_bout(mut o: Bout) { o.shown = FOLK
     o.jump = 0.0
@@ -34,7 +35,10 @@ pub fn new_bout(mut o: Bout) { o.shown = FOLK
     o.age = 0.0
     o.told = 0
     o.told_since = 99.0
-    o.combo = 0 }
+    o.combo = 0
+    o.deed = W_NONE
+    o.deed_since = 99.0
+    for i in 0usize..2usize { o.toward[i] = 0.0 } }
 
 /// As if all that the stage shows had happened long ago.
 pub fn settle_bout(mut o: Bout, s: Stage) { o.shown = s.standing
@@ -53,6 +57,7 @@ pub fn draw_bout(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan, fade: f32
     strength(mut o, mut k, s, b, p)
     combo(mut o, mut k, s, b, p)
     if b.tuning.words { captions(mut o, mut k, s, b, p) }
+    deeds(mut o, mut k, s, b, p)
     feat_word(mut k, b, p)
     asks(mut o, mut k, s, b, p)
     hints(mut o, mut k, s, b, p)
@@ -230,10 +235,44 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     k.begin()
     if b.count.feat == F_MAIL { k.add_tenths(b.count.far)
         k.add(" METRES") } else if b.count.feat == F_ROW { k.add_number(b.count.many)
-        k.add(" HITS") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add("FINISH IT") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else { k.add_number(b.count.many)
+        k.add(" HITS") } else if b.count.feat == F_SENDER { k.add("RIGHT BACK AT THEM") } else if b.count.feat == F_SILENCED { k.add("NOBODY CALLS NOW") } else if b.count.feat == F_RAM { k.add("SPLINTERS") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add("FINISH IT") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else { k.add_number(b.count.many)
         k.add(" AT ONCE") }
     if b.count.feat != F_RAGE { let _ = k.say(x + 8.0 * u, y + base * 0.5 + 20.0 * u, n) }
 }
+
+/// What they begin together: what it is, the first time also what to do about it, and a sign at the rim as long as it is out of sight.
+fn deeds(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
+    let u = p.u
+    o.deed_since += b.dt
+    for i in 0..s.event_count { let e = s.events[i.to_usize()]
+        if e.kind == E_DEED { o.deed = e.who
+            o.deed_since = 0.0 } else if e.kind == E_FOILED || e.kind == E_MADE { o.deed_since = max(o.deed_since, 3.4) } }
+    for i in 0usize..2usize { let w = s.deed[i]
+        let d = w.at - b.at
+        let off = abs(wrap_angle(atan2(d.x, d.z) - b.yaw)) > b.side * 0.92
+        o.toward[i] += ((if w.kind != W_NONE && w.step >= 2 && off { 1.0 } else { 0.0 }) - o.toward[i]) * chase(7.0, b.dt)
+        let v = o.toward[i]
+        if v < 0.05 { continue }
+        let e = w.at - s.ape.at
+        let a = b.yaw - atan2(e.x, e.z)
+        let rx = min(p.w * 0.5 - p.edge - 26.0 * u, p.h * 0.86)
+        let ry = p.h * 0.5 - 104.0 * u
+        let beat = 0.5 + 0.5 * sine(b.time * 9.0)
+        k.sign(SG_MARK, p.w * 0.5 + sine(a) * rx, p.h * 0.5 - cosine(a) * ry, (40.0 + 7.0 * beat) * u, a, amber(), v, 8.0 * u) }
+    let t = o.deed_since
+    if o.deed == W_NONE || t > 3.6 || b.count.feat != F_NONE && b.count.since < 1.3 && t > 0.3 { return }
+    let a = ramp(0.0, 0.14, t) * ramp(3.6, 3.2, t)
+    let y = p.h * (if p.low { 0.36 } else if p.narrow { 0.29 } else { 0.245 })
+    let mut w = loud(29.0 * u * (1.0 + 0.35 * ramp(0.14, 0.0, t)), bone(), 0.5)
+    w.slant = 0.14
+    w.alpha = a
+    w.air = 3.0
+    let name = match o.deed { W_RAM => "BATTERING RAM", W_TOWER => "HUMAN PYRAMID", W_THROW => "THEY THROW THINGS", W_CALLER => "HE CALLS THEM ON", _ => "ALL IN ONE LINE" }
+    let _ = k.text(name, p.w * 0.5, y, w)
+    let mut c = calm(13.0 * u, ash(), 0.5)
+    c.air = 12.0
+    c.alpha = a
+    let _ = k.text(match o.deed { W_RAM => "CHARGE AT IT, OR GET OUT OF ITS WAY", W_TOWER => "KNOCK THEIR FEET AWAY", W_THROW => "SWIPE IT BACK", W_CALLER => "GET HIM OFF THAT ROCK", _ => "LEAP INTO THEM" }, p.w * 0.5, y + 26.0 * u, c) }
 
 fn wanted(s: Stage) -> i32 { if s.over != 0 { 0 } else if s.ape.clinging >= 3 { B_SHAKE } else if s.ape.rage >= 0.995 && s.ape.doing != G_ROAR { B_ROAR } else if s.ape.doing == G_HOLD { B_GRAB } else { 0 } }
 /// What to press right now, and only then.
@@ -269,13 +308,13 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
 fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     o.age += b.dt
     o.hint_since += b.dt
-    let done = match s.ape.doing { G_SWIPE => 0, G_SLAM => 1, G_LEAP => 2, G_GRAB => 3, G_CHARGE => 4, _ => -1 }
+    let done = match s.ape.doing { G_SWIPE => 0, G_SLAM => 1, G_LEAP => 3, G_GRAB => 2, G_CHARGE => 4, _ => -1 }
     if done >= 0 { o.learnt = o.learnt | (1 << done.to_u32())
         if done == o.hint && o.hint_since < 4.5 { o.hint_since = 4.5 } }
     let t = o.hint_since
     if (o.hint < 0 || t > 7.0) && o.ask == 0 && s.over == 0 { o.hint = -1
         for i in 0..5 { let bit = 1 << i.to_u32()
-            if o.hint >= 0 || (o.learnt | o.hinted) & bit != 0 || o.age < 2.5 + i.to_f32() * 5.0 { continue }
+            if o.hint >= 0 || (o.learnt | o.hinted) & bit != 0 || o.age < 0.9 + i.to_f32() * 4.7 { continue }
             o.hint = i
             o.hinted = o.hinted | bit
             o.hint_since = 0.0 }
@@ -289,10 +328,10 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     c.alpha = a
     c.air = 14.0
     k.begin()
-    k.add(match o.hint { 0 => "SWIPE", 1 => "SLAM THE GROUND", 2 => "LEAP AT THEM", 3 => "GRAB ONE, THEN THROW", _ => "CHARGE THROUGH" })
+    k.add(match o.hint { 0 => "SWIPE", 1 => "SLAM THE GROUND", 3 => "LEAP AT THEM", 2 => "GRAB ONE, THEN THROW", _ => "CHARGE THROUGH" })
     let wide = k.width(c)
-    let button = match o.hint { 0 => B_SWIPE, 1 => B_SLAM, 2 => B_LEAP, 3 => B_GRAB, _ => 7 }
-    let lead = if b.hand == HAND_TOUCH { 0.0 } else if b.hand == HAND_KEYS && o.hint >= 2 && o.hint != 3 { high * 2.1 } else { high + 9.0 * u }
+    let button = match o.hint { 0 => B_SWIPE, 1 => B_SLAM, 3 => B_LEAP, 2 => B_GRAB, _ => 7 }
+    let lead = if b.hand == HAND_TOUCH { 0.0 } else if b.hand == HAND_KEYS && o.hint >= 3 { high * 2.1 } else { high + 9.0 * u }
     let x = p.w * 0.5 - (wide + lead) * 0.5
     let _ = k.say(x + lead, y, c)
     if lead > 0.0 { let _ = press_sign(mut k, b.hand, button, x, y, high, a) }

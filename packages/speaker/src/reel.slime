@@ -56,11 +56,13 @@ impl Guard {
         while from < 128usize { let mut top = 0.0
             for i in from..from + LOOK {
                 // nothing a speaker cannot move
-                let a = l[i] - self.dc[0] + 0.9975 * self.dc[1]
-                self.dc[0] = l[i]
+                let x = tidy(l[i])
+                let y = tidy(r[i])
+                let a = x - self.dc[0] + 0.9975 * self.dc[1]
+                self.dc[0] = x
                 self.dc[1] = a + 0.0000000000000001
-                let b = r[i] - self.dc[2] + 0.9975 * self.dc[3]
-                self.dc[2] = r[i]
+                let b = y - self.dc[2] + 0.9975 * self.dc[3]
+                self.dc[2] = y
                 self.dc[3] = b + 0.0000000000000001
                 let p = a * a + b * b
                 self.heat += (p - self.heat) * (if p > self.heat { quick } else { calm })
@@ -84,4 +86,16 @@ impl Guard {
             self.push = to
             self.need = need
             from += LOOK } }
+}
+
+test "whatever comes, no speaker is torn" {
+    let mut g = Guard { late_l: [0.0; 64], late_r: [0.0; 64], push: 0.0, need: 0.0, heat: 0.0, dc: [0.0; 4], glue: 0.0 }
+    stand_guard(mut g)
+    let mut n = 5u32
+    for k in 0..200 { let mut l = [0.0f32; 128]
+        let mut r = [0.0f32; 128]
+        for i in 0usize..128usize { l[i] = white(mut n) * 9.0
+            r[i] = if k == 7 && i == 3usize { 0.0 / (n.to_f32() * 0.0) } else { white(mut n) * 0.1 } }
+        g.pass(mut l, mut r, RATE)
+        for i in 0usize..128usize { assert abs(l[i]) < 0.99 && abs(r[i]) < 0.99 } }
 }

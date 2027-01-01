@@ -183,7 +183,7 @@ fn hiss(mut v: Layer, mut x: [f32; 64], mut z: u32) { let from = lead_in(v, mut 
     let g = v.gain * evened(v.f, v.q, v.how)
     let mut s = v.s
     for i in from..TICK { let w = white(mut z)
-        let y = if v.how == LOW { low(mut s, w, set) } else if v.how == MID { mid(mut s, w, set) } else { high(mut s, w, set) }
+        let y = if v.how == LOW { low(mut s, w, set) } else { mid(mut s, w, set) }
         x[i] = y * g * next_loud(mut v) }
     v.s = s }
 @no_alloc

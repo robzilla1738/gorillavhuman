@@ -573,8 +573,9 @@ pub fn make_body(k: i32, mut s: Shape) {
             trunk(mut c, b, under, 0.007)
             skirt(mut c, b, under, 0.900, 0.004)
             hem(mut c, 0.900, 0.03)
-            neck_hole(mut c, r, 0.020)
-            sewn.push(Trim { kind: T_RIM, g: under.glossy(SEWN_KNIT), r: r, deep: 0.020, open: 0.0 })
+            // its rim lies inside the collar of the jacket
+            neck_hole(mut c, r - 0.009, 0.014)
+            sewn.push(Trim { kind: T_RIM, g: under.glossy(SEWN_KNIT), r: r - 0.009, deep: 0.014, open: 0.0 })
             c.close(0.0)
             c.open()
             let coat = top.glossy(SEWN_WARM)
@@ -584,8 +585,8 @@ pub fn make_body(k: i32, mut s: Shape) {
             c.add(tube([vec4(0.0, 0.966, -0.003, 0.1180 * b.hip), vec4(0.0, 0.915, -0.003, 0.1150 * b.hip)]).oval(1.43, 1.0, vec3(0.0, 0.0, 1.0)).melt(0.006), knit)
             hem(mut c, 0.915, 0.0)
             front_open(mut c, 0.915, 0.034)
-            neck_hole(mut c, r + 0.008, 0.030)
-            sewn.push(Trim { kind: T_STAND, g: knit, r: r + 0.008, deep: 0.030, open: 0.115 })
+            neck_hole(mut c, r + 0.013, 0.030)
+            sewn.push(Trim { kind: T_STAND, g: knit, r: r + 0.013, deep: 0.030, open: 0.115 })
             c.close(0.0)
             cuff(mut c, b, knit, 0.488, 0.548, 0.010) },
         _ => { // a jumper and tight sports trousers

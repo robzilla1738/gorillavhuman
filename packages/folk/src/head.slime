@@ -23,7 +23,7 @@ const LINE: f32 = -73.5       // where the lips meet
 
 /// Height of the line between the closed lips at `x` millimetres from the middle: a soft bow with its corners a little up.
 fn seam(x: f32) -> f32 { let t = abs(x) / 25.0
-    LINE + 1.5 * t * t - 0.9 * sq(sat(1.0 - abs(x) / 7.0)) }
+    LINE + 2.9 * t * t - 0.9 * sq(sat(1.0 - abs(x) / 7.0)) }
 /// How much of GAP is open there.
 fn lens(x: f32, f: Face) -> f32 { sqrt(sat(1.0 - sq(x / (24.5 * f.mouth)))) }
 
@@ -72,8 +72,8 @@ fn face_clay(mut c: Clay, f: Face, skin: Glaze) {
     let u = f.lip
     let w = f.mouth
     let low = LINE - GAP * 1000.0
-    c.add(tube([nd(0.0 - 25.5 * w, LINE + 1.8, 91.5, 2.0), nd(-17.0 * w, LINE + 3.2, 100.6, 3.0 * u), nd(-7.0 * w, LINE + 4.0, 106.4, 4.0 * u), nd(0.0, LINE + 3.1, 107.6, 4.0 * u), nd(7.0 * w, LINE + 4.0, 106.4, 4.0 * u), nd(17.0 * w, LINE + 3.2, 100.6, 3.0 * u), nd(25.5 * w, LINE + 1.8, 91.5, 2.0)]).oval(1.0, 0.92, front).melt(0.0045).bleed(0.5).fine(2.0), red)
-    c.add(tube([nd(0.0 - 25.5 * w, LINE - 0.6, 91.0, 2.0), nd(-17.0 * w, low - 1.6, 98.4, 3.7 * u), nd(-7.5 * w, low - 4.0, 102.6, 5.1 * u), nd(0.0, low - 4.4, 103.4, 5.2 * u), nd(7.5 * w, low - 4.0, 102.6, 5.1 * u), nd(17.0 * w, low - 1.6, 98.4, 3.7 * u), nd(25.5 * w, LINE - 0.6, 91.0, 2.0)]).oval(1.0, 0.95, front).melt(0.0045).bleed(0.5).fine(2.0), red)
+    c.add(tube([nd(0.0 - 25.5 * w, LINE + 3.3, 91.5, 1.8), nd(-17.0 * w, LINE + 3.2, 100.6, 3.0 * u), nd(-7.0 * w, LINE + 4.0, 106.4, 4.0 * u), nd(0.0, LINE + 3.1, 107.6, 4.0 * u), nd(7.0 * w, LINE + 4.0, 106.4, 4.0 * u), nd(17.0 * w, LINE + 3.2, 100.6, 3.0 * u), nd(25.5 * w, LINE + 3.3, 91.5, 1.8)]).oval(1.0, 0.92, front).melt(0.0045).bleed(0.5).fine(2.0), red)
+    c.add(tube([nd(0.0 - 25.5 * w, LINE + 1.0, 91.0, 1.8), nd(-17.0 * w, low - 1.6, 98.4, 3.7 * u), nd(-7.5 * w, low - 4.0, 102.6, 5.1 * u), nd(0.0, low - 4.4, 103.4, 5.2 * u), nd(7.5 * w, low - 4.0, 102.6, 5.1 * u), nd(17.0 * w, low - 1.6, 98.4, 3.7 * u), nd(25.5 * w, LINE + 1.0, 91.0, 1.8)]).oval(1.0, 0.95, front).melt(0.0045).bleed(0.5).fine(2.0), red)
     // the dent over the lip and the one under it
     c.cut(limb(mm(0.0, -13.0 - long, 110.0), mm(0.0, LINE + 9.5, 113.0), 0.0030, 0.0036).melt(0.0035))
     c.cut(tube([nd(-11.0, low - 15.5, 110.0, 2.6), nd(0.0, low - 15.0, 112.0, 3.4), nd(11.0, low - 15.5, 110.0, 2.6)]).melt(0.009))
@@ -92,7 +92,6 @@ fn face_clay(mut c: Clay, f: Face, skin: Glaze) {
     c.twin = true
     let k = 0.35 + 1.3 * f.age
     c.cut(tube([nd(19.5 * f.wing, -43.0, 103.5, 0.8 + 0.8 * k), nd(27.0, -56.0, 100.5, 0.9 + 1.1 * k), nd(32.0, -69.0, 95.5, 0.6 + 0.7 * k)]).melt(0.009))
-    if f.age > 0.4 { c.cut(tube([nd(28.0, LINE - 6.0, 97.0, 0.7), nd(27.5, LINE - 15.0, 97.0, 0.9), nd(23.0, LINE - 24.0, 96.5, 0.6)]).melt(0.012)) }
     // ---- lids: a ball of skin over the eye with a slit in it
     eye_clay(mut c, f, skin)
     c.twin = false

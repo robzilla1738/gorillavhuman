@@ -72,7 +72,9 @@ For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for clo
 light from all around in alpha), way (`TEX_WAY`: movement in uv, folded normal), depth → `post_light` → effects → `post_finish`. Numbers of pipes, textures, targets, streams and meshes: `packages/view/src/ids.slime`.
 Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)`. Things with holes `discard()`; grain that differs every frame is smoothed over time by the TAA.
 Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. The far shadow map stands still over the clearing and is drawn every
-frame only at quality 3. Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
+fourth frame, or every sixth on weaker cards, which draw the middle one in every other frame: `Frame.due` says whose turn it is, and nothing is gathered for a map that rests. What casts a shadow asks
+`in_shade_once`: it is left out of a wide map if a finer one shows all of its shadow; shadows take the plainest model. What smears in the last pass is movement without the camera's own (`TEX_PAST`, z and w).
+Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
 
 The meadow is one thing in three layers, which all go by `worn_down` and `grows_to` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
@@ -88,9 +90,15 @@ as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096
 - **Specks** are never sent one by one: an instance is a burst of 96, and the card works out where each is from the time that has gone by. Pollen needs no stream at all.
 - Together clouds cover the picture at most 1.5, 2.5, 4 or 6 times over, by quality; the farthest are left out first.
 
+## How loud things are to each other
+
+The crowd, the wood and the music are the bed, and the bed makes way: `world_tick` and `tune` in `packages/speaker/src/lib.slime` turn it down while he roars, for an instant at each heavy blow, and the more the
+hotter the fight is. Measured over a minute of a real fight: a strong hit stands 9 dB out of the quarter second before it, with its weight below 120 Hz and a click above 2 kHz; a full roar 8 to 10 dB out of
+the second and a half before it, and 12 to 19 dB over the bed. The middle of a fight lies near -17 LUFS, its quiet tenth near -23. Whoever adds a sound should keep those distances, rather than turn things up.
+
 ## Budgets (a middling laptop, 1080p, 60 frames)
 
-- Triangles on screen about 1.5 million, draws under 400. Gorilla 40 000 and its shells. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.
+- Triangles in a frame, shadow maps and all: under 2.2 million at quality 3, 1.3 million at quality 2; draws under 300. No shader over 25 KB. Gorilla 40 000 and his hair: at most 44 shells, 360 000 near at quality 3, 75 000 from 4.5 m on at quality 1 and 2, 12 000 from far away. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.
 - The step of the fight under 4 ms, all else on the processor under 3 ms. No memory is ever asked for while playing: fixed arrays only.
 - The page under 12 MB, ready in under five seconds. Shaders that no package asks for stay out of it.
 

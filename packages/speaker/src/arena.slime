@@ -191,7 +191,9 @@ impl Arena {
             if was >= 25.5 && n.standing < 25.5 { self.cue_in(0.5, U_PITY, 1.0) }
             if was >= 10.5 && n.standing < 10.5 { self.cue_in(0.6, HOLD, 3.0)
                 self.cue_in(1.8, ALONE, 1.0) }
-            if was >= 1.5 && n.standing < 1.5 { self.cue_in(1.0, ALONE, 1.0) } }
+            // the last one looks about him, and nothing at all is to be heard but what he has to say to that
+            if was >= 1.5 && n.standing < 1.5 { self.cue_in(0.30, HOLD, 4.5)
+                self.cue_in(1.9, ALONE, 1.0) } }
         // in peace somebody has to cough
         self.peace = if heat < 0.16 && n.standing > 4.5 && n.screen != 2 { self.peace + TICK_T } else { 0.0 }
         if self.peace > 2.5 { self.cough -= TICK_T

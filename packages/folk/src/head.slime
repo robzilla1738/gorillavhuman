@@ -6,22 +6,26 @@ use sculpt.*
 use bones.*
 use stage.*
 use crate.mend.*
+use crate.hair.*
 
-pub const EYES: f32 = 1.683
 pub const EYE: vec3 = vec3(0.0315, 1.683, 0.0765)
 /// How far `comb` of a skin corner moves it at most, metres.
 pub const OPEN: f32 = 0.04
 /// A face: shares of an even one, 1 each, and a few things from 0.
 @copy pub struct Face { pub jaw: f32, pub chin: f32, pub bone: f32, pub cheek: f32, pub ridge: f32, pub nose: f32, pub wing: f32, pub tip: f32, pub bridge: f32, pub lip: f32, pub mouth: f32,
-    pub lid: f32, pub tilt: f32, pub brow: f32, pub neck: f32, pub age: f32, pub apple: f32, pub stubble: f32, pub ear: f32, pub scalp: f32 }
-pub fn his() -> Face { Face { jaw: 1.0, chin: 1.0, bone: 1.0, cheek: 1.0, ridge: 1.0, nose: 1.0, wing: 1.0, tip: 1.0, bridge: 1.0, lip: 1.0, mouth: 1.0, lid: 1.0, tilt: 0.0, brow: 1.0, neck: 1.0, age: 0.2, apple: 1.0, stubble: 0.3, ear: 1.0, scalp: 0.5 } }
-pub fn hers() -> Face { Face { jaw: 0.90, chin: 0.86, bone: 1.06, cheek: 1.06, ridge: 0.35, nose: 0.92, wing: 0.90, tip: 0.90, bridge: 0.86, lip: 1.28, mouth: 0.96, lid: 1.12, tilt: 0.8, brow: 0.62, neck: 0.84, age: 0.1, apple: 0.0, stubble: 0.0, ear: 0.90, scalp: 0.5 } }
-/// Millimetres of the face to metres of the model.
-pub fn mm(x: f32, y: f32, z: f32) -> vec3 { vec3(x * 0.001, EYES + y * 0.001, z * 0.001) }
+    pub lid: f32, pub tilt: f32, pub brow: f32, pub neck: f32, pub age: f32, pub apple: f32, pub stubble: f32, pub ear: f32 }
+pub fn his() -> Face { Face { jaw: 1.0, chin: 1.0, bone: 1.0, cheek: 1.0, ridge: 1.0, nose: 1.0, wing: 1.0, tip: 1.0, bridge: 1.0, lip: 1.0, mouth: 1.0, lid: 1.0, tilt: 0.0, brow: 1.0, neck: 1.0, age: 0.2, apple: 1.0, stubble: 0.3, ear: 1.0 } }
+pub fn hers() -> Face { Face { jaw: 0.90, chin: 0.86, bone: 1.06, cheek: 1.06, ridge: 0.35, nose: 0.92, wing: 0.90, tip: 0.90, bridge: 0.86, lip: 1.28, mouth: 0.96, lid: 1.12, tilt: 0.8, brow: 0.62, neck: 0.84, age: 0.1, apple: 0.0, stubble: 0.0, ear: 0.90 } }
 fn nd(x: f32, y: f32, z: f32, r: f32) -> vec4 { vec4(x * 0.001, EYES + y * 0.001, z * 0.001, r * 0.001) }
 fn r3(x: f32, y: f32, z: f32) -> vec3 { vec3(x * 0.001, y * 0.001, z * 0.001) }
 const GAP: f32 = 0.0052       // how far the mouth is open in the clay
 const LINE: f32 = -73.5       // where the lips meet
+
+/// Height of the line between the closed lips at `x` millimetres from the middle: a soft bow with its corners a little up.
+fn seam(x: f32) -> f32 { let t = abs(x) / 25.0
+    LINE + 1.5 * t * t - 0.9 * sq(sat(1.0 - abs(x) / 7.0)) }
+/// How much of GAP is open there.
+fn lens(x: f32, f: Face) -> f32 { sqrt(sat(1.0 - sq(x / (24.5 * f.mouth)))) }
 
 fn face_clay(mut c: Clay, f: Face, skin: Glaze) {
     let front = vec3(0.0, 0.0, 1.0)
@@ -67,8 +71,8 @@ fn face_clay(mut c: Clay, f: Face, skin: Glaze) {
     let u = f.lip
     let w = f.mouth
     let low = LINE - GAP * 1000.0
-    c.add(tube([nd(0.0 - 25.0 * w, LINE + 0.6, 92.5, 2.2), nd(-16.0 * w, LINE + 2.4, 100.0, 2.9 * u), nd(-7.0 * w, LINE + 4.2, 104.4, 4.1 * u), nd(0.0, LINE + 3.5, 105.4, 3.9 * u), nd(7.0 * w, LINE + 4.2, 104.4, 4.1 * u), nd(16.0 * w, LINE + 2.4, 100.0, 2.9 * u), nd(25.0 * w, LINE + 0.6, 92.5, 2.2)]).oval(1.0, 0.92, front).melt(0.0045).bleed(0.35).fine(2.0), red)
-    c.add(tube([nd(0.0 - 25.0 * w, LINE - 2.0, 92.0, 2.2), nd(-17.0 * w, low - 2.2, 98.4, 3.5 * u), nd(-7.5 * w, low - 4.3, 102.4, 4.7 * u), nd(0.0, low - 4.5, 103.2, 4.7 * u), nd(7.5 * w, low - 4.3, 102.4, 4.7 * u), nd(17.0 * w, low - 2.2, 98.4, 3.5 * u), nd(25.0 * w, LINE - 2.0, 92.0, 2.2)]).oval(1.0, 0.95, front).melt(0.0045).bleed(0.35).fine(2.0), red)
+    c.add(tube([nd(0.0 - 25.5 * w, LINE + 1.8, 91.5, 2.0), nd(-17.0 * w, LINE + 3.2, 98.8, 2.9 * u), nd(-7.0 * w, LINE + 4.0, 104.0, 3.9 * u), nd(0.0, LINE + 3.1, 105.2, 3.9 * u), nd(7.0 * w, LINE + 4.0, 104.0, 3.9 * u), nd(17.0 * w, LINE + 3.2, 98.8, 2.9 * u), nd(25.5 * w, LINE + 1.8, 91.5, 2.0)]).oval(1.0, 0.92, front).melt(0.0055).bleed(0.5).fine(2.0), red)
+    c.add(tube([nd(0.0 - 25.5 * w, LINE - 0.6, 91.0, 2.0), nd(-17.0 * w, low - 1.4, 97.6, 3.3 * u), nd(-7.5 * w, low - 3.9, 102.0, 4.6 * u), nd(0.0, low - 4.3, 103.0, 4.7 * u), nd(7.5 * w, low - 3.9, 102.0, 4.6 * u), nd(17.0 * w, low - 1.4, 97.6, 3.3 * u), nd(25.5 * w, LINE - 0.6, 91.0, 2.0)]).oval(1.0, 0.95, front).melt(0.0055).bleed(0.5).fine(2.0), red)
     // the dent over the lip and the one under it
     c.cut(limb(mm(0.0, -13.0 - long, 110.5), mm(0.0, LINE + 9.0, 111.0), 0.0030, 0.0034).melt(0.0035))
     c.cut(tube([nd(-14.0, low - 13.5, 105.0, 3.0), nd(0.0, low - 13.0, 108.5, 3.8), nd(14.0, low - 13.5, 105.0, 3.0)]).melt(0.010))
@@ -78,7 +82,10 @@ fn face_clay(mut c: Clay, f: Face, skin: Glaze) {
     c.carve(egg(mm(6.2 * f.wing, -6.2 - long, 108.5), r3(3.3, 4.4, 5.8)).turned(0.5, 0.0, 0.22).melt(0.0016), dark)
     c.twin = false
     let mouth = glaze(0x8a3a38u32, M_MOUTH, H_HEAD).glossy(0.7)
-    c.carve(egg(mm(0.0, LINE - GAP * 500.0, 96.0), vec3(0.0245 * w, GAP * 0.5, 0.018)).melt(0.0012), mouth)
+    let mut slit: Vec<vec2> = Vec.new()
+    for i in 0..18 { let x = (if i < 9 { -24.5 + 6.125 * i.to_f32() } else { 24.5 - 6.125 * (i - 9).to_f32() }) * w
+        slit.push(vec2(x, seam(x) - (if i < 9 { 0.0 } else { GAP * 1000.0 * lens(x, f) })) * 0.001) }
+    c.carve(plate(vec3(0.0, EYES, 0.096), front, vec3(0.0, 1.0, 0.0), 0.018, slit).soft_edge().melt(0.0010), mouth)
     c.carve(egg(mm(0.0, LINE - 5.0, 74.0), r3(23.0, 13.0, 23.0)).melt(0.002), mouth)
     // ---- folds of the cheek
     c.twin = true
@@ -145,11 +152,11 @@ fn opens(p: vec3, f: Face) -> vec3 {
     let x = abs(p.x) * 1000.0
     let y = (p.y - EYES) * 1000.0
     let z = p.z * 1000.0
-    let under = LINE - y
-    if under <= 0.0 || y < -150.0 || z < 0.0 { return vec3(0.0) }
+    let open = lens(x, f)
+    let under = seam(x) - GAP * 500.0 * open - y
+    if under <= -0.2 || y < -150.0 || z < 0.0 { return vec3(0.0) }
     // at the corners the lips hold together; lower down all of the jaw goes along
-    let lens = sqrt(sat(1.0 - sq(x / (25.5 * f.mouth))))
-    let m = max(lens * ramp(0.0, 1.2, under), ramp(0.0, 30.0, under)) * ramp(-150.0, -118.0, y)
+    let m = max(open * ramp(-0.2, 0.2, under), ramp(0.0, 30.0, under)) * ramp(-150.0, -118.0, y)
     // a turn about the hinge in front of the ear
     let hinge = vec3(0.0, EYES - 0.014, 0.010)
     let q = turn(vec3(1.0, 0.0, 0.0), 0.36)
@@ -165,23 +172,13 @@ fn lids(p: vec3) -> f32 {
     let a = atan2(q.y, q.z)
     if a > 0.02 { ramp(1.05, 0.42, a) * on } else { -0.35 * ramp(-0.95, -0.40, a) * on } }
 
-/// 1 where hair grows on the head, 0 on the face, the ears and the neck. The same shapes as `line_of` in hair.slime.
-fn grown(p: vec3) -> f32 {
-    let x = abs(p.x) * 1000.0
-    let y = (p.y - EYES) * 1000.0
-    let z = p.z * 1000.0
-    let a = (vec3(x / 63.0, (y + 14.0) / 92.0, (z - 92.0) / 62.0)).len()
-    let b = (vec3((x - 52.0) / 40.0, (y + 40.0) / 62.0, (z - 52.0) / 34.0)).len()
-    let c = (vec3((x - 80.0) / 20.0, (y + 12.0) / 31.0, (z + 8.0) / 22.0)).len()
-    ramp(0.93, 1.05, a) * ramp(0.92, 1.08, b) * ramp(0.90, 1.10, c) * ramp(-76.0, -52.0, y + (z + 60.0) * 0.25) }
-
 /// A head without hair, in clay, for `hair` to go on with.
 pub fn head_clay(f: Face) -> Clay { let mut c = clay(0.0019, H_PAIRS)
     c.hush = 0.05
     face_clay(mut c, f, glaze(0xffffffu32, M_SKIN, H_HEAD).glossy(0.5))
     c }
 /// What a fired head still needs: colour, lips closed again, bones.
-pub fn finish_head(mut s: Shape, from: Mark, f: Face, seed: u32, loose: f32) {
+pub fn finish_head(mut s: Shape, from: Mark, f: Face, h: Mop, seed: u32, loose: f32) {
     let w = web(s, from)
     w.shade(mut s, 10, 0.0042)
     s.brush(from, |d| { if d.look.mat != M_SKIN { return d }
@@ -199,7 +196,7 @@ pub fn finish_head(mut s: Shape, from: Mark, f: Face, seed: u32, loose: f32) {
         let tone = blend3(vec3(1.0), vec3(1.0, 0.84, 0.80), red) * blend3(vec3(1.0), vec3(0.90, 0.83, 0.84), eye * 0.8) * (0.97 + 0.06 * n)
         // stubble lies where a beard would grow
         let beard = ramp(-36.0, -52.0, y + 0.30 * max(x - 24.0, 0.0) * -1.0) * ramp(-136.0, -116.0, y) * ramp(-4.0, 14.0, z) * (1.0 - ramp(5.0, 0.0, abs(y - LINE) - 5.0) * ramp(30.0, 24.0, x)) * ramp(-48.0, -57.0, y - ramp(0.0, 20.0, x) * 0.0)
-        Dab { look: Look { ink: d.look.ink * tone, fur: max(max(d.look.fur, beard * f.stubble), grown(d.at) * f.scalp), thin: max(d.look.thin, 0.10 + 0.35 * nose), ..d.look }, ..d } })
+        Dab { look: Look { ink: d.look.ink * tone, fur: max(max(d.look.fur, beard * f.stubble), h.roots(d.at)), thin: max(d.look.thin, 0.10 + 0.35 * nose), ..d.look }, ..d } })
     for i in from.corner..s.count() { let k = (i * 9).to_usize()
         let mat = (s.corners[k + 5usize] & 255u32).to_i32()
         let p = s.at(i)
@@ -207,7 +204,7 @@ pub fn finish_head(mut s: Shape, from: Mark, f: Face, seed: u32, loose: f32) {
         if mat != M_HAIR && mat != M_CLOTH && mat != M_EYE { // the lower lip comes up by what the clay left open
             let to = opens(p, f)
             let g = opens(mm(0.0, LINE - 6.0, 103.0), f)
-            let q = p - to * (GAP / max(0.0 - g.y, 0.001))
+            let q = p - to * (GAP * 1.10 / max(0.0 - g.y, 0.001))
             s.corners[k] = q.x.to_bits()
             s.corners[k + 1usize] = q.y.to_bits()
             s.corners[k + 2usize] = q.z.to_bits()

@@ -142,6 +142,10 @@ impl Web {
     }
 }
 
+/// Height of the eyes. Places on a head are told in millimetres from the middle between them: x to the left, y up, z to the front.
+pub const EYES: f32 = 1.683
+pub fn mm(x: f32, y: f32, z: f32) -> vec3 { vec3(x * 0.001, EYES + y * 0.001, z * 0.001) }
+
 // ---------------------------------------------------------------- bones
 const SHOULDER: vec3 = vec3(0.190, 1.440, -0.020)
 /// How far down the arm a point is, from the shoulder's joint, in metres. Elbow 0.29, wrist 0.551.

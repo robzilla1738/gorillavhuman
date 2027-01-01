@@ -57,7 +57,7 @@ fn begin_line(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) { let u = p.u
     c.alpha = alpha
     c.air = 20.0
     k.begin()
-    k.add(if b.hand == HAND_TOUCH { "TAP TO FIGHT" } else { "TO FIGHT" })
+    k.add(match b.hand { HAND_TOUCH => "TAP TO FIGHT", HAND_PAD => "TO FIGHT", _ => "OR CLICK TO FIGHT" })
     let w = k.width(c)
     if b.hand == HAND_TOUCH { let _ = k.say((p.w - w) * 0.5, y, c)
         return }

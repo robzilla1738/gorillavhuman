@@ -105,7 +105,7 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
 /// The ordinary way: over and behind him, low enough that he is large.
 fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let up = if s.ape.doing == G_ROAR { 0.16 } else { 0.0 }
-    Orbit { mid: vec3(c.x.x, c.y.x + 1.72, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: 0.0 } }
+    Orbit { mid: vec3(c.x.x, c.y.x + 1.72, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: if aspect < 0.95 { 0.0 } else { 0.42 } } }
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
     Orbit { mid: s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.30, 0.0), yaw: s.ape.yaw + PI + c.hero_side * (0.50 - t * 0.10), pitch: 0.30, dist: 3.9 - min(t * 0.35, 0.8), fov: fit(0.84, 0.66, aspect), aside: 0.0 } }

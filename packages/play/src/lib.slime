@@ -155,7 +155,7 @@ fn lift(mut g: Game, mut l: Link) { let q = g.asked
         fight(mut g.sim, mut g.stage, w, 0.0166667)
         watch(mut g.board.count, g.stage, 0.0166667) }
     if q.screen >= 0 { set_trial(q, mut g.stage, mut g.board)
-        settled_hud(mut g.hud, g.stage) } }
+        settled_hud(mut g.hud, g.stage, g.board) } }
 
 /// A new fight, from the beginning.
 fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
@@ -257,6 +257,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     let p = plan(g.board)
     let w = if g.board.screen == SCREEN_TITLE && !q.go { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else if g.board.screen == SCREEN_FIGHT && g.stage.over == 0 { wish(g.hands, p, g.camera.yaw, g.camera.pitch) } else { no_wish() }
     play_on(mut g, w, dt)
+    hold_trial(q, mut g.stage)
     pose(q, mut g.stage, mut g.poses, mut g.men)
     // the end comes a little after the last blow
     if g.stage.over != 0 && g.board.screen == SCREEN_FIGHT { g.over_for += dt

@@ -15,6 +15,7 @@ pub struct Bout {
     health: f32, lost: f32, rage: f32, hot: f32, name: f32,
     blow_from: [f32; 5], blow_left: [f32; 5], blow: i32,
     near: [f32; 12],                                          // how close somebody rushes up in each twelfth of the round
+    learnt: i32, hinted: i32, hint: i32, hint_since: f32, age: f32,      // what he has done and been told of, a bit each; the hint that is up
     ask: i32, ask_since: f32, told: i32, told_since: f32, combo: i32, combo_since: f32,
 }
 pub fn new_bout(mut o: Bout) { o.shown = FOLK
@@ -28,6 +29,9 @@ pub fn new_bout(mut o: Bout) { o.shown = FOLK
     for i in 0usize..5usize { o.blow_left[i] = 0.0 }
     for i in 0usize..12usize { o.near[i] = 0.0 }
     o.ask = 0
+    o.hint = -1
+    o.hint_since = 0.0
+    o.age = 0.0
     o.told = 0
     o.told_since = 99.0
     o.combo = 0 }
@@ -51,6 +55,7 @@ pub fn draw_bout(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan, fade: f32
     if b.tuning.words { captions(mut o, mut k, s, b, p) }
     feat_word(mut k, b, p)
     asks(mut o, mut k, s, b, p)
+    hints(mut o, mut k, s, b, p)
     k.fade = 1.0
 }
 
@@ -207,7 +212,7 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     let wide = k.width(w)
     w.size = base * min(1.0, p.w * 0.84 / wide)
     let come = sat(t / 0.11)
-    let grow = 1.0 + 1.5 * (1.0 - come * come) + 0.07 * ring(sat((t - 0.11) / 0.30), 1.5)
+    let grow = 1.0 + 0.85 * (1.0 - come * come) + 0.07 * ring(sat((t - 0.11) / 0.30), 1.5)
     let go = ramp(1.12, 1.45, t)
     w.size *= grow
     w.turn = -0.045
@@ -258,6 +263,38 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let grow = 1.0 + 0.10 * pulse_ * (if urgent { 1.0 } else { 0.5 }) + 0.5 * ramp(0.16, 0.0, t)
     let _ = k.say(x + lead, y, w)
     if lead > 0.0 { let _ = press_sign(mut k, b.hand, want, x + high * 0.5 * (1.0 - grow), y, high * grow, a) }
+}
+/// In the first fights of a visit: one thing after the other that he has not tried yet, each only once.
+fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
+    o.age += b.dt
+    o.hint_since += b.dt
+    let done = match s.ape.doing { G_SWIPE => 0, G_SLAM => 1, G_LEAP => 2, G_GRAB => 3, G_CHARGE => 4, _ => -1 }
+    if done >= 0 { o.learnt = o.learnt | (1 << done.to_u32())
+        if done == o.hint && o.hint_since < 4.5 { o.hint_since = 4.5 } }
+    let t = o.hint_since
+    if (o.hint < 0 || t > 7.0) && o.ask == 0 && s.over == 0 { o.hint = -1
+        for i in 0..5 { let bit = 1 << i.to_u32()
+            if o.hint >= 0 || (o.learnt | o.hinted) & bit != 0 || o.age < 2.5 + i.to_f32() * 5.0 { continue }
+            o.hint = i
+            o.hinted = o.hinted | bit
+            o.hint_since = 0.0 }
+        return }
+    if o.hint < 0 || t > 5.0 || o.ask != 0 { return }
+    let u = p.u
+    let a = ramp(0.0, 0.3, t) * ramp(5.0, 4.5, t)
+    let high = 27.0 * u
+    let y = if p.narrow { p.h * 0.655 } else if p.low { p.h - 70.0 * u } else { p.h - 122.0 * u }
+    let mut c = calm(15.0 * u, bone(), 0.0)
+    c.alpha = a
+    c.air = 14.0
+    k.begin()
+    k.add(match o.hint { 0 => "SWIPE", 1 => "SLAM THE GROUND", 2 => "LEAP AT THEM", 3 => "GRAB ONE, THEN THROW", _ => "CHARGE THROUGH" })
+    let wide = k.width(c)
+    let button = match o.hint { 0 => B_SWIPE, 1 => B_SLAM, 2 => B_LEAP, 3 => B_GRAB, _ => 7 }
+    let lead = if b.hand == HAND_TOUCH { 0.0 } else if b.hand == HAND_KEYS && o.hint >= 2 && o.hint != 3 { high * 2.1 } else { high + 9.0 * u }
+    let x = p.w * 0.5 - (wide + lead) * 0.5
+    let _ = k.say(x + lead, y, c)
+    if lead > 0.0 { let _ = press_sign(mut k, b.hand, button, x, y, high, a) }
 }
 /// What can be heard and matters, for those who do not hear it.
 fn captions(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {

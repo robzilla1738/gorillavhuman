@@ -72,5 +72,9 @@ pub fn cut(kind: vec4, uv: vec2, at: vec3, time: f32) -> vec3 {
         let c = value2(vec2(n * 27.0, fall * 6.0))
         let crest = ramp(0.50, 0.86, c * 0.62 + b * 0.38)
         let edge = 1.0 - abs(x)
-        return vec3(a * 0.55 + b * 0.38 + c * 0.30 - 0.47 - 0.12 * y - ramp(0.45, 0.0, edge) * 0.45, 0.30 + 0.60 * b * b + 2.4 * crest * (0.40 + 0.75 * y), 0.0) }
+        // spray: puffs that rise where the water lands, thin out upward and sink again
+        if kind.y < 0.3 { let up = 1.0 - y
+            let puff = value2(vec2(x * 2.6 + kind.z * 40.0, up * 2.4 - time * 0.9)) * 0.55 + value2(vec2(x * 7.0 + kind.z * 17.0, up * 6.0 - time * 1.9)) * 0.45
+            return vec3(puff - 0.30 - 0.62 * up - 0.35 * x * x, 1.5, 0.0) }
+        return vec3(a * 0.55 + b * 0.38 + c * 0.30 - 0.36 - 0.10 * y - ramp(0.45, 0.0, edge) * 0.45, 0.45 + 0.70 * b + 2.2 * crest * (0.40 + 0.75 * y), 0.0) }
     vec3(1.0, 1.0, 0.8) }

@@ -64,6 +64,64 @@ impl Cell {
             let ink = if d.unit() < dead { blend3(vec3(0.105, 0.078, 0.038), vec3(0.235, 0.190, 0.105), d.unit()) * (0.6 + 0.4 * t) } else { blend3(vec3(0.020, 0.036, 0.009), vec3(0.064, 0.098, 0.023), sat(d.unit() * 0.75 + bright - 0.35 + 0.35 * t)) }
             self.blade(mut g, 0.5 + s * 0.24 + d.span(-0.05, 0.05), s * spread * 0.8 + d.span(-0.16, 0.16), long, (s * 0.4 + d.span(-0.7, 0.7)) * bow, ink, d.unit(), 0.05 + 0.85 * t) } }
 }
+impl Cell {
+    /// The head of a grass over its culm at x, y, half a cell high: open panicles, oats that hang, soft plumes, fingers. All nod to the right.
+    fn head(mut self, mut g: Heap, x: f32, y: f32, k: i32) {
+        let mut d = dice(880u32 + k.to_u32())
+        let kind = k % 4
+        let nod = [0.085, 0.100, 0.070, 0.045, 0.050, 0.075, 0.095, 0.060][k.to_usize()]
+        let tall = [0.44, 0.40, 0.46, 0.24, 0.47, 0.44, 0.38, 0.28][k.to_usize()]
+        let pale = blend3(vec3(0.190, 0.148, 0.078), vec3(0.150, 0.105, 0.074), d.unit())
+        let fresh = vec3(0.085, 0.092, 0.038)
+        // the axis, a little thinner than it is in truth
+        for i in 0..8 { let a = bow(i.to_f32() / 8.0, x, y, nod, tall)
+            let b = bow((i + 1).to_f32() / 8.0, x, y, nod, tall)
+            self.stalk(mut g, a.x, a.y, atan2(b.x - a.x, b.y - a.y), dist(a, b) * 1.1, 0.0042 - 0.0002 * i.to_f32(), pale * 0.75, 0.3) }
+        if kind == 2 { // bristles all round it
+            for i in 0..110 { let t = 0.10 + 0.90 * i.to_f32() / 110.0
+                let p = bow(t, x, y, nod, tall)
+                let e = d.span(-1.0, 1.0)
+                let long = 0.060 * (0.35 + 0.65 * sine(pow(t, 0.7) * 3.0)) * d.span(0.7, 1.1)
+                self.leaf(mut g, p.x, p.y, lean_at(t, nod, tall) + e * 0.75, long, 0.035, LANCE, blend3(pale, vec3(0.250, 0.205, 0.130), d.unit()) * (0.75 + 0.35 * d.unit()), 0.95, 0.2, 0.0, 0.0, 0.0, 0.35 + 0.5 * d.unit()) }
+            return }
+        if kind == 3 { // fingers from the top of the culm, seeds along their lower side
+            let n = 4 + k / 4
+            let p = bow(1.0, x, y, nod, tall)
+            for j in 0..n { let e = (j.to_f32() + 0.5) / n.to_f32() * 2.0 - 1.0
+                let long = d.span(0.15, 0.20)
+                let mut q = vec2(p.x, p.y - 0.02 * abs(e))
+                let mut way = e * 0.95 + 0.20
+                for i in 0..9 { let step = long / 9.0
+                    way += (if way > 0.0 { 0.10 } else { -0.07 })
+                    self.stalk(mut g, q.x, q.y, way, step * 1.15, 0.0030, pale * 0.8, 0.4)
+                    for z in 0..2 { self.leaf(mut g, q.x, q.y + 0.001, way + (if z == 0 { 0.55 } else { -0.45 }), d.span(0.015, 0.021), 0.20, LANCE, blend3(pale, fresh, d.unit() * 0.7), 0.85, 0.3, 0.0, 0.0, 0.0, 0.5 + 0.3 * d.unit()) }
+                    q = q + vec2(sine(way), cosine(way)) * step } }
+            return }
+        // branches that leave the axis in turn, the lower ones longer, with a grain at each end
+        let oats = kind == 1
+        let n = if oats { 11 } else { 22 }
+        for i in 0..n { let t = 0.16 + 0.80 * i.to_f32() / n.to_f32()
+            let p = bow(t, x, y, nod, tall)
+            let e = if i % 2 == 0 { 1.0 } else { -1.0 }
+            let along = lean_at(t, nod, tall)
+            let long = (if oats { 0.085 } else { 0.095 }) * (1.05 - 0.85 * t) * d.span(0.6, 1.1) + 0.012
+            let mut q = p
+            let mut way = along + e * (if oats { 0.75 } else { 0.95 - 0.35 * t }) * d.span(0.7, 1.2)
+            let steps = if oats { 4 } else { 5 }
+            for j in 0..steps { let step = long / steps.to_f32()
+                // oats hang from their threads
+                if oats { way += (2.6 - way) * 0.20 }
+                self.stalk(mut g, q.x, q.y, way, step * 1.15, 0.0022, pale * 0.8, 0.35)
+                q = q + vec2(sine(way), cosine(way)) * step
+                if !oats && j > 0 { for z in 0..2 { self.leaf(mut g, q.x, q.y, way + (if z == 0 { 0.5 } else { -0.5 }) + d.span(-0.3, 0.3), d.span(0.012, 0.019), 0.24, LANCE, blend3(pale, if d.luck(0.4) { fresh } else { vec3(0.240, 0.190, 0.110) }, d.unit()), 0.9, 0.3, 0.0, 0.0, 0.0, 0.45 + 0.4 * d.unit()) } } }
+            if oats { for z in 0..3 { self.leaf(mut g, q.x, q.y, way + (z.to_f32() - 1.0) * 0.22, d.span(0.036, 0.050), 0.13, LANCE, blend3(pale, vec3(0.270, 0.215, 0.125), d.unit()), 0.9, 0.3, 0.0, 0.0, 0.0, 0.5 + 0.1 * z.to_f32()) } } }
+    }
+}
+/// A spot `t` along the axis of a head whose foot is at x, y, and which way the axis points there.
+fn bow(t: f32, x: f32, y: f32, nod: f32, tall: f32) -> vec2 { vec2(x - 0.030 * t * (1.0 - t) * 2.0 + nod * t * t * t, y + tall * (t - 0.13 * t * t * t * nod * 10.0)) }
+fn lean_at(t: f32, nod: f32, tall: f32) -> f32 { let a = bow(t - 0.02, 0.0, 0.0, nod, tall)
+    let b = bow(t + 0.02, 0.0, 0.0, nod, tall)
+    atan2(b.x - a.x, b.y - a.y) }
 /// The colour of one leaf: most are dark, `bright` 0..1 lifts them; now and then one is young, one turns yellow, one is dead.
 fn tone(mut d: Dice, bright: f32) -> vec3 { let k = d.unit()
     let t = d.unit()
@@ -188,12 +246,9 @@ pub fn lay_sheet(mut g: Heap) {
     // 17: long grass that bows over
     c = cell(mut g, 1.0, 4.0, 1.0, vec3(0.036, 0.048, 0.016))
     c.tuft(mut g, 64, 0.42, 0.99, 0.50, 1.0, 0.24, 0.35)
-    // 18: in ear
-    c = cell(mut g, 2.0, 4.0, 1.0, vec3(0.060, 0.056, 0.026))
-    for k in 0..15 { let s = d.span(-1.0, 1.0)
-        let ink = blend3(vec3(0.060, 0.064, 0.026), vec3(0.165, 0.128, 0.070), d.unit())
-        c.leaf(mut g, 0.5 + s * 0.34, 0.0, s * 0.22 + d.span(-0.12, 0.12), d.span(0.70, 0.99), 0.25, EAR, ink, 0.7, d.span(-0.35, 0.35), 0.4, 0.0, 0.0, 0.3 + 0.6 * d.unit()) }
-    c.tuft(mut g, 40, 0.20, 0.62, 0.5, 0.8, 0.25, 0.25)
+    // 18: eight heads of grass in seed, two rows of four, for stalks that stand alone
+    c = cell(mut g, 2.0, 4.0, 1.0, vec3(0.120, 0.098, 0.052))
+    for k in 0..8 { c.head(mut g, (k % 4).to_f32() * 0.25 + 0.125, (k / 4).to_f32() * 0.5, k) }
     // 19: clover
     c = cell(mut g, 3.0, 4.0, 1.0, vec3(0.024, 0.044, 0.014))
     c.tuft(mut g, 22, 0.25, 0.70, 0.5, 0.8, 0.15, 0.2)

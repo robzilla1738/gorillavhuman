@@ -102,6 +102,22 @@ pub const E_LOSE: i32 = 21
 pub const E_DEED: i32 = 23       // some of them begin something together; who: W_*
 pub const E_FOILED: i32 = 24     // and it comes to nothing; who: W_*, power: how many went down with it
 pub const E_MADE: i32 = 25       // or it succeeds; who: W_*
+// ---- the old zoo takes part (SITE_* in scene.slime says what; its state is in `Stage.site`)
+pub const E_CLIMB: i32 = 26      // the gorilla takes hold of the tower, hand over hand; power: how high it is, 0 foot .. 1 top
+pub const E_TOP: i32 = 27        // it stands on top, above all of them
+pub const E_DIVE: i32 = 28       // it leaps down from there (instead of E_LEAP)
+pub const E_BOMB: i32 = 29       // and comes down: several times an E_LAND (instead of it)
+pub const E_CREAK: i32 = 30      // wood groans, something big gives a little; who: SITE_*, power: how far gone it is
+pub const E_TOPPLE: i32 = 31     // now it goes over for good: the tower takes 2 s from here to E_CRUSH; way: where to; who: SITE_*
+pub const E_CRUSH: i32 = 32      // it is down with all its weight; at: the middle of where it lies, way: along it; who: SITE_*
+pub const E_BURST: i32 = 33      // a thing of boards or iron flies to pieces at one blow; who: SITE_* (booth, gate, cage)
+pub const E_SPIN: i32 = 34       // the merry-go-round gets a blow; power: how fast it turns now, 1 wildest
+pub const E_FLUNG: i32 = 35      // and throws somebody off; who: the man
+pub const E_HORN: i32 = 36       // the keepers' truck sounds its horn; power: 0.6 from afar, 1 right at the gorilla
+pub const E_SKID: i32 = 37       // its wheels slide over the grass
+pub const E_RUNDOWN: i32 = 38    // it hits the gorilla
+pub const E_ROLL: i32 = 39       // it comes down on its side or its roof, each time as it rolls; power
+pub const E_TEAR: i32 = 40       // iron bars are bent, a door of iron is torn off its hinges
 
 // ---------------------------------------------------------------- what they do together
 pub const W_NONE: i32 = 0
@@ -115,6 +131,8 @@ pub const W_ROUND: i32 = 6       // no deed of theirs: with somebody in its fist
 @copy pub struct Deed { pub kind: i32, pub step: i32, pub at: vec3, pub since: f32 }
 @copy pub struct Event { pub kind: i32, pub at: vec3, pub way: vec3, pub power: f32, pub who: i32 }
 @copy pub struct Prop { pub kind: i32, pub at: vec3, pub turn: vec4, pub size: f32, pub hurt: f32 }   // P_* (P_NONE once it is broken to bits), middle of its box, 0..1 how battered
+/// One of SITE_*: what it is at, for how long, where it is and how it is turned, how fast, 0..1 how battered.
+@copy pub struct Site { pub step: i32, pub since: f32, pub at: vec3, pub turn: vec4, pub speed: f32, pub hurt: f32 }
 
 pub struct Stage {
     pub time: f32,            // seconds of play, slowed when the action is
@@ -130,6 +148,7 @@ pub struct Stage {
     pub score: i32, pub combo: i32, pub combo_left: f32,
     pub over: i32,            // 0 playing, 1 the gorilla won, 2 the men won
     pub deed: [Deed; 2],
+    pub site: [Site; 6],
 }
 impl Stage {
     pub fn tell(mut self, kind: i32, at: vec3, way: vec3, power: f32, who: i32) {
@@ -150,3 +169,14 @@ pub fn no_wish() -> Wish { Wish { go: vec2(0.0), yaw: 0.0, pitch: 0.0, run: fals
 /// Height of the ground, and which way it faces. One function for everybody, also for the shaders (shaders/common/src/ground.slime).
 pub fn ground(x: f32, z: f32) -> f32 { ground_height(vec2(x, z)) }
 pub fn ground_face(x: f32, z: f32) -> vec3 { ground_normal(vec2(x, z)) }
+
+/// What `obstacle(i)` is at this moment: a fallen tower lies as a low wall, a booth in pieces stands in nobody's way.
+pub fn obstacle_now(s: Stage, i: i32) -> Obstacle { let o = obstacle(i)
+    if o.kind == O_TOWER && s.site[0].step >= 2 { let w = s.site[0].turn
+        // where its top has gone
+        let f = qrot(w, vec3(0.0, 1.0, 0.0))
+        let d = dir2(vec2(f.x, f.z) + vec2(0.0001, 0.0))
+        if s.site[0].step == 2 { return Obstacle { r: 0.8, tall: 1.0, ..o } }
+        return Obstacle { kind: O_WRECK, a: o.a + d * 1.2, b: o.a + d * 8.6, r: 0.95, tall: 1.5 } }
+    if o.kind == O_KIOSK && s.site[1].step > 0 { return Obstacle { r: 0.0, tall: -9.0, ..o } }
+    o }

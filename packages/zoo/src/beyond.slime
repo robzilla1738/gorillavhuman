@@ -81,7 +81,7 @@ fn carousel(mut s: Shape) {
     let k = c.fire(mut s, 9000)
     for i in 0..5 { let a = 0.35 + i.to_f32() / 5.0 * TAU
         rod(mut s, [vec3(sine(a) * 2.25, 0.38, cosine(a) * 2.25), vec3(sine(a) * 2.25, 3.0, cosine(a) * 2.25)], 0.020, iron(0xb89a4au32, 0.4, 0.1, 0.2), 6, 1) }
-    s.place(m, vec3(o.x, b - 0.05, o.y), qmul(turn(vec3(0.0, 1.0, 0.0), 0.4), turn(vec3(1.0, 0.0, 0.0), 0.075)), 1.0) }
+    s.place(m, vec3(o.x, b - 0.05, o.y), qmul(turn(vec3(0.0, 1.0, 0.0), 0.4), turn(vec3(1.0, 0.0, 0.0), 0.02)), 1.18) }
 /// A pony of painted wood, its head toward `yaw`.
 fn beast(mut c: Clay, at: vec3, yaw: f32, i: i32) {
     let q = turn(vec3(0.0, 1.0, 0.0), yaw)
@@ -129,7 +129,7 @@ fn sunken(mut s: Shape) {
 
 // ---------------------------------------------------------------- lamps on strings
 /// From where to where a string hangs, and how deep it sags.
-const STRINGS: [[f32; 7]; 4] = [[3.55, 4.10, 39.05, 10.98, 4.50, 32.95, 0.75], [14.20, 4.50, 32.95, 21.1, 5.60, 21.9, 1.30], [-3.55, 4.10, 39.05, -10.2, 3.70, 38.55, 0.60], [10.98, 4.50, 32.95, 14.20, 4.50, 32.95, 0.30]]
+const STRINGS: [[f32; 7]; 4] = [[3.55, 4.10, 39.05, 10.98, 4.50, 32.95, 0.75], [14.20, 4.50, 32.95, 23.2, 4.70, 32.6, 0.70], [-3.55, 4.10, 39.05, -10.2, 3.70, 38.55, 0.60], [10.98, 4.50, 32.95, 14.20, 4.50, 32.95, 0.30]]
 /// A place on string `k`.
 pub fn hanging(k: i32, t: f32) -> vec3 { let c = STRINGS[k.to_usize()]
     let y = ground(0.0, 36.0)
@@ -138,6 +138,7 @@ pub fn lamps(mut s: Shape) {
     let wire = iron(0x141512u32, 0.9, 0.0, 0.3)
     let b = ground(12.6, 32.0)
     for x in [10.98, 14.20] { rod(mut s, [vec3(x, b + 0.3, 33.12), vec3(x, b + 2.5, 33.05), vec3(x, b + 4.62, 32.95)], 0.030, iron(0x4a4f48u32, 0.3, 0.2, x), 7, 2) }
+    rod(mut s, [vec3(23.3, b - 0.3, 32.7), vec3(23.27, b + 2.5, 32.66), vec3(23.2, b + 4.82, 32.6)], 0.034, iron(0x4a4f48u32, 0.3, 0.2, 0.7), 7, 2)
     bar(mut s, [vec3(-10.2, ground(-10.2, 38.55) + 1.2, 38.62), vec3(-10.2, ground(-10.2, 38.55) + 3.75, 38.55)], vec3(0.0, 0.0, 1.0), 0.08, 0.08, wood(0x8a8072u32, 0.3, 0.8), 1)
     for k in 0..4 { let mut v: Vec<vec3> = Vec.new()
         for i in 0..13 { let t = i.to_f32() / 12.0

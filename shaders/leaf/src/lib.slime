@@ -25,6 +25,7 @@ pub struct Grown {
     @location(10) @interpolate(flat) pub turn: vec4,     // and its `c`
 }
 const LEAFY: f32 = 31.0
+const SHEET: vec2 = vec2(2048.0, 4096.0)      // the sheet of leaves in pixels
 const SPOT: f32 = 0.99609375         // corners keep their place in the sheet in 256ths
 /// Where wind and feet have moved a corner. `a.w` above 2: something low that can be trodden down. `d.w`: how far wind moves its tips, in metres.
 fn moved(f: Frame, v: Stem, trod: texture2d<f32>, soft: sampler, blown: f32) -> vec3 {
@@ -144,7 +145,8 @@ fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4,
     let g = unit(n)
     let tilt = unit(g + flat * (2.4 * (1.0 - 0.6 * ramp(15.0, 60.0, away))))
     let mut r = matter(body, tilt, rough)
-    r.open = ink.w * open
+    // light finds its way even between the roots
+    r.open = mix(0.14, 1.0, ink.w) * mix(0.30, 1.0, open)
     r.shine = 0.03
     r }
 
@@ -175,13 +177,15 @@ fn on_leaf(f: Frame, ink: vec3, n: vec3, p: vec3, v: vec3, thin: f32, gloss: f32
     lit_leaf(f, ink, through * thin, n, 0.66 - 0.30 * gloss + 0.33 * ramp(0.35, 0.05, gloss), 0.012 + 0.030 * gloss, open, p, v, sun, sky, soft) }
 /// What the sheet of leaves shows at `uv`. Its alpha is made ready to be held against a half: near by the edge of a leaf is sharp; where leaves are
 /// smaller than a pixel chance decides, so that a crown keeps its gaps and its soft rim.
-fn cut(t: texture2d<f32>, soft: sampler, uv: vec2, dx: vec2, dy: vec2, spin: f32) -> vec4 {
+/// `spin` is that chance; below 0 it sticks to the leaves instead of changing with each frame, a little differently for each `own`: for a picture that moves.
+fn cut(t: texture2d<f32>, soft: sampler, uv: vec2, dx: vec2, dy: vec2, size: vec2, chance: f32, own: f32) -> vec4 {
     let c = t.sample_grad(soft, uv, dx, dy)
-    let size = vec2(2048.0, 4096.0)
     let ex = dx * size
     let ey = dy * size
     let s = 0.5 * log2(max(max(dot(ex, ex), dot(ey, ey)), 1.0))
     let k = ramp(0.6, 2.6, s)
+    let mut spin = chance
+    if chance < 0.0 { spin = stuck(uv * size, s, own) }
     vec4(c.xyz, c.w * (1.0 + 0.05 * min(s, 3.0)) + k * (0.44 - 0.88 * spin) * (1.0 - abs(c.w * 2.0 - 1.0) * 0.6)) }
 /// Which way a spot of the sheet faces in the world: `s` its slope in the sheet, `g` the way the card itself faces.
 fn card_way(p: vec3, uv: vec2, s: vec2, g: vec3, px: vec3, py: vec3, ux: vec2, uy: vec2) -> vec3 {
@@ -206,7 +210,8 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let to = f.eye.xyz - v.at
     let away = sqrt(dot(to, to))
     let eye = to * (1.0 / away)
-    let noise = grain(v.clip.xy, f.jitter.z)
+    let rush = rushes(v.now, v.was, f.size.xy)
+    let noise = if rush { speckle(v.clip.xy, f.jitter.z) } else { grain(v.clip.xy, f.jitter.z) }
     if hides(if v.own.w > 2.0 { v.own.w - 4.0 } else { v.own.w }, noise) { discard() }
     if v.mat.x != LEAFY && v.mat.w > 0.05 {
         // a green stalk is smooth and lets light in
@@ -217,7 +222,7 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
         let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, away, ga, gb, grit, soft)
         let l = lit(f, m, v.at, eye, sun_on(f, v.at, shade, tap) * grazed(f, v.n), sky, soft)
         return paint(l.direct, l.soft, m.n, v.now, v.was) }
-    let c = cut(la, soft, v.uv, ux, uy, fract(noise * 7.13 + 0.37))
+    let c = cut(la, soft, v.uv, ux, uy, SHEET, if rush { -1.0 } else { fract(noise * 7.13 + 0.37) }, v.own.z)
     if c.w < 0.5 || veils(f, v.at) > fract(noise * 3.7 + 0.11) { discard() }
     let b = lb.sample_grad(soft, v.uv, ux, uy)
     let g0 = unit(cross(px, py))
@@ -329,7 +334,7 @@ pub fn sitting(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: 
     if abs(v.now.x) > 1.02 || v.now.y < 0.0 { discard() }
     if v.mat.x != LEAFY { let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, 60.0, ga, gb, grit, soft)
         return Two { a: vec4(m.ink, 1.0), b: vec4(m.n * 0.5 + vec3(0.5), m.open) } }
-    let c = cut(la, soft, v.uv, ux, uy, 0.5)
+    let c = cut(la, soft, v.uv, ux, uy, SHEET, 0.5, 0.0)
     if c.w < 0.5 { discard() }
     let b = lb.sample_grad(soft, v.uv, ux, uy)
     let n = unit(v.n + vec3(b.x - 0.5, 0.2, b.y - 0.5) * 0.9)
@@ -351,14 +356,15 @@ pub fn stand_far(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(
 @gpu(fragment)
 pub fn distant(v: Away, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,
     @binding(0, 20) fa: texture2d<f32>, @binding(0, 21) fb: texture2d<f32>) -> Paint {
-    let noise = grain(v.clip.xy, f.jitter.z)
+    let rush = rushes(v.now, v.was, f.size.xy)
+    let noise = if rush { speckle(v.clip.xy, f.jitter.z) } else { grain(v.clip.xy, f.jitter.z) }
     let ux = dpdx(v.uv) * vec2(0.244, 0.244)
     let uy = dpdy(v.uv) * vec2(0.244, 0.244)
     if hides(v.own.w, noise) { discard() }
     let turn = v.view.x + (if ramp(0.3, 0.7, v.view.y) > noise { 1.0 } else { 0.0 })
     let k = turn - floor(turn / 4.0) * 4.0
     let uv = (vec2(k, v.view.z) + vec2(0.012) + v.uv * 0.976) * 0.25
-    let c = cut(fa, soft, uv, ux, uy, fract(noise * 7.13 + 0.37))
+    let c = cut(fa, soft, uv, ux, uy, vec2(2048.0), if rush { -1.0 } else { fract(noise * 7.13 + 0.37) }, fract(v.view.w))
     if c.w < 0.5 { discard() }
     let b = fb.sample_grad(soft, uv, ux, uy)
     let m = b.xyz * 2.0 - vec3(1.0)

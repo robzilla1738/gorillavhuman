@@ -290,7 +290,6 @@ fn hurl(mut g: Sim, mut s: Stage) {
         g.man[k].struck = g.king.serial
         g.man[k].walls = 0
         g.man[k].tone = 0.3
-        g.man[k].last_hit = C_THROW.to_f32()
         hurt(mut g, mut s, k, 0.18, from, way, 0.6, C_THROW) } else { let spin = g.dice.span(2.0, 6.0)
         launch_prop(mut g, (h - FOLK).to_usize(), v, vec3(way.z, 0.0, 0.0 - way.x) * spin) } }
 /// Who is in its fist when the fist comes down has a bad day.

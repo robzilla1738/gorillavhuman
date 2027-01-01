@@ -29,8 +29,8 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
         let far_ = 9.0 + sqrt(k.to_f32()) * 1.35 + d.span(-0.7, 0.7)
         let spot = from_heading(a) * far_
         g.man[k] = Soul { form: F_LED, pos: spot, vel: vec2(0.0), shove: vec2(0.0), yaw: a + PI, role: role, nerve: (match role { R_LEADER => 1.15, R_BRAWLER => 0.95, R_COWARD => 0.45, _ => 0.75 }) + d.span(-0.15, 0.15), force: bulk * d.span(0.85, 1.15), tough: hard, pace: d.span(5.2, 6.7), bulk: bulk, size: s.man[k].size,
-            plan: A_WATCH, plan_t: 0.0, wait: d.span(0.0, 3.0), ring: far_, goal: spot, variant: d.below(4), done: false, shout_t: d.span(2.0, 9.0), wave: 0, seat: -1, grip: 0.0,
-            tone: 0.3, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: if d.luck(0.5) { 1.0 } else { -1.0 }, lo: vec3(0.0), hi: vec3(0.0), away: far_, fear: 0.0, gone: false, last_hit: 0.0, state_t: 0.0, side: 0.0, push: vec2(0.0) }
+            plan: A_WATCH, plan_t: 0.0, wait: d.span(0.0, 3.0), ring: far_, variant: d.below(4), done: false, shout_t: d.span(2.0, 9.0), wave: 0, seat: -1, grip: 0.0,
+            tone: 0.3, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: if d.luck(0.5) { 1.0 } else { -1.0 }, lo: vec3(0.0), hi: vec3(0.0), away: far_, fear: 0.0, gone: false, state_t: 0.0, side: 0.0, push: vec2(0.0) }
         g.walk[k] = no_man_walk()
         embody(mut g, s, k) } }
 
@@ -58,7 +58,6 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
     g.log.beats += 1
     // how many may be at it at once
     let room = match g.rule.phase { P_BUILD => 9.0 + gone * 7.0, P_STORM => 22.0 + gone * 10.0, _ => 5.0 + gone * 3.0 }
-    g.rule.heat = g.rule.heat + (room / 22.0 - g.rule.heat) * chase(0.8, dt)
     if g.rule.wave_t <= 0.0 && busy < room.trunc_i32() {
         g.rule.wave_t = match g.rule.phase { P_BUILD => g.dice.span(1.8, 3.2), P_STORM => g.dice.span(0.7, 1.4), _ => g.dice.span(3.0, 4.5) }
         let many = min(room.trunc_i32() - busy, 3 + g.dice.below(6))

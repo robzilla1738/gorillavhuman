@@ -63,7 +63,6 @@ pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
         g.body[APE0 + i].axis = p.axis
         g.body[APE0 + i].half = p.half
         g.body[APE0 + i].r = p.r }
-    g.begun = true
     pose_king(mut g, mut s, 0.0166667)
     for i in 0usize..LIMBS { g.body[APE0 + i].v = vec3(0.0) }
     publish(mut g, mut s)
@@ -162,7 +161,7 @@ fn publish(mut g: Sim, mut s: Stage) {
         s.man[k].health = sat(s.man[k].health) }
     let k = g.king
     let roaring = if k.act == G_ROAR { pulse(k.since / 1.7, 0.25) } else if k.act == G_SLAM || k.act == G_SWIPE { 0.45 * pulse(k.since / 0.6, 0.4) } else if k.act == G_CHARGE { 0.35 } else { 0.0 }
-    g.king.mouth = k.mouth + (max(roaring, flag(k.rampage > 0.0) * 0.25) - k.mouth) * 0.3
+    g.king.mouth = k.mouth + (max(roaring, flag(k.rampage > 0.0) * 0.25) - k.mouth) * chase(22.0, s.dt)
     s.ape = Ape { doing: k.act, since: k.since, at: floor_of(g) + vec3(0.0, k.up, 0.0), yaw: k.yaw, speed: len2(k.vel), health: k.health, rage: k.rage, breath: sat(k.winded + 0.5 * k.weight), clinging: k.clinging, mouth: g.king.mouth, flash: k.flash, dirt: k.dirt }
     s.standing = max(g.rule.standing, 0)
     s.score = g.rule.score

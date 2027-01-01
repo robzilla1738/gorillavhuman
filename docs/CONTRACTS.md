@@ -82,7 +82,7 @@ Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfo
   (whole number the kind, rest how thick the hair is), sweat, mouth open 0..1, lids shut 0..1 (below 0 wide open); `c.x`, `d.z`, `d.w` three numbers 0..1 each: inner and outer brows raised, frown;
   upper lip drawn up, smile, mouth wide; where he looks (x, y), lower lids up; `c.y` how long the beard is. What a mood is made of: `packages/view/src/faces.slime`.
   What people are made of is as dark as in the street: the fairest skin gives back 0.37 of the red light, the whitest cloth 0.55, blond hair a third. Not one in ten is dressed in white. Whoever thinks they are too dark changes the exposure.
-  Each mesh has four levels on the same corners (`LEVELS` in `packages/view/src/figures.slime`): the next one comes at 3.4, 5.4 and 9.5 m, a third nearer at quality 2 (`NEARER`). From the third level on people share a few heads and cuts of
+  Each mesh has four levels on the same corners (`LEVELS` in `packages/view/src/figures.slime`): the next one comes at 7, 10 and 19 m through the player's lens, at quality 2 at 3.5, 6 and 11 m (`NEARER`). From the third level on people share a few heads and cuts of
   hair, in shadows from the second. A shadow is thrown by the coarsest level, except in the finest map by somebody who is seen himself, and by nobody whose shadow is out of sight. Short hair stops at the third level:
   it is made of strips, and too few of them would leave a bald head. Under the hair the skin of the head has its colour, so gaps do not show.
 - **The gorilla**: `a.x` 0, his first line in the bone texture.

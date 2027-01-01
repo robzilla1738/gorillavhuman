@@ -289,7 +289,7 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
         r.open = 1.0
         if on { let s = f.eye.w * 7.0 + v.kind.y * 90.0
             let flick = 0.82 + 0.18 * sin(s) * sin(s * 2.7) - (if fract(s * 0.021) < 0.03 { 0.7 } else { 0.0 })
-            r.glow = vec3(9.0, 4.6, 1.5) * (flick * (0.35 + 0.65 * sq(abs(dot(n, unit(f.eye.xyz - v.at)))))) }
+            r.glow = vec3(17.0, 8.6, 2.9) * (flick * (0.35 + 0.65 * sq(abs(dot(n, unit(f.eye.xyz - v.at)))))) }
         high = 1.0 }
     else if class == WATER { return pool(v, f, n) }
     else { r.ink = vec3(0.004, 0.0035, 0.003)

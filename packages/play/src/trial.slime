@@ -50,7 +50,7 @@ pub fn read_words(mut q: Asked, l: Link, e: News) {
 }
 fn word_said(mut q: Asked, name: u32, v: [f32; 3]) {
     let x = v[0]
-    let k = x.trunc_i32()
+    let k = clamp(x, -2000000000.0, 2000000000.0).trunc_i32()
     let all = vec3(v[0], v[1], v[2])
     if name == name_hash("yaw") { q.yaw = x
         q.any = true }

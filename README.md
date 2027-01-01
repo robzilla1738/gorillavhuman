@@ -3,7 +3,7 @@
 One silverback against a hundred people, in a clearing of a misty rainforest where an old zoo is being swallowed by the trees. Bodies fly, pile up, cling to him and are shaken off.
 Nobody bleeds and nobody dies: people get knocked out.
 
-![The hundred come running](dist/picture.jpg)
+![Eighty-one left, and three of them have built a tower](dist/picture.jpg)
 
 **To play**, open [`dist/index.html`](dist/index.html): a double click on the file is enough. It is one file, needs no server and no network, and asks for a browser of 2023 or later with WebGL 2.
 
@@ -61,5 +61,5 @@ $SLIME build tools/make --offline --release --opt speed --out build && SLIME_GRA
 This compiles only what has changed and writes `dist/index.html`. Each package has its tests beside its code: `$SLIME test packages/sim --offline --backend vm` runs those of the fight, and
 `--backend jit` is quicker for the others.
 
-To look at one moment, put words behind the address, such as `#fight&out=40&time=3`. They are explained at the top of
+To look at one moment, put words behind the address, such as `#fight&out=40&t=3`. They are explained at the top of
 [`packages/play/src/lib.slime`](packages/play/src/lib.slime).

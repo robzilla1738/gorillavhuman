@@ -121,7 +121,12 @@ pub fn clutch(mut b: Bank, at: vec3, power: f32) {
 /// Something of the zoo is struck or comes down hard.
 @no_alloc
 pub fn knock(mut b: Bank, at: vec3, power: f32, kind: i32) {
-    b.brush(at, 9.0, 0.6, 0.20 + 0.75 * power)
+    // what is kicked about in the grass again and again has no time to ring
+    let k = clamp(kind, 0, 23).to_usize()
+    let still = 1.0 / (1.0 + 0.8 * b.rang[k])
+    b.rang[k] += 1.0
+    b.brush(at, 9.0, 0.6, (0.20 + 0.75 * power) * (0.25 + 0.75 * still))
+    b.rings = still
     b.pitch = b.d.span(0.9, 1.12)
     let h = 0.35 + 0.5 * power
     b.boom(0.0, 120.0, 58.0, 0.02, 0.16, 0.3, 0.4)

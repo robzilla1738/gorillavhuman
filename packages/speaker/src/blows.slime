@@ -6,17 +6,17 @@ use crate.tone.*
 use crate.place.*
 use crate.bank.*
 
-/// The gorilla's fist meets a man.
+/// The gorilla's fist meets a man. Here and below `loud` weighs one of many.
 @no_alloc
-pub fn hit(mut b: Bank, at: vec3, power: f32) {
+pub fn hit(mut b: Bank, at: vec3, power: f32, loud: f32) {
     let p = 0.35 + 0.65 * power
-    b.brush(at, 8.0, 0.55, 1.35 * p)
+    b.brush(at, 8.0, 0.55, 1.6 * p * loud)
     b.pitch = b.d.span(0.86, 1.18) * (1.14 - 0.2 * power)
     let crisp = b.d.span(0.6, 1.2)
-    b.air(0.0, 0.0006, 0.002, 0.055, 2900.0, 1500.0, 0.7, MID, 0.60 * crisp)
-    b.air(0.002, 0.0015, 0.010, 0.10, 1050.0, 420.0, 0.8, MID, 0.85)
+    b.air(0.0, 0.0006, 0.003, 0.065, 3000.0, 1700.0, 0.6, MID, 0.85 * crisp)
+    b.air(0.002, 0.0015, 0.012, 0.13, 1150.0, 460.0, 0.7, MID, 1.10)
     b.air(0.0, 0.0015, 0.012, 0.17, 340.0, 110.0, 0.7, LOW, 0.62)
-    b.boom(0.0, 185.0, 56.0, 0.026, 0.26, 0.55, 0.85)
+    b.boom(0.0, 190.0, 58.0, 0.026, 0.22, 0.8, 0.80)
     let bone = b.d.span(190.0, 270.0)
     b.strike(0.0, WOOD, bone, 0.5, 0.35, 0.55)
     b.air(0.012, 0.012, 0.02, 0.16, 4300.0, 2400.0, 0.6, MID, 0.09)
@@ -25,15 +25,15 @@ pub fn hit(mut b: Bank, at: vec3, power: f32) {
 /// A man's fist meets the gorilla: fur and a wall of muscle.
 @no_alloc
 pub fn punch(mut b: Bank, at: vec3, power: f32) {
-    b.brush(at, 5.0, 0.3, 0.30 + 0.35 * power)
+    b.brush(at, 5.0, 0.3, 0.18 + 0.25 * power)
     b.pitch = b.d.span(0.85, 1.25)
     b.boom(0.0, 135.0, 74.0, 0.018, 0.12, 0.3, 0.6)
     b.air(0.0, 0.0012, 0.006, 0.07, 620.0, 260.0, 0.8, LOW, 0.5)
     b.air(0.0, 0.0008, 0.002, 0.035, 1900.0, 1100.0, 0.8, MID, 0.26) }
 /// A body comes down on the forest floor and rolls out in the leaves.
 @no_alloc
-pub fn thud(mut b: Bank, at: vec3, power: f32) {
-    b.brush(at, 6.0, 0.4, 0.28 + 0.62 * power)
+pub fn thud(mut b: Bank, at: vec3, power: f32, loud: f32) {
+    b.brush(at, 6.0, 0.4, (0.14 + 0.52 * power) * loud)
     b.pitch = b.d.span(0.85, 1.2)
     b.boom(0.0, 112.0, 47.0, 0.03, 0.22, 0.35, 0.75)
     b.air(0.0, 0.002, 0.015, 0.15, 300.0, 95.0, 0.7, LOW, 0.7)
@@ -42,8 +42,8 @@ pub fn thud(mut b: Bank, at: vec3, power: f32) {
     b.air(0.03, 0.05, 0.05, 0.35 * power + 0.08, 3600.0, 2300.0, 0.6, MID, 0.05 + 0.05 * power) }
 /// Two bodies meet in the air or on the run.
 @no_alloc
-pub fn crash(mut b: Bank, at: vec3, power: f32) {
-    b.brush(at, 6.0, 0.4, 0.25 + 0.6 * power)
+pub fn crash(mut b: Bank, at: vec3, power: f32, loud: f32) {
+    b.brush(at, 6.0, 0.4, (0.06 + 0.36 * power) * loud)
     b.pitch = b.d.span(0.9, 1.25)
     b.boom(0.0, 150.0, 68.0, 0.02, 0.15, 0.4, 0.6)
     b.air(0.0, 0.001, 0.008, 0.09, 800.0, 350.0, 0.8, MID, 0.5)

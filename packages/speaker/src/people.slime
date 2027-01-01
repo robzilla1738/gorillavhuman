@@ -57,6 +57,8 @@ const PLACES: [f32; 18] = [5303.0, 0.55, 0.20, 11909.0, 0.18, 0.52, 19997.0, 0.4
 @copy pub struct Crowd { pub standing: f32, pub fear: f32, pub stir: f32, pub running: f32, pub middle: vec3, pub wide: f32, pub level: f32 }
 pub struct People {
     m: [Mouth; 24], t: [Mouth; 8], rest: [f32; 8], pub d: Dice, z: u32, x: [f32; 64], own: [f32; 64], back_l: [f32; 65536], back_r: [f32; 65536], at: usize, bend_: f32,
+    /// How much each has to give way to the others: twenty who scream are not twenty times as loud.
+    pub press: f32,
     pub crowd: Crowd, mass: [Sieve; 4], mass_sway: [Sway; 2], feet: [Sieve; 4], left: f32, dark_l: f32, dark_r: f32, bed: Bus,
 }
 pub fn gather_people(mut p: People, seed: u32) { p.d = dice(seed ^ 0x9e1u32)
@@ -95,7 +97,7 @@ impl People {
         h.pace = h.pace * self.d.span(0.88, 1.15)
         h.rough = h.rough * self.d.span(0.5, 1.5)
         let reach = match what { U_OOF | U_EFFORT | U_GROAN => 6.0, _ => 9.0 }
-        let loud = match what { U_GROAN => 0.30, U_OOF => 0.5 + 0.3 * power, U_EFFORT => 0.42, U_FLY => 0.85, U_PANIC => 0.75, _ => 0.66 } * self.d.span(0.45, 0.72)
+        let loud = match what { U_GROAN => 0.30, U_OOF => 0.5 + 0.3 * power, U_EFFORT => 0.42, U_FLY => 0.80, U_PANIC => 0.75, _ => 0.66 } * self.d.span(0.28, 0.52)
         self.m[free].begin(who, o, h, loud, w, seat(at, reach, 0.6))
         self.m[free].vel = vel
         self.m[free].loose = what == U_FLY
@@ -151,6 +153,8 @@ impl People {
     /// The next tick of everybody.
     @no_alloc
     pub fn tick(mut self, e: Ears, mut bus: Bus) {
+        let want = 1.0 / sqrt(max(self.busy().to_f32() * 0.5, 1.0))
+        self.press += (want - self.press) * tick_follow(0.06)
         for i in 0usize..SPEAKERS { if !self.m[i].on { continue }
             let v = self.m[i].vel
             let mut p = self.m[i].seat.at + v * TICK_T
@@ -163,6 +167,7 @@ impl People {
             let want = 1.0 / (1.0 - clamp(toward * 1.7, -60.0, 60.0) / 343.0)
             self.m[i].bent += (want - self.m[i].bent) * 0.06
             if !self.m[i].tick(mut self.x, mut self.z) { self.m[i].on = false }
+            for k in 0usize..TICK { self.x[k] *= self.press }
             place(mut self.m[i].seat, self.x, e, mut bus) }
         self.murmur(e, mut bus)
         self.trample(e, mut bus) }
@@ -210,8 +215,8 @@ impl People {
             let v = white(mut self.z)
             let ml = (mid(mut self.mass[0], u, n0) * 4.0 + mid(mut self.mass[1], u, n1) * 2.2) * gl
             let mr = (mid(mut self.mass[2], v, n0) * 4.0 + mid(mut self.mass[3], v, n1) * 2.2) * gr
-            let yl = (self.dark_l * g + ml) * 0.42
-            let yr = (self.dark_r * g + mr) * 0.42
+            let yl = (self.dark_l * g + ml) * 0.16
+            let yr = (self.dark_r * g + mr) * 0.16
             bus.l[i] += yl
             bus.r[i] += yr
             bus.out_l[i] += yl * 0.5
@@ -227,8 +232,8 @@ impl People {
         let rate = c.running * 2.9 * PERIOD
         let n0 = knob(118.0, 1.4)
         let n1 = knob(3100.0, 0.6)
-        let hush = 0.007 * sqrt(c.running) * near_
-        let blow = 1.1 * near_
+        let hush = 0.005 * sqrt(c.running) * near_
+        let blow = 0.55 * near_
         for i in 0usize..TICK { let u = white(mut self.z)
             let v = white(mut self.z)
             let mut il = 0.0

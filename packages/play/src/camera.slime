@@ -224,9 +224,9 @@ fn taken(mut c: Camera, s: Stage, b: Board, o: Orbit, dt: f32) -> Eye {
     if c.view_t <= dt && c.mix_long <= 0.0 { c.clear = free }
     let d = min(o.dist, max(c.clear, 0.7))
     let mut at = mid + back * d
-    // closer than it wants to be it looks down over his shoulder, and right behind him straight at him
+    // closer than it wants to be it looks down over his shoulder, and right behind him straight at him; into his face it always looks from below
     let tight = ramp(3.6, 1.0, d)
-    at.y += (o.dist - d) * 0.16 + tight * 0.5
+    if c.view != V_HERO { at.y += (o.dist - d) * 0.16 + tight * 0.5 }
     // somebody stands where the camera is: over his head
     let mut over = 0.0
     for k in 0..FOLK { let p = s.man_at[(k * H_BONES + H_CHEST).to_usize()]

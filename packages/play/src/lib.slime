@@ -2,7 +2,7 @@
 //! to the fight, the pause, the end and round again.
 //! For looking at things there are words behind the address, all optional: `#yaw=30&pitch=-10&dist=4&up=1.4&at=0,0,5&fov=40` places the camera,
 //! `on=-1` lets it look at the gorilla wherever it is and `on=12` at man 12, `t=12` begins twelve seconds into the fight, `still` stops time,
-//! `w=960&h=540` sets the size of the picture, `hold=8` stops after eight frames of a sixtieth of a second, `seed=3` is another fight,
+//! `w=960&h=540` sets the size of the picture, `hold=8` stops after eight frames of a sixtieth of a second until the words change, `seed=3` is another fight,
 //! `fight` skips the title, `go` lets the game play the gorilla itself, `ape=1,0.3,0` shows the gorilla in act 1 at 0.3 s, version 0, and
 //! `man=3,0.2,1` all men likewise; `vel=5` says how fast they move meanwhile.
 //! Screens: `screen=0` title, 1 fight, 2 pause, 3 end, 4 settings, without any other words of the camera; `since=3` is how long it has been up;
@@ -49,7 +49,7 @@ const PIECE: f32 = 0.0166668
 pub struct Game {
     begun: bool, opened: bool, lifted: bool, shown: i32,
     last: f64, wide: i32, tall: i32, dense: f32,
-    asked: Asked, heard_hash: bool,
+    asked: Asked, heard_hash: bool, words: u32,
     device: Device, view: View, sim: Sim, stage: Stage, hud: Hud, board: Board, hands: Hands, camera: Camera, ear: Ear, store: Store,
     eye: Eye, poses: ApeWalk, men: [ManWalk; 100],
     bars: i32, news: [Event; 96],
@@ -68,9 +68,7 @@ fn start(mut g: Game, mut l: Link) {
     l.ask(SCRATCH, NEWS_TALL)
     l.get(WINDOW, N_DEVICE_PIXEL_RATIO, SCRATCH)
     l.ask(SCRATCH, NEWS_DENSE)
-    l.get(WINDOW, N_LOCATION, SCRATCH)
-    l.get(SCRATCH, N_HASH, SCRATCH)
-    l.ask_text(SCRATCH, NEWS_HASH)
+    ask_words(mut l)
     l.listen(WINDOW, N_RESIZE, NEWS_RESIZE, false, "target.innerWidth,target.innerHeight,target.devicePixelRatio")
     l.call_to(DOCUMENT, N_GET_ELEMENT_BY_ID, SAY, 1)
     l.text("say")
@@ -90,13 +88,19 @@ fn start(mut g: Game, mut l: Link) {
     open_store(mut l)
 }
 
+fn ask_words(mut l: Link) { l.get(WINDOW, N_LOCATION, SCRATCH)
+    l.get(SCRATCH, N_HASH, SCRATCH)
+    l.ask_text(SCRATCH, NEWS_HASH) }
+
 @export("step")
 pub fn step(mut g: Game, mut l: Link, pack: [u32], now: f64) {
     l.begin()
     if !g.begun { start(mut g, mut l)
         g.last = now }
     // with `hold` every frame is a sixtieth of a second, and after so many frames the picture stands
-    if g.asked.hold > 0 && g.shown >= g.asked.hold { return }
+    if g.asked.hold > 0 && g.shown >= g.asked.hold { ask_words(mut l)
+        hear_page(mut g, mut l, pack)
+        return }
     let dt = if g.asked.hold > 0 { 0.0166667 } else { clamp((now - g.last).to_f32(), 0.0, 0.1) }
     g.last = now
     hear_page(mut g, mut l, pack)
@@ -131,7 +135,13 @@ fn hear_page(mut g: Game, mut l: Link, pack: [u32]) {
             3 => { g.tall = l.number(e, 0).trunc_i32() },
             4 => { g.dense = l.number(e, 0) },
             5 => { g.heard_hash = true
-                read_words(mut g.asked, l, e) },
+                let mut sum = 2166136261u32
+                for i in 0..e.count { sum = (sum ^ l.number(e, i).trunc_i32().to_u32()).wrapping_mul(16777619u32) }
+                if sum != g.words { g.words = sum
+                    g.asked = nothing_asked()
+                    read_words(mut g.asked, l, e)
+                    g.lifted = false
+                    g.shown = 0 } },
             6 => { if l.number(e, 0) > 0.5 && !g.store.read { g.board.tuning.shake = 1 } },
             _ => { if e.kind >= 200 { ear_news(mut g.ear, mut l, e) } else if e.kind >= 100 { hand_news(mut g.hands, mut l, e, p, g.board.screen == SCREEN_FIGHT) } else if e.kind >= NEWS_STORE { store_news(mut g.store, mut l, e, mut g.board) } },
         } }

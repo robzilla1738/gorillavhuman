@@ -146,6 +146,8 @@ fn feel(mut c: Camera, s: Stage, b: Board, dt: f32) {
             E_BEAT => (0.11, 0.5), E_PUNCH => (0.12 + 0.10 * e.power, 0.0), E_STEP => (if s.ape.doing == G_CHARGE { 0.045 } else { 0.0 }, 0.0), E_THUD => (0.02 * e.power, 0.0), _ => (0.0, 0.0) }
         c.shock = min(c.shock + shock * near_ * force, 1.0)
         c.dip.y -= dip * near_ * force
+        // a heavy blow pulls the eye in for an instant
+        c.fov.y -= max(shock - 0.05, 0.0) * near_ * force * 0.9
         if e.kind == E_PUNCH { c.hurt = min(c.hurt + 0.20 + 0.25 * e.power, 1.0) }
         if e.kind == E_SLAM || e.kind == E_LAND { c.flash = max(c.flash, 0.10 * e.power) }
         if e.kind == E_ROAR && e.power > 0.95 { c.hero = 1.75

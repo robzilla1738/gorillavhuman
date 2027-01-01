@@ -10,9 +10,27 @@ fn arch(u: f32, y: f32, wide: f32, front: f32) -> vec3 { let a = u * 1.5707964
     let k = ramp(0.35, 1.0, u)
     vec3(wide * sine(a) * (1.0 - 0.06 * k), y, front - 0.052 * (1.0 - cosine(a)) - 0.060 * k) }
 
+/// How high the palate is at a place: a vault between the teeth, with a seam along its middle and ridges that run across it in front.
+fn vault(x: f32, z: f32, wide: f32) -> f32 {
+    let u = x / max(wide, 0.001)
+    let front = ramp(0.690, 0.725, z)
+    let ridge = 0.5 - 0.5 * cosine((z + abs(x) * 0.35 + 0.0025 * sine(x * 190.0)) * 480.0)
+    1.4425 + 0.0165 * pow(max(1.0 - u * u, 0.0), 0.7) * ramp(0.822, 0.780, z) - 0.0026 * ridge * front * ramp(0.0, 0.008, abs(x)) * ramp(1.0, 0.7, abs(u)) }
+fn palate(mut s: Shape, g: Glaze) {
+    let first = s.count()
+    for j in 0..53 { let z = 0.652 + 0.166 * j.to_f32() / 52.0
+        let wide = 0.0565 * sqrt(max(1.0 - sq(max(z - 0.745, 0.0) / 0.0745), 0.0))
+        for i in -7..8 { let x = wide * i.to_f32() / 7.0
+            let e = 0.0006
+            let p = vec3(x, vault(x, z, wide), z)
+            let way = vec3((vault(x + e, z, wide) - vault(x - e, z, wide)) / (2.0 * e), -1.0, (vault(x, z + e, wide) - vault(x, z - e, wide)) / (2.0 * e))
+            s.corner(p, dir3(way), g, 1.0, 0.0) } }
+    for j in 0..52 { for i in 0..14 { let a = first + j * 15 + i
+        s.quad(a, a + 1, a + 16, a + 15) } } }
+
 pub fn mouth(mut s: Shape) {
-    let gum = glaze(0x74383au32, M_MOUTH, A_HEAD).glossy(0.95)
-    let tooth = glaze(0xd6c69du32, M_TEETH, A_HEAD).glossy(0.75).fade(0x8d6f3eu32, 0.75, 0.0)
+    let gum = glaze(0x6f4241u32, M_MOUTH, A_HEAD).glossy(0.95)
+    let tooth = glaze(0xbba777u32, M_TEETH, A_HEAD).glossy(0.75).fade(0x4e331au32, 0.62, 0.10)
     // ---- upper gums and palate, lower gums
     for side in 0..2 { let down = side == 1
         let bone = if down { A_JAW } else { A_HEAD }
@@ -24,8 +42,7 @@ pub fn mouth(mut s: Shape) {
             let p = arch(abs(u), y, wide, far)
             nodes.push(vec4(if u < 0.0 { 0.0 - p.x } else { p.x }, p.y, p.z, 0.0115)) }
         s.rod(nodes, gum.on(bone), 8, 30)
-        let roof = if down { 1.392 } else { 1.470 }
-        ball(mut s, vec3(0.0, roof, 0.735), vec3(0.060, 0.014, 0.085), gum.on(bone).inked(0x5f2e30u32), 14, 8)
+        if down { ball(mut s, vec3(0.0, 1.392, 0.735), vec3(0.060, 0.014, 0.085), gum.on(bone).inked(0x5a3232u32), 14, 8) } else { palate(mut s, gum.inked(0x6b4440u32)) }
         // ---- teeth of one side, from the middle: two incisors, the canine, two small and three great molars
         let m = s.mark()
         let up = if down { 1.0 } else { -1.0 }
@@ -39,6 +56,9 @@ pub fn mouth(mut s: Shape) {
             let l = long[i]
             let r = fat[i]
             let g = tooth.on(bone)
+            // the gum rises between two teeth and so lies round the neck of each
+            if i < 7usize { let between = arch((at[i] + at[i + 1usize]) * 0.5, y + up * 0.0105, wide, far + 0.001)
+                ball(mut s, between + out * 0.001, vec3(0.0050, 0.0062, 0.0050), gum.on(bone), 7, 4) }
             if i == 2usize { // a canine bends outward and back
                 s.rod([vec4(p.x, p.y - up * 0.004, p.z, r * 0.95), vec4(p.x + out.x * 0.003, p.y + up * l * 0.35, p.z + out.z * 0.003, r), vec4(p.x + out.x * 0.004, p.y + up * l * 0.75, p.z + out.z * 0.002 - 0.002, r * 0.62), vec4(p.x + out.x * 0.002, p.y + up * l, p.z - 0.006, r * 0.14)], g, 9, 7) }
             else { let flat = if i < 2usize { 0.55 } else { 0.95 }
@@ -47,12 +67,19 @@ pub fn mouth(mut s: Shape) {
                     ring.push(vec2(cosine(a) * (if i < 2usize { 1.0 } else { 0.92 }), sine(a) * flat)) }
                 s.sweep([vec4(p.x, p.y - up * 0.004, p.z, r * 0.82), vec4(p.x, p.y + up * l * 0.45, p.z, r), vec4(p.x, p.y + up * l, p.z, r * (if i < 2usize { 0.96 } else { 0.72 }))], out, ring, false, 0.0, g, 4) } }
         s.mirror(m, -1) }
-    // ---- the tongue
+    ball(mut s, arch(0.0, 1.4395, 0.063, 0.824), vec3(0.0046, 0.0062, 0.0050), gum, 7, 4)
+    ball(mut s, arch(0.0, 1.4195, 0.058, 0.817), vec3(0.0040, 0.0060, 0.0050), gum.on(A_JAW), 7, 4)
+    // ---- the tongue: thick, high at the back, with a groove along its middle
     let t = s.mark()
-    s.sweep([vec4(0.0, 1.400, 0.655, 0.024), vec4(0.0, 1.424, 0.700, 0.038), vec4(0.0, 1.430, 0.745, 0.040), vec4(0.0, 1.425, 0.780, 0.033), vec4(0.0, 1.419, 0.800, 0.017)], vec3(0.0, 1.0, 0.0),
-        [vec2(1.0, 0.0), vec2(0.82, 0.24), vec2(0.45, 0.34), vec2(0.0, 0.22), vec2(-0.45, 0.34), vec2(-0.82, 0.24), vec2(-1.0, 0.0), vec2(-0.6, -0.26), vec2(0.0, -0.32), vec2(0.6, -0.26)], false, 0.0,
-        glaze(0x823c40u32, M_MOUTH, A_JAW).glossy(0.95), 12)
-    s.brush(t, |d| Dab { shade: 0.9, ..d })
+    s.sweep([vec4(0.0, 1.402, 0.648, 0.030), vec4(0.0, 1.430, 0.690, 0.043), vec4(0.0, 1.439, 0.735, 0.046), vec4(0.0, 1.432, 0.775, 0.041), vec4(0.0, 1.421, 0.800, 0.026), vec4(0.0, 1.415, 0.811, 0.010)], vec3(0.0, 1.0, 0.0),
+        [vec2(1.0, 0.0), vec2(0.90, 0.24), vec2(0.66, 0.41), vec2(0.34, 0.42), vec2(0.11, 0.33), vec2(0.0, 0.18), vec2(-0.11, 0.33), vec2(-0.34, 0.42), vec2(-0.66, 0.41), vec2(-0.90, 0.24), vec2(-1.0, 0.0), vec2(-0.6, -0.26), vec2(0.0, -0.32), vec2(0.6, -0.26)], false, 0.0,
+        glaze(0x84524fu32, M_MOUTH, A_JAW).glossy(0.95).sheer(1.0), 16)
+    s.brush(t, |d| Dab { shade: 1.0 - 0.5 * ramp(0.007, 0.0, abs(d.at.x)) * ramp(0.805, 0.77, d.at.z), ..d })
+    // ---- spit that hangs in threads from above to below when the mouth opens
+    let spit = glaze(0xb0a39au32, M_TEETH, A_HEAD).glossy(0.95).chained(2, 1)
+    for k in 0usize..3usize { let side = [0.0485, -0.0455, 0.0400][k]
+        let z = [0.783, 0.789, 0.800][k]
+        s.rod([vec4(side, 1.441, z, 0.0011), vec4(side * 1.01, 1.434, z, 0.0006), vec4(side * 1.02, 1.426, z - 0.001, 0.0005), vec4(side * 1.03, 1.417, z - 0.002, 0.0012)], spit, 5, 8) }
 }
 /// Two eyes. The shader finds the iris by where a place on the ball faces at rest: straight ahead is its middle.
 pub fn eyes(mut s: Shape) {

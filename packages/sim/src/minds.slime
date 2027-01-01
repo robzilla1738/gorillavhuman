@@ -208,7 +208,7 @@ fn rush(mut g: Sim, mut s: Stage, k: usize, to: vec2, l: f32, n: vec2) -> vec2 {
     let me = g.man[k]
     let storm = g.rule.phase == P_STORM || g.rule.last_rush
     let grabby = me.role == R_JUMPER || me.role == R_TACKLER || (storm && hash2(k.to_i32(), me.wave, 9u32) < 0.60)
-    let low = me.role == R_TACKLER || (me.role != R_JUMPER && hash2(k.to_i32(), me.wave, 4u32) < 0.5)
+    let low = me.role == R_TACKLER || (me.role != R_JUMPER && hash2(k.to_i32(), me.wave, 4u32) < 0.40)
     let busy = g.king.clinging >= (if storm { 20 } else { 9 })
     if grabby && !busy && g.king.act != G_LEAP && l < (if low { 2.9 } else { 3.5 }) && l > 1.1 { let seat = free_seat(g, k, !low)
         if seat >= 0 { spring_at(mut g, mut s, k, seat)

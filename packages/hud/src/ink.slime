@@ -1,0 +1,130 @@
+//! Writes the instances that shaders/hud draws: words, boxes, rings, dusk. Places are in pixels of the canvas, y down; a word lies about the middle
+//! of its capitals. What is written later lies above.
+use kit.*
+use glass.*
+use crate.face.*
+
+pub const ROOM: i32 = 1400
+const WORDS: i32 = 22400        // ROOM * 16
+pub struct Ink { pub out: [f32; 22400], pub n: i32, pub face: Face, line: [i32; 96], letters: i32 }
+
+// colours, as painted
+pub fn bone() -> vec3 { vec3(0.965, 0.935, 0.875) }
+pub fn ash() -> vec3 { vec3(0.80, 0.78, 0.72) }
+pub fn amber() -> vec3 { vec3(1.0, 0.690, 0.235) }
+pub fn ember() -> vec3 { vec3(1.0, 0.365, 0.215) }
+pub fn leaf() -> vec3 { vec3(0.66, 0.80, 0.42) }
+pub fn night() -> vec3 { vec3(0.030, 0.036, 0.028) }
+
+/// How a line of words looks: height of its capitals in pixels, extra air between letters and how much fatter they are (both in hundredths of that
+/// height), slant, turn, width of the dark rim around it in pixels and how dark, light from above, and where it is held: 0 left end, 0.5 middle, 1 right end.
+@copy pub struct Look { pub size: f32, pub air: f32, pub fat: f32, pub color: vec3, pub alpha: f32, pub slant: f32, pub turn: f32, pub rim: f32, pub dark: f32, pub shine: f32, pub hold: f32 }
+/// Large words.
+pub fn loud(size: f32, color: vec3, hold: f32) -> Look { Look { size: size, air: 0.0, fat: 0.0, color: color, alpha: 1.0, slant: 0.0, turn: 0.0, rim: max(size * 0.16, 5.0), dark: 0.42, shine: 0.35, hold: hold } }
+/// Small words: thinner letters with more air.
+pub fn calm(size: f32, color: vec3, hold: f32) -> Look { Look { size: size, air: 11.0, fat: -2.6, color: color, alpha: 1.0, slant: 0.0, turn: 0.0, rim: max(size * 0.55, 4.0), dark: 0.50, shine: 0.0, hold: hold } }
+
+fn close_up(a: i32, b: i32) -> f32 { match a * 256 + b {
+    19521 => 2.5, 16726 => -9.0, 22081 => -9.0, 16724 => -9.0, 21569 => -9.0, 19540 => -9.0, 19542 => -9.0, 19545 => -10.0, 16729 => -9.0, 22849 => -9.0, 20545 => -8.0, 17985 => -6.0,
+    21071 => 0.0, 20310 => -1.5, 22095 => -1.5, 21583 => -1.5, 20308 => -1.5, _ => 0.0 } }
+
+impl Ink {
+    pub fn push(mut self, at: vec2, half: vec2, b: vec4, color: vec3, alpha: f32, d: vec4) {
+        if self.n >= ROOM || alpha <= 0.002 { return }
+        let o = (self.n * 16).to_usize()
+        let v = [at.x, at.y, half.x, half.y, b.x, b.y, b.z, b.w, color.x, color.y, color.z, alpha, d.x, d.y, d.z, d.w]
+        for i in 0usize..16usize { self.out[o + i] = v[i] }
+        self.n += 1 }
+
+    // ------------------------------------------------------------ words
+    pub fn begin(mut self) { self.letters = 0 }
+    pub fn letter(mut self, code: i32) { if self.letters < 96 { self.line[self.letters.to_usize()] = code
+            self.letters += 1 } }
+    pub fn add(mut self, s: str) { let b = s.as_bytes()
+        for i in 0usize..b.len() { self.letter(b[i].to_i32()) } }
+    pub fn add_number(mut self, n: i32) { self.digits(max(n, 0), 1) }
+    /// At least `least` figures.
+    fn digits(mut self, n: i32, least: i32) { if n >= 10 || least > 1 { self.digits(n / 10, least - 1) }
+        self.letter(48 + n % 10) }
+    /// One figure after the point.
+    pub fn add_tenths(mut self, x: f32) { let k = (max(sane(x), 0.0) * 10.0 + 0.5).trunc_i32()
+        self.digits(k / 10, 1)
+        self.letter(46)
+        self.letter(48 + k % 10) }
+    /// Minutes and seconds.
+    pub fn add_time(mut self, seconds: f32) { let k = max(sane(seconds), 0.0).trunc_i32()
+        self.digits(k / 60, 1)
+        self.letter(58)
+        self.digits(k % 60, 2) }
+    /// How wide the line is, in pixels.
+    pub fn width(self, k: Look) -> f32 { let mut w = 0.0
+        for i in 0..self.letters { w += self.step(i, k.air) }
+        if self.letters > 0 { let a = self.face.sign[self.code(0)]
+            let b = self.face.sign[self.code(self.letters - 1)]
+            w -= a.before + b.after + k.air }
+        w * k.size * 0.01 }
+    fn code(self, i: i32) -> usize { min(max(self.line[i.to_usize()], 0), SIGNS - 1).to_usize() }
+    fn step(self, i: i32, air: f32) -> f32 { let c = self.code(i)
+        if c == 32usize { return 24.0 + air }
+        let s = self.face.sign[c]
+        let next = if i + 1 < self.letters { close_up(self.line[i.to_usize()], self.line[(i + 1).to_usize()]) } else { 0.0 }
+        s.before + s.wide + s.after + air + next }
+    /// Writes the line that `begin`, `add` and the others have put together. Returns how wide it is.
+    pub fn say(mut self, x: f32, y: f32, k: Look) -> f32 {
+        let w = self.width(k)
+        if k.rim > 0.0 && k.dark > 0.0 { self.pass(x, y, k, w, 2) }
+        self.pass(x, y, k, w, 1)
+        w }
+    /// The title: stands `k.rim` (0..1) deep in mist and behind what is nearer than it.
+    pub fn say_in_the_mist(mut self, x: f32, y: f32, k: Look) { let w = self.width(k)
+        self.pass(x, y, k, w, 3) }
+    fn pass(mut self, x: f32, y: f32, k: Look, w: f32, kind: i32) {
+        if self.letters == 0 { return }
+        let u = k.size * 0.01
+        let c = cosine(k.turn)
+        let s = sine(k.turn)
+        let mut at = 0.0 - w * k.hold - self.face.sign[self.code(0)].before * u
+        for i in 0..self.letters { let code = self.code(i)
+            let g = self.face.sign[code]
+            if g.count > 0 { let mid = at + (g.before + g.wide * 0.5) * u
+                let edge = if kind == 2 { k.rim + 1.0 } else { 1.5 } + max(k.fat, 0.0) * u
+                // room for feet and tails below the line
+                let high = 50.0 * u + edge + (if code == 44usize || code == 81usize || code == 47usize { 16.0 * u } else { 2.0 * u })
+                let half = vec2(g.wide * 0.5 * u + edge + abs(k.slant) * high + 1.5 * u, high)
+                let color = if kind == 2 { night() } else { k.color }
+                self.push(vec2(x + mid * c, y + mid * s), half, vec4(kind.to_f32(), k.turn, k.slant, u), color, k.alpha * (if kind == 2 { k.dark } else { 1.0 }),
+                    vec4(g.first.to_f32(), g.count.to_f32(), k.fat, if kind == 1 { k.shine } else { k.rim })) }
+            at += self.step(i, k.air) * u } }
+    pub fn text(mut self, s: str, x: f32, y: f32, k: Look) -> f32 { self.begin()
+        self.add(s)
+        self.say(x, y, k) }
+    /// One sign, `high` pixels high, its middle at x, y.
+    pub fn sign(mut self, code: i32, x: f32, y: f32, high: f32, turn: f32, color: vec3, alpha: f32, rim: f32) {
+        self.begin()
+        self.letter(code)
+        let mut k = loud(high, color, 0.5)
+        k.alpha = alpha
+        k.turn = turn
+        k.rim = rim
+        k.shine = 0.0
+        let _ = self.say(x, y, k) }
+
+    // ------------------------------------------------------------ shapes
+    /// A box from its middle. `line` 0 fills it.
+    pub fn slab_at(mut self, x: f32, y: f32, w: f32, h: f32, round: f32, line: f32, slant: f32, color: vec3, alpha: f32) {
+        self.push(vec2(x, y), vec2(w * 0.5 + abs(slant) * h * 0.5 + 1.5, h * 0.5 + 1.5), vec4(4.0, 0.0, slant, 1.0), color, alpha, vec4(w * 0.5, h * 0.5, min(round, min(w, h) * 0.5), line)) }
+    /// Dusk behind words. `how`: 0 an egg, 1 from above, 2 from below, 3 from the left, 4 from the right.
+    pub fn dusk(mut self, x: f32, y: f32, w: f32, h: f32, how: i32, steep: f32, alpha: f32) {
+        self.push(vec2(x, y), vec2(w * 0.5, h * 0.5), vec4(5.0, 0.0, 0.0, 1.0), night(), alpha, vec4(how.to_f32(), steep, 0.0, 0.0)) }
+    pub fn glow(mut self, x: f32, y: f32, w: f32, h: f32, color: vec3, alpha: f32) {
+        self.push(vec2(x, y), vec2(w * 0.5, h * 0.5), vec4(5.0, 0.0, 0.0, 1.0), color, alpha, vec4(0.0, 2.0, 0.0, 0.0)) }
+    /// Part of a ring: from `from` on, `part` long, in radians clockwise from the top.
+    pub fn ring_at(mut self, x: f32, y: f32, r: f32, thick: f32, from: f32, part: f32, color: vec3, alpha: f32) { let h = r + thick * 0.5 + 1.5
+        self.push(vec2(x, y), vec2(h, h), vec4(6.0, 0.0, 0.0, 1.0), color, alpha, vec4(r, thick * 0.5, from, part)) }
+    /// A bent bar: how full, how full it was a moment ago, how hot.
+    pub fn bar(mut self, x: f32, y: f32, w: f32, thick: f32, hang: f32, full: f32, was: f32, heat: f32, color: vec3, alpha: f32) {
+        self.push(vec2(x, y), vec2(w * 0.5 + 12.0, thick + abs(hang) + 12.0), vec4(7.0, 0.0, 0.0, thick * 0.5), color, alpha, vec4(full, max(was, full), heat, hang)) }
+    /// Trouble from one side, over the whole picture.
+    pub fn trouble(mut self, wide: f32, tall: f32, from: f32, width: f32, deep: f32, color: vec3, alpha: f32) {
+        self.push(vec2(wide * 0.5, tall * 0.5), vec2(wide * 0.5, tall * 0.5), vec4(8.0, 0.0, 0.0, 1.0), color, alpha, vec4(from, width, deep, 0.0)) }
+}

@@ -1,0 +1,141 @@
+//! Words, bars and signs over the finished picture. One quad for each, all of them in one draw, in the order they were written down.
+//! Shapes are worked out from their true outlines at every pixel, so they are sharp at any size. packages/hud/src/ink.slime writes the instances:
+//! `a` middle and half size in pixels (y down), `b` kind, turn, slant, pixels to one unit of the shape, `c` colour as painted with its strength,
+//! `d` four numbers that mean something else for each kind.
+use common.*
+
+@copy
+pub struct Leaf {
+    @builtin(position) pub clip: vec4,
+    @location(0) pub p: vec4,       // from the middle of the shape in pixels, straightened; place on the screen 0..1
+    @location(1) pub b: vec4,
+    @location(2) pub c: vec4,
+    @location(3) pub d: vec4,
+    @location(4) pub half: vec4,    // half its size in pixels; place on the screen in pixels
+}
+/// Knobs a: size of the canvas and one over it. b: time, how far away the title stands, -, -.
+@gpu(vertex)
+pub fn spot(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 1) @uniform k: Knobs) -> Leaf {
+    let q = vec2((i & 1u32).to_f32() * 2.0 - 1.0, (i >> 1u32).to_f32() * 2.0 - 1.0) * a.zw
+    let s = sin(b.y)
+    let e = cos(b.y)
+    let at = a.xy + vec2(q.x * e - q.y * s, q.x * s + q.y * e)
+    let uv = vec2(at.x * k.a.z, 1.0 - at.y * k.a.w)
+    Leaf { clip: vec4(uv * 2.0 - vec2(1.0), 0.0, 1.0), p: vec4(q.x + q.y * b.z, q.y, uv), b: b, c: c, d: d, half: vec4(a.zw, at) }
+}
+
+/// Distance from `p` to an outline of straight lines and bows of circles, less than nothing inside. Each texel holds a corner and the middle of the
+/// circle on which the line comes to it; a third number beyond 9000 says the line is straight, below -9000 that a new outline begins here.
+fn outline(t: texture2d<f32>, first: i32, count: i32, p: vec2) -> f32 {
+    let mut best = 100000000.0
+    let mut inside = false
+    let mut a = vec2(0.0)
+    for i in 0..count { let k = first + i
+        let e = t.load(vec2i(k & 63, k >> 6u32), 0)
+        if e.z > -9000.0 { let b = e.xy
+            let ab = b - a
+            let ap = p - a
+            let left = ab.x * ap.y - ab.y * ap.x
+            if (a.y > p.y) != (b.y > p.y) { if (left > 0.0) == (b.y > a.y) { inside = !inside } }
+            if e.z > 9000.0 { let n = ap - ab * sat(dot(ap, ab) / max(dot(ab, ab), 0.000001))
+                best = min(best, dot(n, n)) } else { let ca = a - e.zw
+                let cb = b - e.zw
+                let cp = p - e.zw
+                let rr = dot(ca, ca)
+                let pp = dot(cp, cp)
+                let way = ca.x * cb.y - ca.y * cb.x
+                // between the bow and its string: the other side of the string than the middle of the circle
+                if pp < rr && left * way < 0.0 { inside = !inside }
+                if (ca.x * cp.y - ca.y * cp.x) * way >= 0.0 && (cp.x * cb.y - cp.y * cb.x) * way >= 0.0 { let n = sqrt(pp) - sqrt(rr)
+                    best = min(best, n * n) } else { let bp = p - b
+                    best = min(best, min(dot(ap, ap), dot(bp, bp))) } } }
+        a = e.xy }
+    let d = sqrt(best)
+    if inside { 0.0 - d } else { d }
+}
+fn cover(d: f32) -> f32 { sat(0.5 - d) }
+fn box_far(p: vec2, half: vec2, r: f32) -> f32 { let q = abs(p) - half + vec2(r)
+    let o = max(q, vec2(0.0))
+    min(max(q.x, q.y), 0.0) + sqrt(dot(o, o)) - r }
+fn inked(c: vec3, a: f32) -> vec4 { vec4(c * a, a) }
+
+@gpu(fragment)
+pub fn ink(v: Leaf, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 10) depth: texture2d<f32>, @binding(0, 12) lines: texture2d<f32>, @binding(0, 24) near: sampler) -> @location(0) vec4 {
+    let kind = (v.b.x + 0.5).trunc_i32()
+    let p = v.p.xy
+    let col = v.c.xyz
+    if kind <= 3 {
+        // a letter or sign. d: first corner, how many, how much fatter (in units), then: 1 light from above, 2 width of its dark rim in pixels, 3 share that fades into the mist
+        let size = v.b.w
+        let d = (outline(lines, (v.d.x + 0.5).trunc_i32(), (v.d.y + 0.5).trunc_i32(), vec2(p.x, 0.0 - p.y) / size) - v.d.z) * size
+        let high = sat(0.5 - p.y / (size * 100.0))
+        if kind == 2 { let s = sat(1.0 - max(d, 0.0) / v.d.w)
+            return inked(col, v.c.w * s * s * (3.0 - 2.0 * s)) }
+        if kind == 1 { return inked(mix3(col * (1.0 - v.d.w * 0.42), col, ramp(0.0, 0.85, high)), v.c.w * cover(d)) }
+        let a = cover(d)
+        if a <= 0.0 { return vec4(0.0) }
+        // the title stands in the clearing: what is nearer hides it, and mist drifts about its foot
+        let px = f.size.zw * 0.8
+        let w = k.b.y
+        let mut free = 0.0
+        for i in 0..4 { let o = vec2((i & 1).to_f32() * 2.0 - 1.0, (i >> 1u32).to_f32() * 2.0 - 1.0) * px
+            free = free + ramp(0.94, 1.04, far_of(f, depth.sample_level(near, v.p.zw + o, 0.0).x) / w) * 0.25 }
+        let q = v.half.zw * (1.0 / (size * 100.0))
+        let m = value2(vec2(q.x * 1.6 - k.b.x * 0.05, q.y * 3.4)) * 0.6 + value2(vec2(q.x * 4.1 - k.b.x * 0.11, q.y * 7.3 + 3.0)) * 0.4
+        let mist = ramp(v.d.w, 0.0 - 0.05, high + (m - 0.5) * 0.55)
+        // a worn face: light comes from above, a fine bright edge where it is cut
+        let worn = value2(v.half.zw * (9.0 / size)) * 0.5 + value2(v.half.zw * (27.0 / size)) * 0.5
+        let edge = sat(1.0 + d / (size * 1.3))
+        let face = col * (0.80 + 0.20 * high) * (0.93 + 0.10 * worn) + vec3(0.20, 0.16, 0.09) * (edge * edge * high)
+        return inked(face, v.c.w * a * free * (1.0 - mist * 0.92))
+    }
+    if kind == 4 { // a box. d: half its size, how round, width of its line or 0 for full
+        let e = box_far(p, v.d.xy, v.d.z)
+        let d = if v.d.w > 0.0 { abs(e + v.d.w * 0.5) - v.d.w * 0.5 } else { e }
+        return inked(col, v.c.w * cover(d)) }
+    if kind == 5 { // dusk behind words. d.x: 0 an egg of it, 1 from above, 2 from below, 3 from the left, 4 from the right; d.y how steep
+        let e = p / v.half.xy
+        let how = (v.d.x + 0.5).trunc_i32()
+        let s = if how == 0 { sat(1.0 - dot(e, e)) } else if how == 1 { 0.5 - e.y * 0.5 } else if how == 2 { 0.5 + e.y * 0.5 } else if how == 3 { 0.5 - e.x * 0.5 } else { 0.5 + e.x * 0.5 }
+        let g = grain(v.half.zw, 0.0) - 0.5
+        return inked(col, sat(v.c.w * pow(max(s, 0.0001), v.d.y) + g * 0.008 * v.c.w)) }
+    if kind == 6 { // part of a ring. d: radius, half its width, where it begins and how far it goes (clockwise from the top)
+        let r = sqrt(dot(p, p))
+        let mid = v.d.z + v.d.w * 0.5
+        let s = sin(mid)
+        let e = cos(mid)
+        // turned so that the middle of the part is straight up
+        let q = vec2(abs(p.x * e + p.y * s), p.x * s - p.y * e)
+        let h = v.d.w * 0.5
+        let end = if h > 3.14 { -1000.0 } else { q.x * cos(h) - q.y * sin(h) }
+        return inked(col, v.c.w * cover(max(abs(r - v.d.x) - v.d.y, end))) }
+    if kind == 7 { // a bar that is a little bent. d: how full, how full it was, how hot, how far its ends hang
+        let x = p.x / v.half.x
+        let w = v.half.x - 12.0
+        let y = p.y - v.d.w * (x * x - 0.35)
+        let s = 1.0 / sqrt(1.0 + sq(v.d.w * 2.0 * x / v.half.x))
+        let h = v.b.w
+        let px = p.x - y * 0.55
+        let body = max(abs(y) * s - h, abs(px) - w)
+        let on = w * (v.d.x * 2.0 - 1.0)
+        let was = w * (v.d.y * 2.0 - 1.0)
+        let full = max(body + 1.0, px - on)
+        let lost = max(body + 1.0, max(on - px, px - was))
+        let fire = value2(vec2(p.x * 0.05 - k.b.x * 2.6, y * 0.22)) * 0.6 + value2(vec2(p.x * 0.13 - k.b.x * 4.9, y * 0.4 + 7.0)) * 0.4
+        let halo = sat(1.0 - max(body, 0.0) / 9.0)
+        let glow = halo * halo * v.d.z * (0.35 + 0.5 * fire) * (if px < on + 6.0 { 1.0 } else { 0.0 })
+        let mut o = inked(vec3(0.03, 0.03, 0.025), (0.50 * cover(body) + 0.16 * halo * halo) * v.c.w)
+        o = o + vec4(col * (glow * v.c.w), 0.0)
+        let l = cover(lost) * v.c.w * 0.9
+        o = o * (1.0 - l) + inked(vec3(0.95, 0.30, 0.16), l)
+        let a = cover(full) * v.c.w
+        let ink = col * (0.86 + 0.16 * sat(0.5 - y / (2.0 * h))) * (1.0 + v.d.z * (fire - 0.35) * 0.9)
+        return o * (1.0 - a) + inked(ink, a) }
+    // trouble from one side: a crescent of light at the rim of the picture. d: which way (clockwise from the top), how wide, how deep, -
+    let e = p / v.half.xy
+    let r = sqrt(dot(e, e))
+    let s = (e.x * sin(v.d.x) - e.y * cos(v.d.x)) / max(r, 0.001)
+    let side = ramp(1.0 - v.d.y, 1.0, s)
+    let rim = ramp(1.0 - v.d.z, 1.12, r)
+    inked(col, v.c.w * side * rim * rim)
+}

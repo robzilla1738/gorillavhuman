@@ -143,7 +143,7 @@ pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool) {
         107 => { if l.number(e, 0) > 0.5 { h.lost = true
                 let_go(mut h) } },
         108 => { let on = l.number(e, 0) > 0.5
-            if h.locked && !on { h.pause = true }
+            if h.locked && !on { h.lost = true }
             h.locked = on
             h.edge = vec2(0.0) },
         110 => { touches(mut h, l, e, p, fights) },

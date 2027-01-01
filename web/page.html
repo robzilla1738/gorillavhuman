@@ -63,7 +63,7 @@ const $ = id => document.getElementById(id), stage = $('stage'), rest = ms => ne
 let dead = false, gone = false, x, link, pack, mem, u32, f32
 // Whatever goes wrong is said in words, with a way on.
 function say(what, more = '', again = false) {
-  $('veil').style.cssText = 'opacity:1;display:block'; $('row').style.display = 'none'
+  $('veil').style.cssText = 'opacity:1;transition-duration:.3s'; $('row').style.display = 'none'
   $('say').textContent = what; $('more').textContent = more; $('again').hidden = !again
   document.exitPointerLock?.()
 }
@@ -71,6 +71,7 @@ function fail(e) {
   if (dead) return
   dead = true; console.error(e); things[40]?.suspend?.()
   if (e instanceof WebAssembly.CompileError || e instanceof ReferenceError) say('This browser is too old for the gorilla', 'He needs one from 2023 or later. (' + e.message + ')')
+  else if (e instanceof RangeError) say('Too little memory is free for the gorilla', 'Closing other pages may help. (' + e.message + ')', true)
   else say('Something broke', 'It was not you. (' + (e.message ?? e) + ')', true)
 }
 clearInterval(coming)

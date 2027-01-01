@@ -277,14 +277,16 @@ fn menus(mut g: Game, mut l: Link) {
     if g.hands.yes { let what = g.board.chosen
         choose(mut g, mut l, what)
         return }
+    // one press of Escape can arrive twice: as a mouse let go, and as a key
+    if screen == SCREEN_PAUSE && g.board.since < 0.2 { return }
     if g.hands.no || g.hands.pause && screen != SCREEN_END { match screen { 2 => choose(mut g, mut l, C_RESUME), 4 => choose(mut g, mut l, C_BACK), 3 => choose(mut g, mut l, C_LEAVE), _ => {} } } }
-/// What has to happen behind the curtain.
 /// What a press of Enter or of the mouse would do right now, for what the browser allows only in that moment.
 fn about_to(g: Game) -> i32 { if g.hands.hand == HAND_PAD { return ARM_NONE }
     if g.board.screen == SCREEN_FIGHT { return if g.hands.locked || g.hands.hand != HAND_KEYS { ARM_NONE } else { ARM_HOLD } }
     let what = if g.hands.by_mouse { let scale = g.board.wide / max(g.wide, 1).to_f32()
         under(g.card.hud, g.hands.pointer.x * scale, g.hands.pointer.y * scale) % 100 } else { g.board.chosen }
     match what { C_BEGIN | C_RESUME | C_AGAIN => if g.hands.hand == HAND_KEYS { ARM_MOUSE } else { ARM_NONE }, C_FULL => ARM_FILL, _ => ARM_NONE } }
+/// What has to happen behind the curtain.
 fn change(mut g: Game) { let what = g.pending
     if what == C_DREAM { g.pending = C_NONE
         g.seed = g.seed.wrapping_add(1u32)

@@ -68,6 +68,12 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     v.frame.full_wide = wide
     v.frame.full_tall = tall
     let hero = s.ape_at[A_CHEST.to_usize()]
+    // The third shadow map stands still and holds the whole forest, where little moves: it is drawn only every few frames. Weaker cards draw the
+    // second one in every other frame, and the third in between.
+    v.far_shade -= 1
+    let first = v.far_shade < 0
+    if v.far_shade <= 0 { v.far_shade = if v.quality > 2 { 4 } else { 6 } }
+    v.frame.due = [1, if first || v.quality > 2 || v.far_shade % 2 == 1 { 1 } else { 0 }, if first || v.far_shade == 6 || v.quality > 2 && v.far_shade == 4 { 1 } else { 0 }, 1]
     aim(mut v.frame, v.lights, e, w, h, hero, dt, vec2(1.0))
     size_post(mut v.post, mut l, mut d, v.frame)
     send(v.frame, v.lights, mut l, mut d, e, m, vec4(hero, 1.6), v.quality)
@@ -78,15 +84,11 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     gather_land(mut v.land, mut l, mut d, s, v.frame, v.lights, v.quality)
     gather_zoo(mut v.zoo, mut l, mut d, s, v.frame, v.lights)
     gather_fx(mut v.fx, mut l, mut d, s, v.frame, v.lights, dt)
-    // ---- shadow maps. The third stands still and holds the whole forest: weaker cards draw it only every second or third frame
+    // ---- shadow maps, those whose turn it is
     let half_ = v.frame.sheet / 2
-    v.far_shade -= 1
-    let far_too = v.far_shade <= 0
-    if far_too { v.far_shade = 4 - max(v.quality, 1) }
-    d.pass(mut l, TARGET_SHADE, if far_too { WIPE_DEPTH } else { WIPE_NOTHING }, vec4(0.0))
-    if !far_too { d.wipe_depth(mut l, 0, 0, v.frame.sheet, half_)
-        d.wipe_depth(mut l, half_, half_, half_, half_) }
-    for i in 0..4 { if i == 2 && !far_too { continue }
+    d.pass(mut l, TARGET_SHADE, WIPE_NOTHING, vec4(0.0))
+    for i in 0..4 { if v.frame.due[i.to_usize()] == 0 { continue }
+        d.wipe_depth(mut l, (i & 1) * half_, (i >> 1u32) * half_, half_, half_)
         d.window(mut l, (i & 1) * half_, (i >> 1u32) * half_, half_, half_)
         knobs(mut l, mut d, vec4(i.to_f32(), 0.0, 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
         draw_figures(v.figures, mut l, mut d, i)

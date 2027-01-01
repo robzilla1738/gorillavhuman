@@ -5,7 +5,7 @@ use glass.*
 use stage.*
 use common.{ground_height, valley}
 use crate.ids.*
-use crate.frame.{Frame, Lights, in_sight, in_shade, in_the_way}
+use crate.frame.{Frame, Lights, in_sight, in_shade, in_shade_once, in_the_way}
 use crate.land.numbers.*
 use crate.land.heap.*
 use crate.land.making.{FAR_SIZE}
@@ -174,6 +174,8 @@ fn away(f: Frame, p: vec3) -> f32 { let d = p - f.eye
 /// Could it throw a shadow into map `i`? Not if it stands behind what the map shows.
 fn casts(f: Frame, w: Lights, i: i32, p: vec3, r: f32) -> bool { let b = f.ball[i.to_usize()]
     dot3(p - b.xyz, w.sun) > 0.0 - r - b.w * 1.2 && in_shade(f, w, i, p, r) }
+/// The same for small things: not where a finer map shows their shadow.
+fn casts_once(f: Frame, w: Lights, i: i32, p: vec3, r: f32) -> bool { casts(f, w, i, p, r) && in_shade_once(f, w, i, p, r) }
 /// Where the fallen leaves lie that are more than a picture on the ground.
 pub fn littered(p: vec2) -> bool { let r = len2(p)
     if way_near(p) < 0.5 { return false }
@@ -282,11 +284,11 @@ fn shadows(mut g: Grove, mut h: Heap, f: Frame, w: Lights, pass: i32, good: f32)
         g.note(h, pass, PIPE_SHADOW_LEAF, MESH_GIANT_FAR + k * 2 + (if pass == 1 || wide_ { 1 } else { 0 }), first)
         let rocks = h.count
         for i in 0..g.solids { let p = g.solid[i.to_usize()]
-            if p.own >= 60.0 && p.own < 70.0 && i % 2 == k && casts(f, w, pass, p.at, 1.8 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.0) } }
+            if p.own >= 60.0 && p.own < 70.0 && i % 2 == k && casts_once(f, w, pass, p.at, 1.8 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.0) } }
         g.note(h, pass, PIPE_SHADOW_LEAF, MESH_ROCK_FAR + k, rocks) }
     let logs = h.count
     for i in 0..g.solids { let p = g.solid[i.to_usize()]
-        if p.own >= 70.0 && casts(f, w, pass, p.at, 3.8) { send_one(mut h, p, 0.0, 1.0, 0.0) } }
+        if p.own >= 70.0 && casts_once(f, w, pass, p.at, 3.8) { send_one(mut h, p, 0.0, 1.0, 0.0) } }
     g.note(h, pass, PIPE_SHADOW_LEAF, MESH_LOG, logs)
     let domes = h.count
     for i in 0..g.solids { let p = g.solid[i.to_usize()]
@@ -305,7 +307,7 @@ fn shadows(mut g: Grove, mut h: Heap, f: Frame, w: Lights, pass: i32, good: f32)
         if wide_ && tall < 5.0 { continue }
         let first = h.count
         for i in g.from[k.to_usize()]..g.from[(k + 1).to_usize()] { let p = g.plants[i.to_usize()]
-            if away(f, p.at) < (9.0 + 10.0 * tall) * good && casts(f, w, pass, p.at + vec3(0.0, tall * 0.5, 0.0), tall * 0.7 + 0.3) { send_one(mut h, p, 0.0, if tall < 2.0 { 5.0 } else { 1.0 }, SWAY[k.to_usize()]) } }
+            if away(f, p.at) < (9.0 + 10.0 * tall) * good && casts_once(f, w, pass, p.at + vec3(0.0, tall * 0.5, 0.0), tall * 0.7 + 0.3) { send_one(mut h, p, 0.0, if tall < 2.0 { 5.0 } else { 1.0 }, SWAY[k.to_usize()]) } }
         g.note(h, pass, PIPE_SHADOW_LEAF, if small < 5 { MESH_PLANT_FAR + small } else if small == 7 { MESH_PLANT_FAR + 5 } else { MESH_PLANT + small }, first) }
 }
 /// Draws what was gathered for `pass`, near and solid things first.

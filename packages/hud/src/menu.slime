@@ -4,12 +4,12 @@ use crate.board.*
 use crate.ink.*
 
 pub struct Menu { spots: [Spot; 40], count: i32, glow: [f32; 32] }
-/// The lines of a screen from top to bottom, for keys and pads; C_NONE after the last.
-pub fn menu_line(screen: i32, i: i32) -> i32 { match screen {
+/// The lines of a screen from top to bottom, for keys and pads; C_NONE after the last. `full`: as in `Board`.
+pub fn menu_line(screen: i32, i: i32, full: i32) -> i32 { match screen {
     0 => match i { 0 => C_BEGIN, 1 => C_TUNING, _ => C_NONE },
     2 => match i { 0 => C_RESUME, 1 => C_AGAIN, 2 => C_TUNING, 3 => C_LEAVE, _ => C_NONE },
     3 => match i { 0 => C_AGAIN, 1 => C_LEAVE, _ => C_NONE },
-    4 => match i { 0 => C_LOOK, 1 => C_INVERT, 2 => C_SHAKE, 3 => C_LOUD, 4 => C_PICTURE, 5 => C_WORDS, 6 => C_BACK, _ => C_NONE },
+    4 => match i { 0 => C_LOOK, 1 => C_INVERT, 2 => C_SHAKE, 3 => C_LOUD, 4 => C_PICTURE, 5 => C_WORDS, 6 => if full >= 0 { C_FULL } else { C_BACK }, 7 => if full >= 0 { C_BACK } else { C_NONE }, _ => C_NONE },
     _ => C_NONE } }
 impl Menu {
     pub fn clear(mut self) { self.count = 0 }

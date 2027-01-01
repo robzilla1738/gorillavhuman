@@ -11,19 +11,20 @@ const NEWS_LOADED: i32 = 200
 const NEWS_HIDDEN: i32 = 201
 const NEWS_STATE: i32 = 202
 const NEWS_THERE: i32 = 203
-/// The page itself lets this one go on when something is pressed: only then may a page make sounds (web/page.html).
 const CONTEXT: i32 = 40
 const WORKLET: i32 = 41
 const PROMISE: i32 = 42
 const NODE: i32 = 43
 const PORT: i32 = 44
 const LETTER: i32 = 45
+/// What the page does by itself at a press, by place: see `at_press`. The other is in input.slime.
+const PRESS_SOUND: i32 = 0
 
 const MEN: usize = 100usize
 const PAGE: usize = 1000usize
 /// `state`: 0 nothing yet, 1 asked for, 2 the speaker is there, -1 this browser cannot. `runs`: the browser lets it sound; until then it is told nothing,
 /// or all of it would be heard at once later.
-pub struct Ear { state: i32, runs: bool, look: f32, hidden: bool, loud: f32, said_loud: f32, line: i32, said_line: i32, doing: [i32; 100], was: [vec3; 100], page: [f32; 1000], n: usize }
+pub struct Ear { state: i32, twice: bool, runs: bool, look: f32, hidden: bool, loud: f32, said_loud: f32, line: i32, said_line: i32, doing: [i32; 100], was: [vec3; 100], page: [f32; 1000], n: usize }
 /// The player has touched a key or a button.
 pub fn wake(mut e: Ear, mut l: Link) { if e.state > 0 && !e.hidden { l.call(CONTEXT, N_RESUME, 0) } }
 /// How loud everything is, 0..1.
@@ -37,7 +38,13 @@ pub fn ear_news(mut e: Ear, mut l: Link, n: News) {
         l.call_to(WORKLET, N_ADD_MODULE, PROMISE, 1)
         l.h(DESK)
         l.wait(PROMISE, NEWS_LOADED, 0) }
-    if n.kind == NEWS_LOADED { if l.number(n, 0) < 0.5 { e.state = -1
+    if n.kind == NEWS_LOADED { if l.number(n, 0) < 0.5 { if e.twice { e.state = -1
+                return }
+            // some pages may not take programs from one kind of address, some not from the other
+            e.twice = true
+            l.call_to(WORKLET, N_ADD_MODULE, PROMISE, 1)
+            l.h(DESK_TOO)
+            l.wait(PROMISE, NEWS_LOADED, 0)
             return }
         l.make(N_AUDIO_WORKLET_NODE, NODE, 3)
         l.h(CONTEXT)
@@ -63,6 +70,7 @@ fn open_ear(mut e: Ear, mut l: Link) { e.state = 1
     l.json("{{\"sampleRate\":48000,\"latencyHint\":\"interactive\"}}")
     l.get(CONTEXT, N_AUDIO_WORKLET, WORKLET)
     l.ask(WORKLET, NEWS_THERE)
+    l.at_press(PRESS_SOUND, CONTEXT, N_RESUME, false)
     l.listen(DOCUMENT, N_VISIBILITYCHANGE, NEWS_HIDDEN, false, "target.hidden") }
 
 impl Ear {

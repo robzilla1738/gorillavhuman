@@ -1,0 +1,241 @@
+//! How cloth falls. A garment comes out of the clay fitted. Here it is cut a little too long and too wide for the body in it and let go: it slides
+//! down until something holds it, and where there is too much of it, it folds.
+use kit.*
+use sculpt.*
+use crate.mend.*
+use crate.ends.*
+use crate.fold.*
+
+/// What is special about the cloth at one place: how much too long it is along `way` and round it, how free it is to move (0 held, below 0: it only
+/// follows its neighbours), how close it may come to the body, below what height it cannot fall, and how much
+/// it belongs to a hem, which stays one even line.
+@copy pub struct Slack { pub along: f32, pub round: f32, pub free: f32, pub gap: f32, pub low: f32, pub hem: f32, pub way: vec3 }
+pub fn held() -> Slack { Slack { along: 0.0, round: 0.0, free: 0.0, gap: 0.0, low: 0.0, hem: 0.0, way: vec3(0.0, 1.0, 0.0) } }
+
+/// The body as a box of distances, its left half only: it is asked millions of times.
+struct Solid { d: Vec<f32> }
+const SX: i32 = 70
+const SY: i32 = 156
+const SZ: i32 = 54
+const FINE: f32 = 0.010
+const CORNER: vec3 = vec3(-0.015, 0.0, -0.270)
+fn solid(c: Clay) -> Solid { let mut s = Solid { d: Vec.with_capacity((SX * SY * SZ).to_usize()) }
+    for z in 0..SZ { for y in 0..SY { for x in 0..SX { s.d.push(off(c, CORNER + vec3(x.to_f32(), y.to_f32(), z.to_f32()) * FINE)) } } }
+    s }
+impl Solid {
+    /// The way out, and how far outside `p` is.
+    fn ask(self, p: vec3) -> vec4 {
+        let q = (vec3(abs(p.x), p.y, p.z) - CORNER) * (1.0 / FINE)
+        let x = clamp(q.x.trunc_i32(), 0, SX - 2)
+        let y = clamp(q.y.trunc_i32(), 0, SY - 2)
+        let z = clamp(q.z.trunc_i32(), 0, SZ - 2)
+        let u = clamp(q.x - x.to_f32(), 0.0, 1.0)
+        let v = clamp(q.y - y.to_f32(), 0.0, 1.0)
+        let t = clamp(q.z - z.to_f32(), 0.0, 1.0)
+        let k = ((z * SY + y) * SX + x).to_usize()
+        let up = SX.to_usize()
+        let on = (SX * SY).to_usize()
+        let a = blend4(vec4(self.d[k], self.d[k + up], self.d[k + on], self.d[k + on + up]), vec4(self.d[k + 1usize], self.d[k + up + 1usize], self.d[k + on + 1usize], self.d[k + on + up + 1usize]), u)
+        let low = blend(a.x, a.y, v)
+        let high = blend(a.z, a.w, v)
+        let gx = blend(blend(self.d[k + 1usize] - self.d[k], self.d[k + up + 1usize] - self.d[k + up], v), blend(self.d[k + on + 1usize] - self.d[k + on], self.d[k + on + up + 1usize] - self.d[k + on + up], v), t)
+        let gy = blend(a.y - a.x, a.w - a.z, t)
+        vec4(dir3(vec3(if p.x < 0.0 { 0.0 - gx } else { gx }, gy, high - low) + vec3(0.0, 0.0, 0.000001)), blend(low, high, t)) }
+}
+/// How long `v` is.
+pub fn len_(v: vec3) -> f32 { sqrt(dot3(v, v)) }
+fn blend4(a: vec4, b: vec4, t: f32) -> vec4 { a + (b - a) * t }
+
+/// Places tied to each other: `long` is how far apart two of them want to be; where `stiff` is below 1 they only push, and only when nearer.
+struct Ties { a: Vec<i32>, b: Vec<i32>, long: Vec<f32>, stiff: Vec<f32> }
+fn ties() -> Ties { Ties { a: Vec.new(), b: Vec.new(), long: Vec.new(), stiff: Vec.new() } }
+impl Ties {
+    fn tie(mut self, at: Vec<vec3>, s: Vec<Slack>, a: i32, b: i32, stiff: f32) { let i = a.to_usize()
+        let j = b.to_usize()
+        if s[i].free < 0.0 || s[j].free < 0.0 || s[i].free + s[j].free <= 0.0 { return }
+        let e = at[j] - at[i]
+        let l = len_(e)
+        if l < 0.000001 { return }
+        let c = sq(dot3(e, dir3(s[i].way + s[j].way)) / l)
+        let m = min(s[i].free, 1.0) + min(s[j].free, 1.0)
+        let more = blend(s[i].round + s[j].round, s[i].along + s[j].along, c) * 0.25 * m
+        self.a.push(a)
+        self.b.push(b)
+        self.long.push(l * (1.0 + more) * (if stiff < 1.0 { stiff } else { 1.0 }))
+        self.stiff.push(stiff) }
+    /// Lets the cloth go for `steps` moments; `pull` is how far it falls in the first of them.
+    fn run(self, mut at: Vec<vec3>, s: Vec<Slack>, body: Solid, steps: i32, rounds: i32, pull: f32) {
+        let n = at.len()
+        let mut was: Vec<vec3> = Vec.with_capacity(n)
+        for i in 0usize..n { was.push(at[i]) }
+        for step in 0..steps {
+            for i in 0usize..n { let f = s[i].free
+                if f <= 0.0 { continue }
+                let p = at[i]
+                let mut to = p + (p - was[i]) * 0.80
+                to.y = to.y - pull * f
+                was[i] = p
+                // it lies on the body and rubs on it
+                let b = body.ask(to)
+                if b.w < s[i].gap { to = to + b.xyz * (s[i].gap - b.w)
+                    was[i] = blend3(p, to, 0.35) }
+                if to.y < s[i].low { to.y = s[i].low
+                    was[i] = blend3(p, to, 0.6) }
+                at[i] = to }
+            let m = self.a.len()
+            for round in 0..rounds { for q in 0usize..m { let e = if (round + step) % 2 == 0 { q } else { m - 1usize - q }
+                    let i = self.a[e].to_usize()
+                    let j = self.b[e].to_usize()
+                    let d = at[j] - at[i]
+                    let l = sqrt(dot3(d, d)) + 0.0000001
+                    let miss = l - self.long[e]
+                    let k = self.stiff[e]
+                    if k < 1.0 && miss > 0.0 { continue }
+                    let u = s[i].free
+                    let v = s[j].free
+                    let fix = d * (miss / l * (if k < 1.0 { 0.5 } else { 0.9 }) / (u + v))
+                    at[i] = at[i] + fix * u
+                    at[j] = at[j] - fix * v } } }
+        for i in 0usize..n { if s[i].free <= 0.0 { continue }
+            let b = body.ask(at[i])
+            if b.w < s[i].gap { at[i] = at[i] + b.xyz * (s[i].gap - b.w) } } }
+}
+/// Folds found on a net whose knots are `wide` apart: one knot for all places in a cell that belong together.
+fn net(mut w: Web, old: Vec<vec3>, s: Vec<Slack>, body: Solid, wide: f32, pull: f32, steps: i32, rounds: i32, seed: u32) {
+    let n = w.at.len()
+    let mut size = 1024usize
+    while size < n { size *= 2usize }
+    let mut table: Vec<i32> = Vec.with_capacity(size)
+    for i in 0usize..size { table.push(-1) }
+    let mut of: Vec<i32> = Vec.with_capacity(n)
+    let mut first: Vec<i32> = Vec.new()
+    let mut before: Vec<vec3> = Vec.new()
+    let mut at: Vec<vec3> = Vec.new()
+    let mut many: Vec<f32> = Vec.new()
+    let mut net: Vec<Slack> = Vec.new()
+    let cell = |i: usize| { let p = old[i] * (1.0 / wide)
+        let v = w.way[i]
+        let face = if abs(v.z) > 0.6 { if v.z > 0.0 { 1 } else { 2 } } else { if v.x > 0.0 { 3 } else { 4 } }
+        [floor(p.x).trunc_i32() + 1000, floor(p.y).trunc_i32() + 1000, floor(p.z).trunc_i32() + 1000, face] }
+    for i in 0usize..n { if s[i].free < 0.0 { of.push(-1)
+            continue }
+        let c = cell(i)
+        let mut t = (c[0].to_u32().wrapping_mul(73856093u32) ^ c[1].to_u32().wrapping_mul(19349663u32) ^ c[2].to_u32().wrapping_mul(83492791u32) ^ c[3].to_u32().wrapping_mul(2654435761u32)).to_usize() % size
+        while table[t] >= 0 { let o = cell(first[table[t].to_usize()].to_usize())
+            if o[0] == c[0] && o[1] == c[1] && o[2] == c[2] && o[3] == c[3] { break }
+            t = (t + 1usize) % size }
+        if table[t] < 0 { table[t] = at.len().to_i32()
+            first.push(i.to_i32())
+            before.push(vec3(0.0))
+            at.push(vec3(0.0))
+            many.push(0.0)
+            net.push(Slack { way: vec3(0.0), ..held() }) }
+        let k = table[t].to_usize()
+        of.push(table[t])
+        before[k] = before[k] + old[i]
+        at[k] = at[k] + w.at[i]
+        many[k] += 1.0
+        let a = s[i]
+        let b = net[k]
+        net[k] = Slack { along: b.along + a.along, round: b.round + a.round, free: b.free + a.free, gap: b.gap + a.gap, low: b.low + a.low, hem: 0.0, way: b.way + a.way } }
+    for k in 0usize..at.len() { let m = 1.0 / many[k]
+        before[k] = before[k] * m
+        at[k] = at[k] * m
+        let b = net[k]
+        net[k] = Slack { along: b.along * m, round: b.round * m, free: b.free * m, gap: b.gap * m, low: b.low * m, hem: 0.0, way: dir3(b.way) } }
+    let mut big = ties()
+    let mut seen: Vec<u32> = Vec.with_capacity(size)
+    for i in 0usize..size { seen.push(0u32) }
+    let mut near: Vec<Vec<i32>> = Vec.new()
+    for k in 0usize..at.len() { near.push(Vec.new()) }
+    for i in 0usize..n { let a = of[i]
+        if a < 0 { continue }
+        for q in w.start[i].to_usize()..w.start[i + 1usize].to_usize() { let b = of[w.next_to[q].to_usize()]
+            if b <= a { continue }
+            let id = a.to_u32() * 65536u32 + b.to_u32()
+            let mut t = (a.to_u32().wrapping_mul(2654435761u32) ^ b.to_u32().wrapping_mul(40503u32)).to_usize() % size
+            while seen[t] != 0u32 && seen[t] != id { t = (t + 1usize) % size }
+            if seen[t] == id { continue }
+            seen[t] = id
+            near[a.to_usize()].push(b)
+            near[b.to_usize()].push(a)
+            big.tie(before, net, a, b, 1.0) } }
+    for a in 0usize..at.len() { for x in 0usize..near[a].len() { let b = across(before, near, a, near[a][x].to_usize())
+            if b > a.to_i32() { big.tie(before, net, a.to_i32(), b, if wide > 0.02 { 0.94 } else { 0.97 }) } } }
+    let start = at.clone()
+    // nothing folds unless something is uneven to begin with
+    for k in 0usize..at.len() { let f = min(net[k].free, 1.0)
+        if f > 0.0 { at[k] = at[k] + (vec3(noise3(before[k] * (0.6 / wide), seed), noise3(before[k] * (0.6 / wide), seed + 1u32), noise3(before[k] * (0.6 / wide), seed + 2u32)) - vec3(0.5)) * (0.45 * wide * f) } }
+    big.run(mut at, net, body, steps, rounds, pull)
+    // ---- what the net did, all its cloth does, evened out
+    let even = (wide * 420.0).trunc_i32()
+    let mut x: Vec<f32> = Vec.with_capacity(n)
+    let mut y: Vec<f32> = Vec.with_capacity(n)
+    let mut z: Vec<f32> = Vec.with_capacity(n)
+    for i in 0usize..n { let m = if of[i] < 0 { vec3(0.0) } else { at[of[i].to_usize()] - start[of[i].to_usize()] }
+        x.push(m.x)
+        y.push(m.y)
+        z.push(m.z) }
+    w.spread(mut x, even)
+    w.spread(mut y, even)
+    w.spread(mut z, even)
+    for i in 0usize..n { let f = s[i].free
+        if f > 0.0 { w.at[i] = w.at[i] + vec3(x[i], y[i], z[i]) * min(f * 1.2, 1.0) } }
+}
+/// Lets the cloth of a figure fall on the body `flesh`. Big folds are found first on a net of fingers' width, then the small ones on the cloth itself.
+/// Returns how far each place went.
+pub fn let_fall(mut w: Web, flesh: Clay, s: Vec<Slack>, seed: u32) -> Vec<vec3> {
+    let body = solid(flesh)
+    let n = w.at.len()
+    let old = w.at.clone()
+    net(mut w, old, s, body, 0.034, 0.00022, 110, 40, seed)
+    net(mut w, old, s, body, 0.017, 0.00012, 60, 16, seed + 9u32)
+    // ---- the cloth itself
+    let mut small = ties()
+    for i in 0usize..n { for q in w.start[i].to_usize()..w.start[i + 1usize].to_usize() { let j = w.next_to[q]
+            if j > i.to_i32() { small.tie(old, s, i.to_i32(), j, 1.0) }
+            let b = beyond(old, w, i, j.to_usize())
+            if b > i.to_i32() { small.tie(old, s, i.to_i32(), b, 0.985) } } }
+    let mut now = w.at.clone()
+    small.run(mut now, s, body, 16, 6, 0.00004)
+    for i in 0usize..n { w.at[i] = now[i] }
+    // what only follows: the undersides of hems
+    for round in 0..24 { for i in 0usize..n { if s[i].free >= 0.0 { continue }
+            let a = w.start[i].to_usize()
+            let b = w.start[i + 1usize].to_usize()
+            if a == b { continue }
+            let mut m = vec3(0.0)
+            for q in a..b { let j = w.next_to[q].to_usize()
+                m = m + w.at[j] - old[j] }
+            w.at[i] = old[i] + m * (1.0 / (b - a).to_f32()) } }
+    let mut x: Vec<f32> = Vec.with_capacity(n)
+    let mut y: Vec<f32> = Vec.with_capacity(n)
+    let mut z: Vec<f32> = Vec.with_capacity(n)
+    for i in 0usize..n { let m = w.at[i] - old[i]
+        x.push(m.x)
+        y.push(m.y)
+        z.push(m.z) }
+    w.spread(mut x, 16)
+    w.spread(mut y, 16)
+    w.spread(mut z, 16)
+    let mut gone: Vec<vec3> = Vec.with_capacity(n)
+    for i in 0usize..n { let m = blend3(w.at[i] - old[i], vec3(x[i], y[i], z[i]), s[i].hem)
+        w.at[i] = old[i] + m
+        gone.push(m) }
+    gone
+}
+/// The place on the other side of `b` seen from `a`, or -1.
+fn across(at: Vec<vec3>, near: Vec<Vec<i32>>, a: usize, b: usize) -> i32 { let d = dir3(at[b] - at[a])
+    let mut best = 0.80
+    let mut c = -1
+    for k in 0usize..near[b].len() { let v = dot3(dir3(at[near[b][k].to_usize()] - at[b]), d)
+        if v > best { best = v
+            c = near[b][k] } }
+    c }
+fn beyond(at: Vec<vec3>, w: Web, a: usize, b: usize) -> i32 { let d = dir3(at[b] - at[a])
+    let mut best = 0.80
+    let mut c = -1
+    for k in w.start[b].to_usize()..w.start[b + 1usize].to_usize() { let v = dot3(dir3(at[w.next_to[k].to_usize()] - at[b]), d)
+        if v > best { best = v
+            c = w.next_to[k] } }
+    c }

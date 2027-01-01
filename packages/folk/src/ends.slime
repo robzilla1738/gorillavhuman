@@ -105,14 +105,16 @@ pub const BOOT: i32 = 1
 pub const BROGUE: i32 = 2
 pub const TRAINER: i32 = 3
 /// A pair of shoes. The left one is built with the ankle over the origin and the toe toward +z, 29 cm long.
-pub fn shoes(mut s: Shape, kind: i32, size: f32, loose: f32) {
+/// `under`: trousers hide what is above the ankle.
+pub fn shoes(mut s: Shape, kind: i32, under: bool, size: f32, loose: f32) {
+    let tall = kind == BOOT && !under
     let m = s.mark()
     let upper = if kind == SNEAKER || kind == TRAINER { glaze(0xffffffu32, M_CLOTH, H_FOOT).sheer(0.8).glossy(0.25) } else { glaze(0xffffffu32, M_LEATHER, H_FOOT).sheer(0.8).glossy(0.55) }
     let sole = match kind { 0 => glaze(0xe9e5dau32, M_RUBBER, H_FOOT).glossy(0.35), 3 => glaze(0xf2f0eau32, M_RUBBER, H_FOOT).glossy(0.35), 1 => glaze(0x2b241fu32, M_RUBBER, H_FOOT).glossy(0.25), _ => glaze(0x2a1c14u32, M_LEATHER, H_FOOT).glossy(0.4) }
     let trim = match kind { 1 => glaze(0xc9b38au32, M_CLOTH, H_FOOT), 2 => glaze(0x1c1410u32, M_LEATHER, H_FOOT), _ => glaze(0xf4f2ecu32, M_CLOTH, H_FOOT) }
     let mut c = clay(0.0042, H_PAIRS)
     c.hush = 0.05
-    let high = match kind { 1 => 0.150, 0 => 0.088, 3 => 0.092, _ => 0.082 }
+    let high = match kind { 1 => if tall { 0.150 } else { 0.094 }, 0 => 0.088, 3 => 0.092, _ => 0.082 }
     let thick = match kind { 1 => 0.034, 2 => 0.020, 3 => 0.034, _ => 0.030 }
     let round = match kind { 2 => 0.86, 1 => 1.06, _ => 1.0 }
     // the foot inside: heel, arch, ball, toes
@@ -120,8 +122,8 @@ pub fn shoes(mut s: Shape, kind: i32, size: f32, loose: f32) {
     c.add(egg(vec3(0.000, 0.032, 0.172), vec3(0.042 * round, 0.027, 0.040)).melt(0.02), upper)
     c.add(egg(vec3(0.000, 0.046, -0.046), vec3(0.034, 0.040, 0.030)).melt(0.02), upper)
     // the shaft round the ankle, hollow at the top
-    c.add(tube([vec4(0.000, 0.050, -0.020, 0.042), vec4(0.000, high * 0.72, -0.017, 0.043), vec4(0.000, high, -0.018, if kind == BOOT { 0.049 } else { 0.044 }), vec4(0.000, high + 0.03, -0.019, 0.050)]).oval(0.92, 1.16, vec3(0.0, 0.0, 1.0)).melt(0.018), upper)
-    c.cut(brick(vec3(0.0, high + 0.05, -0.020), vec3(0.08, 0.05, 0.075), 0.002).turned(if kind == BOOT { -0.1 } else { -0.16 }, 0.0, 0.0))
+    c.add(tube([vec4(0.000, 0.050, -0.020, 0.042), vec4(0.000, high * 0.72, -0.017, 0.043), vec4(0.000, high, -0.018, if tall { 0.049 } else { 0.044 }), vec4(0.000, high + 0.03, -0.019, 0.050)]).oval(0.92, 1.16, vec3(0.0, 0.0, 1.0)).melt(0.018), upper)
+    c.cut(brick(vec3(0.0, high + 0.05, -0.020), vec3(0.08, 0.05, 0.075), 0.002).turned(if tall { -0.1 } else { -0.16 }, 0.0, 0.0))
     c.cut(tube([vec4(0.000, high - 0.03, -0.018, 0.034), vec4(0.000, high + 0.03, -0.018, 0.041)]).oval(0.90, 1.14, vec3(0.0, 0.0, 1.0)))
     // the tongue
     if kind != BROGUE { c.add(tube([vec4(0.0, 0.082, 0.068, 0.0085), vec4(0.0, 0.098, 0.040, 0.0095), vec4(0.0, high + 0.016, 0.026, 0.0085)]).oval(2.3, 0.7, vec3(0.0, 0.7, 0.7)).melt(0.006), upper.glossy(0.2)) }
@@ -146,15 +148,15 @@ pub fn shoes(mut s: Shape, kind: i32, size: f32, loose: f32) {
     w.shade(mut s, 8, 0.006)
     thin_out(mut s, m, loose, 0.3)
     // laces from side to side
-    let rows = if kind == BOOT { 6 } else if kind == BROGUE { 3 } else { 5 }
+    let rows = if tall { 6 } else if kind == BROGUE { 3 } else { 5 }
     for i in 0..rows { let k = i.to_f32() / (rows - 1).to_f32()
-        let y = blend(0.0775, if kind == BOOT { 0.136 } else { 0.098 }, if kind == BOOT { k * k * 0.9 + k * 0.1 } else { k * (0.6 + 0.4 * k) })
-        let z = blend(0.096, 0.036, if kind == BOOT { sqrt(k) * 0.97 } else { k })
+        let y = blend(0.0775, if tall { 0.136 } else { 0.098 }, if tall { k * k * 0.9 + k * 0.1 } else { k * (0.6 + 0.4 * k) })
+        let z = blend(0.096, 0.036, if tall { sqrt(k) * 0.97 } else { k })
         let lean = if i % 2 == 0 { 0.003 } else { -0.003 }
         let over = |x: f32, dz: f32, r: f32, up: f32| { let q = laid(c, x, z + dz, y + 0.040, up)
             vec4(q.x, q.y, q.z, r) }
         s.rod([over(0.0205, 0.0 - lean, 0.0021, -0.0010), over(0.0100, 0.0 - lean * 0.5, 0.0023, 0.0018), over(0.0, 0.0, 0.0024, 0.0024), over(-0.0100, lean * 0.5, 0.0023, 0.0018), over(-0.0205, lean, 0.0021, -0.0010)], trim, 4, 4) }
-    if kind != BROGUE { let y = if kind == BOOT { 0.140 } else { 0.102 }
+    if kind != BROGUE && (kind != BOOT || tall) { let y = if tall { 0.140 } else { 0.102 }
         for side in 0..2 { let x = 1.0 - 2.0 * side.to_f32()
             s.rod([vec4(0.0, y, 0.040, 0.0022), vec4(0.014 * x, y + 0.004, 0.046, 0.0022), vec4(0.024 * x, y - 0.010, 0.052, 0.0020), vec4(0.008 * x, y - 0.008, 0.050, 0.002)], trim, 4, 4)
             s.rod([vec4(0.0, y, 0.041, 0.002), vec4(0.016 * x, y - 0.014, 0.056, 0.0018), vec4(0.020 * x, y - 0.030, 0.062, 0.0018)], trim, 4, 2) } }

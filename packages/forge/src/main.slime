@@ -28,9 +28,15 @@ fn pack(s: Shape, order: Vec<i32>, new: Vec<i32>, indices: [u32], whole: bool) -
             b.push((v >> 24u32).to_u8()) } }
     b
 }
-/// `looks`: how much paint and light count against shape in the coarser levels.
+/// The same shape with bone 0 for every corner.
+fn on_one_bone(s: Shape) -> Shape { let mut o = Shape { corners: s.corners.clone(), indices: s.indices.clone() }
+    for i in 0usize..o.corners.len() / WORDS { o.corners[i * WORDS + 6usize] = 0u32
+        o.corners[i * WORDS + 7usize] = 255u32 }
+    o }
+/// `looks`: how much paint and light count against shape in the coarser levels. `bones`: how many there are, 0 when corners carry other things in their place.
 fn finish(name: str, s: Shape, levels: [f32; 3], bones: i32, looks: f32) uses { Fs, Console } {
-    let r = inspect(s, bones)
+    let plain = if bones == 0 { on_one_bone(s) } else { shape() }
+    let r = if bones == 0 { inspect(plain, 1) } else { inspect(s, bones) }
     println("{name}: {r.corners} corners, {r.faces} triangles, from {r.lo.x} {r.lo.y} {r.lo.z} to {r.hi.x} {r.hi.y} {r.hi.z}, {if r.sound() { "sound" } else { "UNSOUND" }}")
     if !r.sound() { println("  lost {r.lost} thin {r.thin} inward {r.inward} loose {r.loose} volume {r.volume}") }
     let all = s.corners.len() / WORDS
@@ -45,7 +51,7 @@ fn finish(name: str, s: Shape, levels: [f32; 3], bones: i32, looks: f32) uses { 
     save(name, pack(s, order, new, faces, true))
     for k in 0usize..3usize { if levels[k] <= 0.0 { break }
         let mut left: Vec<u32> = Vec.new()
-        coarser(s, 0usize, s.indices.len(), vec3(levels[k], looks, 0.0), mut left)
+        if bones == 0 { coarser(plain, 0usize, s.indices.len(), vec3(levels[k], looks, 0.0), mut left) } else { coarser(s, 0usize, s.indices.len(), vec3(levels[k], looks, 0.0), mut left) }
         println("  level {k + 1usize}: {left.len() / 3usize} triangles")
         save("{name}_{k + 1usize}", pack(s, order, new, in_order(left, all), false)) }
 }
@@ -63,7 +69,7 @@ pub fn main() uses { Fs, Process, Console } {
     if what == "ape" { ape_make(k, mut s)
         finish(ape_name(k), s, ape_levels(k), 40, 0.6) }
     if what == "folk" { folk_make(k, mut s)
-        finish(folk_name(k), s, folk_levels(k), 24, 0.25) }
+        finish(folk_name(k), s, folk_levels(k), if folk_boned(k) { 24 } else { 0 }, 0.25) }
     if what == "land" { land_make(k, mut s)
         finish(land_name(k), s, land_levels(k), 255, 0.6) }
     if what == "zoo" { zoo_make(k, mut s)

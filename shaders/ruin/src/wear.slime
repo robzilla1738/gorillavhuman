@@ -69,4 +69,10 @@ pub fn pool(v: Worn, f: Frame, n: vec3) -> Surface {
     let foam = ramp(0.42, 0.0, away + (b.x - 0.5) * 0.45)
     Surface { ink: mix3(mix3(vec3(0.009, 0.014, 0.007), vec3(0.085, 0.140, 0.022) * (0.5 + dot_), weed), vec3(0.34, 0.37, 0.35), foam * 0.7), n: bent(n, mix3(lean, vec3(dot_ - 0.5, 0.0, 0.5 - dot_) * 0.5, weed)), rough: mix(0.05, 0.6, max(weed, foam)), shine: 0.025,
         open: v.ink.w, fuzz: weed * 0.4, thin: 0.0, sun: 1.0, glow: vec3(0.0) } }
-
+/// What calm water at `p` mirrors along `ray` of the forest: lit crowns over dark gaps and pale trunks; and in w how much of it is forest and not sky.
+pub fn woods(f: Frame, p: vec3, ray: vec3) -> vec4 {
+    let a = atan2(ray.x, ray.z)
+    let crowns = value2(vec2(a * 21.0 + p.x * 0.3, ray.y * 19.0 + p.z * 0.3)) * 0.55 + value2(vec2(a * 57.0, ray.y * 49.0)) * 0.45
+    let trunks = value2(vec2(a * 46.0 + p.x * 0.4, ray.y * 2.0))
+    let bright = 0.12 + 1.6 * ramp(0.42, 0.68, crowns) * ramp(0.05, 0.35, ray.y) + 0.45 * ramp(0.62, 0.72, trunks)
+    vec4((around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.060, 0.080, 0.040) + f.sun_ink.xyz * vec3(0.026, 0.030, 0.012) * sat(0.25 - dot(unit(vec3(ray.x, 0.0, ray.z)), f.sun.xyz))) * bright, forest_seen(p, ray)) }

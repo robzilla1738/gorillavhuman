@@ -19,8 +19,13 @@ const NEWS_TOUCH: i32 = 110      // start, move, end, cancel
 const NEWS_PAD: i32 = 114
 const NEWS_RUMBLE: i32 = 115
 const NEWS_FINGERS: i32 = 116
+const NEWS_PAD_GONE: i32 = 117
+const NEWS_KEYMAP: i32 = 118
+const NEWS_FULL: i32 = 119
 const NEWS_AXIS: i32 = 120       // four
 const NEWS_BUTTON: i32 = 130     // sixteen
+const NEWS_LETTER: i32 = 150     // what stands on each key of CAPS
+const NEWS_CAN_FILL: i32 = 160
 // objects of the page this part makes: 60..79
 const PADS: i32 = 60
 const PAD: i32 = 61
@@ -28,9 +33,16 @@ const PART: i32 = 62
 const BUTTON: i32 = 63
 const VALUE: i32 = 64
 const MOTOR: i32 = 65
+const KEYMAP: i32 = 66
+const WHOLE: i32 = 67
+/// What the page does by itself at a press: catch the mouse, or fill the screen.
+const PRESS_HAND: i32 = 1
 
 /// Codes of keys (`KeyboardEvent.code`), as their place in `Hands.down`.
 const KEYS: [str; 26] = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight", "ShiftLeft", "ShiftRight", "Space", "KeyE", "KeyF", "KeyR", "KeyQ", "Escape", "KeyP", "KeyM", "Enter", "KeyO", "Tab", "NumpadEnter", "ControlLeft", "Backspace", "KeyC", "KeyX"]
+
+/// The keys whose letters the signs on the screen show, as their place in KEYS. Keys count by where they are, so these letters differ from country to country.
+const CAPS: [usize; 8] = [0, 1, 2, 3, 12, 13, 14, 11]
 
 /// One finger on the glass.
 @copy struct Finger { id: i32, role: i32, from: vec2, at: vec2, moved: f32, on: bool, seen: bool }      // role: -1 looks about, -2 the stick, -3 chose something in a menu, 0.. a button
@@ -40,16 +52,20 @@ pub struct Hands {
     left: bool, strikes: f32,                 // the left button is down; how long something has been held that strikes
     wants: [bool; 8],                         // what was pressed since the last step, by B_*
     look: vec2, edge: vec2,                   // how far to turn, in pixels of the mouse; how hard the free mouse pushes at the rim
-    pub locked: bool, lock_asked: f32,
+    pub locked: bool, armed: i32,             // what the next press makes the page do: ARM_*
+    pub full: i32, pub caps: [i32; 8],        // the page fills the screen: -1 cannot, 0 no, 1 yes; letters of CAPS
     fingers: [Finger; 5], pub stick: vec4, pub stick_on: bool, pub pressed: i32,
-    pad_here: bool, rumbles: bool, axis: [f32; 4], button: [f32; 16], button_was: [f32; 16], rest: f32,
+    pad_here: bool, pad: i32, rumbles: bool, axis: [f32; 4], button: [f32; 16], button_was: [f32; 16], rest: f32,
     // for menus and the loop, each true for one step
-    pub pointer: vec2, pub pointed: bool, pub clicked: bool, pub step_y: i32, pub step_x: i32, pub yes: bool, pub no: bool, pub pause: bool, pub lost: bool, pub mute: bool, pub tuning: bool, pub touched: bool,
+    pub pointer: vec2, pub by_mouse: bool,       // the last choice was pointed at, not stepped to
+     pub pointed: bool, pub clicked: bool, pub step_y: i32, pub step_x: i32, pub yes: bool, pub no: bool, pub pause: bool, pub lost: bool, pub mute: bool, pub tuning: bool, pub touched: bool,
     wide: f32, tall: f32,                     // the window, in the page's own pixels
 }
 pub fn open_hands(mut h: Hands, mut l: Link) {
     for i in 0usize..26usize { h.hash[i] = name_hash(KEYS[i]) }
-    l.listen(WINDOW, N_KEYDOWN, NEWS_KEY, true, "code,repeat")
+    h.full = -1
+    for i in 0usize..8usize { h.caps[i] = KEYS[CAPS[i]].as_bytes()[3].to_i32() }
+    l.listen(WINDOW, N_KEYDOWN, NEWS_KEY, true, "code,repeat,metaKey,ctrlKey,altKey,key")
     l.listen(WINDOW, N_KEYUP, NEWS_KEY_UP, false, "code")
     l.listen(WINDOW, N_MOUSEMOVE, NEWS_MOVE, false, "movementX,movementY,clientX,clientY")
     l.listen(WINDOW, N_MOUSEDOWN, NEWS_PRESS, true, "button,clientX,clientY")
@@ -60,6 +76,15 @@ pub fn open_hands(mut h: Hands, mut l: Link) {
     l.listen(DOCUMENT, N_POINTERLOCKCHANGE, NEWS_LOCK, false, "target.pointerLockElement")
     for e in [N_TOUCHSTART, N_TOUCHMOVE, N_TOUCHEND, N_TOUCHCANCEL] { l.listen(WINDOW, e, NEWS_TOUCH, true, "touches.length,touches.0.identifier,touches.0.clientX,touches.0.clientY,touches.1.identifier,touches.1.clientX,touches.1.clientY,touches.2.identifier,touches.2.clientX,touches.2.clientY,touches.3.identifier,touches.3.clientX,touches.3.clientY,touches.4.identifier,touches.4.clientX,touches.4.clientY") }
     l.listen(WINDOW, N_GAMEPADCONNECTED, NEWS_PAD, false, "gamepad.index")
+    l.listen(WINDOW, N_GAMEPADDISCONNECTED, NEWS_PAD_GONE, false, "gamepad.index")
+    l.listen(DOCUMENT, N_FULLSCREENCHANGE, NEWS_FULL, false, "target.ownerDocument.fullscreenElement,target.fullscreenElement")
+    l.get(DOCUMENT, N_DOCUMENT_ELEMENT, WHOLE)
+    l.get(DOCUMENT, N_FULLSCREEN_ENABLED, PART)
+    l.ask(PART, NEWS_CAN_FILL)
+    // some browsers tell what is printed on the keys
+    l.get(NAVIGATOR, N_KEYBOARD, PART)
+    l.call_to(PART, N_GET_LAYOUT_MAP, KEYMAP, 0)
+    l.wait(KEYMAP, NEWS_KEYMAP, KEYMAP)
     // a device with fingers only is known before the first touch
     l.call_to(WINDOW, N_MATCH_MEDIA, PART, 1)
     l.text("(hover: none) and (pointer: coarse)")
@@ -69,6 +94,7 @@ pub fn open_hands(mut h: Hands, mut l: Link) {
 fn want(mut h: Hands, b: i32) { h.wants[b.to_usize()] = true }
 /// A key goes down, for the fight and for menus.
 fn key(mut h: Hands, k: i32) { h.hand = HAND_KEYS
+    h.by_mouse = false
     h.touched = true
     match k {
         0 => { h.step_y = -1 }, 4 => { h.step_y = -1 }, 2 => { h.step_y = 1 }, 6 => { h.step_y = 1 },
@@ -87,6 +113,9 @@ fn key(mut h: Hands, k: i32) { h.hand = HAND_KEYS
 pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool) {
     match e.kind {
         100 => { let w = l.word(e, 0)
+            // with the system's own keys it means something else, and its release may never be told
+            if l.number(e, 2) + l.number(e, 3) + l.number(e, 4) > 0.5 { return }
+            learn_letter(mut h, w, l.word(e, 5))
             if l.number(e, 1) < 0.5 { for i in 0..26 { if h.hash[i.to_usize()] == w { h.down[i.to_usize()] = true
                         key(mut h, i) } } } },
         101 => { let w = l.word(e, 0)
@@ -94,6 +123,7 @@ pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool) {
         102 => { let d = vec2(l.number(e, 0), l.number(e, 1))
             h.pointer = vec2(l.number(e, 2), l.number(e, 3))
             h.pointed = true
+            h.by_mouse = true
             // some browsers throw the mouse about when it is caught
             if abs(d.x) < 400.0 && abs(d.y) < 400.0 { h.look = h.look + d
                 if abs(d.x) + abs(d.y) > 2.0 { h.hand = HAND_KEYS } }
@@ -102,25 +132,38 @@ pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool) {
             h.touched = true
             h.pointer = vec2(l.number(e, 1), l.number(e, 2))
             h.pointed = true
+            h.by_mouse = true
             let b = l.number(e, 0).trunc_i32()
             if b == 0 { h.left = true
                 h.clicked = true
-                want(mut h, B_SWIPE) } else if b == 2 { want(mut h, B_GRAB) } else if b == 1 { want(mut h, B_SLAM) }
-            if fights { catch_mouse(mut h, mut l) } },
+                want(mut h, B_SWIPE) } else if b == 2 { want(mut h, B_GRAB) } else if b == 1 { want(mut h, B_SLAM) } },
         104 => { if l.number(e, 0) < 0.5 { h.left = false } },
         106 => { h.lost = true
             let_go(mut h) },
         107 => { if l.number(e, 0) > 0.5 { h.lost = true
                 let_go(mut h) } },
         108 => { let on = l.number(e, 0) > 0.5
-            if h.locked && !on { h.pause = true }
+            if h.locked && !on { h.lost = true }
             h.locked = on
             h.edge = vec2(0.0) },
         110 => { touches(mut h, l, e, p, fights) },
-        114 => { h.pad_here = true },
+        114 => { h.pad_here = true
+            h.pad = clamp(l.number(e, 0).trunc_i32(), 0, 3) },
+        117 => { if l.number(e, 0).trunc_i32() != h.pad { return }
+            h.pad_here = false
+            for i in 0usize..4usize { h.axis[i] = 0.0 }
+            for i in 0usize..16usize { h.button[i] = 0.0
+                h.button_was[i] = 0.0 }
+            if h.hand == HAND_PAD { h.lost = true
+                h.hand = HAND_KEYS } },
+        118 => { if l.number(e, 0) > 0.5 { for i in 0..8 { l.call_to(KEYMAP, N_GET, PART, 1)
+                    l.text(KEYS[CAPS[i.to_usize()]])
+                    l.ask_text(PART, NEWS_LETTER + i) } } },
+        119 => { h.full = if l.number(e, 0) + l.number(e, 1) > 0.5 { 1 } else { 0 } },
+        160 => { h.full = if l.number(e, 0) > 0.5 { 0 } else { -1 } },
         115 => { h.rumbles = l.number(e, 0) > 0.5 },
         116 => { if l.number(e, 0) > 0.5 { h.hand = HAND_TOUCH } },
-        _ => { if e.kind >= NEWS_BUTTON && e.kind < NEWS_BUTTON + 16 { h.button[(e.kind - NEWS_BUTTON).to_usize()] = sane(l.number(e, 0)) } else if e.kind >= NEWS_AXIS && e.kind < NEWS_AXIS + 4 { h.axis[(e.kind - NEWS_AXIS).to_usize()] = sane(l.number(e, 0)) } },
+        _ => { if e.kind >= NEWS_LETTER && e.kind < NEWS_LETTER + 8 { if e.count == 1 { letter_is(mut h, (e.kind - NEWS_LETTER).to_usize(), l.number(e, 0).trunc_i32()) } } else if e.kind >= NEWS_BUTTON && e.kind < NEWS_BUTTON + 16 { h.button[(e.kind - NEWS_BUTTON).to_usize()] = sane(l.number(e, 0)) } else if e.kind >= NEWS_AXIS && e.kind < NEWS_AXIS + 4 { h.axis[(e.kind - NEWS_AXIS).to_usize()] = sane(l.number(e, 0)) } },
     } }
 /// 0 in the middle of the window, growing to -1 and 1 at its rims.
 fn rim(x: f32) -> f32 { if x < 0.5 { 0.0 - ramp(0.16, 0.01, x) } else { ramp(0.84, 0.99, x) } }
@@ -133,12 +176,24 @@ fn let_go(mut h: Hands) { for i in 0usize..26usize { h.down[i] = false }
     for i in 0usize..8usize { h.wants[i] = false } }
 
 // ---------------------------------------------------------------- the mouse is caught while he fights
-pub fn catch_mouse(mut h: Hands, mut l: Link) { if h.locked || h.hand != HAND_KEYS || h.lock_asked > 0.0 { return }
-    h.lock_asked = 0.5
-    l.call(CANVAS, N_REQUEST_POINTER_LOCK, 0) }
+pub const ARM_NONE: i32 = 0
+pub const ARM_MOUSE: i32 = 1     // the next press leads into the fight: it catches the mouse
+pub const ARM_HOLD: i32 = 2      // the fight goes on with the mouse free: any press catches it
+pub const ARM_FILL: i32 = 3      // it fills the screen, or lets go of it
+/// Browsers catch the mouse and fill the screen only in the very moment of a press, so the page has to know beforehand what a press would do.
+pub fn arm(mut h: Hands, mut l: Link, what: i32) { let w = what * 2 + (if h.full > 0 { 1 } else { 0 })
+    if w == h.armed { return }
+    h.armed = w
+    match what { 0 => l.at_press(PRESS_HAND, 0, 0, true), 3 => l.at_press(PRESS_HAND, if h.full > 0 { DOCUMENT } else { WHOLE }, if h.full > 0 { N_EXIT_FULLSCREEN } else { N_REQUEST_FULLSCREEN }, true), _ => l.at_press(PRESS_HAND, CANVAS, N_REQUEST_POINTER_LOCK, what == ARM_MOUSE) } }
 pub fn free_mouse(mut h: Hands, mut l: Link) { if !h.locked { return }
     h.locked = false
     l.call(DOCUMENT, N_EXIT_POINTER_LOCK, 0) }
+/// The letter on a key of CAPS, if the typeface has it.
+fn letter_is(mut h: Hands, k: usize, c: i32) { let up = if c >= 97 && c <= 122 { c - 32 } else { c }
+    if up >= 65 && up <= 90 || up == 44 || up == 46 || up == 39 || up == 45 || up == 47 || up >= 48 && up <= 58 { h.caps[k] = up } }
+/// A key that was pressed tells its letter, in browsers that did not say so before.
+fn learn_letter(mut h: Hands, code: u32, letter: u32) { for k in 0usize..8usize { if h.hash[CAPS[k]] != code { continue }
+        for c in 97u32..123u32 { if (2166136261u32 ^ c).wrapping_mul(16777619u32) == letter { letter_is(mut h, k, c.to_i32()) } } } }
 
 // ---------------------------------------------------------------- fingers
 fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool) {
@@ -160,7 +215,8 @@ fn touches(mut h: Hands, l: Link, e: News, p: Plan, fights: bool) {
                 h.fingers[i] = Finger { id: id, role: if fights { role(h, p, at) } else { -3 }, from: at, at: at, moved: 0.0, on: true, seen: true }
                 let r = h.fingers[i].role
                 if r == B_PAUSE { h.pause = true } else if r >= 0 { want(mut h, r) }
-                if r == -3 { h.pointer = vec2(l.number(e, 2 + n * 3), l.number(e, 3 + n * 3))
+                if r == -3 { h.by_mouse = true
+                    h.pointer = vec2(l.number(e, 2 + n * 3), l.number(e, 3 + n * 3))
                     h.clicked = true }
                 break } } }
     h.stick_on = false
@@ -182,7 +238,7 @@ fn role(h: Hands, p: Plan, at: vec2) -> i32 {
 /// Asks how the pad is held; the answers come before the next step.
 fn ask_pad(mut h: Hands, mut l: Link) { if !h.pad_here { return }
     l.call_to(NAVIGATOR, N_GET_GAMEPADS, PADS, 0)
-    l.get(PADS, N_0, PAD)
+    l.get(PADS, N_0 + h.pad, PAD)
     l.get(PAD, N_VIBRATION_ACTUATOR, MOTOR)
     l.ask(MOTOR, NEWS_RUMBLE)
     l.get(PAD, N_AXES, PART)
@@ -234,7 +290,6 @@ pub fn hands_done(mut h: Hands) { h.pointed = false
 /// At the start of a frame: the size of the window, and the pad.
 pub fn hands_step(mut h: Hands, mut l: Link, wide: f32, tall: f32, dt: f32) { h.wide = wide
     h.tall = tall
-    h.lock_asked = max(h.lock_asked - dt, 0.0)
     pad_step(mut h, dt)
     ask_pad(mut h, mut l)
     // held down, he strikes again and again

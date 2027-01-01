@@ -40,8 +40,8 @@ pub fn hands(mut c: Clay, fur: Glaze, skin: Glaze, nail: Glaze) {
 pub fn feet(mut c: Clay, fur: Glaze, skin: Glaze, nail: Glaze) {
     let sole = skin.on(A_FOOT)
     c.twin = true
-    c.add(orb(vec3(0.250, 0.135, -0.385), 0.064).melt(0.04).grip(0.1), fur.on(A_FOOT).furred(0.3))
-    c.add(egg(vec3(0.243, 0.056, -0.430), vec3(0.050, 0.056, 0.064)).melt(0.04), sole)
+    c.add(orb(vec3(0.250, 0.135, -0.390), 0.076).melt(0.04).grip(0.1), fur.on(A_FOOT).furred(0.3))
+    c.add(egg(vec3(0.243, 0.060, -0.432), vec3(0.058, 0.060, 0.066)).melt(0.05), sole)
     c.add(tube([vec4(0.250, 0.110, -0.370, 0.060), vec4(0.262, 0.075, -0.250, 0.053), vec4(0.282, 0.048, -0.130, 0.040)]).oval(1.25, 0.95, vec3(0.0, 1.0, 0.0)).melt(0.04), sole)
     for i in 0..4 { let k = i.to_f32()
         let x = 0.232 + 0.036 * k

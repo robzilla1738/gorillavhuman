@@ -302,7 +302,7 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let x = p.w * 0.5 - (wide + lead) * 0.5
     let grow = 1.0 + 0.10 * pulse_ * (if urgent { 1.0 } else { 0.5 }) + 0.5 * ramp(0.16, 0.0, t)
     let _ = k.say(x + lead, y, w)
-    if lead > 0.0 { let _ = press_sign(mut k, b.hand, want, x + high * 0.5 * (1.0 - grow), y, high * grow, a) }
+    if lead > 0.0 { let _ = press_sign(mut k, b, want, x + high * 0.5 * (1.0 - grow), y, high * grow, a) }
 }
 /// In the first fights of a visit: one thing after the other that he has not tried yet, each only once.
 fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
@@ -334,7 +334,7 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let lead = if b.hand == HAND_TOUCH { 0.0 } else if b.hand == HAND_KEYS && o.hint >= 3 { high * 2.1 } else { high + 9.0 * u }
     let x = p.w * 0.5 - (wide + lead) * 0.5
     let _ = k.say(x + lead, y, c)
-    if lead > 0.0 { let _ = press_sign(mut k, b.hand, button, x, y, high, a) }
+    if lead > 0.0 { let _ = press_sign(mut k, b, button, x, y, high, a) }
 }
 /// What can be heard and matters, for those who do not hear it.
 fn captions(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {

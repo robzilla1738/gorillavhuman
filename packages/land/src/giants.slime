@@ -65,6 +65,16 @@ pub fn dressing(mut s: Shape) {
             let q = vec3(sine(w), 0.0, cosine(w))
             let long = d.span(0.9, 1.4)
             card(mut s, if i == 1 { strap() } else { frond() }, at, q + vec3(0.0, d.span(0.3, 1.1), 0.0), vec3(0.0, 1.0, 0.0), long, long * 0.38, 4, Bend { droop: d.span(0.4, 0.8), fold: 0.2, heart: at, round: 0.3, sway: vec2(0.05, 0.6), shade: vec2(0.45, 1.0) }, glaze(0xf0f0c8u32, M_LEAF, 0).glossy(0.6).sheer(0.9)) } }
+    // rosettes that live on nothing but the bark, in families, more of them higher up
+    for i in 0..26 { let home = i % 6
+        let a = home.to_f32() * 2.399963 + 1.9 + d.span(-0.35, 0.35)
+        let y = 2.6 + home.to_f32() * 2.3 + d.span(-0.7, 0.7)
+        let o = vec3(sine(a), 0.0, cosine(a))
+        let r = blend(1.14, 0.76, sat(y / 14.0))
+        let size = d.span(0.28, 0.62)
+        let up = dir3(o * 0.9 + vec3(0.0, 0.7, 0.0))
+        for j in 0..2 { let w = if j == 0 { vec3(o.z, 0.0, 0.0 - o.x) } else { dir3(cross3(up, vec3(o.z, 0.0, 0.0 - o.x))) }
+            card(mut s, if j == 0 { rosette() } else { herbs() }, o * r + vec3(0.0, y, 0.0) - w * (if j == 0 { size * 0.5 } else { 0.0 }), if j == 0 { w } else { up }, if j == 0 { up } else { o }, size, size, 2, Bend { droop: 0.0, fold: -0.35, heart: o * r, round: 0.3, sway: vec2(0.0, 0.1), shade: vec2(0.5, 1.0) }, glaze(if home % 2 == 0 { 0xd8c8b4u32 } else { 0xd0dcc8u32 }, M_LEAF, 0).glossy(0.6).sheer(0.6)) } }
     // ropes that hang from the crown, wavy from their years, some with a few leaves, some down to the ground
     for i in 0..7 { let a = i.to_f32() * 2.399963 + d.span(-0.4, 0.4)
         let r = d.span(2.0, 6.0)

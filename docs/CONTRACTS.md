@@ -13,7 +13,7 @@ his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his i
 
 | | |
 |---|---|
-| `tools/make` | the build: compiles what changed, relaxes shaders, bakes models, packs `dist/index.html` |
+| `tools/make` | the build: compiles what changed, makes shaders quick and short, bakes models, packs `dist/index.html` |
 | `web/page.html` | the one page; its small script only carries out the calls Slime writes down |
 | `packages/glass` | that line to the browser (`Link`), the graphics card (`Device`), the larder |
 | `packages/kit` | numbers, chance, turns |

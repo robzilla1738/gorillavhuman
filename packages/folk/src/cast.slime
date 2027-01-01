@@ -1,33 +1,191 @@
-//! Who the people are: a face and a head of hair for each of the heads. packages/view/src/figures.slime says who wears which.
+//! Who the people are: the faces. Which hair goes with them, packages/view/src/figures.slime says.
 use kit.*
 use sculpt.*
+use crate.mask.*
+use crate.bone.*
 use crate.head.*
-use crate.hair.*
 
-/// Heads 0 to 6 are men, the rest women.
+pub const HEADS: i32 = 14
+/// Heads 0 to 7 are men, the rest women.
+fn face_of(k: i32) -> Face { let mut f = face(k.to_u32() * 13u32 + 1u32)
+    match k {
+        0 => { // a young man, even
+            f.chin(0.1, 0.0, 0.2)
+            f.cheekbones(0.2, 0.2)
+            f.age = 0.10 },
+        1 => { // long and lean, with a large bent nose
+            f.skull(-0.5, 0.3)
+            f.jaw(-0.5)
+            f.chin(-0.3, 0.9, 0.3)
+            f.cheekbones(-0.2, 0.3)
+            f.hollow(1.0)
+            f.nose(0.7, 0.7, 1.1)
+            f.pull(B_BRIDGE, 0.0, 0.0, 1.5)
+            f.ridge(0.4)
+            f.mouth(0.2, -0.3)
+            f.lips = 0.80
+            f.lid = 0.5
+            f.hood = 0.35
+            f.tilt = -0.6
+            f.ear = 1.06
+            f.out = 0.25
+            f.age = 0.50 },
+        2 => { // old and heavy
+            f.flesh(0.95)
+            f.jaw(0.3)
+            f.nose(0.5, 0.5, -0.1)
+            f.wings(0.7)
+            f.ridge(0.3)
+            f.forehead(-0.3, -0.4)
+            f.lips = 0.75
+            f.lid = 0.9
+            f.low = -0.4
+            f.hood = 0.9
+            f.tilt = -1.2
+            f.ear = 1.14
+            f.age = 0.95 },
+        3 => { // broad nose, full lips, high cheekbones
+            f.nose(-0.2, -0.3, -0.9)
+            f.wings(1.15)
+            f.mouth(0.5, 0.9)
+            f.lips = 1.62
+            f.cheekbones(0.5, 0.7)
+            f.jaw(0.25)
+            f.chin(0.1, -0.1, -0.5)
+            f.ridge(0.2)
+            f.forehead(0.2, 0.3)
+            f.neck(0.5)
+            f.ear = 0.94
+            f.age = 0.28 },
+        4 => { // slim, young, long skull, fine bones
+            f.skull(-0.6, 0.8)
+            f.jaw(-0.7)
+            f.chin(-0.5, -0.1, -0.3)
+            f.hollow(0.5)
+            f.cheekbones(0.1, 0.8)
+            f.nose(0.0, -0.2, -0.4)
+            f.wings(0.6)
+            f.mouth(0.2, 0.7)
+            f.lips = 1.45
+            f.ridge(-0.5)
+            f.forehead(0.3, 0.7)
+            f.neck(-0.6)
+            f.lid = -0.5
+            f.tilt = 0.6
+            f.ear = 0.92
+            f.out = 0.2
+            f.age = 0.05 },
+        5 => { // heavy brows, strong arched nose
+            f.ridge(0.8)
+            f.nose(0.6, 0.6, 0.8)
+            f.pull(B_BRIDGE, 0.0, 2.0, 2.2)
+            f.wings(0.3)
+            f.cheekbones(0.2, 0.1)
+            f.jaw(0.1)
+            f.chin(0.2, 0.2, 0.0)
+            f.lips = 1.10
+            f.lid = 0.6
+            f.hood = 0.2
+            f.tilt = 0.2
+            f.age = 0.35 },
+        6 => { // square and weathered
+            f.jaw(1.1)
+            f.chin(1.0, 0.3, 0.9)
+            f.ridge(1.0)
+            f.cheekbones(0.6, -0.1)
+            f.flesh(0.25)
+            f.nose(0.1, 0.1, 0.1)
+            f.pull(B_TIP, 0.9, 0.0, 0.0)
+            f.wings(0.4)
+            f.mouth(0.5, -0.5)
+            f.lips = 0.70
+            f.lid = 1.0
+            f.low = 0.5
+            f.hood = 0.6
+            f.neck(0.8)
+            f.age = 0.70 },
+        7 => { // flat bridge, wide cheekbones, no fold over the lid
+            f.cheekbones(0.9, 0.8)
+            f.nose(-0.3, -0.5, -1.15)
+            f.wings(0.45)
+            f.ridge(-0.7)
+            f.pull(B_LID, 0.0, 0.0, 2.2)
+            f.jaw(0.2)
+            f.chin(-0.1, -0.2, -0.4)
+            f.skull(0.6, -0.7)
+            f.forehead(0.0, 0.3)
+            f.lips = 1.10
+            f.mouth(-0.2, 0.3)
+            f.fold = 0.15
+            f.epi = 0.9
+            f.lid = 1.1
+            f.low = 0.6
+            f.tilt = 1.3
+            f.age = 0.22 },
+        8 => { f.woman()                       // a young woman, even
+            f.cheekbones(0.2, 0.5)
+            f.lips = 1.20 },
+        9 => { f.woman()                       // round, flat bridge, smooth lids
+            f.cheekbones(0.8, 0.8)
+            f.nose(-0.35, -0.5, -0.9)
+            f.pull(B_LID, 0.0, 0.0, 1.8)
+            f.chin(-0.4, -0.2, -0.3)
+            f.skull(0.4, -0.6)
+            f.lips = 1.12
+            f.mouth(-0.5, 0.2)
+            f.fold = 0.25
+            f.epi = 0.75
+            f.lid = 0.7
+            f.low = 0.4
+            f.tilt = 1.7
+            f.age = 0.05 },
+        10 => { f.woman()                      // full lips, wide nose, round forehead
+            f.nose(-0.1, -0.2, -0.6)
+            f.wings(1.0)
+            f.mouth(0.5, 0.9)
+            f.lips = 1.75
+            f.cheekbones(0.5, 0.8)
+            f.forehead(0.2, 0.9)
+            f.jaw(0.3)
+            f.lid = -0.3
+            f.tilt = 1.2
+            f.age = 0.12 },
+        11 => { f.woman()                      // sixty, slender
+            f.hollow(0.7)
+            f.cheekbones(0.3, 0.5)
+            f.nose(0.5, 0.4, 0.6)
+            f.chin(0.1, 0.4, 0.2)
+            f.lips = 0.78
+            f.lid = 0.5
+            f.low = -0.2
+            f.hood = 0.75
+            f.tilt = -0.4
+            f.ear = 1.0
+            f.age = 0.85 },
+        12 => { f.woman()                      // strong nose, long face, heavy lids
+            f.nose(0.45, 0.35, 0.9)
+            f.chin(0.3, 0.5, 0.5)
+            f.jaw(0.35)
+            f.ridge(0.4)
+            f.lips = 1.35
+            f.mouth(0.5, 0.2)
+            f.lid = 0.5
+            f.tilt = 1.0
+            f.age = 0.22 },
+        _ => { f.woman()                       // round and soft
+            f.flesh(0.75)
+            f.chin(0.2, -0.3, -0.2)
+            f.nose(-0.3, 0.0, -0.1)
+            f.wings(0.3)
+            f.pull(B_TIP, 0.0, 1.5, 0.0)
+            f.lips = 1.15
+            f.mouth(-0.2, 0.1)
+            f.lid = 0.1
+            f.age = 0.15 } }
+    f }
 pub fn make_head(k: i32, mut s: Shape) {
-    let m = his()
-    let w = hers()
-    let f = match k {
-        0 => m,
-        1 => Face { jaw: 1.04, bone: 0.95, nose: 1.06, wing: 0.95, bridge: 1.2, chin: 1.08, stubble: 0.45, age: 0.35, brow: 1.1, ..m },
-        2 => Face { jaw: 1.06, cheek: 1.12, nose: 1.08, wing: 1.12, tip: 1.12, age: 0.9, lip: 0.8, ear: 1.1, lid: 0.86, brow: 1.15, neck: 1.06, stubble: 0.7, ..m },
-        3 => Face { jaw: 1.05, bone: 1.05, wing: 1.22, tip: 1.12, bridge: 0.7, lip: 1.35, mouth: 1.06, ridge: 1.2, neck: 1.1, stubble: 0.3, ..m },
-        4 => Face { jaw: 0.97, wing: 1.25, tip: 1.10, bridge: 0.65, lip: 1.45, mouth: 1.05, lid: 1.05, neck: 0.95, stubble: 0.15, age: 0.1, ..m },
-        5 => Face { jaw: 0.98, cheek: 0.92, nose: 1.02, bridge: 1.1, stubble: 0.85, age: 0.3, brow: 1.2, ..m },
-        6 => Face { jaw: 1.08, cheek: 1.15, chin: 1.05, nose: 0.96, tip: 1.1, age: 0.5, neck: 1.08, stubble: 0.35, ..m },
-        7 => w,
-        8 => Face { bone: 1.06, nose: 0.88, bridge: 0.6, lid: 0.92, tilt: 1.6, cheek: 1.06, lip: 1.15, ..w },
-        9 => Face { wing: 1.10, tip: 1.02, bridge: 0.62, lip: 1.55, mouth: 1.02, bone: 1.05, ..w },
-        10 => Face { age: 0.8, cheek: 0.96, lip: 0.95, lid: 0.95, nose: 1.0, jaw: 0.94, bridge: 1.0, ..w },
-        _ => Face { jaw: 0.92, nose: 0.96, tip: 0.85, bridge: 1.05, lip: 1.2, age: 0.2, ..w } }
-    let (style, beard) = match k { 0 => (H_CROP, 0.0), 1 => (H_PART, 0.0), 2 => (H_BALD, 0.5), 3 => (H_BUZZ, 0.0), 4 => (H_AFRO, 0.0), 5 => (H_BEANIE, 0.6), 6 => (H_CAP, 0.0), 7 => (H_TAIL, 0.0), 8 => (H_BOB, 0.0), 9 => (H_CURLS, 0.0), 10 => (H_BUN, 0.0), _ => (H_LONG, 0.0) }
-    let seed = k.to_u32() * 7u32 + 3u32
-    let h = mop(style, beard, if k == 6 { 0xffffffu32 } else { 0xe8e4dcu32 })
-    let from = s.mark()
-    let c = head_clay(f)
-    c.fire(mut s, 120000)
-    finish_head(mut s, from, f, h, seed, 0.0010)
-    eyes_and_teeth(mut s)
-    hair(mut s, h, c, seed, 0.0016)
+    let c = first_clay()
+    let n = first_net(c)
+    let f = face_of(k)
+    head_of(mut s, c, n, f)
 }

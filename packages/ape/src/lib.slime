@@ -61,7 +61,7 @@ fn figure(mut s: Shape, pelt: bool) {
     trunk.twin = false
     if !pelt { trunk.keep(half(NAPE + NAPE_UP * OVER, NAPE_UP)) }
     trunk.keep(half(CUFF - UP * OVER, UP * -1.0))
-    trunk.fire(mut s, if pelt { 11000 } else { 9000 })
+    trunk.fire(mut s, if pelt { 9300 } else { 9000 })
     if !pelt { uncap(mut s, 0usize, NAPE + NAPE_UP * OVER, NAPE_UP, 0.0015) }
     uncap(mut s, 0usize, CUFF - UP * OVER, UP, 0.0015)
     uncap(mut s, 0usize, wrist, along, 0.0015)

@@ -113,7 +113,7 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let gap = size * 1.02
     // the button that stops everything keeps its corner
     let wing = (p.w * 0.5 - gap - (if p.thumbs { thumb_button(p, B_PAUSE).z * 1.4 + p.w - thumb_button(p, B_PAUSE).x } else { p.edge })) / 50.0
-    let rows = wing < 5.2 * u
+    let rows = wing < 5.2 * u && p.narrow
     let step = if rows { min((p.w - 2.0 * p.edge) / 50.0, 9.0 * u) } else { min(wing, 9.4 * u) }
     let high = step * 1.72
     for i in 0..FOLK { let side = if (i & 1) == 0 { -1.0 } else { 1.0 }
@@ -354,10 +354,6 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let u = p.u
     let a = ramp(0.0, 0.3, t) * ramp(3.8, 3.3, t)
     let high = 26.0 * u
-    // thumbs cover the lower corners: there the hint stands high above him, as long as no greater word does
-    let above = p.narrow || p.thumbs
-    if above && !p.narrow && (b.count.feat != F_NONE && b.count.since < 1.5 || o.deed != W_NONE && o.deed_since < 3.6) { return }
-    let y = if p.narrow { UNDER_BAR * u } else if above { p.h * ABOVE } else { side_line(p) }
     let mut c = calm(14.0 * u, bone(), 0.0)
     c.alpha = a
     c.air = 10.0
@@ -368,9 +364,13 @@ fn hints(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     // the sign before it: once to measure, far outside, and once to see
     let keep = k.n
     let sign = if o.hint == 6 { 4 } else { o.hint }
-    let lead = hint_sign(mut k, b, sign, 10000000.0, y, high, a)
+    let lead = hint_sign(mut k, b, sign, 10000000.0, 0.0, high, a)
     k.n = keep
     let gap = if lead > 0.0 { 11.0 * u } else { 0.0 }
+    // where thumbs cover the lower corners or his strength leaves no room beside it the hint stands high above him, as long as no greater word does
+    let above = p.narrow || p.thumbs || p.edge + lead + gap + wide > p.w * 0.5 - (if p.low { 140.0 } else { 215.0 }) * u
+    if above && !p.narrow && (b.count.feat != F_NONE && b.count.since < 1.5 || o.deed != W_NONE && o.deed_since < 3.6) { return }
+    let y = if p.narrow { UNDER_BAR * u } else if above { p.h * ABOVE } else { side_line(p) }
     let x = if above { p.w * 0.5 - (wide + lead + gap) * 0.5 } else { p.edge }
     let _ = hint_sign(mut k, b, sign, x, y, high, a)
     let _ = k.text(what, x + lead + gap, y, c)

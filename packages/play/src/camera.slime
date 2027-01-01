@@ -18,7 +18,7 @@ const SUN: f32 = 2.46      // the heading of the low sun, as packages/view sets 
 const OVER: f32 = 1.72 * A_SIZE      // the height it looks at: the back of his head
 const FAR: f32 = 6.0       // metres behind him
 const OPENING: f32 = 3.6   // seconds until it has come down to him at the beginning
-const REST: f32 = -0.165   // how steeply it looks down when nobody asks for anything else
+const REST: f32 = -0.190   // how steeply it looks down when nobody asks for anything else
 // over his right shoulder: so far beside him, and so much turned toward him that his way and the middle of the picture meet some twenty metres ahead
 const BESIDE: f32 = 0.95
 const TOWARD: f32 = 0.060

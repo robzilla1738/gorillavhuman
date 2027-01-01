@@ -114,7 +114,7 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
         _ => { let m = w.moving
             if a.doing == S_FLEE && w.going { p.v[D_GAZE] = 0.0 } else { stand_pose(who, mut p) }
             if m > 0.01 { // how much of his guard he keeps up while he goes
-                let keep = if a.fear < -1.5 { 1.0 } else if a.doing == S_FLEE { 0.0 } else if a.doing == S_RUN { if who.b > 0.72 { 0.55 } else { 0.0 } } else if p.habit % 32 < 4 { 0.80 } else { 0.10 }
+                let keep = if a.fear < -1.5 { 1.0 } else if a.doing == S_FLEE { 0.0 } else if a.doing == S_RUN { if who.b > 0.72 { 0.55 } else { 0.0 } } else { blend(carried(p.habit), 0.10, w.run) }
                 let mut q = at_ease()
                 move_arms(who, w.phase, w.run, mut q)
                 for k in 0..2 { let s = if k == 0 { 1.0 } else { -1.0 }
@@ -124,7 +124,8 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
                 q.v[D_GAZE] = if a.doing == S_FLEE { ramp(0.25, 0.6, sine(w.time * 1.5 + who.b * 6.0)) } else { 1.0 }
                 q.v[D_JAW] = if w.run > 0.5 { 0.55 + 0.25 * sine(w.time * (2.1 + who.b)) } else { 0.1 }
                 q.v[D_SPINE] += 0.10 * sat(a.tired)
-                for c in 0usize..FIGURES { let share = if c >= D_ARMS && c < D_LEGS { m * (1.0 - keep) } else { m }
+                q.v[D_JAW] = max(q.v[D_JAW], p.v[D_JAW] * keep)
+                for c in 0usize..FIGURES { let share = if (c >= D_ARMS && c < D_LEGS) || (c >= D_HEAD && c < D_HEAD + 3usize) { m * (1.0 - keep) } else { m }
                     p.v[c] = p.v[c] + (q.v[c] - p.v[c]) * share } } } }
 
     // ---- from what he did before, without a jump
@@ -193,6 +194,8 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
     w.short += (clamp(over_ / size, 0.0, 0.25) - w.short) * chase(if over_ > w.short { 18.0 } else { 6.0 }, dt)
     hips
 }
+/// How much of what his arms do he goes on doing at a walk: who points, calls or films does it on his way too, arms that hang swing.
+fn carried(habit: i32) -> f32 { match habit % 32 { 4 | 5 | 12 => 0.10, 0 | 1 | 2 | 3 => 0.80, _ => 0.88 } }
 fn sign_of(x: f32) -> f32 { clamp(x * 2.0, -1.0, 1.0) }
 
 const PERCH: f32 = 0.3           // so far above the ground his feet no longer look for it

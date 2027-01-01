@@ -27,7 +27,9 @@ pub struct Mind { pub now: Now, pub told: bool, doing: [i32; 100], size: [f32; 1
     /// How hot the fight is, 0..1; whether he rages; how loud everything is to be; seconds until he roars that he has won.
     pub heat: f32, pub wild: bool, pub loud: f32, won: f32, joy: f32, cheer: f32,
     /// How much he has just done, 0..1, and when his heart beats next.
-    worn: f32, heart: f32, d: Dice }
+    worn: f32, heart: f32,
+    /// How many usually run, what is left of the cry with which they all went at him, and when they can do it again.
+    usual: f32, surge: f32, hoarse: f32, d: Dice }
 pub fn open_mind(mut m: Mind, seed: u32) { m.d = dice(seed ^ 0x3c1u32)
     m.loud = 1.0
     m.now = Now { eye: vec3(0.0, 2.0, -7.0), yaw: 0.0, ape: vec3(0.0), doing: 0, speed: 0.0, rage: 0.0, breath: 0.0, health: 1.0, clinging: 0.0, standing: 0.0, fear: 0.0, near_: 0.0, running: 0.0, middle: vec3(0.0), wide: 12.0, combo: 0.0, slow: 0.0, screen: 0, over: 0 }
@@ -172,8 +174,21 @@ pub fn live(mut w: World) {
     if n.screen != 2 { w.mind.heat += (want - w.mind.heat) * tick_follow(if want > w.mind.heat { 0.9 } else { 5.0 }) }
     if n.rage <= 0.01 || n.over != 0 { w.mind.wild = false }
     let h = w.mind.heat
+    // when many start to run at once they do it with one cry
+    w.mind.usual += (n.running - w.mind.usual) * tick_follow(2.5)
+    w.mind.surge = max(w.mind.surge - TICK_T * 0.55, 0.0)
+    w.mind.hoarse -= TICK_T
+    if n.running > max(w.mind.usual * 1.35, 16.0) && n.running < 95.0 && n.fear < 0.6 && n.over == 0 && n.screen != 2 && w.mind.hoarse <= 0.0 { w.mind.hoarse = w.mind.d.span(6.0, 10.0)
+        w.mind.surge = 1.0
+        let from = w.mind.d.below(100)
+        let mut left = 7
+        for i in 0..100 { let k = ((from + i * 37) % 100).to_usize()
+            if left > 0 && w.mind.doing[k] == S_RUN { left -= 1
+                let s = w.mind.size[k]
+                let p = w.mind.at[k]
+                w.people.say(U_BATTLE, k.to_i32(), s, p, vec3(0.0), 1.0) } } }
     w.forest.peace = 1.0 - 0.75 * h
-    w.people.crowd = Crowd { standing: n.standing, fear: n.fear, stir: sat(0.12 + h * 0.9 + n.running * 0.008), running: n.running, middle: n.middle, wide: n.wide, level: 0.9 }
+    w.people.crowd = Crowd { standing: n.standing, fear: n.fear, stir: sat(0.12 + h * 0.9 + n.running * 0.008 + w.mind.surge * 0.5), running: n.running, middle: n.middle, wide: n.wide, level: 0.9 * (1.0 + w.mind.surge) }
     // whoever is held goes on about it
     w.mind.again -= TICK_T
     if w.mind.again <= 0.0 { w.mind.again = w.mind.d.span(0.9, 1.7)

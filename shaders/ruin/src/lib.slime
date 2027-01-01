@@ -350,7 +350,7 @@ pub fn stand_worn(v: Corner, @binding(0, 0) @uniform f: Frame) -> Worn {
     let old = vec4(v.d.xyz, sqrt(max(1.0 - dot(v.d.xyz, v.d.xyz), 0.0)))
     let was = turned(old, p) * v.b.w + v.a.yzw
     let ground = ground_height(at.xz)
-    Worn { clip: f.view * vec4(at, 1.0), at: at, side: side - lean, ink: vec4(lin(v.ink.xyz), v.ink.w), wear: vec4(v.mat.y, v.mat.z, at.y - ground, hurt), rest: p, spot: v.w.xy, comb: v.comb.xyz,
+    Worn { clip: f.view * vec4(at, 1.0), at: at, side: side - lean, ink: vec4(lin(v.ink.xyz), v.ink.w), wear: vec4(v.mat.y, v.mat.z, at.y - ground, hurt), rest: v.p, spot: v.w.xy, comb: v.comb.xyz,
         kind: vec4(class, v.mat.w, own, hurt), turn: v.c, now: screen_of(f.still, at), was: screen_of(f.before, was) }
 }
 @gpu(fragment)

@@ -234,7 +234,7 @@ pub fn walk_all(mut g: Sim, mut s: Stage, dt: f32) {
         s.man[k].since += dt
         g.man[k].away = dist(g.man[k].pos, g.king.pos)
         let doing = s.man[k].doing
-        if doing == S_RISE { g.man[k].rise = max(g.man[k].rise - dt / 0.42, 0.0)
+        if doing == S_RISE { g.man[k].rise = max(g.man[k].rise - dt / RISING, 0.0)
             g.man[k].push = vec2(0.0)
             g.man[k].vel = vec2(0.0)
             if s.man[k].since >= man_act(S_RISE, g.man[k].belly).long { g.man[k].rise = 0.0

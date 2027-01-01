@@ -49,7 +49,7 @@ fn arm(mut c: Clay, b: Build, g: Glaze, under: f32) {
     c.twin = true
     let k = b.arm
     let mut some: Vec<vec4> = Vec.new()
-    for i in 0..8 { some.push(arm_at(b, 0.545 * i.to_f32() / 7.0)) }
+    for i in 0..8 { some.push(arm_at(b, 0.508 * i.to_f32() / 7.0)) }
     c.add(egg(vec3(0.188, 1.404, -0.020), vec3(0.050, 0.062, 0.056) * (0.25 + 0.75 * b.shoulder)).turned(0.0, 0.0, 0.50).melt(0.035), g.on(H_ARM))
     c.add(tube(some).melt(0.02), g.on(H_ARM).chained(2, 2))
     // the upper arm has a front and a back, the forearm is broad below the elbow
@@ -111,6 +111,12 @@ fn trousers(mut c: Clay, b: Build, g: Glaze, f: Fall) {
     let shin = 0.056 * b.calf
     if f.low < 0.4 { c.add(tube([vec4(0.088, 0.92, -0.002, 0.099 * b.thigh + f.thigh * 0.5), vec4(0.094, 0.80, 0.002, 0.091 * b.thigh + f.thigh), vec4(0.100, 0.66, 0.006, 0.075 * b.thigh + f.thigh), vec4(0.105, 0.52, 0.010, 0.060 * b.calf + f.knee), vec4(0.107, 0.40, -0.004, shin + blend(f.knee, f.hem, 0.35)), vec4(0.109, 0.22, -0.014, blend(shin, 0.048, 0.7) + blend(f.knee, f.hem, 0.7)), vec4(0.110, 0.10, -0.012, 0.045 + f.hem), vec4(0.110, 0.0, -0.004, 0.048 + f.hem)]).oval(0.98, 1.05, vec3(0.0, 0.0, 1.0)).melt(0.02), g.on(H_THIGH).chained(2, 2)) }
     else { c.add(tube([vec4(0.088, 0.92, -0.002, 0.099 * b.thigh + f.thigh * 0.5), vec4(0.096, 0.80, 0.002, 0.091 * b.thigh + f.thigh), vec4(0.105, 0.66, 0.006, 0.077 * b.thigh + f.hem), vec4(0.109, f.low - 0.04, 0.008, 0.064 * b.thigh + f.hem * 1.2)]).oval(1.0, 1.05, vec3(0.0, 0.0, 1.0)).melt(0.02), g.on(H_THIGH)) }
+    // what is too long piles up on the shoe in rings that lean this way and that
+    if f.low < 0.4 && f.hem > 0.006 { let r = 0.046 + f.hem
+        let more = min(f.hem * 0.22, 0.0050)
+        c.add(hoop(vec3(0.110, 0.205, -0.014), r - 0.002, more, 0.011).turned(0.30, 0.0, -0.12).melt(0.014), g.on(H_SHIN))
+        c.add(hoop(vec3(0.110, 0.150, -0.012), r, more + 0.0010, 0.012).turned(-0.20, 0.0, 0.16).melt(0.014), g.on(H_SHIN))
+        c.add(hoop(vec3(0.110, 0.098, -0.008), r + 0.002, more + 0.0020, 0.012).turned(0.24, 0.0, -0.08).melt(0.012), g.on(H_SHIN)) }
     c.cut(half(vec3(0.11, f.low, 0.0), vec3(0.0, 1.0, if f.low < 0.4 { -0.16 } else { 0.0 })))
     c.twin = false
     c.close(0.0)
@@ -183,14 +189,6 @@ fn sleeve_creases(mut all: Vec<Crease>, seed: u32, to: f32, loose: f32) {
 /// Ends the cloth of the trunk at a height, and makes the hole for the neck with a collar `r` wide.
 fn hem(mut c: Clay, low: f32, lean: f32) { c.cut(half(vec3(0.0, low, 0.0), vec3(0.0, 1.0, lean))) }
 fn neck_hole(mut c: Clay, r: f32, deep: f32) { c.cut(tube([vec4(0.0, 1.452 - deep, -0.008 + deep * 0.6, r * 0.80), vec4(0.0, 1.490, -0.026, r * 0.96), vec4(0.0, 1.600, -0.060, r * 1.3)])) }
-/// How far a place is from the piece that is being made, or from everything if none is open.
-fn off(c: Clay, p: vec3) -> f32 { c.gauge(p, c.all, 0usize, c.all.len(), false) }
-/// Comes down from above until it is `up` metres over the cloth.
-fn laid(c: Clay, x: f32, z: f32, up: f32) -> vec3 { let mut y = 1.64
-    for i in 0..60 { let d = off(c, vec3(x, y, z)) - up
-        if d < 0.0003 || y < 1.2 { break }
-        y -= max(d * 0.8, 0.0006) }
-    vec3(x, y, z) }
 /// Comes in toward the spine until it is `up` metres off the cloth.
 fn hugged(c: Clay, angle: f32, y: f32, up: f32) -> vec3 { let mut r = 0.34
     for i in 0..60 { let d = off(c, vec3(r * sine(angle), y, r * cosine(angle))) - up
@@ -207,7 +205,7 @@ fn pressed(c: Clay, p: vec3, up: f32) -> vec3 { let mut q = p
     q }
 /// The edge of the hole for the neck, `r` wide and `deep` cut out in front, `a` turns round from the front.
 fn neckline(c: Clay, r: f32, deep: f32, a: f32) -> vec3 { let k = cosine(a * TAU)
-    laid(c, sine(a * TAU) * r, k * r - 0.027 + max(k, 0.0) * deep * 0.5, 0.0005) }
+    laid(c, sine(a * TAU) * r, k * r - 0.027 + max(k, 0.0) * deep * 0.5, 1.64, 0.0005) }
 
 // ---- what is sewn on: bands and collars, thin sheets that are laid over the finished cloth
 /// Which trimming, its cloth, how wide and deep the neck is cut, and how far its ends are from the middle.
@@ -502,7 +500,7 @@ pub fn make_body(k: i32, mut s: Shape) {
             sleeves(mut c, b, top.glossy(0.35), 0.010, 0.215, 0.012)
             hem(mut c, 1.034, 0.0)
             neck_hole(mut c, r, 0.034)
-            sewn.push(Trim { kind: T_COLLAR, g: top.glossy(0.35), r: r, deep: 0.034, open: 0.012 })
+            sewn.push(Trim { kind: T_COLLAR, g: top.glossy(SEWN_KNIT), r: r, deep: 0.034, open: 0.012 })
             c.close(0.0)
             cuff(mut c, b, knit, 0.205, 0.228, 0.014)
             sewn.push(Trim { kind: T_BELT, g: hide, r: 1.014, deep: 0.0, open: 0.0 }) },
@@ -614,6 +612,6 @@ pub fn make_body(k: i32, mut s: Shape) {
 }
 fn socks(mut c: Clay, b: Build, high: f32) { let g = glaze(0xe6e2d8u32, M_CLOTH, H_SHIN).glossy(SEWN_KNIT)
     c.twin = true
-    c.add(tube([vec4(0.110, high, -0.019, 0.0455 * b.calf), vec4(0.110, 0.120, -0.022, 0.0390 * b.calf), vec4(0.110, 0.050, -0.022, 0.040)]), g)
-    c.add(cone(vec3(0.110, high + 0.014, -0.019), vec3(0.110, high - 0.022, -0.020), 0.0500 * b.calf, 0.0480 * b.calf, 0.003).melt(0.002), g)
+    c.add(tube([vec4(0.110, high, -0.019, 0.0475 * b.calf), vec4(0.110, 0.125, -0.021, 0.0425 * b.calf), vec4(0.110, 0.085, -0.020, 0.0440), vec4(0.110, 0.050, -0.022, 0.042)]), g)
+    c.add(cone(vec3(0.110, high + 0.014, -0.019), vec3(0.110, high - 0.022, -0.020), 0.0515 * b.calf, 0.0500 * b.calf, 0.003).melt(0.002), g)
     c.twin = false }

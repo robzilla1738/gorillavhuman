@@ -5,6 +5,15 @@ use bones.*
 use stage.*
 use crate.mend.*
 
+/// How far a place is from the piece that is being made, or from everything if none is open.
+pub fn off(c: Clay, p: vec3) -> f32 { c.gauge(p, c.all, 0usize, c.all.len(), false) }
+/// Comes down from `high` until it is `up` metres over the clay.
+pub fn laid(c: Clay, x: f32, z: f32, high: f32, up: f32) -> vec3 { let mut y = high
+    for i in 0..60 { let d = off(c, vec3(x, y, z)) - up
+        if d < 0.0003 || y < high - 0.44 { break }
+        y -= max(d * 0.8, 0.0006) }
+    vec3(x, y, z) }
+
 /// A hand with its wrist at the origin: fingers down, palm to the back, thumb toward the body. `fat` 1 is a man's.
 fn hand_clay(mut c: Clay, skin: Glaze, fat: f32) {
     let g = skin.on(H_HAND)
@@ -14,7 +23,7 @@ fn hand_clay(mut c: Clay, skin: Glaze, fat: f32) {
     let side = [-0.07, -0.01, 0.06, 0.15]
     let bow = [0.16, 0.22, 0.28, 0.36]
     // the wrist and the bones of the palm, a little arched
-    c.add(tube([vec4(0.0, 0.035, 0.0, 0.0250 * fat), vec4(0.0, 0.0, 0.0, 0.0235 * fat), vec4(0.0, -0.022, 0.0, 0.0235 * fat)]).oval(1.16, 0.80, vec3(0.0, 0.0, 1.0)).melt(0.01), g)
+    c.add(tube([vec4(0.0, 0.052, 0.0, 0.0298 * fat), vec4(0.0, 0.020, 0.0, 0.0276 * fat), vec4(0.0, -0.004, 0.0, 0.0240 * fat), vec4(0.0, -0.024, 0.0, 0.0215 * fat)]).oval(1.08, 0.96, vec3(0.0, 0.0, 1.0)).melt(0.01), g)
     for i in 0usize..4usize { let p = foot[i]
         let x = -0.0165 + 0.0112 * i.to_f32()
         c.add(tube([vec4(x, -0.010, -0.003, 0.0155 * fat), vec4(blend(x, p.x, 0.55), p.y * 0.55, p.z + 0.001, 0.0135 * fat), vec4(p.x, p.y, p.z, 0.0113 * fat)]).melt(0.014), g) }
@@ -142,7 +151,9 @@ pub fn shoes(mut s: Shape, kind: i32, size: f32, loose: f32) {
         let y = blend(0.0775, if kind == BOOT { 0.136 } else { 0.098 }, if kind == BOOT { k * k * 0.9 + k * 0.1 } else { k * (0.6 + 0.4 * k) })
         let z = blend(0.096, 0.036, if kind == BOOT { sqrt(k) * 0.97 } else { k })
         let lean = if i % 2 == 0 { 0.003 } else { -0.003 }
-        s.rod([vec4(0.0195, y - 0.006, z - lean - 0.001, 0.0021), vec4(0.0, y + 0.0045, z + 0.003, 0.0024), vec4(-0.0195, y - 0.006, z + lean - 0.001, 0.0021)], trim, 4, 2) }
+        let over = |x: f32, dz: f32, r: f32, up: f32| { let q = laid(c, x, z + dz, y + 0.040, up)
+            vec4(q.x, q.y, q.z, r) }
+        s.rod([over(0.0205, 0.0 - lean, 0.0021, -0.0010), over(0.0100, 0.0 - lean * 0.5, 0.0023, 0.0018), over(0.0, 0.0, 0.0024, 0.0024), over(-0.0100, lean * 0.5, 0.0023, 0.0018), over(-0.0205, lean, 0.0021, -0.0010)], trim, 4, 4) }
     if kind != BROGUE { let y = if kind == BOOT { 0.140 } else { 0.102 }
         for side in 0..2 { let x = 1.0 - 2.0 * side.to_f32()
             s.rod([vec4(0.0, y, 0.040, 0.0022), vec4(0.014 * x, y + 0.004, 0.046, 0.0022), vec4(0.024 * x, y - 0.010, 0.052, 0.0020), vec4(0.008 * x, y - 0.008, 0.050, 0.002)], trim, 4, 4)

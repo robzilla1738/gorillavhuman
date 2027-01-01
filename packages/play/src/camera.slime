@@ -15,6 +15,8 @@ const V_HERO: i32 = 3      // from below into his face while he roars in full ra
 const V_END: i32 = 4
 
 const SUN: f32 = 2.46      // the heading of the low sun, as packages/view sets it
+const OVER: f32 = 1.72 * A_SIZE      // the height it looks at: the back of his head
+const FAR: f32 = 6.7       // metres behind him
 const REST: f32 = -0.115   // how steeply it looks down when nobody asks for anything else
 pub struct Camera {
     view: i32, view_t: f32, from: Orbit, shown: Orbit, mix_t: f32, mix_long: f32,
@@ -85,7 +87,7 @@ fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
         c.yaw = wrap_angle(c.yaw - sine(off) * (if go.y < -0.5 { 0.35 } else { 0.85 }) * k * dt)
         c.pitch += (REST - c.pitch) * chase(0.7 * k, dt) }
     // with its back to a wall it goes round to where there is room
-    if c.still > 0.4 && c.clear < 4.0 { c.yaw = wrap_angle(c.yaw + freer(vec3(c.x.x, c.y.x + 1.72, c.z.x), c.yaw, c.pitch) * ramp(4.0, 2.0, c.clear) * 1.3 * dt) } }
+    if c.still > 0.4 && c.clear < 4.0 { c.yaw = wrap_angle(c.yaw + freer(vec3(c.x.x, c.y.x + OVER, c.z.x), c.yaw, c.pitch) * ramp(4.0, 2.0, c.clear) * 1.3 * dt) } }
 /// To which side there is more room behind: 1 where headings grow, -1 the other way, 0 if it makes no difference.
 fn freer(mid: vec3, yaw: f32, pitch: f32) -> f32 {
     for i in 1..5 { let a = i.to_f32() * 0.4
@@ -100,16 +102,16 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
     if abs(a.at.x - c.x.x) + abs(a.at.z - c.z.x) > 12.0 || c.dist.x < 0.1 { c.x = vec2(a.at.x, 0.0)
         c.y = vec2(a.at.y, 0.0)
         c.z = vec2(a.at.z, 0.0)
-        c.dist = vec2(5.9, 0.0)
+        c.dist = vec2(FAR, 0.0)
         c.fov = vec2(0.82, 0.0)
         c.clear = 30.0 }
     let fast = a.doing == G_CHARGE
     let lead = ahead(a.yaw, 0.0) * (min(a.speed, 10.0) * 0.07)
-    let high = s.ape_at[A_CHEST.to_usize()].y - 1.16
+    let high = s.ape_at[A_CHEST.to_usize()].y - 1.16 * A_SIZE
     c.x = spring(c.x, a.at.x + lead.x, 13.0, dt)
     c.z = spring(c.z, a.at.z + lead.z, 13.0, dt)
     c.y = spring(c.y, a.at.y + clamp(high - a.at.y, -0.4, 6.0) * 0.55, 8.0, dt)
-    let far = 5.9 + min(a.clinging.to_f32() * 0.16, 1.9) + (if fast { 1.5 } else if a.doing == G_LEAP { 1.6 } else if a.doing == G_ROAR { -1.9 } else { 0.0 }) - s.slow * 1.0
+    let far = FAR + min(a.clinging.to_f32() * 0.16, 1.9) + (if fast { 1.5 } else if a.doing == G_LEAP { 1.6 } else if a.doing == G_ROAR { -1.9 } else { 0.0 }) - s.slow * 1.0
     c.dist = spring(c.dist, far * (if aspect < 0.9 { 1.12 } else { 1.0 }), if fast { 3.0 } else { 4.5 }, dt)
     c.fov = spring(c.fov, 0.80 + ramp(4.0, 11.0, a.speed) * 0.17 - s.slow * 0.10, 5.0, dt)
     let rate = wrap_angle(c.yaw - c.last_yaw) / max(dt, 0.001)
@@ -123,7 +125,7 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
 /// The ordinary way: over and behind him, low enough that he is large.
 fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let up = if s.ape.doing == G_ROAR { 0.16 } else { 0.0 }
-    Orbit { mid: vec3(c.x.x, c.y.x + 1.72, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: if aspect < 0.95 { 0.0 } else { 0.42 } } }
+    Orbit { mid: vec3(c.x.x, c.y.x + OVER, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: if aspect < 0.95 { 0.0 } else { 0.42 } } }
 /// From how far to the side of his face he is seen best: nobody stands between, nothing behind the camera pushes it in, and the sun is not behind him.
 fn clear_side(s: Stage) -> f32 {
     let mut best = 0.5
@@ -131,8 +133,8 @@ fn clear_side(s: Stage) -> f32 {
     let chest = s.ape_at[A_CHEST.to_usize()]
     for i in 0..8 { let side = (i.to_f32() - 3.5) * 0.30
         let back = ahead(s.ape.yaw + PI + side, 0.27) * -1.0
-        let eye = chest + back * 4.0
-        let mut bad = abs(side) * 0.4 + (4.0 - room(chest, back, 4.0)) * 2.0 + ramp(0.4, 1.0, cosine(s.ape.yaw + PI + side - SUN)) * 1.5
+        let eye = chest + back * 4.9
+        let mut bad = abs(side) * 0.4 + (4.9 - room(chest, back, 4.9)) * 2.0 + ramp(0.4, 1.0, cosine(s.ape.yaw + PI + side - SUN)) * 1.5
         for k in 0..FOLK { let p = s.man_at[(k * H_BONES + H_CHEST).to_usize()]
             if p.y < 0.7 { continue }
             bad += ramp(0.9, 0.4, seg_dist(vec2(p.x, p.z), vec2(chest.x, chest.z), vec2(eye.x, eye.z))) }
@@ -141,7 +143,7 @@ fn clear_side(s: Stage) -> f32 {
     best }
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
-    Orbit { mid: s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.30, 0.0), yaw: s.ape.yaw + PI + c.hero_side - t * 0.07, pitch: 0.27, dist: 4.0 - min(t * 0.35, 0.8), fov: fit(0.84, 0.66, aspect), aside: 0.0 } }
+    Orbit { mid: s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.30 * A_SIZE, 0.0), yaw: s.ape.yaw + PI + c.hero_side - t * 0.07, pitch: 0.27, dist: (4.0 - min(t * 0.35, 0.8)) * A_SIZE, fov: fit(0.84, 0.66, aspect), aside: 0.0 } }
 /// The heading nearest to `yaw` from which he can be seen from afar for the next quarter of a round, and not as a shadow before the sun.
 fn roomy(mid: vec3, yaw: f32) -> f32 {
     let mut best = yaw
@@ -155,12 +157,12 @@ fn roomy(mid: vec3, yaw: f32) -> f32 {
     best }
 /// Slowly round him when all is over; he stands beside the card with the figures, or above it on a phone.
 fn end_shot(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) -> Orbit {
-    let mid = vec3(c.x.x, c.y.x + 1.2, c.z.x)
+    let mid = vec3(c.x.x, c.y.x + 1.2 * A_SIZE, c.z.x)
     if c.view_t <= dt { c.round = roomy(mid, s.ape.yaw + PI - 0.55) }
     c.round += dt * 0.11
     let won = s.over == 1
     let tall = aspect < 0.95
-    Orbit { mid: vec3(c.x.x, c.y.x + (if tall { -0.75 } else if won { 1.15 } else { 0.9 }), c.z.x), yaw: c.round, pitch: if won { 0.02 } else { -0.16 }, dist: if tall { 7.4 } else { 5.9 }, fov: fit(0.66, 0.60, aspect), aside: if tall { 0.0 } else { min(aspect, 2.4) * -1.16 } } }
+    Orbit { mid: vec3(c.x.x, c.y.x + (if tall { -0.75 } else if won { 1.15 } else { 0.9 }) * A_SIZE, c.z.x), yaw: c.round, pitch: if won { 0.02 } else { -0.16 }, dist: (if tall { 7.4 } else { 5.9 }) * A_SIZE, fov: fit(0.66, 0.60, aspect), aside: if tall { 0.0 } else { min(aspect, 2.4) * -1.16 } } }
 /// Four slow flights, one after the other. The first has the low sun beside him, so that his face is seen; the next looks over the heads of those who gather. He is always low in the picture, so that his head reaches into the foot of the title.
 fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     c.shot_t += dt
@@ -169,14 +171,14 @@ fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     // he may turn about as he likes, the flight does not follow him round
     if c.shot_t <= dt { c.facing = s.ape.yaw }
     let t = c.shot_t / 11.0
-    // from where: angle off his face, distance, height of the eye; then the height of the view
+    // from where: angle off his face, distance, height of the eye, both in his own measure; then the height of the view
     let (a, b2, d0, d1, h0, h1, fov) = match c.shot { 0 => (0.74, 0.40, 6.9, 5.6, 0.75, 0.95, 0.60), 1 => (0.95, 0.45, 15.0, 10.5, 4.9, 3.6, 0.46), 2 => (-2.45, -2.75, 7.6, 6.6, 1.25, 1.6, 0.58), _ => (1.25, 1.55, 12.5, 11.4, 3.4, 2.9, 0.34) }
-    let dist = blend(d0, d1, t)
+    let dist = blend(d0, d1, t) * A_SIZE
     let f = fit(fov, fov * 0.66, aspect)
     let half_ = dist * sine(f * 0.5) / cosine(f * 0.5)
     let share = if aspect < 0.95 { 0.54 } else { 0.34 }
-    let look = 1.72 - half_ * share
-    Orbit { mid: vec3(c.x.x, c.y.x + look, c.z.x), yaw: c.facing + PI + blend(a, b2, t), pitch: atan2(look - blend(h0, h1, t), dist), dist: dist, fov: f, aside: 0.0 } }
+    let look = OVER - half_ * share
+    Orbit { mid: vec3(c.x.x, c.y.x + look, c.z.x), yaw: c.facing + PI + blend(a, b2, t), pitch: atan2(look - blend(h0, h1, t) * A_SIZE, dist), dist: dist, fov: f, aside: 0.0 } }
 
 // ---------------------------------------------------------------- what shakes it
 fn feel(mut c: Camera, s: Stage, b: Board, dt: f32) {
@@ -254,7 +256,7 @@ test "the camera never stands in a tree or behind a wall" {
         for k in 0..OBSTACLES { let o = obstacle(k)
             if seg_dist(at, o.a, o.b) < o.r + 0.9 { free = false } }
         if !free { continue }
-        let mid = vec3(at.x, ground(at.x, at.y) + 1.72, at.y)
+        let mid = vec3(at.x, ground(at.x, at.y) + OVER, at.y)
         for k in 0..8 { let back = ahead(k.to_f32() * 0.785, REST) * -1.0
             let d = room(mid, back, 8.0)
             assert d >= 0.7 && d <= 8.0

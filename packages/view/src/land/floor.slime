@@ -46,11 +46,11 @@ pub fn tread(mut g: Floor, mut l: Link, mut d: Device, s: Stage) {
             let p = s.ape_at[b]
             let ahead = qrot(s.ape_turn[b], vec3(0.0, 0.0, 1.0))
             let way = heading(vec2(ahead.x, ahead.z))
-            let m = if hand { 0.0 } else { 0.10 }
-            print(mut g, p.x + sine(way) * m, p.z + cosine(way) * m, if hand { 0.17 } else { 0.24 }, (if hand { 0.19 } else { 0.17 }) * (if left { 1.0 } else { -1.0 }), way, if hand { 2.0 } else { 1.0 }, 0.7 + 0.3 * sat(e.power), own) }
+            let m = if hand { 0.0 } else { 0.10 * A_SIZE }
+            print(mut g, p.x + sine(way) * m, p.z + cosine(way) * m, (if hand { 0.17 } else { 0.24 }) * A_SIZE, (if hand { 0.19 } else { 0.17 }) * A_SIZE * (if left { 1.0 } else { -1.0 }), way, if hand { 2.0 } else { 1.0 }, 0.7 + 0.3 * sat(e.power), own) }
         if e.kind == E_THUD { print(mut g, e.at.x, e.at.z, 0.75, 0.55, own * TAU, 0.0, 0.9, own) } }
-    for b in [A_KNUCKLES, A_KNUCKLES + 1, A_FOOT, A_FOOT + 1, A_TOES, A_TOES + 1] { rest_on(mut g, s.ape_at[b.to_usize()], 0.34, 0.95, 0.30) }
-    if s.ape.doing == G_FALL { for b in [A_PELVIS, A_CHEST, A_HEAD] { rest_on(mut g, s.ape_at[b.to_usize()], 0.9, 1.0, 1.2) } }
+    for b in [A_KNUCKLES, A_KNUCKLES + 1, A_FOOT, A_FOOT + 1, A_TOES, A_TOES + 1] { rest_on(mut g, s.ape_at[b.to_usize()], 0.34 * A_SIZE, 0.95, 0.30 * A_SIZE) }
+    if s.ape.doing == G_FALL { for b in [A_PELVIS, A_CHEST, A_HEAD] { rest_on(mut g, s.ape_at[b.to_usize()], 0.9 * A_SIZE, 1.0, 1.2 * A_SIZE) } }
     for k in 0..FOLK { let at = (k * H_BONES).to_usize()
         let doing = s.man[k.to_usize()].doing
         if doing == S_CLING || doing == S_HELD { continue }

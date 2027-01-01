@@ -6,7 +6,7 @@ use crate.state.*
 
 const FALL: f32 = 9.81
 const DRAG: f32 = 0.012            // of the air, for each metre a second
-const FASTEST: f32 = 38.0
+const FASTEST: f32 = 26.0
 const WILDEST: f32 = 32.0          // radians a second
 
 // ---------------------------------------------------------------- springs as constraints

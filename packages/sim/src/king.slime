@@ -1,0 +1,234 @@
+//! The gorilla: what becomes of the player's wishes. Every act has its times from `ape_act`; what is pressed a little too early waits its turn.
+//! Feel: how fast it turns and runs, how far it reaches for the one it means, how hard it strikes.
+use kit.*
+use bones.*
+use stage.*
+use move.*
+use crate.state.*
+use crate.touch.*
+use crate.doll.*
+use crate.blows.*
+use crate.rules.*
+use crate.lumps.*
+
+const WALK: f32 = 4.6
+const RUN: f32 = 10.2
+const GIRTH: f32 = 0.72            // of its stand, for what it cannot walk through
+const PATIENCE: f32 = 0.30         // how long a press waits
+pub const LEAP_TIME: f32 = 0.92
+const LEAP_PULL: f32 = 19.0
+
+/// Notes what was pressed.
+pub fn listen_to(mut g: Sim, w: Wish) {
+    let k = if w.roar { G_ROAR } else if w.slam { G_SLAM } else if w.leap { G_LEAP } else if w.grab { G_GRAB } else if w.shake { G_SHAKE } else if w.swipe { G_SWIPE } else { 0 }
+    if k != 0 { g.king.want = k
+        g.king.want_t = PATIENCE } }
+
+fn begin(mut g: Sim, act: i32, variant: i32) { g.king.act = act
+    g.king.since = 0.0
+    g.king.variant = variant
+    g.king.serial += 1
+    g.log.acts[act.to_usize()] += 1
+    g.king.struck = 0
+    g.king.swept = 0.0
+    g.king.told = false
+    g.king.done = false }
+/// Back to walking about.
+fn settle(mut g: Sim) { let act = if g.king.hold >= 0 { G_HOLD } else { G_MOVE }
+    if g.king.act != act { begin(mut g, act, 0) } }
+
+/// Who it goes for: the nearest within reach of the direction `yaw`, near ones to the side before far ones ahead.
+fn whom(g: Sim, s: Stage, yaw: f32, reach: f32, width: f32) -> i32 {
+    let mut best = -1
+    let mut worth = 99.0
+    for k in 0usize..MEN { if g.man[k].gone || s.man[k].doing == S_CLING || s.man[k].doing == S_HELD { continue }
+        let m = middle(g, k)
+        let d = vec2(m.x, m.z) - g.king.pos
+        let l = len2(d)
+        if l > reach { continue }
+        let off = abs(wrap_angle(heading(d) - yaw))
+        if off > width && l > 1.3 { continue }
+        let v = l + off * 1.6 + flag(g.man[k].form != F_LED) * 1.6
+        if v < worth { worth = v
+            best = k.to_i32() } }
+    best }
+fn place_of(g: Sim, k: i32) -> vec2 { let m = middle(g, k.to_usize())
+    vec2(m.x, m.z) }
+
+/// One beat of the gorilla's own: begins what is asked for, moves it, strikes.
+pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
+    g.king.since += dt
+    g.king.want_t -= dt
+    g.king.chain_t -= dt
+    g.king.hoarse = max(g.king.hoarse - dt, 0.0)
+    g.king.jolt = g.king.jolt * (1.0 - chase(9.0, dt))
+    g.king.flash = max(g.king.flash - dt * 4.0, 0.0)
+    g.king.dirt = max(g.king.dirt - dt * 0.002, 0.0)
+    g.king.sore = max(g.king.sore - dt * 0.05, 0.0)
+    if g.king.rampage > 0.0 { g.king.rampage -= dt
+        g.king.rage = max(g.king.rampage / RAMPAGE, 0.0) }
+    let act = ape_act(g.king.act, g.king.variant)
+    let quick = if g.king.rampage > 0.0 { 0.78 } else { 1.0 }
+    let easy = g.king.act == G_MOVE || g.king.act == G_HOLD || g.king.act == G_CHARGE
+    // the third blow of a chain swings so wide that it takes a moment to come back from it
+    let wide = if g.king.act == G_SWIPE && g.king.chain == 2 { 0.24 } else { 0.05 }
+    let free = easy || (g.king.act != G_LEAP && g.king.act != G_FALL && g.king.since >= (act.free + wide) * quick)
+    if g.rule.over == 0 && free && g.king.want_t > 0.0 && g.king.want != 0 { answer(mut g, mut s, w) }
+    // whom it has held for too long wriggles out of its fist
+    g.king.hold_t = if g.king.hold >= 0 { g.king.hold_t + dt } else { 0.0 }
+    if g.king.hold >= 0 && g.king.hold < FOLK && g.king.hold_t > 9.0 && easy { drop_held(mut g, mut s) }
+    if g.king.act != G_MOVE && g.king.act != G_HOLD && g.king.act != G_CHARGE && g.king.act != G_LEAP && g.king.act != G_FALL && g.king.since >= act.long { settle(mut g) }
+    move_king(mut g, mut s, w, dt)
+    strike(mut g, mut s, w, dt)
+    face_about(mut g, s, w) }
+
+fn answer(mut g: Sim, mut s: Stage, w: Wish) {
+    let k = g.king.want
+    g.king.want = 0
+    let push_ = len2(w.go)
+    let way = if push_ > 0.3 { w.yaw + heading(w.go) } else { w.yaw }
+    match k {
+        G_SWIPE => { let near_ = whom(g, s, if push_ > 0.3 { way } else { g.king.yaw }, 4.6, 1.5)
+            let next = if g.king.chain_t > 0.0 { (g.king.chain + 1) % 3 } else { 0 }
+            let how = if g.king.hold >= 0 { next * 2 % 4 } else { next }
+            begin(mut g, G_SWIPE, how)
+            g.king.chain = next
+            g.king.chain_t = 1.0
+            g.king.target = near_ },
+        G_SLAM => { begin(mut g, G_SLAM, 0) },
+        G_LEAP => { leap(mut g, mut s, way) },
+        G_ROAR => { let wild = g.king.rage >= 1.0 && g.king.rampage <= 0.0
+            begin(mut g, G_ROAR, if wild { 1 } else { 0 })
+            let at = floor_of(g) + vec3(0.0, 1.9, 0.0) + ahead(g) * 0.7
+            s.tell(E_ROAR, at, ahead(g), if wild { 1.0 } else { 0.7 }, 0) },
+        G_SHAKE => { begin(mut g, G_SHAKE, 0) },
+        _ => { if g.king.hold >= 0 { begin(mut g, G_THROW, 0)
+                g.king.throw_yaw = w.yaw
+                g.king.throw_pitch = w.pitch } else { begin(mut g, G_GRAB, 0)
+                g.king.target = whom(g, s, if push_ > 0.3 { way } else { g.king.yaw }, 3.6, 1.7) } },
+    } }
+
+/// Where the leap goes: to the thickest of them in that direction, four to ten metres off.
+fn leap(mut g: Sim, mut s: Stage, way: f32) {
+    let mut best = g.king.pos + from_heading(way) * 6.5
+    let mut worth = 0.5
+    for k in 0usize..MEN { if g.man[k].gone || s.man[k].doing == S_CLING || s.man[k].doing == S_HELD { continue }
+        let p = place_of(g, k.to_i32()) + g.man[k].vel * (LEAP_TIME * 0.5)
+        let d = p - g.king.pos
+        let l = len2(d)
+        let off = abs(wrap_angle(heading(d) - way))
+        if l < 3.0 || l > 10.5 || off > 0.6 { continue }
+        let mut v = 1.0 - off * 0.9
+        for m in 0usize..MEN { if !g.man[m].gone && dist_sq(place_of(g, m.to_i32()), p) < 7.0 { v += 0.5 } }
+        if v > worth { worth = v
+            best = p } }
+    let l = len2(best)
+    if l > MEADOW - 2.0 { best = best * ((MEADOW - 2.0) / l) }
+    begin(mut g, G_LEAP, 0)
+    g.king.leap_to = best
+    g.king.vel = (best - g.king.pos) * (1.0 / LEAP_TIME)
+    g.king.up_vel = LEAP_PULL * LEAP_TIME * 0.5
+    g.king.up = 0.01
+    g.king.yaw = heading(best - g.king.pos)
+    let at = floor_of(g)
+    s.tell(E_LEAP, at, ahead(g), 0.8, 0) }
+
+fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
+    let act = g.king.act
+    let wild = g.king.rampage > 0.0
+    if act == G_LEAP { g.king.up_vel -= LEAP_PULL * dt
+        g.king.up += g.king.up_vel * dt
+        g.king.pos = g.king.pos + g.king.vel * dt
+        if g.king.up <= 0.0 && g.king.since > 0.2 { g.king.up = 0.0
+            g.king.up_vel = 0.0
+            g.king.vel = g.king.vel * 0.25
+            land(mut g, mut s)
+            settle(mut g) }
+        keep_out(mut g, mut s)
+        return }
+    let strong = (1.0 - g.king.weight * 0.62) * (if wild { 1.22 } else { 1.0 })
+    let go = w.go * min(1.0, 1.0 / max(len2(w.go), 0.001))
+    let ease_ = len2(go)
+    let way = w.yaw + heading(go)
+    let running = w.run && ease_ > 0.4 && (act == G_MOVE || act == G_CHARGE || act == G_HOLD)
+    // how much of its legs each act leaves it
+    let legs = match act { G_MOVE => 1.0, G_CHARGE => 1.0, G_HOLD => 0.92, G_SWIPE => 0.42, G_GRAB => 0.45, G_THROW => 0.3, G_SHAKE => 0.35, G_HURT => 0.25, _ => 0.0 }
+    let top = (if running { RUN - 1.4 * g.king.winded } else { WALK }) * strong * legs * ease_
+    let speed = len2(g.king.vel)
+    let charging = act == G_CHARGE
+    if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
+        // it turns on the spot in an instant and leans into a charge
+        let rate = if charging { 3.4 } else if act == G_SWIPE || act == G_GRAB { 2.5 } else { 11.0 - min(speed, 6.0) * 0.8 }
+        let was = g.king.yaw
+        g.king.yaw = turn_to(was, way, rate * dt) }
+    let head_ = if charging { from_heading(g.king.yaw) } else { from_heading(way) }
+    let goal = if ease_ > 0.15 && g.rule.over == 0 { head_ * top } else { vec2(0.0) }
+    // sets off briskly, gathers the last of its speed like a lorry
+    let pull = if charging && speed > 5.5 { 9.0 } else if len2(goal) > 0.1 { 26.0 } else { 20.0 }
+    let d = goal - g.king.vel
+    let l = len2(d)
+    g.king.vel = if l > pull * dt { g.king.vel + d * (pull * dt / l) } else { goal }
+    // a step toward the one it means
+    if (act == G_SWIPE || act == G_GRAB) && g.king.target >= 0 { let times = ape_act(act, g.king.variant)
+        if g.king.since < times.hit_to { let to = place_of(g, g.king.target) - g.king.pos
+            let far_ = len2(to)
+            g.king.yaw = turn_to(g.king.yaw, heading(to), 15.0 * dt)
+            if far_ > 1.55 && far_ < 5.5 { let dash = min((far_ - 1.45) / max(times.hit_from - g.king.since, 0.05), if wild { 11.0 } else { 8.5 })
+                g.king.vel = g.king.vel + (to * (dash / far_) - g.king.vel) * chase(18.0, dt) } } }
+    g.king.pos = g.king.pos + g.king.vel * dt
+    let now = len2(g.king.vel)
+    if act == G_MOVE && running && now > 6.3 { begin(mut g, G_CHARGE, 0)
+        let at = floor_of(g)
+        s.tell(E_CHARGE, at, ahead(g), 0.7, 0) }
+    if charging { g.king.winded = min(g.king.winded + dt * 0.09, 1.0)
+        if !running || now < 4.4 { settle(mut g) } } else { g.king.winded = max(g.king.winded - dt * 0.14, 0.0) }
+    keep_out(mut g, mut s) }
+
+/// Nothing that stands lets it through, unless it is high enough above.
+fn keep_out(mut g: Sim, mut s: Stage) {
+    let base = lie(g, g.king.pos.x, g.king.pos.y).x + g.king.up
+    for i in 0usize..31usize { let o = g.wall[i]
+        if base > o.top - 0.15 { continue }
+        let c = on_wall(o, g.king.pos)
+        let d = g.king.pos - c
+        let l = len2(d)
+        let r = o.r + GIRTH
+        if l < r && l > 0.001 { let n = d * (1.0 / l)
+            g.king.pos = c + n * r
+            let into = dot2(g.king.vel, n)
+            if into < 0.0 { if into < -6.5 { bump(mut g, mut s, c, n, 0.0 - into) }
+                g.king.vel = g.king.vel - n * into } } }
+    for t in 0usize..THINGS { if !g.prop[t].rooted || s.prop[t].kind == P_NONE { continue }
+        let p = vec2(g.body[PROP0 + t].x.x, g.body[PROP0 + t].x.z)
+        let d = g.king.pos - p
+        let l = len2(d)
+        if l > 0.8 || l < 0.001 { continue }
+        if len2(g.king.vel) > 6.0 || g.king.act == G_LEAP { let v = g.king.vel
+            strike_prop(mut g, mut s, t, vec3(v.x * 0.9, 2.5, v.y * 0.9), 1.0) } else { g.king.pos = p + d * (0.8 / l) } }
+    let r = len2(g.king.pos)
+    if r > MEADOW - 1.0 { g.king.pos = g.king.pos * ((MEADOW - 1.0) / r) } }
+/// It has run into something that does not give way.
+fn bump(mut g: Sim, mut s: Stage, c: vec2, n: vec2, speed: f32) {
+    g.king.jolt = g.king.jolt + vec3(n.x, 0.1, n.y) * speed * 0.5
+    let at = vec3(c.x, floor_of(g).y + 1.0, c.y)
+    s.tell(E_KNOCK, at, vec3(n.x, 0.0, n.y), min(speed / 12.0, 1.0), P_BOULDER)
+    if g.king.act == G_CHARGE { begin(mut g, G_HURT, 1) } }
+
+/// Where it looks and what its hands go for.
+fn face_about(mut g: Sim, s: Stage, w: Wish) {
+    let base = floor_of(g)
+    let near_ = if g.king.target >= 0 && !g.man[g.king.target.to_usize()].gone { g.king.target } else { whom(g, s, g.king.yaw, 9.0, 1.3) }
+    let out = vec3(sine(w.yaw), 0.0, cosine(w.yaw))
+    let front = base + ahead(g) * 1.7 + vec3(0.0, 1.1, 0.0)
+    let goal = if near_ >= 0 { let b = near_.to_usize() * PARTS
+        g.body[b + Q_HEAD].x } else { base + out * 9.0 + vec3(0.0, 1.4, 0.0) }
+    let t = 0.12
+    g.king.look = g.king.look + (goal - g.king.look) * t
+    let mean = if g.king.act == G_THROW { base + vec3(sine(g.king.throw_yaw), 0.15, cosine(g.king.throw_yaw)) * 8.0 + vec3(0.0, 1.5, 0.0) } else if near_ >= 0 && (g.king.act == G_SWIPE || g.king.act == G_GRAB) { let m = middle(g, near_.to_usize())
+        let d = m - base
+        if d.x * d.x + d.z * d.z < 12.0 { m } else { front } } else { front }
+    g.king.aim = mean }
+
+/// What the movement is asked for.
+pub fn king_want(g: Sim) -> ApeWant { let k = g.king
+    ApeWant { doing: k.act, since: k.since, variant: k.variant, at: floor_of(g), yaw: k.yaw, vel: vec3(k.vel.x, 0.0, k.vel.y), up: k.up, up_vel: k.up_vel, look: k.look, aim: k.aim, weight: k.weight, rage: k.rage, breath: k.winded, jolt: k.jolt } }

@@ -1,20 +1,486 @@
-//! From light to picture.
+//! From the light of the main pass to the picture: what hides light in corners, the air with its shafts of sun, edges smoothed over time,
+//! blur of what moves, glow, and the curve and colours of film. packages/view/src/post.slime calls these in order.
 use common.*
 
 @gpu(vertex)
 pub fn screen(@builtin(vertex_index) i: u32) -> Screen { sheet(i) }
-fn film(c: vec3) -> vec3 { let a = c * (c * 2.51 + vec3(0.03))
-    let b = c * (c * 2.43 + vec3(0.59)) + vec3(0.14)
-    clamp(a / b, vec3(0.0), vec3(1.0)) }
-fn painted(c: vec3) -> vec3 { let s = sqrt(c)
-    let q = sqrt(s)
-    clamp(s * 0.662002687 + q * 0.684122060 - sqrt(q) * 0.323583601 - c * 0.0225411470, vec3(0.0), vec3(1.0)) }
+fn cell(v: Screen) -> vec2i { vec2i(v.clip.x.trunc_i32(), v.clip.y.trunc_i32()) }
+
+// ---------------------------------------------------------------- distances at half and a quarter of the size
+/// Which of the four pixels a pixel of half the size stands for. Neighbours take different ones, so that both sides of an edge are kept.
+fn pick(c: vec2i) -> vec2i { vec2i(c.x * 2 + (c.y & 1), c.y * 2 + (c.x & 1)) }
+/// Distance along the view from the picture's depth.
 @gpu(fragment)
-pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 10) depth: texture2d<f32>, @binding(0, 11) lit: texture2d<f32>, @binding(0, 24) near: sampler) -> @location(0) vec4 {
-    let c = lit.sample_level(near, v.uv, 0.0).xyz
-    let z = depth.sample_level(near, v.uv, 0.0).x
-    let p = place(f, v.uv, z)
-    let h = if z >= 1.0 { 0.0 } else { haze_to(f, p) }
-    let hazed = mix3(c, haze_ink(f, unit(p - f.eye.xyz)), h)
-    vec4(painted(film(hazed * f.jitter.w)), 1.0)
+pub fn halved(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 10) depth: texture2d<f32>) -> @location(0) vec4 { vec4(far_of(f, depth.load(pick(cell(v)), 0).x), 0.0, 0.0, 1.0) }
+/// The same once more, from a picture that holds distances already.
+@gpu(fragment)
+pub fn halved_again(v: Screen, @binding(0, 14) far: texture2d<f32>) -> @location(0) vec4 { vec4(far.load(pick(cell(v)), 0).x, 0.0, 0.0, 1.0) }
+
+// ---------------------------------------------------------------- corners light does not reach
+fn arc(x: f32) -> f32 { let a = abs(x)
+    let r = sqrt(max(1.0 - a, 0.0)) * (1.5707963 - 0.156583 * a)
+    if x >= 0.0 { r } else { 3.14159265 - r } }
+/// Seen from the eye: x right, y up, z ahead.
+fn seen(f: Frame, uv: vec2, z: f32) -> vec3 { vec3((uv.x * 2.0 - 1.0) * f.right.w * z, (uv.y * 2.0 - 1.0) * f.up.w * z, z) }
+/// How open each place is to light from all around (x), by looking along a few lines for what stands over it, and whether something close by
+/// stands between it and the sun (y), which shadow maps are too coarse for. z is the distance. Knobs a: size of this picture, lines to look along, steps to the sun.
+@gpu(fragment)
+pub fn hidden(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 14) far: texture2d<f32>, @binding(0, 12) way: texture2d<f32>) -> @location(0) vec4 {
+    let at = cell(v)
+    let z = far.load(at, 0).x
+    if z > 260.0 { return vec4(1.0, 1.0, z, 1.0) }
+    let from = pick(at)
+    let uv = (vec2(from.x.to_f32(), from.y.to_f32()) + vec2(0.5)) * f.size.zw
+    let p = seen(f, uv, z)
+    let w = unfold(way.load(from, 0).zw)
+    let n = vec3(dot(w, f.right.xyz), dot(w, f.up.xyz), dot(w, f.front.xyz))
+    let eye = vec3(0.0) - unit(p)
+    let spin = grain(v.clip.xy, f.jitter.z)
+    let step_off = fract(spin * 7.31 + hash21(v.clip.xy) * 0.25)
+    // as far as it looks: a little over a metre, but never more than a good part of the picture
+    let reach = 1.15
+    let px = min(reach / (z * f.up.w * 2.0) * k.a.y, k.a.y * 0.22)
+    let edge = vec2i(k.a.x.trunc_i32() - 1, k.a.y.trunc_i32() - 1)
+    let lines = k.a.z.trunc_i32()
+    let mut open = 0.0
+    for i in 0..lines { let a = (i.to_f32() + spin) * 3.14159265 / k.a.z
+        let way2 = vec2(cos(a), sin(a))
+        let flat = vec3(way2, 0.0)
+        let along = flat - eye * dot(flat, eye)
+        let axis = unit(cross(flat, eye))
+        let part = n - axis * dot(n, axis)
+        let long = sqrt(max(dot(part, part), 0.000001))
+        let tilt = (if dot(along, part) >= 0.0 { 1.0 } else { -1.0 }) * arc(clamp(dot(part, eye) / long, -1.0, 1.0))
+        // the highest thing on either side, as a cosine against the eye
+        let mut left = cos(tilt + 1.5707963)
+        let mut right = cos(tilt - 1.5707963)
+        let low_l = left
+        let low_r = right
+        for j in 0..4 { let t = (j.to_f32() + step_off) * 0.25
+            let off = way2 * (max(t * t * px, j.to_f32() + 1.0))
+            let q = vec2i((v.clip.x + off.x).trunc_i32(), (v.clip.y + off.y).trunc_i32())
+            let r = vec2i((v.clip.x - off.x).trunc_i32(), (v.clip.y - off.y).trunc_i32())
+            let q2 = vec2i(clamp(q.x, 0, edge.x), clamp(q.y, 0, edge.y))
+            let r2 = vec2i(clamp(r.x, 0, edge.x), clamp(r.y, 0, edge.y))
+            let dq = seen(f, (vec2(q2.x.to_f32(), q2.y.to_f32()) + vec2(0.5)) / k.a.xy, far.load(q2, 0).x) - p
+            let dr = seen(f, (vec2(r2.x.to_f32(), r2.y.to_f32()) + vec2(0.5)) / k.a.xy, far.load(r2, 0).x) - p
+            let lq = sqrt(dot(dq, dq) + 0.00001)
+            let lr = sqrt(dot(dr, dr) + 0.00001)
+            left = max(left, mix(low_l, dot(dq, eye) / lq, sat(1.6 - 1.6 * lq / reach)))
+            right = max(right, mix(low_r, dot(dr, eye) / lr, sat(1.6 - 1.6 * lr / reach))) }
+        let a1 = tilt + min(arc(clamp(left, -1.0, 1.0)) - tilt, 1.5707963)
+        let a0 = tilt + max(0.0 - arc(clamp(right, -1.0, 1.0)) - tilt, -1.5707963)
+        open = open + long * (2.0 * cos(tilt) + 2.0 * (a0 + a1) * sin(tilt) - cos(2.0 * a0 - tilt) - cos(2.0 * a1 - tilt)) * 0.25 }
+    open = sat(open / k.a.z)
+    // toward the sun
+    let mut free = 1.0
+    let steps = k.a.w.trunc_i32()
+    let sun = vec3(dot(f.sun.xyz, f.right.xyz), dot(f.sun.xyz, f.up.xyz), dot(f.sun.xyz, f.front.xyz))
+    if steps > 0 && dot(w, f.sun.xyz) > 0.0 && z < 60.0 { let long = clamp(z * 0.045, 0.10, 0.9)
+        for i in 0..steps { let t = sq((i.to_f32() + 0.3 + 0.7 * step_off) / k.a.w) * long
+            let q = p + n * (0.004 * z) + sun * t
+            let u = vec2(q.x / (q.z * f.right.w), q.y / (q.z * f.up.w)) * 0.5 + vec2(0.5)
+            if u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0 { break }
+            let d = q.z - far.load(vec2i((u.x * k.a.x).trunc_i32(), (u.y * k.a.y).trunc_i32()), 0).x
+            if d > 0.008 * z * 0.5 + t * 0.06 && d < 0.10 + t * 0.9 { free = sq(t / long) * 0.6
+                break } } }
+    vec4(open, free, z, 1.0)
+}
+/// Takes the grain out of `hidden`: nine neighbours, only those on the same surface.
+@gpu(fragment)
+pub fn calmed(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: texture2d<f32>) -> @location(0) vec4 {
+    let at = cell(v)
+    let edge = vec2i(k.a.x.trunc_i32() - 1, k.a.y.trunc_i32() - 1)
+    let mid = img.load(at, 0)
+    let mut sum = mid.xy
+    let mut all = 1.0
+    for y in -1..2 { for x in -1..2 { if x == 0 && y == 0 { continue }
+            let c = img.load(vec2i(clamp(at.x + x, 0, edge.x), clamp(at.y + y, 0, edge.y)), 0)
+            let w = exp2(0.0 - abs(c.z - mid.z) / (mid.z * 0.012 + 0.01))
+            sum = sum + c.xy * w
+            all = all + w } }
+    vec4(sum * (1.0 / all), mid.z, 1.0)
+}
+
+// ---------------------------------------------------------------- the air
+/// Haze in patches that drift.
+fn drifting(f: Frame, p: vec3) -> f32 { let w = vec3(f.wind.x, 0.06, f.wind.y) * (f.mist.w * 0.55)
+    let q = p * vec3(0.085, 0.16, 0.085) - w * 0.085
+    let a = value3(q) * 0.62 + value3(q * 2.7 - w * 0.05 + vec3(3.1, 7.7, 1.3)) * 0.38
+    max(1.0 + (a - 0.5) * 2.0 * f.mist.y * 1.8, 0.05) }
+/// Walks from the eye into the picture and gathers what the haze throws toward it: light from all around, and the sun where the trees let it through.
+/// rgb that light, a how much of what lies behind still comes through. Knobs a: size of this picture, steps.
+@gpu(fragment)
+pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 14) far: texture2d<f32>, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler) -> @location(0) vec4 {
+    let z = far.load(cell(v), 0).x
+    let uv = v.clip.xy / k.a.xy
+    let d = eye_dir(f, uv)
+    let long = sqrt(dot(d, d))
+    let reach = min(z, 150.0)
+    let spin = grain(v.clip.xy, f.jitter.z)
+    let n = k.a.z.trunc_i32()
+    let c0 = (f.shade[2] * vec4(f.eye.xyz, 1.0)).xyz
+    let dc = (f.shade[2] * vec4(d, 0.0)).xyz
+    let glow = f.sun_ink.xyz * haze_glow(f, d * (1.0 / long))
+    let mut left = 1.0
+    let mut sum = vec3(0.0)
+    let mut last = 0.0
+    let mut thick = 0.0
+    for i in 0..n { let x = (i.to_f32() + 1.0) / k.a.z
+        let next = reach * x * sqrt(x)
+        let t = mix(last, next, spin)
+        let p = f.eye.xyz + d * t
+        thick = haze_at(f, p) * drifting(f, p)
+        let c = c0 + dc * t
+        // the third map holds the whole clearing with the trees around it
+        let sun = if c.x > 0.002 && c.x < 0.498 && c.y > 0.502 && c.y < 0.998 { shade.compare(tap, c.xy, c.z - 0.0012) } else { 0.35 }
+        let part = 1.0 - exp(0.0 - thick * (next - last) * long)
+        sum = sum + (f.air.xyz * shelter(p) + glow * sun) * (part * left)
+        left = left * (1.0 - part)
+        last = next }
+    if z > reach { let part = 1.0 - exp(0.0 - thick * min(z - reach, 120.0) * 0.5)
+        sum = sum + (f.air.xyz + glow * 0.5) * (part * left)
+        left = left * (1.0 - part) }
+    vec4(sum, left)
+}
+/// Smooths it along a row or a column, over nothing that lies farther or nearer. Knobs a: size, which way.
+@gpu(fragment)
+pub fn stilled(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: texture2d<f32>, @binding(0, 14) far: texture2d<f32>) -> @location(0) vec4 {
+    let at = cell(v)
+    let edge = vec2i(k.a.x.trunc_i32() - 1, k.a.y.trunc_i32() - 1)
+    let way = vec2i(k.a.z.trunc_i32(), k.a.w.trunc_i32())
+    let z = far.load(at, 0).x
+    let mut sum = img.load(at, 0)
+    let mut all = 1.0
+    for i in -3..4 { if i == 0 { continue }
+        let q = vec2i(clamp(at.x + way.x * i, 0, edge.x), clamp(at.y + way.y * i, 0, edge.y))
+        let w = exp2(0.0 - abs(far.load(q, 0).x - z) / (z * 0.06 + 0.05) - (i * i).to_f32() * 0.16)
+        sum = sum + img.load(q, 0) * w
+        all = all + w }
+    sum * (1.0 / all)
+}
+
+// ---------------------------------------------------------------- put together
+/// The picture with its corners darkened and the air in front of it. What lay at half and a quarter of the size is brought to full size
+/// from those neighbours that are as far away as the pixel itself. a is the distance. Knobs a: size of the half picture, b: of the quarter.
+@gpu(fragment)
+pub fn joined(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 10) depth: texture2d<f32>, @binding(0, 11) lit_: texture2d<f32>,
+    @binding(0, 12) corners: texture2d<f32>, @binding(0, 13) air: texture2d<f32>, @binding(0, 14) far: texture2d<f32>) -> @location(0) vec4 {
+    let at = cell(v)
+    let c = lit_.load(at, 0)
+    let z = far_of(f, depth.load(at, 0).x)
+    let mut ink = c.xyz
+    if k.a.z > 0.5 { let s = v.uv * k.a.xy - vec2(0.5)
+        let b = floor(s)
+        let g = s - b
+        let mut sum = vec2(0.0)
+        let mut all = 0.0001
+        for i in 0..4 { let o = vec2((i & 1).to_f32(), (i >> 1u32).to_f32())
+            let q = clamp(b + o, vec2(0.0), k.a.xy - vec2(1.0))
+            let a = corners.load(vec2i(q.x.trunc_i32(), q.y.trunc_i32()), 0)
+            let w = (abs(1.0 - o.x - g.x) + 0.05) * (abs(1.0 - o.y - g.y) + 0.05) / (abs(a.z - z) / z + 0.006)
+            sum = sum + a.xy * w
+            all = all + w }
+        let open = sum * (1.0 / all)
+        ink = ink * (1.0 - c.w * (1.0 - open.x) - (1.0 - c.w) * (1.0 - open.y)) }
+    let s = v.uv * k.b.xy - vec2(0.5)
+    let b = floor(s)
+    let g = s - b
+    let mut sum = vec4(0.0)
+    let mut all = 0.0001
+    for i in 0..4 { let o = vec2((i & 1).to_f32(), (i >> 1u32).to_f32())
+        let q = clamp(b + o, vec2(0.0), k.b.xy - vec2(1.0))
+        let j = vec2i(q.x.trunc_i32(), q.y.trunc_i32())
+        let w = (abs(1.0 - o.x - g.x) + 0.02) * (abs(1.0 - o.y - g.y) + 0.02) / (abs(far.load(j, 0).x - z) / z + 0.03)
+        sum = sum + air.load(j, 0) * w
+        all = all + w }
+    let a = sum * (1.0 / all)
+    vec4(ink * a.w + a.xyz, z)
+}
+
+// ---------------------------------------------------------------- smoothed over time
+/// Light and how far each pixel's surface is, kept for the next frame.
+@copy
+pub struct Kept { @location(0) pub ink: vec4, @location(1) pub past: vec4 }
+fn to_ycc(c: vec3) -> vec3 { vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))) }
+fn from_ycc(c: vec3) -> vec3 { let t = c.x - c.z
+    vec3(t + c.y, c.x + c.z, t - c.y) }
+/// Bright light counts less, so that one glittering pixel cannot rule its neighbours.
+fn tamed(c: vec3, e: f32) -> vec3 { let x = c * e
+    x * (1.0 / (1.0 + max(x.x, max(x.y, x.z)))) }
+fn untamed(c: vec3, e: f32) -> vec3 { c * (1.0 / (max(1.0 - max(c.x, max(c.y, c.z)), 0.0005) * e)) }
+/// Mixes the new picture, shifted a little each frame, into all those before it, which move along with what they show. `size` may be smaller than `full`: then
+/// the finished picture gains the fine lines that no single frame holds. What the last frame hid, or what has changed, starts afresh.
+@gpu(fragment)
+pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) now: texture2d<f32>, @binding(0, 12) way: texture2d<f32>,
+    @binding(0, 13) old: texture2d<f32>, @binding(0, 14) past: texture2d<f32>, @binding(0, 5) soft: sampler, @binding(0, 24) near: sampler) -> Kept {
+    let e = f.jitter.w
+    let size = f.size.xy
+    let edge = size - vec2(1.0)
+    // where this pixel lies among the pixels drawn in this frame
+    let s = (v.uv + f.jitter.xy) * size
+    let b = floor(s)
+    let zoom = size.x / f.full.x
+    let mut mid = vec3(0.0)
+    let mut wide = vec3(0.0)
+    let mut wide2 = vec3(0.0)
+    let mut lo = vec3(100.0)
+    let mut hi = vec3(-100.0)
+    let mut all = 0.0
+    let mut sure = 0.0
+    let mut z = 100000.0
+    let mut own = 0.0
+    let mut at = b
+    for y in -1..2 { for x in -1..2 { let q = clamp(b + vec2(x.to_f32(), y.to_f32()), vec2(0.0), edge)
+            let j = vec2i(q.x.trunc_i32(), q.y.trunc_i32())
+            let read = now.load(j, 0)
+            let c = to_ycc(tamed(max(read.xyz, vec3(0.0)), e))
+            let o = b + vec2(x.to_f32() + 0.5, y.to_f32() + 0.5) - s
+            let w = exp(-2.3 * dot(o, o))
+            sure = max(sure, w)
+            mid = mid + c * w
+            all = all + w
+            wide = wide + c
+            wide2 = wide2 + c * c
+            lo = min(lo, c)
+            hi = max(hi, c)
+            if x == 0 && y == 0 { own = read.w }
+            if read.w < z { z = read.w
+                at = q } } }
+    mid = mid * (1.0 / all)
+    let mean = wide * (1.0 / 9.0)
+    let dev = sqrt(max(wide2 * (1.0 / 9.0) - mean * mean, vec3(0.0)))
+    let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
+    let here = v.uv - m
+    let fast = sqrt(dot(m * f.full.xy, m * f.full.xy))
+    let p = past.sample_level(near, here, 0.0).xy
+    // gone over the edge, or the last frame had something nearer there
+    let lost = here.x < 0.0 || here.x > 1.0 || here.y < 0.0 || here.y > 1.0 || p.x < z * 0.88 - 0.25 || k.a.x > 0.5
+    if lost { let c = from_ycc(mix3(mid, mean, 0.35))
+        return Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, 1.0, 0.0, 0.0) } }
+    // a sharp look at the old picture: Catmull and Rom's curve out of five soft taps
+    let t = here * f.full.xy
+    let c1 = floor(t - vec2(0.5)) + vec2(0.5)
+    let g = t - c1
+    let w0 = g * (vec2(-0.5) + g * (vec2(1.0) - g * 0.5))
+    let w1 = vec2(1.0) + g * g * (vec2(-2.5) + g * 1.5)
+    let w2 = g * (vec2(0.5) + g * (vec2(2.0) - g * 1.5))
+    let w3 = g * g * (vec2(-0.5) + g * 0.5)
+    let w12 = w1 + w2
+    let a0 = (c1 - vec2(1.0)) * f.full.zw
+    let a3 = (c1 + vec2(2.0)) * f.full.zw
+    let a12 = (c1 + w2 / w12) * f.full.zw
+    let h = tamed(old.sample_level(soft, vec2(a12.x, a0.y), 0.0).xyz, e) * (w12.x * w0.y) + tamed(old.sample_level(soft, vec2(a0.x, a12.y), 0.0).xyz, e) * (w0.x * w12.y)
+        + tamed(old.sample_level(soft, a12, 0.0).xyz, e) * (w12.x * w12.y) + tamed(old.sample_level(soft, vec2(a3.x, a12.y), 0.0).xyz, e) * (w3.x * w12.y) + tamed(old.sample_level(soft, vec2(a12.x, a3.y), 0.0).xyz, e) * (w12.x * w3.y)
+    let hw = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y
+    let ho = to_ycc(max(h * (1.0 / hw), vec3(0.0)))
+    // the old light may not leave what its neighbours now allow
+    let room = mix(1.35, 0.9, sat(fast * 0.15))
+    let a = max(mean - dev * room, min(lo, mid))
+    let z1 = min(mean + dev * room, max(hi, mid))
+    let c2 = (a + z1) * 0.5
+    let half_ = (z1 - a) * 0.5 + vec3(0.0006)
+    let out = ho - c2
+    let over = abs(out) / half_
+    let far = max(over.x, max(over.y, over.z))
+    let held = if far > 1.0 { c2 + out * (1.0 / far) } else { ho }
+    // new light counts as much as the frames that were mixed before it, later about a fifteenth; where little of this pixel was drawn in this frame, less
+    let age = min(p.y * (if far > 1.0 { clamp(1.4 / far, 0.35, 1.0) } else { 1.0 }), 14.0 / zoom)
+    let share = clamp(max(sure, 0.12) / (age + 1.0), 0.02, 1.0)
+    let share2 = max(share, 0.035 + 0.12 * sat(fast * 0.05))
+    let c = from_ycc(held + (mid - held) * share2)
+    Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, age + max(sure, 0.12), 0.0, 0.0) }
+}
+
+// ---------------------------------------------------------------- what moves
+/// The fastest movement in four by four pixels, in uv. Knobs a: size of what it reads.
+@gpu(fragment)
+pub fn fastest(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 12) way: texture2d<f32>) -> @location(0) vec4 {
+    let at = cell(v)
+    let mut best = vec2(0.0)
+    let mut most = -1.0
+    for y in 0..4 { for x in 0..4 { let q = vec2i(min(at.x * 4 + x, k.a.x.trunc_i32() - 1), min(at.y * 4 + y, k.a.y.trunc_i32() - 1))
+            let m = way.load(q, 0).xy
+            let l = m.x * m.x * k.a.z + m.y * m.y
+            if l > most { most = l
+                best = m } } }
+    vec4(best, 0.0, 1.0)
+}
+/// The same among the eight neighbours: a fast thing smears over what lies beside it.
+@gpu(fragment)
+pub fn fastest_near(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 12) way: texture2d<f32>) -> @location(0) vec4 {
+    let at = cell(v)
+    let mut best = vec2(0.0)
+    let mut most = -1.0
+    for y in -1..2 { for x in -1..2 { let q = vec2i(clamp(at.x + x, 0, k.a.x.trunc_i32() - 1), clamp(at.y + y, 0, k.a.y.trunc_i32() - 1))
+            let m = way.load(q, 0).xy
+            let l = m.x * m.x * k.a.z + m.y * m.y
+            if l > most { most = l
+                best = m } } }
+    vec4(best, 0.0, 1.0)
+}
+
+// ---------------------------------------------------------------- glow
+/// Half the size, thirteen taps in five overlapping squares; bright points count less so that they do not flicker. Knobs a: one over the size of what it reads, b.x: how much to tame.
+@gpu(fragment)
+pub fn sunk(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: texture2d<f32>, @binding(0, 5) soft: sampler) -> @location(0) vec4 {
+    let e = k.a.xy
+    let m = img.sample_level(soft, v.uv, 0.0).xyz
+    let a = img.sample_level(soft, v.uv + vec2(0.0 - e.x, 0.0 - e.y), 0.0).xyz
+    let b = img.sample_level(soft, v.uv + vec2(e.x, 0.0 - e.y), 0.0).xyz
+    let c = img.sample_level(soft, v.uv + vec2(0.0 - e.x, e.y), 0.0).xyz
+    let d = img.sample_level(soft, v.uv + e, 0.0).xyz
+    let g = e * 2.0
+    let n = img.sample_level(soft, v.uv + vec2(0.0, g.y), 0.0).xyz
+    let s = img.sample_level(soft, v.uv - vec2(0.0, g.y), 0.0).xyz
+    let w = img.sample_level(soft, v.uv - vec2(g.x, 0.0), 0.0).xyz
+    let o = img.sample_level(soft, v.uv + vec2(g.x, 0.0), 0.0).xyz
+    let nw = img.sample_level(soft, v.uv + vec2(0.0 - g.x, g.y), 0.0).xyz
+    let no = img.sample_level(soft, v.uv + g, 0.0).xyz
+    let sw = img.sample_level(soft, v.uv - g, 0.0).xyz
+    let so = img.sample_level(soft, v.uv + vec2(g.x, 0.0 - g.y), 0.0).xyz
+    let q0 = (a + b + c + d) * 0.25
+    let q1 = (nw + n + w + m) * 0.25
+    let q2 = (n + no + m + o) * 0.25
+    let q3 = (w + m + sw + s) * 0.25
+    let q4 = (m + o + s + so) * 0.25
+    let w0 = 0.5 / (1.0 + k.b.x * luma(q0))
+    let w1 = 0.125 / (1.0 + k.b.x * luma(q1))
+    let w2 = 0.125 / (1.0 + k.b.x * luma(q2))
+    let w3 = 0.125 / (1.0 + k.b.x * luma(q3))
+    let w4 = 0.125 / (1.0 + k.b.x * luma(q4))
+    vec4((q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3 + q4 * w4) * (1.0 / (w0 + w1 + w2 + w3 + w4)), 1.0)
+}
+/// Back up, wider each time, to be added to the next larger picture: a tent of nine taps. Knobs a: one over the size of what it reads, how much.
+@gpu(fragment)
+pub fn risen(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: texture2d<f32>, @binding(0, 5) soft: sampler) -> @location(0) vec4 {
+    let e = k.a.xy
+    let c = img.sample_level(soft, v.uv, 0.0).xyz * 4.0
+        + (img.sample_level(soft, v.uv + vec2(e.x, 0.0), 0.0).xyz + img.sample_level(soft, v.uv - vec2(e.x, 0.0), 0.0).xyz + img.sample_level(soft, v.uv + vec2(0.0, e.y), 0.0).xyz + img.sample_level(soft, v.uv - vec2(0.0, e.y), 0.0).xyz) * 2.0
+        + img.sample_level(soft, v.uv + e, 0.0).xyz + img.sample_level(soft, v.uv - e, 0.0).xyz + img.sample_level(soft, v.uv + vec2(e.x, 0.0 - e.y), 0.0).xyz + img.sample_level(soft, v.uv - vec2(e.x, 0.0 - e.y), 0.0).xyz
+    vec4(c * (k.a.z / 16.0), 1.0)
+}
+/// How far to open the lens: a single number that follows the brightness of the picture's middle, slowly and only half the way.
+/// Knobs a: share of the way to go in this frame, 1 to jump there.
+@gpu(fragment)
+pub fn measured(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: texture2d<f32>, @binding(0, 12) last: texture2d<f32>, @binding(0, 5) soft: sampler) -> @location(0) vec4 {
+    let mut sum = 0.0
+    let mut all = 0.0
+    for y in 0..6 { for x in 0..8 { let u = vec2((x.to_f32() + 0.5) / 8.0, (y.to_f32() + 0.5) / 6.0)
+            let o = u - vec2(0.5, 0.45)
+            let w = exp(-3.0 * dot(o, o))
+            sum = sum + log2(luma(img.sample_level(soft, u, 0.0).xyz) + 0.002) * w
+            all = all + w } }
+    let want = clamp(exp2((log2(0.80) - sum / all) * 0.40), 0.70, 1.70) * f.jitter.w
+    let was = last.load(vec2i(0, 0), 0).x
+    vec4(was + (want - was) * k.a.x, 0.0, 0.0, 1.0)
+}
+
+// ---------------------------------------------------------------- out of focus
+/// How wide a point `z` metres away spreads, as a share of the picture's height.
+fn spread(f: Frame, z: f32) -> f32 { min(f.lens.y * abs(z - f.lens.x) / max(z, 0.1), 1.0) * 0.014 }
+/// The picture at half the size with what is out of focus spread over a disc; a says how much of it to show.
+@gpu(fragment)
+pub fn blurred(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 11) img: texture2d<f32>, @binding(0, 14) past: texture2d<f32>, @binding(0, 5) soft: sampler, @binding(0, 24) near: sampler) -> @location(0) vec4 {
+    let z = past.sample_level(near, v.uv, 0.0).x
+    let own = spread(f, z)
+    let long = 0.014 * min(f.lens.y, 1.0)
+    let spin = grain(v.clip.xy, f.jitter.z) * 6.2831853
+    let mut sum = img.sample_level(soft, v.uv, 0.0).xyz * 0.02
+    let mut all = 0.02
+    let mut wide = 0.0
+    for i in 0..26 { let r = sqrt((i.to_f32() + 0.5) / 26.0) * long
+        let a = i.to_f32() * 2.3999632 + spin
+        let u = v.uv + vec2(cos(a) * r * f.full.y / f.full.x, sin(a) * r)
+        let zi = past.sample_level(near, u, 0.0).x
+        let c = spread(f, zi)
+        // a sharp thing in front or a sharp ground behind does not bleed into the blur
+        let reach = if zi > z { min(c, own) } else { c }
+        let w = sat((reach - r) * f.full.y * 0.5 + 0.5)
+        let light = img.sample_level(soft, u, 0.0).xyz
+        sum = sum + light * w
+        all = all + w
+        wide = wide + w }
+    vec4(sum * (1.0 / all), sat(max(own * f.full.y * 0.5 - 0.4, wide / 26.0 * 2.0)))
+}
+
+// ---------------------------------------------------------------- film
+/// Light as film takes it: a long soft shoulder in which bright colours pale instead of turning hard, a gentle foot, and colours set apart.
+/// The curve is AgX by Troy Sobotka in Benjamin Wrensch's short form. Gives numbers ready for the screen.
+fn film(c: vec3, warm: f32, rich: f32, hard: f32) -> vec3 {
+    let a = vec3(dot(c, vec3(0.842479062, 0.0784335999, 0.0792237451)), dot(c, vec3(0.0423282422, 0.878468636, 0.0791661274)), dot(c, vec3(0.0423756549, 0.0784336, 0.879142973)))
+    let x = clamp((log2(max(a, vec3(0.0000000001))) + vec3(12.47393)) * (1.0 / 16.500030), vec3(0.0), vec3(1.0))
+    let x2 = x * x
+    let x4 = x2 * x2
+    let y = x4 * x2 * 15.5 - x4 * x * 40.14 + x4 * 31.96 - x2 * x * 6.868 + x2 * 0.4298 + x * 0.1191 - vec3(0.00232)
+    // the grade: shade leans to a cool green, light to gold
+    let l = luma(y)
+    let tint = mix3(vec3(0.960, 1.005, 1.020), vec3(1.025, 1.000, 0.960), ramp(0.12, 0.75, l))
+    let y2 = pow(max(y * mix3(vec3(1.0), tint, warm), vec3(0.0)), vec3(hard))
+    let l2 = luma(y2)
+    let z = vec3(l2) + (y2 - vec3(l2)) * rich
+    clamp(vec3(dot(z, vec3(1.19687900512, -0.0980208811, -0.0990297441)), dot(z, vec3(-0.0528968517575, 1.15190312990, -0.0989611768448)), dot(z, vec3(-0.0529716355144, -0.0980434501171, 1.15107367264))), vec3(0.0), vec3(1.0))
+}
+/// The last pass, onto the canvas: blur of what moves or a little sharpness, what is out of focus, glow, the lens, film and grain. Knobs a: share of the glow,
+/// taps along the movement (0 for none), 1 if something is out of focus, how much to sharpen.
+@gpu(fragment)
+pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: texture2d<f32>, @binding(0, 12) way: texture2d<f32>, @binding(0, 13) glow: texture2d<f32>,
+    @binding(0, 15) lens: texture2d<f32>, @binding(0, 10) out_of: texture2d<f32>, @binding(0, 14) past: texture2d<f32>, @binding(0, 5) soft: sampler, @binding(0, 24) near: sampler) -> @location(0) vec4 {
+    let expo = lens.load(vec2i(0, 0), 0).x
+    let px = f.full.zw
+    let mut c = img.sample_level(soft, v.uv, 0.0).xyz
+    let m = way.sample_level(near, v.uv, 0.0).xy * f.lens.z
+    let long = sqrt(dot(m * f.full.xy, m * f.full.xy))
+    let n = k.a.y.trunc_i32()
+    if n > 0 && long > 1.2 {
+        // never longer than a twentieth of the picture
+        let go = m * min(1.0, 0.05 * f.full.y / long)
+        let z = past.sample_level(near, v.uv, 0.0).x
+        let spin = grain(v.clip.xy, f.jitter.z) - 0.5
+        let mut sum = c
+        let mut all = 1.0
+        for i in 0..n { let t = (i.to_f32() + 0.5 + spin) / k.a.y - 0.5
+            let u = v.uv + go * t
+            let zi = past.sample_level(near, u, 0.0).x
+            // what is nearer smears over this pixel, what lies behind it only fills in
+            let w = sat(1.0 + (z - zi) * 3.0) + 0.25
+            sum = sum + img.sample_level(soft, u, 0.0).xyz * w
+            all = all + w }
+        c = sum * (1.0 / all)
+    } else if k.a.w > 0.0 {
+        let a = img.sample_level(soft, v.uv + vec2(px.x, 0.0), 0.0).xyz
+        let b = img.sample_level(soft, v.uv - vec2(px.x, 0.0), 0.0).xyz
+        let d = img.sample_level(soft, v.uv + vec2(0.0, px.y), 0.0).xyz
+        let e = img.sample_level(soft, v.uv - vec2(0.0, px.y), 0.0).xyz
+        let t0 = tamed(c, expo)
+        let ta = tamed(a, expo)
+        let tb = tamed(b, expo)
+        let td = tamed(d, expo)
+        let te = tamed(e, expo)
+        let lo = min(t0, min(min(ta, tb), min(td, te)))
+        let hi = max(t0, max(max(ta, tb), max(td, te)))
+        // less where the contrast is high already
+        let room = sqrt(sat(min(lo.y, 1.0 - hi.y) / max(hi.y, 0.001)))
+        let w = 0.0 - room * k.a.w
+        c = untamed(clamp((t0 + (ta + tb + td + te) * w) * (1.0 / (1.0 + 4.0 * w)), vec3(0.0), vec3(0.999)), expo)
+    }
+    if k.a.z > 0.5 { let b = out_of.sample_level(soft, v.uv, 0.0)
+        c = mix3(c, b.xyz, b.w) }
+    c = mix3(c, glow.sample_level(soft, v.uv, 0.0).xyz, k.a.x)
+    // the lens loses a little light toward the corners; rage and blows close it in
+    let o = v.uv - vec2(0.5)
+    let off = dot(o, o)
+    let rage = f.mood.x
+    let slow = f.mood.y
+    let hurt = f.mood.z
+    c = c * (expo * (1.0 - off * (0.55 + 0.35 * rage + 0.25 * slow)))
+    c = c * mix3(vec3(1.0), vec3(1.12, 0.86, 0.74), rage * ramp(0.05, 0.42, off))
+    c = c + vec3(0.42, 0.012, 0.006) * (hurt * ramp(0.06, 0.46, off)) + vec3(0.10, 0.010, 0.004) * (rage * ramp(0.16, 0.5, off))
+    c = c + vec3(1.6, 1.5, 1.3) * (f.mood.w * f.mood.w)
+    let mut s = film(c * vec3(0.90, 1.0, 1.16), 1.0, 1.34 - 0.38 * slow + 0.10 * rage - 0.25 * hurt, 1.16 + 0.10 * rage + 0.10 * slow)
+    // grain as in film: in the half tones, none in black and white
+    let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
+    let l = luma(s)
+    s = s + vec3(g * (0.0022 + (0.020 + 0.020 * slow) * l * (1.0 - l)))
+    vec4(clamp(s, vec3(0.0), vec3(1.0)), 1.0)
 }

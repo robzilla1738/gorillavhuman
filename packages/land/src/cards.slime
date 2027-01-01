@@ -1,0 +1,72 @@
+//! Leaves on cards: pieces cut out of the sheet of leaves (packages/view/src/land/leaves.slime paints it, 4 by 4 cells) and bent into shape.
+use kit.*
+use sculpt.*
+use stage.*
+
+/// A piece of the sheet of leaves: its lower left corner and its size, 0..1.
+@copy pub struct Pane { pub at: vec2, pub size: vec2 }
+fn cell(x: f32, y: f32, tall: f32) -> Pane { Pane { at: vec2(x * 0.25, y * 0.25), size: vec2(0.25, tall * 0.25) } }
+pub fn spray() -> Pane { cell(0.0, 0.0, 1.0) }
+pub fn whorl() -> Pane { cell(1.0, 0.0, 1.0) }
+pub fn small() -> Pane { cell(2.0, 0.0, 1.0) }
+pub fn feather() -> Pane { cell(3.0, 0.0, 1.0) }
+pub fn frond() -> Pane { cell(0.0, 1.0, 2.0) }
+pub fn strap() -> Pane { cell(1.0, 1.0, 2.0) }
+pub fn heart() -> Pane { cell(2.0, 1.0, 1.0) }
+pub fn curtain() -> Pane { cell(3.0, 1.0, 1.0) }
+pub fn beard() -> Pane { cell(2.0, 2.0, 1.0) }
+pub fn sedge() -> Pane { cell(3.0, 2.0, 1.0) }
+pub fn clump() -> Pane { cell(2.0, 3.0, 1.0) }
+pub fn bamboo() -> Pane { cell(3.0, 3.0, 1.0) }
+/// One of the four fallen leaves, or of the four blossoms.
+pub fn fallen(k: i32) -> Pane { Pane { at: vec2((k % 2).to_f32() * 0.125, 0.75 + (k / 2).to_f32() * 0.125), size: vec2(0.125, 0.125) } }
+pub fn blossom(k: i32) -> Pane { Pane { at: vec2(0.25 + (k % 2).to_f32() * 0.125, 0.75 + (k / 2).to_f32() * 0.125), size: vec2(0.125, 0.125) } }
+
+/// How a card is shaped and lit. `droop`: how far its tip sinks, as a share of its length; `fold`: how far its halves are lifted like an open book;
+/// `heart`: the middle of the crown it belongs to, from which its light is rounded by `round` 0..1.
+@copy pub struct Bend { pub droop: f32, pub fold: f32, pub heart: vec3, pub round: f32, pub sway: vec2, pub shade: vec2 }
+pub fn bend(droop: f32, fold: f32) -> Bend { Bend { droop: droop, fold: fold, heart: vec3(0.0), round: 0.0, sway: vec2(0.3, 1.0), shade: vec2(0.6, 1.0) } }
+/// A card from its stalk at `at` along `way`, its good side toward `face`. `rows` pieces along it, two across if it is folded.
+pub fn card(mut s: Shape, q: Pane, at: vec3, way: vec3, face: vec3, long: f32, wide: f32, rows: i32, b: Bend, g: Glaze) {
+    let t0 = dir3(way)
+    let z0 = dir3(face - t0 * dot3(face, t0))
+    let x = cross3(t0, z0)
+    let cols = if b.fold == 0.0 { 1 } else { 2 }
+    let first = s.count()
+    for j in 0..rows + 1 { let v = j.to_f32() / rows.to_f32()
+        // the droop follows a parabola straight down, and takes back some length
+        let p = at + t0 * (long * v * (1.0 - 0.25 * b.droop * v)) - vec3(0.0, long * b.droop * v * v, 0.0)
+        let t = dir3(t0 * (1.0 - 0.5 * b.droop * v) - vec3(0.0, 2.0 * b.droop * v, 0.0))
+        let z = cross3(x, t) * -1.0
+        for i in 0..cols + 1 { let u = i.to_f32() / cols.to_f32() * 2.0 - 1.0
+            let c = p + x * (u * wide * 0.5) + z * (abs(u) * wide * 0.5 * b.fold)
+            let own = dir3(z - x * (u * b.fold * 1.2))
+            let n = if b.round > 0.0 { dir3(own * (1.0 - b.round) + dir3(c - b.heart) * b.round) } else { own }
+            s.leaf(c, n, g, blend(b.shade.x, b.shade.y, v), blend(b.sway.x, b.sway.y, v), (q.at + vec2(0.5 + u * 0.492, 0.006 + v * 0.988) * q.size) * (256.0 / 255.0)) } }
+    let w = cols + 1
+    for j in 0..rows { for i in 0..cols { let a = first + j * w + i
+        s.quad(a, a + 1, a + w + 1, a + w) } }
+}
+/// A mass of leaves: cards over a ball squashed to `r` round `at`, most lying on it like shingles, some standing out. Lit as part of the crown round `heart`.
+pub fn cloud(mut s: Shape, q: Pane, at: vec3, r: vec3, n: i32, size: f32, heart: vec3, inks: [u32; 3], mut d: Dice, low: f32, high: f32) {
+    let own = d.unit()
+    for i in 0..n { let y = 1.0 - (i.to_f32() + 0.5) / n.to_f32() * 1.55
+        let a = i.to_f32() * 2.399963 + d.span(-0.4, 0.4)
+        let w = sqrt(max(1.0 - y * y, 0.0))
+        let o = vec3(w * sine(a), y, w * cosine(a))
+        let out = dir3(o * r)
+        let depth = d.span(0.62, 1.0)
+        let p = at + o * r * depth
+        let tangent = dir3(cross3(out, vec3(d.span(-1.0, 1.0), d.span(-0.3, 0.3), d.span(-1.0, 1.0))))
+        let stands = i % 3 == 2
+        let way = if stands { dir3(out + tangent * 0.7) } else { dir3(tangent + out * 0.35 + vec3(0.0, -0.15, 0.0)) }
+        let face = if stands { dir3(tangent + vec3(0.0, 0.6, 0.0)) } else { dir3(out + vec3(d.span(-0.5, 0.5), 0.45, d.span(-0.5, 0.5))) }
+        let long = size * d.span(0.8, 1.25)
+        // light reaches the top of the crown first, and the outside of each mass
+        let up = sat((p.y - low) / max(high - low, 0.1))
+        let open = (0.30 + 0.34 * up + 0.36 * sat(y * 0.5 + 0.5)) * (0.55 + 0.45 * (depth - 0.62) / 0.38)
+        let t = own * 0.45 + d.unit() * 0.55
+        let ink = if t < 0.45 { inks[0] } else if t < 0.80 { inks[1] } else { inks[2] }
+        let b = Bend { droop: d.span(0.10, 0.34), fold: d.span(0.10, 0.30), heart: blend3(at, heart, 0.45), round: 0.6, sway: vec2(0.35, d.span(0.6, 1.0)), shade: vec2(open * 0.72, open) }
+        card(mut s, q, p - way * (long * 0.45), way, face, long, long * 0.95, 2, b, glaze(ink, M_LEAF, 0).glossy(d.span(0.55, 0.9)).sheer(0.85)) }
+}

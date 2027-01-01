@@ -1,0 +1,73 @@
+//! What a falling man is made of: eleven capsules and the ten joints between them, for 1.80 m.
+use kit.*
+use bones.*
+use stage.*
+use crate.state.*
+
+const MASS: [f32; 11] = [14.0, 25.0, 5.2, 2.4, 2.4, 2.0, 2.0, 9.0, 9.0, 4.8, 4.8]
+/// How much slower thin limbs spin up than they should: light ends on heavy bodies shake otherwise.
+const FAT: f32 = 1.5
+
+pub fn lay_parts(mut g: Sim) {
+    let wide = vec3(1.0, 0.0, 0.0)
+    set_part(mut g, 0, H_PELVIS, vec3(-0.075, 0.985, -0.005), vec3(0.075, 0.985, -0.005), 0.115)
+    set_part(mut g, 1, H_CHEST, vec3(-0.085, 1.33, -0.01), vec3(0.085, 1.33, -0.01), 0.135)
+    set_part(mut g, 2, H_HEAD, vec3(0.0, 1.655, 0.005), vec3(0.0, 1.725, 0.02), 0.095)
+    for side in 0..2 { let k = side.to_usize()
+        set_part(mut g, 3usize + k, H_ARM + side, h_rest(H_ARM + side), h_rest(H_FOREARM + side), 0.05)
+        set_part(mut g, 5usize + k, H_FOREARM + side, h_rest(H_FOREARM + side), blend3(h_rest(H_HAND + side), h_rest(H_FINGERS + side), 0.9), 0.043)
+        set_part(mut g, 7usize + k, H_THIGH + side, h_rest(H_THIGH + side), h_rest(H_SHIN + side), 0.078)
+        set_part(mut g, 9usize + k, H_SHIN + side, h_rest(H_SHIN + side), h_rest(H_FOOT + side), 0.053) }
+    // trunk and hips are as hard to turn one way as the other
+    round(mut g, 0, 0.15)
+    round(mut g, 1, 0.18)
+    round(mut g, 2, 0.11)
+    let up = vec3(0.0, 1.0, 0.0)
+    set_cone(mut g, 0, 0, 1, vec3(0.0, 1.17, -0.012), up, vec3(0.0, 0.95, 0.30), 0.72, 0.6, 170.0)
+    set_cone(mut g, 1, 1, 2, vec3(0.0, 1.54, -0.02), up, vec3(0.0, 0.97, 0.22), 0.70, 1.0, 45.0)
+    for side in 0..2 { let k = side.to_usize()
+        let s = if side == 0 { 1.0 } else { -1.0 }
+        let arm = dir3(h_rest(H_FOREARM + side) - h_rest(H_ARM + side))
+        set_cone(mut g, 2usize + k, 1, 3usize + k, h_rest(H_ARM + side), arm, dir3(vec3(0.72 * s, 0.12, 0.68)), 1.62, 1.3, 75.0)
+        let fore = dir3(h_rest(H_HAND + side) - h_rest(H_FOREARM + side))
+        set_hinge(mut g, 4usize + k, 3usize + k, 5usize + k, h_rest(H_FOREARM + side), fore, dir3(cross3(fore, vec3(0.0, 0.0, 1.0))), -0.05, 2.5, 1.5, 50.0)
+        let thigh = dir3(h_rest(H_SHIN + side) - h_rest(H_THIGH + side))
+        set_cone(mut g, 6usize + k, 0, 7usize + k, h_rest(H_THIGH + side), thigh, dir3(vec3(0.30 * s, -0.70, 0.64)), 1.08, 0.6, 160.0)
+        let shin = dir3(h_rest(H_FOOT + side) - h_rest(H_SHIN + side))
+        set_hinge(mut g, 8usize + k, 7usize + k, 9usize + k, h_rest(H_SHIN + side), shin, dir3(wide - shin * dot3(wide, shin)), -0.03, 2.45, 0.2, 120.0) }
+}
+fn set_part(mut g: Sim, i: usize, bone: i32, from: vec3, to: vec3, r: f32) {
+    let way = to - from
+    let long = sqrt(dot3(way, way))
+    let m = MASS[i]
+    // limbs: the ends of the capsule lie a little inside the joints
+    let half = if i < 3usize { long * 0.5 } else { long * 0.5 - r * 0.35 }
+    let turned = m * (sq(half * 2.0 + r * 1.5) / 12.0 + r * r * 0.25) * FAT
+    g.part[i] = Part { bone: bone, mid: (from + to) * 0.5, axis: dir3(way), half: half, r: r, im: 1.0 / m, it: 1.0 / turned, id: 0.6 / turned } }
+fn round(mut g: Sim, i: usize, reach: f32) { g.part[i].it = g.part[i].im / (reach * reach)
+    g.part[i].id = 0.0 }
+fn set_cone(mut g: Sim, j: usize, a: usize, b: usize, at: vec3, dir: vec3, mid: vec3, half: f32, twist: f32, force: f32) {
+    g.link[j] = Link2 { a: a, b: b, la: at - g.part[a].mid, lb: at - g.part[b].mid, dir: dir, hinge: false, mid: dir3(mid), side: vec3(0.0), lo: 0.0, hi: half, twist: twist, force: force } }
+/// `side` is the axis it bends about: the far part's direction turns toward `side x dir`.
+fn set_hinge(mut g: Sim, j: usize, a: usize, b: usize, at: vec3, dir: vec3, side: vec3, lo: f32, hi: f32, twist: f32, force: f32) {
+    g.link[j] = Link2 { a: a, b: b, la: at - g.part[a].mid, lb: at - g.part[b].mid, dir: dir, hinge: true, mid: dir, side: side, lo: lo, hi: hi, twist: twist, force: force } }
+
+/// The gorilla's limbs as capsules: between which places at rest, how thick, and which bone carries them.
+pub fn limb_of(i: usize) -> Part {
+    let one = |bone: i32, from: vec3, to: vec3, r: f32| { let way = to - from
+        let l = sqrt(dot3(way, way))
+        Part { bone: bone, mid: (from + to) * 0.5, axis: if l < 0.001 { vec3(0.0, 1.0, 0.0) } else { way * (1.0 / l) }, half: l * 0.5, r: r, im: 0.0, it: 0.0, id: 0.0 } }
+    let side = (i % 2usize).to_i32()
+    let p = |b: i32| a_rest(b + side)
+    match i {
+        0usize => one(A_PELVIS, vec3(-0.10, 0.90, -0.45), vec3(0.10, 0.90, -0.45), 0.31),
+        1usize => one(A_WAIST, vec3(0.0, 0.98, -0.25), vec3(0.0, 1.05, -0.02), 0.34),
+        2usize => one(A_CHEST, vec3(-0.17, 1.20, 0.14), vec3(0.17, 1.20, 0.14), 0.34),
+        3usize => one(A_HEAD, vec3(0.0, 1.55, 0.50), vec3(0.0, 1.50, 0.68), 0.19),
+        4usize | 5usize => one(A_ARM + side, p(A_ARM), p(A_FOREARM), 0.155),
+        6usize | 7usize => one(A_FOREARM + side, p(A_FOREARM), p(A_HAND), 0.125),
+        8usize | 9usize => one(A_HAND + side, p(A_HAND), p(A_KNUCKLES), 0.12),
+        10usize | 11usize => one(A_THIGH + side, p(A_THIGH), p(A_SHIN), 0.18),
+        12usize | 13usize => one(A_SHIN + side, p(A_SHIN), p(A_FOOT), 0.12),
+        _ => one(A_FOOT + side, p(A_FOOT), p(A_TOES), 0.075),
+    } }

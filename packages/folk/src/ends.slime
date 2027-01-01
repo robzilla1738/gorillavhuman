@@ -1,0 +1,162 @@
+//! Hands and shoes. Each is made for the left side near the origin, set in its place and mirrored.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+use crate.mend.*
+
+/// A hand with its wrist at the origin: fingers down, palm to the back, thumb toward the body. `fat` 1 is a man's.
+fn hand_clay(mut c: Clay, skin: Glaze, fat: f32) {
+    let g = skin.on(H_HAND)
+    let f = skin.on(H_FINGERS)
+    let foot = [vec3(-0.0300, -0.0890, 0.000), vec3(-0.0100, -0.0945, 0.003), vec3(0.0105, -0.0905, 0.002), vec3(0.0290, -0.0815, -0.002)]
+    let long = [0.074, 0.083, 0.077, 0.060]
+    let side = [-0.07, -0.01, 0.06, 0.15]
+    let bow = [0.16, 0.22, 0.28, 0.36]
+    // the wrist and the bones of the palm, a little arched
+    c.add(tube([vec4(0.0, 0.035, 0.0, 0.0250 * fat), vec4(0.0, 0.0, 0.0, 0.0235 * fat), vec4(0.0, -0.022, 0.0, 0.0235 * fat)]).oval(1.16, 0.80, vec3(0.0, 0.0, 1.0)).melt(0.01), g)
+    for i in 0usize..4usize { let p = foot[i]
+        let x = -0.0165 + 0.0112 * i.to_f32()
+        c.add(tube([vec4(x, -0.010, -0.003, 0.0155 * fat), vec4(blend(x, p.x, 0.55), p.y * 0.55, p.z + 0.001, 0.0135 * fat), vec4(p.x, p.y, p.z, 0.0113 * fat)]).melt(0.014), g) }
+    // the ball of the thumb and the heel of the hand
+    c.add(egg(vec3(-0.0235, -0.037, -0.0120), vec3(0.0165, 0.029, 0.0150) * fat).turned(0.1, 0.0, -0.45).melt(0.014), g)
+    c.add(egg(vec3(0.0215, -0.046, -0.0090), vec3(0.0135, 0.032, 0.0125) * fat).turned(0.0, 0.0, 0.14).melt(0.012), g)
+    // fingers: three pieces each, more bent from one to the next
+    for i in 0usize..4usize { let l = long[i] * (0.9 + 0.1 * fat)
+        let r = (if i == 3usize { 0.0078 } else { 0.0091 }) * fat
+        let mut p = foot[i]
+        let mut a = bow[i]
+        let mut nodes: Vec<vec4> = Vec.new()
+        nodes.push(vec4(p.x, p.y + 0.012, p.z + 0.002, r * 1.10))
+        let share = [0.46, 0.30, 0.24]
+        let turn_ = [0.42, 0.26, 0.1]
+        for k in 0usize..3usize { let way = vec3(sine(side[i]), 0.0 - cosine(a), 0.0 - sine(a))
+            let q = p + dir3(way) * (l * share[k])
+            if k == 0usize { let m = (p + q) * 0.5
+                nodes.push(vec4(m.x, m.y, m.z, r * 0.99)) }
+            nodes.push(vec4(q.x, q.y, q.z, r * (0.98 - 0.09 * k.to_f32() - (if k == 2usize { 0.06 } else { 0.0 }))))
+            p = q
+            a += turn_[k] }
+        let n = nodes.len()
+        let tip = nodes[n - 1usize]
+        let last = nodes[n - 2usize]
+        c.add(tube(nodes).melt(0.0035).grip(0.006).fine(1.6), f)
+        // knuckles, and the nail
+        let k1 = nodes[2usize]
+        c.add(egg(k1.xyz + vec3(0.0, 0.0, 0.0012), vec3(r * 0.92, r * 0.95, r * 0.95)).melt(0.006), f)
+        let d = dir3(tip.xyz - last.xyz)
+        let up = dir3(vec3(0.0, 0.0, 1.0) - d * d.z)
+        c.paint(brick(tip.xyz - d * 0.0012 + up * (r * 0.92), vec3(r * 0.66, 0.0062, 0.0048), 0.0022).facing(up, d), g.on(H_FINGERS).of(M_NAIL).glossy(0.75).inked(0xfff2ecu32), 1.0)
+    }
+    // the thumb
+    c.add(tube([vec4(-0.0190, -0.018, -0.0065, 0.0135 * fat), vec4(-0.0370, -0.047, -0.0130, 0.0122 * fat), vec4(-0.0470, -0.066, -0.0170, 0.0108 * fat), vec4(-0.0535, -0.086, -0.0190, 0.0104 * fat), vec4(-0.0570, -0.106, -0.0190, 0.0082 * fat)]).melt(0.010).fine(1.5), g)
+    c.paint(brick(vec3(-0.0625, -0.1035, -0.0140), vec3(0.0062, 0.0070, 0.0050) * fat, 0.0022).facing(vec3(-0.75, 0.1, 0.65), vec3(-0.2, -1.0, 0.0)), g.of(M_NAIL).glossy(0.75).inked(0xfff2ecu32), 1.0)
+}
+/// Both hands, carried by the bones of hand and fingers.
+pub fn hands(mut s: Shape, skin: Glaze, fat: f32, size: f32, loose: f32) {
+    let m = s.mark()
+    let mut c = clay(0.0026, H_PAIRS)
+    c.hush = 0.03
+    hand_clay(mut c, skin, fat)
+    c.fire(mut s, 30000)
+    let w = web(s, m)
+    w.shade(mut s, 6, 0.0028)
+    // knuckles and finger tips are redder
+    s.brush(m, |d| { let k = ramp(-0.088, -0.100, d.at.y) * 0.5 + 0.3 * ramp(-0.15, -0.165, d.at.y)
+        Dab { look: Look { ink: if d.look.mat == M_SKIN { blend3(d.look.ink, d.look.ink * vec3(1.0, 0.86, 0.82), k) } else { d.look.ink }, thin: 0.35 + 0.35 * ramp(-0.09, -0.12, d.at.y), ..d.look }, ..d } })
+    let mut all = [0.0f32; 24]
+    for i in m.corner..s.count() { let p = s.at(i)
+        let f = if p.x < -0.036 && p.y > -0.112 { 0.0 } else { ramp(-0.080, -0.104, p.y) }
+        for b in 0usize..24usize { all[b] = 0.0 }
+        let wrist = ramp(-0.022, 0.022, p.y)
+        all[10usize] = wrist
+        all[12usize] = (1.0 - wrist) * (1.0 - f)
+        all[14usize] = (1.0 - wrist) * f
+        write_bones(mut s, i, hand_place(p, size), all, true) }
+    thin_out(mut s, m, loose, 0.6)
+    s.place(m, h_rest(H_HAND), hand_turn(), size)
+    // what was turned with it was the way to the joint, which is in the world already
+    for i in m.corner..s.count() { let p = s.at(i)
+        let k = (i * 9).to_usize()
+        let j = s.corners[k + 7usize]
+        let b = s.corners[k + 6usize]
+        if (j >> 8u32) & 255u32 == 0u32 { s.corners[k + 8usize] = 0u32
+            continue }
+        let first = (b & 255u32).to_i32()
+        let second = ((b >> 8u32) & 255u32).to_i32()
+        s.corners[k + 8usize] = pack_comb((h_rest(max(first, second)) - p) * (1.0 / PIVOT), 0.0) }
+    s.mirror(m, H_PAIRS)
+}
+fn hand_turn() -> vec4 { turn(vec3(0.0, 0.0, 1.0), 0.656) }
+fn hand_place(p: vec3, size: f32) -> vec3 { h_rest(H_HAND) + qrot(hand_turn(), p * size) }
+
+// ---------------------------------------------------------------- shoes
+pub const SNEAKER: i32 = 0
+pub const BOOT: i32 = 1
+pub const BROGUE: i32 = 2
+pub const TRAINER: i32 = 3
+/// A pair of shoes. The left one is built with the ankle over the origin and the toe toward +z, 29 cm long.
+pub fn shoes(mut s: Shape, kind: i32, size: f32, loose: f32) {
+    let m = s.mark()
+    let upper = if kind == SNEAKER || kind == TRAINER { glaze(0xffffffu32, M_CLOTH, H_FOOT).sheer(0.8).glossy(0.25) } else { glaze(0xffffffu32, M_LEATHER, H_FOOT).sheer(0.8).glossy(0.55) }
+    let sole = match kind { 0 => glaze(0xe9e5dau32, M_RUBBER, H_FOOT).glossy(0.35), 3 => glaze(0xf2f0eau32, M_RUBBER, H_FOOT).glossy(0.35), 1 => glaze(0x2b241fu32, M_RUBBER, H_FOOT).glossy(0.25), _ => glaze(0x2a1c14u32, M_LEATHER, H_FOOT).glossy(0.4) }
+    let trim = match kind { 1 => glaze(0xc9b38au32, M_CLOTH, H_FOOT), 2 => glaze(0x1c1410u32, M_LEATHER, H_FOOT), _ => glaze(0xf4f2ecu32, M_CLOTH, H_FOOT) }
+    let mut c = clay(0.0042, H_PAIRS)
+    c.hush = 0.05
+    let high = match kind { 1 => 0.150, 0 => 0.088, 3 => 0.092, _ => 0.082 }
+    let thick = match kind { 1 => 0.034, 2 => 0.020, 3 => 0.034, _ => 0.030 }
+    let round = match kind { 2 => 0.86, 1 => 1.06, _ => 1.0 }
+    // the foot inside: heel, arch, ball, toes
+    c.add(tube([vec4(0.000, 0.052, -0.046, 0.036), vec4(0.000, 0.060, -0.012, 0.042), vec4(-0.002, 0.056, 0.045, 0.044), vec4(0.001, 0.043, 0.100, 0.042), vec4(0.003, 0.034, 0.150, 0.036), vec4(0.001, 0.030, 0.180, 0.029)]).oval(1.10 * round, 0.96, vec3(0.0, 1.0, 0.0)), upper)
+    c.add(egg(vec3(0.000, 0.032, 0.172), vec3(0.042 * round, 0.027, 0.040)).melt(0.02), upper)
+    c.add(egg(vec3(0.000, 0.046, -0.046), vec3(0.034, 0.040, 0.030)).melt(0.02), upper)
+    // the shaft round the ankle, hollow at the top
+    c.add(tube([vec4(0.000, 0.050, -0.020, 0.042), vec4(0.000, high * 0.72, -0.017, 0.043), vec4(0.000, high, -0.018, if kind == BOOT { 0.049 } else { 0.044 }), vec4(0.000, high + 0.03, -0.019, 0.050)]).oval(0.92, 1.16, vec3(0.0, 0.0, 1.0)).melt(0.018), upper)
+    c.cut(brick(vec3(0.0, high + 0.05, -0.020), vec3(0.08, 0.05, 0.075), 0.002).turned(if kind == BOOT { -0.1 } else { -0.16 }, 0.0, 0.0))
+    c.cut(tube([vec4(0.000, high - 0.03, -0.018, 0.034), vec4(0.000, high + 0.03, -0.018, 0.041)]).oval(0.90, 1.14, vec3(0.0, 0.0, 1.0)))
+    // the tongue
+    if kind != BROGUE { c.add(tube([vec4(0.0, 0.082, 0.068, 0.0085), vec4(0.0, 0.098, 0.040, 0.0095), vec4(0.0, high + 0.016, 0.026, 0.0085)]).oval(2.3, 0.7, vec3(0.0, 0.7, 0.7)).melt(0.006), upper.glossy(0.2)) }
+    c.cut(half(vec3(0.0, thick * 0.5, 0.0), vec3(0.0, 1.0, 0.0)))
+    // the sole, a little wider than the foot, turned up at the toe
+    let wide = if kind == TRAINER { 1.05 } else { 1.0 }
+    let edge = [vec2(0.0, -0.088), vec2(0.026, -0.080), vec2(0.0375, -0.052), vec2(0.037, 0.000), vec2(0.0385, 0.045), vec2(0.0505, 0.100), vec2(0.0490, 0.145), vec2(0.0340, 0.188), vec2(0.006, 0.2120), vec2(-0.024, 0.200), vec2(-0.0455, 0.158), vec2(-0.0510, 0.105), vec2(-0.0400, 0.045), vec2(-0.0365, 0.000), vec2(-0.0375, -0.052), vec2(-0.026, -0.080)]
+    let mut line: Vec<vec2> = Vec.new()
+    for i in 0usize..edge.len() { line.push(vec2(edge[i].x * -1.0 * round * wide, edge[i].y)) }
+    c.add(plate(vec3(0.0, thick * 0.5, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), thick, line).soft_edge().melt(0.002), sole)
+    if kind == TRAINER { c.add(plate(vec3(0.0, 0.030, -0.038), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), 0.022, [vec2(0.0, -0.050), vec2(0.039, -0.036), vec2(0.040, 0.020), vec2(0.0, 0.05), vec2(-0.040, 0.020), vec2(-0.039, -0.036)]).soft_edge().melt(0.006), sole) }
+    if kind != TRAINER { c.carve(half(vec3(0.0, 0.0, 0.150), vec3(0.0, 1.0, -0.20)).melt(0.02), sole) }
+    if kind == BOOT || kind == BROGUE { c.carve(brick(vec3(0.0, 0.0, 0.030), vec3(0.08, 0.011, 0.022), 0.004), sole) }
+    if kind == SNEAKER { // a rubber cap and a line round the sole
+        c.paint(egg(vec3(0.0, 0.020, 0.200), vec3(0.060, 0.040, 0.050)), sole.inked(0xf3f0e8u32), 1.0)
+        c.paint(half(vec3(0.0, 0.0145, 0.0), vec3(0.0, 1.0, 0.0)), sole.inked(0xc9c3b4u32), 1.0) }
+    if kind == TRAINER { c.paint(tube([vec4(0.050, 0.040, 0.010, 0.009), vec4(0.052, 0.052, 0.045, 0.011), vec4(0.050, 0.064, 0.078, 0.008)]), trim.sheer(1.0).inked(0xffffffu32), 1.0)
+        c.paint(tube([vec4(-0.050, 0.040, 0.010, 0.009), vec4(-0.052, 0.052, 0.045, 0.011), vec4(-0.050, 0.064, 0.078, 0.008)]), trim.sheer(1.0).inked(0xffffffu32), 1.0) }
+    if kind == BOOT { c.paint(half(vec3(0.0, 0.0125, 0.0), vec3(0.0, 1.0, 0.0)), sole.inked(0x191512u32), 1.0) }
+    c.fire(mut s, 30000)
+    let w = web(s, m)
+    w.shade(mut s, 8, 0.006)
+    thin_out(mut s, m, loose, 0.7)
+    // laces from side to side
+    let rows = if kind == BOOT { 6 } else if kind == BROGUE { 3 } else { 5 }
+    for i in 0..rows { let k = i.to_f32() / (rows - 1).to_f32()
+        let y = blend(0.0775, if kind == BOOT { 0.136 } else { 0.098 }, if kind == BOOT { k * k * 0.9 + k * 0.1 } else { k * (0.6 + 0.4 * k) })
+        let z = blend(0.096, 0.036, if kind == BOOT { sqrt(k) * 0.97 } else { k })
+        let lean = if i % 2 == 0 { 0.003 } else { -0.003 }
+        s.rod([vec4(0.0195, y - 0.006, z - lean - 0.001, 0.0021), vec4(0.0, y + 0.0045, z + 0.003, 0.0024), vec4(-0.0195, y - 0.006, z + lean - 0.001, 0.0021)], trim, 4, 2) }
+    if kind != BROGUE { let y = if kind == BOOT { 0.140 } else { 0.102 }
+        for side in 0..2 { let x = 1.0 - 2.0 * side.to_f32()
+            s.rod([vec4(0.0, y, 0.040, 0.0022), vec4(0.014 * x, y + 0.004, 0.046, 0.0022), vec4(0.024 * x, y - 0.010, 0.052, 0.0020), vec4(0.008 * x, y - 0.008, 0.050, 0.002)], trim, 4, 4)
+            s.rod([vec4(0.0, y, 0.041, 0.002), vec4(0.016 * x, y - 0.014, 0.056, 0.0018), vec4(0.020 * x, y - 0.030, 0.062, 0.0018)], trim, 4, 2) } }
+    // to its place, toes a little out
+    s.place(m, vec3(0.110, 0.0, -0.020), turn(vec3(0.0, 1.0, 0.0), 0.11), size)
+    let mut all = [0.0f32; 24]
+    for i in m.corner..s.count() { let p = s.at(i)
+        for b in 0usize..24usize { all[b] = 0.0 }
+        let toes = ramp(0.095, 0.150, p.z)
+        let shin = ramp(0.090, 0.150, p.y)
+        all[18usize] = shin
+        all[20usize] = (1.0 - shin) * (1.0 - toes)
+        all[22usize] = (1.0 - shin) * toes
+        write_bones(mut s, i, p, all, true) }
+    s.mirror(m, H_PAIRS)
+}

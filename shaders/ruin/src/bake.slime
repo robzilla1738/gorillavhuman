@@ -1,0 +1,152 @@
+//! Stone, moss, wood and rusting iron as pictures that repeat. They are drawn on the card once, when the game opens: first the shape of a
+//! surface with what grows and wears on it (`relief`), then its colours and slopes (`finish`). Everything here repeats after 0..1 in both directions.
+use common.*
+
+pub const STONE: i32 = 0      // 1.6 m wide
+pub const MOSS: i32 = 1       // 0.9 m
+pub const WOOD: i32 = 2       // 2.4 m along the grain, 0.6 m across
+pub const IRON: i32 = 3       // 1.1 m
+
+fn around_n(i: vec2, n: vec2) -> vec2 { i - floor(i / n) * n }
+/// Smooth random hills, -1..1, on a net of `n` cells that closes on itself.
+fn hills(uv: vec2, n: vec2, seed: f32) -> f32 {
+    let p = uv * n
+    let i = floor(p)
+    let f = fract(p)
+    let u = f * f * f * (f * (f * 6.0 - vec2(15.0)) + vec2(10.0))
+    let s = vec2(seed * 17.0, seed * 31.0)
+    let a = hash22(around_n(i, n) + s) * 2.0 - vec2(1.0)
+    let b = hash22(around_n(i + vec2(1.0, 0.0), n) + s) * 2.0 - vec2(1.0)
+    let c = hash22(around_n(i + vec2(0.0, 1.0), n) + s) * 2.0 - vec2(1.0)
+    let d = hash22(around_n(i + vec2(1.0, 1.0), n) + s) * 2.0 - vec2(1.0)
+    mix(mix(dot(a, f), dot(b, f - vec2(1.0, 0.0)), u.x), mix(dot(c, f - vec2(0.0, 1.0)), dot(d, f - vec2(1.0)), u.x), u.y) * 1.5
+}
+/// Hills upon hills, each half as high and twice as many.
+fn range(uv: vec2, n: vec2, octaves: i32, seed: f32) -> f32 { let mut sum = 0.0
+    let mut amp = 0.5
+    let mut m = n
+    for k in 0..octaves { sum = sum + hills(uv, m, seed + k.to_f32() * 3.0) * amp
+        m = m * 2.0
+        amp = amp * 0.5 }
+    sum }
+/// Scattered points: how far the nearest is, how much farther the next (0 on the line between them), the nearest one's own number, and its angle.
+fn points(uv: vec2, n: vec2, seed: f32) -> vec4 {
+    let p = uv * n
+    let i = floor(p)
+    let f = fract(p)
+    let s = vec2(seed * 13.0, seed * 29.0)
+    let mut a = 9.0
+    let mut b = 9.0
+    let mut id = 0.0
+    let mut way = vec2(1.0, 0.0)
+    for y in -1..2 { for x in -1..2 { let c = vec2(x.to_f32(), y.to_f32())
+            let h = hash22(around_n(i + c, n) + s)
+            let d = c + h - f
+            let l = dot(d, d)
+            if l < a { b = a
+                a = l
+                id = fract(h.x * 7.13 + h.y * 3.77)
+                way = d } else if l < b { b = l } } }
+    vec4(sqrt(a), sqrt(b) - sqrt(a), id, atan2(way.y, way.x)) }
+fn cup(x: f32) -> f32 { sqrt(max(1.0 - x * x, 0.0)) }
+
+// ---------------------------------------------------------------- shapes
+/// x: height 0..1. The rest differs: see each.
+pub fn relief(kind: i32, uv: vec2) -> vec4 {
+    if kind == STONE { return stone_relief(uv) }
+    if kind == MOSS { return moss_relief(uv) }
+    if kind == WOOD { return wood_relief(uv) }
+    iron_relief(uv) }
+/// y: lichen (pale 0..0.5, ochre 0.5..1), z: tone of the grain, w: pits and cracks.
+fn stone_relief(uv: vec2) -> vec4 {
+    let bend = vec2(range(uv, vec2(5.0), 3, 1.0), range(uv, vec2(5.0), 3, 2.0))
+    let q = uv + bend * 0.045
+    let big = range(q, vec2(3.0), 6, 3.0)
+    let grain = range(uv, vec2(70.0), 3, 4.0)
+    // thin beds of the old sea floor, hardly to be seen
+    let bed = hills(vec2(uv.x * 1.0, uv.y + bend.y * 0.03), vec2(2.0, 34.0), 5.0)
+    let mut pits = 0.0
+    let a = points(q, vec2(19.0), 6.0)
+    pits = pits + ramp(0.42, 0.10, a.x / (0.25 + a.z)) * step_(0.55, a.z)
+    let b = points(uv, vec2(47.0), 7.0)
+    pits = pits + ramp(0.50, 0.08, b.x / (0.3 + b.z)) * step_(0.45, b.z) * 0.7
+    let c = points(uv, vec2(110.0), 8.0)
+    pits = pits + ramp(0.5, 0.1, c.x) * step_(0.6, c.z) * 0.35
+    // a few cracks, where the stone is weak
+    let k = points(uv + bend * 0.10, vec2(3.0), 9.0)
+    let weak = ramp(0.05, 0.30, hills(uv, vec2(4.0), 10.0))
+    let crack = ramp(0.030, 0.0, k.y) * weak
+    // lichen grows outward from a point: a rim, older rings within, a ragged edge
+    let rag = range(uv, vec2(26.0), 3, 11.0)
+    let l = points(uv + bend * 0.02, vec2(7.0), 12.0)
+    let l2 = points(uv, vec2(17.0), 13.0)
+    let d1 = l.x + rag * 0.16
+    let r1 = 0.10 + 0.34 * l.z
+    let d2 = l2.x + rag * 0.22
+    let r2 = 0.10 + 0.30 * l2.z
+    let disc1 = ramp(r1, r1 - 0.05, d1) * step_(0.48, l.z) * (0.62 + 0.38 * ramp(r1 - 0.16, r1 - 0.03, d1)) * (0.80 + 0.2 * sin(d1 * 95.0))
+    let disc2 = ramp(r2, r2 - 0.08, d2) * step_(0.62, l2.z) * (0.7 + 0.3 * ramp(r2 - 0.2, r2 - 0.04, d2))
+    let pale = max(disc1, disc2 * (if l2.z < 0.86 { 1.0 } else { 0.0 }))
+    let ochre = disc2 * (if l2.z < 0.86 { 0.0 } else { 1.0 })
+    let crust = max(pale, ochre)
+    let h = 0.56 + big * 0.42 + bed * 0.05 + grain * 0.10 - pits * 0.16 - crack * 0.42 + crust * (0.035 + 0.05 * (rag + 0.3))
+    vec4(h, if ochre > pale { 0.5 + 0.5 * ochre } else { pale * 0.499 }, range(uv, vec2(6.0), 5, 14.0), sat(pits * 0.6 + crack)) }
+fn step_(a: f32, x: f32) -> f32 { if x > a { 1.0 } else { 0.0 } }
+/// Cushions of moss with stars of tiny leaves. y: tone, z: how dry.
+fn moss_relief(uv: vec2) -> vec4 {
+    let bend = vec2(range(uv, vec2(6.0), 3, 21.0), range(uv, vec2(6.0), 3, 22.0)) * 0.03
+    let a = points(uv + bend, vec2(9.0), 23.0)
+    let b = points(uv + bend, vec2(21.0), 24.0)
+    let c = points(uv, vec2(54.0), 25.0)
+    let star = points(uv + bend * 0.3, vec2(128.0), 26.0)
+    let leafs = (1.0 - star.x) * (0.72 + 0.28 * cos(star.w * 6.0 + star.z * 6.0))
+    let cushion = cup(min(a.x * 1.15, 1.0)) * (0.5 + 0.5 * a.z) * 0.50 + cup(min(b.x * 1.2, 1.0)) * (0.4 + 0.6 * b.z) * 0.24 + cup(min(c.x * 1.2, 1.0)) * 0.08
+    let h = 0.06 + cushion + leafs * 0.20
+    vec4(h, sat(0.5 + range(uv, vec2(7.0), 4, 27.0) * 0.55 + (b.z - 0.5) * 0.45 + (star.z - 0.5) * 0.25), sat(0.5 + range(uv, vec2(3.0), 3, 28.0)), leafs) }
+/// The grain runs along x. y: paint that stays longest is highest, z: tone, w: splits.
+fn wood_relief(uv: vec2) -> vec4 {
+    // knots push the rings aside
+    let kn = points(uv, vec2(3.0, 2.0), 31.0)
+    let eye = if kn.z > 0.55 { 1.0 } else { 0.0 }
+    let near_ = exp2(0.0 - sq(kn.x * vec2(1.0, 1.0).x * 5.0)) * eye
+    let wave = range(uv, vec2(2.0, 3.0), 3, 32.0)
+    let ring = uv.y * 21.0 + wave * 3.4 + near_ * 3.5 * sin(kn.w * 1.0) + hills(uv, vec2(3.0, 9.0), 33.0) * 0.8
+    // rings close on themselves only in whole numbers: 21 of them
+    let t = fract(ring)
+    let soft_ = ramp(0.0, 0.75, t) * ramp(1.0, 0.86, t)
+    let fibre = hills(uv, vec2(14.0, 230.0), 34.0) * 0.6 + hills(uv, vec2(40.0, 340.0), 35.0) * 0.4
+    let coarse = hills(uv, vec2(7.0, 72.0), 36.0)
+    // splits open along the grain
+    let row = uv.y * 13.0 + hills(uv, vec2(5.0, 2.0), 37.0) * 0.22
+    let lane = floor(row)
+    let gape = ramp(0.10, 0.55, hills(vec2(uv.x, (around_1(lane, 13.0) + 0.5) / 13.0), vec2(4.0, 13.0), 38.0))
+    let split = ramp(0.085, 0.0, abs(fract(row) - 0.5) / max(gape, 0.05)) * step_(0.02, gape)
+    let fine = ramp(0.35, 0.62, hills(uv, vec2(9.0, 120.0), 39.0))
+    let knot = exp2(0.0 - sq(kn.x * 15.0)) * eye
+    let h = 0.52 + soft_ * 0.20 + fibre * 0.16 + coarse * 0.10 - split * 0.55 - fine * 0.16 + knot * 0.12
+    // paint lasts in long scales, first lost along the grooves
+    let scale = points(uv + vec2(0.0, wave * 0.01), vec2(16.0, 34.0), 40.0)
+    let keep = 0.5 + range(uv, vec2(3.0, 8.0), 5, 41.0) * 0.85 + (scale.z - 0.5) * 0.14 + fibre * 0.12 + coarse * 0.10 - split * 0.4 - fine * 0.12 - ramp(0.10, 0.0, scale.y) * 0.16
+    vec4(h, keep, sat(0.5 + range(uv, vec2(2.0, 11.0), 4, 42.0) * 0.8 + (soft_ - 0.5) * 0.35 - knot * 0.6), sat(split + fine * 0.35 + knot * 0.5)) }
+fn around_1(i: f32, n: f32) -> f32 { i - floor(i / n) * n }
+/// Iron. y: paint that stays longest is highest, z: tone of the rust, w: pits.
+fn iron_relief(uv: vec2) -> vec4 {
+    let bend = vec2(range(uv, vec2(5.0), 4, 51.0), range(uv, vec2(5.0), 4, 52.0)) * 0.05
+    let big = range(uv + bend, vec2(4.0), 6, 53.0)
+    let a = points(uv + bend, vec2(24.0), 54.0)
+    let b = points(uv + bend * 0.5, vec2(60.0), 55.0)
+    let blister = cup(min(a.x * 1.5, 1.0)) * step_(0.5, a.z)
+    let pit = ramp(0.40, 0.12, b.x) * step_(0.55, b.z)
+    let crumb = range(uv, vec2(90.0), 3, 56.0)
+    let scale = ramp(0.0, 0.08, a.y)
+    let h = 0.45 + big * 0.30 + blister * 0.16 + crumb * 0.28 - pit * 0.18 + scale * 0.05
+    // paint comes off in plates with sharp corners
+    let plate = points(uv + bend * 0.7, vec2(13.0), 57.0)
+    let chip = points(uv + bend * 0.4, vec2(37.0), 58.0)
+    let keep = 0.5 + range(uv + bend, vec2(3.0), 5, 59.0) * 0.80 + (plate.z - 0.5) * 0.20 + (chip.z - 0.5) * 0.12 - ramp(0.05, 0.0, plate.y) * 0.10
+    vec4(h, keep, sat(0.5 + big * 0.7 + crumb * 0.5 + (a.z - 0.5) * 0.25), pit) }
+
+// ---------------------------------------------------------------- colours and slopes
+/// What the two pictures of a material hold. Colours are in linear light.
+@copy
+pub struct Pair { @location(0) pub ink: vec4, @location(1) pub form: vec4 }

@@ -1,14 +1,21 @@
 //! The lie of the land: one function for the physics, the feet, the camera and the shaders. Inside the meadow (46 m) it stays nearly flat.
+//! Beyond it climbs into the forest, except toward the morning sun: there the land falls into a wide valley, so that light comes in low.
+
+/// How far the valley lies open in the direction of `p`, which is `r` from the middle: 0 forest, 1 the middle of the gap.
+pub fn valley(p: vec2, r: f32) -> f32 { let t = clamp(((p.x * 0.60 - p.y * 0.80) / max(r, 1.0) - 0.80) * 6.5, 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t) }
 /// Height of the ground at x, z in metres.
 pub fn ground_height(p: vec2) -> f32 {
     let r = sqrt(p.x * p.x + p.y * p.y)
     let low = sin(p.x * 0.113 + 1.3) * sin(p.y * 0.127 + 0.4) * 0.20 + sin(p.x * 0.31 + p.y * 0.17) * 0.05 + sin(p.y * 0.43 - p.x * 0.21 + 2.0) * 0.035
-    // beyond the meadow it climbs into the forest
+    if r < 44.0 { return low * clamp(r * 0.2, 0.3, 1.0) }
+    let a = p.x / r
+    let b = p.y / r
     let t = clamp((r - 44.0) / 70.0, 0.0, 1.0)
-    let a = p.x / max(r, 1.0)
-    let b = p.y / max(r, 1.0)
-    let rim = t * t * (3.0 - 2.0 * t) * (11.0 + 5.0 * sin(a * 3.1 + 0.7) * sin(b * 2.3 + 1.9) + 2.5 * sin(p.x * 0.07) * sin(p.y * 0.083))
-    low * clamp(r * 0.2, 0.3, 1.0) + rim
+    let hill = t * t * (3.0 - 2.0 * t) * (11.0 + 5.0 * sin(a * 3.1 + 0.7) * sin(b * 2.3 + 1.9) + 2.5 * sin(p.x * 0.07) * sin(p.y * 0.083))
+    let d = clamp((r - 45.0) / 190.0, 0.0, 1.0)
+    let fall = d * d * (3.0 - 2.0 * d) * -58.0 - t * t * 2.0
+    low + hill + (fall - hill) * valley(p, r)
 }
 /// Which way it faces there.
 pub fn ground_normal(p: vec2) -> vec3 {
@@ -18,3 +25,24 @@ pub fn ground_normal(p: vec2) -> vec3 {
     let n = vec3(0.0 - x, 2.0 * e, 0.0 - z)
     n * (1.0 / sqrt(n.x * n.x + n.y * n.y + n.z * n.z))
 }
+/// How much of what comes along `d` to a point `p` of the clearing is the forest around it and not the sky: for mirrors, 0..1.
+pub fn forest_seen(p: vec3, d: vec3) -> f32 {
+    let l = max(sqrt(d.x * d.x + d.z * d.z), 0.001)
+    let u = vec2(d.x, d.z) * (1.0 / l)
+    let q = vec2(p.x, p.z)
+    let b = q.x * u.x + q.y * u.y
+    let far_ = sqrt(max(b * b - q.x * q.x - q.y * q.y + 2900.0, 1.0)) - b
+    let at = q + u * far_
+    let a = atan2(at.x, at.y)
+    let crowns = 19.0 + 5.0 * sin(a * 7.0 + 1.0) + 3.5 * sin(a * 17.0) + 1.6 * sin(a * 41.0 + 2.0) + 0.8 * sin(a * 97.0)
+    let top = crowns + (4.0 - crowns) * valley(at, 54.0)
+    1.0 - clamp((p.y + d.y / l * far_ - top) * 0.5 + 0.5, 0.0, 1.0) }
+/// What the wind does to something that stands at `p`, as a push along the ground: long waves that wander over the meadow, and a flutter in them.
+/// `blown` is `Frame.wind.w`, `way` its direction, `own` a chance of the thing itself.
+pub fn gust(p: vec2, blown: f32, way: vec2, own: f32) -> vec2 {
+    let along = p.x * way.x + p.y * way.y
+    let over = p.y * way.x - p.x * way.y
+    let wave = sin(along * 0.42 - blown * 1.15 + sin(over * 0.21 + blown * 0.23) * 1.7) * 0.5 + 0.5
+    let small = sin(along * 1.9 - blown * 2.9 + over * 0.8 + own * 2.0)
+    let push = 0.16 + wave * wave * 0.62 + small * 0.10 * (0.4 + wave)
+    way * push + vec2(way.y, 0.0 - way.x) * (0.14 * sin(blown * 2.3 + own * 6.3 + over * 1.1) * (0.3 + wave)) }

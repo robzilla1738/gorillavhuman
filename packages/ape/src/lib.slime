@@ -44,9 +44,9 @@ fn all_of_it(cell: f32, aside: f32) -> Clay {
     head(mut c, fur, skin, glaze(0x1c1110u32, M_MOUTH, A_HEAD).glossy(0.0))
     let hand = c.lumps.len()
     let dot = c.pts.len()
-    hands(mut c, fur, skin.inked(0x2a2526u32), nail)
+    hands(mut c, fur, skin.inked(0x282423u32), nail)
     lift(mut c, hand, dot, aside)
-    feet(mut c, fur, skin.inked(0x2a2526u32), nail)
+    feet(mut c, fur, skin.inked(0x282423u32), nail)
     c }
 /// The whole animal, `rough` times as coarse as its skin should be.
 fn figure(mut s: Shape, rough: f32, faces: [i32; 4], pelt: bool) {

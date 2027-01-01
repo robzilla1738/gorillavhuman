@@ -19,7 +19,7 @@ pub fn no_sim() -> Sim { let o = vec3(0.0)
         tone: 0.0, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: 0.0, lo: o, hi: o, away: 0.0, fear: 0.0, gone: false, last_hit: 0.0, state_t: 0.0, side: 0.0, push: z }
     let lump = Lump { form: 0, quiet: 0.0, flung: 0, wear: 0.0, rooted: false, thud_t: 0.0, lo: o, hi: o }
     Sim { seed: 0u32, dice: dice(0u32), begun: false, tick: 0, body: [body; 1141], part: [part; 11], link: [link; 10], hinge: [hinge; 1000], touch: [touch; 6000], touches: 0usize, kept: [Kept { key: 0u32, when: 0, jn: 0.0, jt: o }; 8192], tie: [tie; 96],
-        wall: [wall; 31], plot: [0.0; 16641], man: [soul; 100], walk: [no_man_walk(); 100], ends: [q; 800], lay_turn: [q; 2400], lay_at: [o; 100], gait: no_ape_walk(), king: new_king(), rule: new_rule(), log: new_log(), prop: [lump; 24], seat: [-1; 26] } }
+        wall: [wall; 31], plot: [0.0; 16641], man: [soul; 100], walk: [no_man_walk(); 100], ends: [q; 800], gait: no_ape_walk(), king: new_king(), rule: new_rule(), log: new_log(), prop: [lump; 24], seat: [-1; 26] } }
 pub fn no_stage() -> Stage { let o = vec3(0.0)
     let q = no_turn()
     Stage { time: 0.0, dt: 0.0, slow: 0.0, ape: Ape { doing: 0, since: 0.0, at: o, yaw: 0.0, speed: 0.0, health: 1.0, rage: 0.0, breath: 0.0, clinging: 0, mouth: 0.0, flash: 0.0, dirt: 0.0 }, ape_turn: [q; 32], ape_at: [o; 32],

@@ -105,14 +105,14 @@ pub fn throw_off(mut g: Sim, mut s: Stage, k: usize, speed: f32) {
     g.log.ends[1] += 1
     let_go(mut g, mut s, k)
     let round_ = vec3(out.z, 0.0, 0.0 - out.x) * (if g.dice.luck(0.5) { 1.0 } else { -1.0 })
-    let v = (out * 0.9 + round_ * g.dice.span(0.1, 0.7)) * (speed * g.dice.span(0.8, 1.25)) + vec3(0.0, g.dice.span(2.0, 5.5), 0.0)
+    let v = (out * 0.9 + round_ * g.dice.span(0.1, 0.7)) * (speed * g.dice.span(0.8, 1.25)) + vec3(0.0, g.dice.span(3.0, 6.5), 0.0)
     blow(mut g, mut s, k, m - out * 0.2, v, 0.03 + speed * 0.008, C_SHAKE)
     g.man[k].struck = g.king.serial
     s.tell(E_SHAKE, m, out, sat(speed / 9.0), k.to_i32()) }
 /// The shaking itself: one after the other loses his grip, wherever he hangs.
 pub fn shake_off(mut g: Sim, mut s: Stage, u: f32) { for k in 0usize..MEN { if s.man[k].doing != S_CLING { continue }
         let when = 0.05 + 0.80 * hash2(k.to_i32(), g.king.serial, 5u32)
-        if u >= when { throw_off(mut g, mut s, k, 7.8) } } }
+        if u >= when { throw_off(mut g, mut s, k, 10.0) } } }
 
 /// Each beat: who reaches his hold, whose hands fail, and what it costs the gorilla.
 pub fn hang(mut g: Sim, mut s: Stage, dt: f32) {

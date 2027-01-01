@@ -228,7 +228,7 @@ pub fn lamp_on(f: Frame, ink: vec3, n: vec3, v: vec3, shine: f32) -> vec3 {
     let edge = 1.0 - sat(dot(n, v))
     let back = unit(f.front.xyz * 0.55 - l * 0.35 + vec3(0.0, 0.65, 0.0))
     let rim = edge * edge * edge * sat(dot(n, back) + 0.25)
-    (vec3(1.0, 0.76, 0.52) * ((ink * (body * 0.9) + vec3(broad)) * 5.0) + (ink + vec3(0.012)) * vec3(0.86, 0.94, 1.0) * (rim * 7.0)) * f.lamp.w }
+    (vec3(1.0, 0.82, 0.63) * ((ink * (body * 0.8) + vec3(broad)) * 5.0) + (ink + vec3(0.012)) * vec3(0.86, 0.94, 1.0) * (rim * 9.0)) * f.lamp.w }
 
 // ---------------------------------------------------------------- the air
 /// How thick the haze is at `p`, as the share of light a metre of it takes: it lies near the ground and thickens under the trees. Over the valley

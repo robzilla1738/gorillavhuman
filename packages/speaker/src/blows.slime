@@ -10,15 +10,15 @@ use crate.bank.*
 @no_alloc
 pub fn hit(mut b: Bank, at: vec3, power: f32) {
     let p = 0.35 + 0.65 * power
-    b.brush(at, 8.0, 0.55, 0.95 * p)
+    b.brush(at, 8.0, 0.55, 1.35 * p)
     b.pitch = b.d.span(0.86, 1.18) * (1.14 - 0.2 * power)
     let crisp = b.d.span(0.6, 1.2)
-    b.air(0.0, 0.0006, 0.002, 0.055, 2900.0, 1500.0, 0.7, MID, 0.42 * crisp)
-    b.air(0.002, 0.0015, 0.010, 0.10, 1050.0, 420.0, 0.8, MID, 0.55)
+    b.air(0.0, 0.0006, 0.002, 0.055, 2900.0, 1500.0, 0.7, MID, 0.60 * crisp)
+    b.air(0.002, 0.0015, 0.010, 0.10, 1050.0, 420.0, 0.8, MID, 0.85)
     b.air(0.0, 0.0015, 0.012, 0.17, 340.0, 110.0, 0.7, LOW, 0.62)
     b.boom(0.0, 185.0, 56.0, 0.026, 0.26, 0.55, 0.85)
     let bone = b.d.span(190.0, 270.0)
-    b.strike(0.0, WOOD, bone, 0.45, 0.25, 0.30)
+    b.strike(0.0, WOOD, bone, 0.5, 0.35, 0.55)
     b.air(0.012, 0.012, 0.02, 0.16, 4300.0, 2400.0, 0.6, MID, 0.09)
     if power > 0.55 { b.boom(0.004, 92.0, 33.0, 0.085, 0.75, 0.35, 0.9 * (power - 0.3))
         b.air(0.0, 0.002, 0.03, 0.34, 210.0, 70.0, 0.8, LOW, 0.45 * power) } }
@@ -51,7 +51,7 @@ pub fn crash(mut b: Bank, at: vec3, power: f32) {
 /// A hand or foot of the gorilla comes down.
 @no_alloc
 pub fn step(mut b: Bank, at: vec3, power: f32, limb: i32) {
-    b.brush(at, 9.0, 0.3, 0.16 + 0.62 * power)
+    b.brush(at, 9.0, 0.3, 0.12 + 0.46 * power)
     b.pitch = b.d.span(0.9, 1.1) * (if limb < 2 { 1.14 } else { 0.96 })
     b.boom(0.0, 84.0, 37.0, 0.035, 0.26, 0.3, 0.85)
     b.air(0.0, 0.003, 0.02, 0.17, 210.0, 68.0, 0.7, LOW, 0.55)
@@ -68,11 +68,11 @@ pub fn swing(mut b: Bank, at: vec3, power: f32) {
 /// Both fists, or all of him, into the ground.
 @no_alloc
 pub fn slam(mut b: Bank, at: vec3, power: f32) {
-    b.brush(at, 16.0, 0.9, 0.55 + 0.6 * power)
+    b.brush(at, 16.0, 0.9, 0.75 + 0.8 * power)
     b.pitch = b.d.span(0.93, 1.07)
     b.boom(0.0, 155.0, 44.0, 0.03, 0.42, 0.8, 0.85)
     b.boom(0.0, 74.0, 25.0, 0.17, 1.5, 0.5, 1.15)
-    b.air(0.0, 0.0006, 0.003, 0.07, 2300.0, 1100.0, 0.7, MID, 0.45)
+    b.air(0.0, 0.0006, 0.003, 0.07, 2300.0, 1100.0, 0.7, MID, 0.62)
     b.air(0.0, 0.0015, 0.02, 0.30, 620.0, 140.0, 0.7, LOW, 0.8)
     b.air(0.01, 0.01, 0.10, 1.5, 130.0, 48.0, 0.9, LOW, 0.75)
     b.air(0.03, 0.04, 0.05, 0.8, 3200.0, 1300.0, 0.5, MID, 0.07)
@@ -89,7 +89,7 @@ pub fn leap(mut b: Bank, at: vec3, power: f32) {
 /// A cupped palm on a chest full of air.
 @no_alloc
 pub fn beat(mut b: Bank, at: vec3, power: f32, hand: i32) {
-    b.brush(at, 26.0, 0.9, 0.55 + 0.55 * power)
+    b.brush(at, 26.0, 0.9, 0.70 + 0.70 * power)
     b.pitch = (if hand == 0 { 1.0 } else { 1.09 }) * b.d.span(0.97, 1.03)
     b.strike(0.0, CHEST, 440.0, 1.0, 0.45, 1.0)
     b.boom(0.0, 165.0, 94.0, 0.014, 0.13, 0.3, 0.62)

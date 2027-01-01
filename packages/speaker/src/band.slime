@@ -168,7 +168,7 @@ impl Band {
         if k % 8 == 0 { let from = [0.0, 0.10, 0.24, 0.38, 0.52, 0.72]
             for i in 0usize..6usize { self.part[i] = smooth((h - from[i]) / 0.12 + (if i == 0usize { 1.0 } else { 0.0 })) } }
         let p = self.part
-        if k == 0 { self.note(BASS, 0.0, (if root < 0 { 38.0 } else { 26.0 }) + root.to_f32(), 15.5 * s, 0.15 + 0.13 * p[2], 0.0, 0.2)
+        if k == 0 { self.note(BASS, 0.0, 38.0 + root.to_f32(), 15.5 * s, 0.15 + 0.13 * p[2], 0.0, 0.2)
             self.note(STRINGS, 0.0, 38.0 + root.to_f32(), 16.0 * s, 0.10 + 0.10 * p[1], -0.3, 0.5) }
         // a heart that beats before anything happens
         if p[1] < 0.5 { if k == 0 { self.big(0.42) }

@@ -32,6 +32,11 @@ impl Pace {
         if asked.y > 0.0 { return vec2(want.x, asked.y) }
         vec2(want.x, want.y * min(1.0, sqrt(ENOUGH / max(wide.to_f32() * tall.to_f32(), 1.0))))
     }
+    /// Begins with a small plain picture.
+    pub fn low(mut self) { self.begun = true
+        self.step = 2
+        self.patience = 2.0
+        self.mean = 0.0166667 }
     fn weigh(mut self, dt: f32) {
         // one long frame is a hiccup, four are a card that cannot do it: straight to the plainest picture
         self.stuck = if dt > 0.1 { self.stuck + 1 } else { 0 }

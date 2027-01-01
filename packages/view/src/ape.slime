@@ -5,7 +5,7 @@ use glass.*
 use bones.*
 use stage.*
 use crate.ids.*
-use crate.frame.{Frame, Lights, in_sight, in_shade}
+use crate.frame.{Frame, Lights, in_sight, in_shade_once}
 use crate.figures.{level}
 
 const PIPE_HIDE: i32 = 16
@@ -67,7 +67,7 @@ fn trail(mut g: ApeLook, s: Stage) {
 /// Before the first pass.
 pub fn gather_ape(mut g: ApeLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
     let hero = s.ape_at[A_CHEST.to_usize()]
-    for pass in 0..5 { g.shown[pass.to_usize()] = if if pass == PASS_MAIN { in_sight(f, hero, 3.0) } else { in_shade(f, w, pass, hero, 3.0) } { 1 } else { 0 } }
+    for pass in 0..5 { g.shown[pass.to_usize()] = if if pass == PASS_MAIN { in_sight(f, hero, 3.0) } else { in_shade_once(f, w, pass, hero, 3.0) } { 1 } else { 0 } }
     trail(mut g, s)
     d.pixels(mut l, TEX_LAG, 0, 0, 0, 32, 1)
     l.view(V_F32, 128)

@@ -111,6 +111,30 @@ impl Face {
             self.corner[i.to_usize()] = vec4(0.0 - c.x, 0.0 - c.y, if abs(c.z) > 9000.0 { c.z } else { 0.0 - c.z }, 0.0 - c.w) } }
 }
 
+/// The outlines of some letters or of one sign as the path of an SVG picture, y down, the capitals a hundred units high. For the page, which shows the
+/// name before anything else is there. Returns the path and how wide it is.
+pub fn traced(codes: [i32]) -> (String, f32) {
+    let mut f = Face { corner: [vec4(0.0); 2560], n: 0, sign: [Sign { first: 0, count: 0, wide: 0.0, before: 0.0, after: 0.0 }; 192], bend: [vec4(0.0); 64], bends: 0, now: 0 }
+    cut_face(mut f)
+    let mut s = String.new()
+    let mut x = 0.0
+    for k in 0usize..codes.len() { let g = f.sign[codes[k].to_usize()]
+        if k > 0usize { x += g.before }
+        let mid = x + g.wide * 0.5
+        let mut a = vec2(0.0)
+        for i in g.first..g.first + g.count { let c = f.corner[i.to_usize()]
+            let b = c.xy
+            let to = "{tenth(mid + b.x)} {tenth(50.0 - b.y)}"
+            if c.z < -9000.0 { s.push_str("M{to}") } else if c.z > 9000.0 { s.push_str("L{to}") } else { let r = len2(b - c.zw)
+                let side = cross2(a - c.zw, b - c.zw)
+                s.push_str("A{tenth(r)} {tenth(r)} 0 0 {if side > 0.0 { 0 } else { 1 }} {to}") }
+            a = b }
+        s.push_str("Z")
+        x += g.wide + g.after }
+    (s, x) }
+fn tenth(x: f32) -> String { let k = (abs(x) * 10.0 + 0.5).trunc_i32()
+    "{if x < 0.0 && k > 0 { "-" } else { "" }}{k / 10}{if k % 10 > 0 { ".{k % 10}" } else { "" }}" }
+
 /// Draws everything into `f`, which holds zeros.
 pub fn cut_face(mut f: Face) {
     capitals(mut f)

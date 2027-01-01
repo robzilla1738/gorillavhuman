@@ -217,7 +217,9 @@ pub fn joined(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unifo
 /// Light, and of each pixel how far away it is, for how many frames it has been there and how it moved: kept for the next frame.
 @copy
 pub struct Kept { @location(0) pub ink: vec4, @location(1) pub past: vec4 }
-fn to_ycc(c: vec3) -> vec3 { vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))) }
+fn to_ycc(c: vec3) -> vec3 { let g = c.y * 0.5
+    let t = (c.x + c.z) * 0.25
+    vec3(g + t, (c.x - c.z) * 0.5, g - t) }
 fn from_ycc(c: vec3) -> vec3 { let t = c.x - c.z
     vec3(t + c.y, c.x + c.z, t - c.y) }
 /// Bright light counts less, so that one glittering pixel cannot rule its neighbours.
@@ -315,10 +317,12 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mut hid = 0.0
     let mut old_ = 0.0
     let mut apart = 1000.0
-    for i in 0..4 { let u = vec2((i & 1).to_f32(), (i >> 1u32).to_f32())
+    // the weakest cards ask the nearest of them only
+    let plainest = f.field.w < 0.5
+    for i in 0..(if plainest { 1 } else { 4 }) { let u = if plainest { floor(tg + vec2(0.5)) } else { vec2((i & 1).to_f32(), (i >> 1u32).to_f32()) }
         let q = clamp(tb + u, vec2(0.0), f.full.xy - vec2(1.0))
         let p = past.load(vec2i(q.x.trunc_i32(), q.y.trunc_i32()), 0)
-        let w = abs(1.0 - u.x - tg.x) * abs(1.0 - u.y - tg.y)
+        let w = if plainest { 1.0 } else { abs(1.0 - u.x - tg.x) * abs(1.0 - u.y - tg.y) }
         let gone = ramp(z * 0.92 - 0.15, z * 0.84 - 0.35, p.x)
         hid = hid + w * gone
         old_ = old_ + w * (1.0 - gone) * p.y

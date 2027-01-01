@@ -119,6 +119,9 @@ pub fn open_grove(mut g: Grove, mut l: Link, mut d: Device, pack: [u32]) {
     for i in 0..40 { d.mesh(mut l, pack, MESH_RIDGE + i, name_hash(names[i.to_usize()])) }
     for i in 0..2 { for k in 0..2 { d.level(mut l, pack, MESH_GIANT_FAR + i * 2 + k, name_hash("giant{i}_{k + 1}"), MESH_GIANT + i) }
         d.level(mut l, pack, MESH_ROCK_FAR + i, name_hash("boulder{i}_1"), MESH_ROCK + i) }
+    sow(mut g) }
+/// Finds a place for everything.
+fn sow(mut g: Grove) {
     g.from[0] = 0
     for k in 0..KINDS { g.from[(k + 1).to_usize()] = g.from[k.to_usize()]
         if k < TREES { trees_of(mut g, k, 4.3, 46.5, 64.0, 301u32)
@@ -287,3 +290,12 @@ pub fn draw_grove(g: Grove, mut l: Link, mut d: Device, pass: i32, sky: bool) {
     for i in 0..g.batches { let b = g.batch[i.to_usize()]
         if b.pass != pass || (b.pipe == PIPE_FAR || b.pipe == PIPE_HILL) != sky { continue }
         if b.mesh < 0 { d.sprites(mut l, b.pipe, 6, STREAM_LAND, b.first, b.count) } else { d.draw(mut l, b.pipe, b.mesh, STREAM_LAND, b.first, b.count) } } }
+
+test "everything that grows finds room, and nothing grows in the way in" {
+    let mut g = Grove { plants: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 5200], from: [0; 18], solid: [Plant { at: vec3(0.0), size: 0.0, turn: vec4(0.0), tint: vec3(0.0), own: 0.0 }; 16], solids: 0, batch: [Batch { pass: 0, pipe: 0, mesh: 0, first: 0, count: 0 }; 360], batches: 0 }
+    sow(mut g)
+    assert g.from[17] < MOST && g.from[5] > 300
+    for k in 0..KINDS { print("{g.from[(k + 1).to_usize()] - g.from[k.to_usize()]} ") }
+    println("")
+    for i in 0..g.from[17] { let p = g.plants[i.to_usize()]
+        assert way_near(vec2(p.at.x, p.at.z)) > 0.0 || len2(vec2(p.at.x, p.at.z)) > 60.0 } }

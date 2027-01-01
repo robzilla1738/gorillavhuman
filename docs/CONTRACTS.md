@@ -4,7 +4,7 @@
 in Slime. It should look like a film: low warm sun through mist, wet leaves, real anatomy, real weight. And it should be wild fun: bodies fly, pile up, cling and get shaken off.
 Nobody bleeds; people get knocked out.
 
-**Space.** Metres, seconds, y up, +z north. A creature at rest faces +z; its left is +x. A yaw of 0 looks along +z and grows toward +x. Light is linear. The sun stands low in the south-east.
+**Space.** Metres, seconds, y up, +z north. A creature at rest faces +z; its left is +x. A yaw of 0 looks along +z and grows toward +x. Light is linear. The sun stands low a little north of east, over the valley: before whoever faces the gate, on his left.
 
 **The gorilla's size** is one number, `A_SIZE` in `shaders/common/src/lib.slime` (1.22; packages get it with `bones`). He is sculpted and moves in his own measure (`a_joint`), and everything that leaves
 his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his in the fight, the camera and the picture are written `0.72 * A_SIZE`.
@@ -101,7 +101,9 @@ Effects are drawn over `TEX_SCENE`, which already has its air and its dark corne
 fourth frame, when the middle one rests, or every sixth on weaker cards, which draw the middle one in every other frame: `Frame.due` says whose turn it is, and nothing is gathered for a map that rests. What casts a shadow asks
 `in_shade_once`: it is left out of a wide map if a finer one shows all of its shadow; shadows take the plainest model. What smears in the last pass is the lesser of two movements, that on the screen and that in the clearing (`TEX_PAST`, z and w): so neither the wood smears when the camera turns nor he when it follows him. `steadied` compares it with the last frame's as well: where somebody ran and now nobody does, the old picture is thrown away, or he would leave a ghost.
 `dapple` is what the high crowns let through of the sun: patches that wander, the same for the ground, for people, for fur and for the haze, so shafts end in the patches they make.
-Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
+Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`, and with the green it takes on below leaves `sheltered`.
+`lamp_on` is a film lamp for him alone: warm from beside the camera, on the side where the sun is not, and a rim from behind. `Mood.hero` says how much of it there is; the camera lets it
+come and go (title, roar, the end). The sun's heading is `SUN_AT` in `packages/view/src/frame.slime`; the valley in `shaders/place` must lie open there, and the gaps of `sunbeam` in the grove run along its light. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
 
 The meadow is one thing in four layers, which all go by `worn_down`, `grows_to` and `flag` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far

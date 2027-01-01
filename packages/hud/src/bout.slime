@@ -185,8 +185,9 @@ fn trouble(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
         o.blow_left[slot.to_usize()] = min(o.blow_left[slot.to_usize()] + 0.35 + 0.5 * sat(e.power), 1.0) }
     for j in 0usize..5usize { let t = o.blow_left[j]
         if t <= 0.0 { continue }
-        o.blow_left[j] = t - b.dt * 1.5
-        k.trouble(p.w, p.h, o.blow_from[j], 0.16, 0.30, ember(), 0.48 * ramp(0.0, 0.8, t)) }
+        o.blow_left[j] = t - b.dt * 2.2
+        // dark like a closing eye, so that it takes no colour from the picture
+        k.trouble(p.w, p.h, o.blow_from[j], 0.13, 0.25, vec3(0.38, 0.030, 0.018), 0.85 * ramp(0.0, 0.8, t)) }
     // somebody who rushes up where the camera does not look
     let mut close = [0.0; 12]
     for i in 0..FOLK { let m = s.man[i.to_usize()]

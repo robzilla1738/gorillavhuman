@@ -9,7 +9,7 @@ pub struct Corner {
     @location(4) pub j: vec4u, @location(5) pub w: vec4, @location(6) pub comb: vec4,
     @location(7) pub a: vec4, @location(8) pub b: vec4, @location(9) pub c: vec4, @location(10) pub d: vec4,
 }
-const LONG: f32 = 0.16 * A_SIZE // metres of hair where `fur` is 1: HAIR_LONG in packages/ape
+const LONG: f32 = 0.11 * A_SIZE // metres of hair where `fur` is 1: HAIR_LONG in packages/ape
 const OWN: f32 = 1.0 / A_SIZE   // from metres into his own measure, in which locks, strands and creases are counted
 
 @copy
@@ -166,8 +166,8 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let mut g = Lock { along: 0.0, across: 0.0, own: 0.5, inner: 1.0 }
     if f.field.w > 0.5 && shaggy > 0.0 { g = lock_at(q + vec2(31.0, 17.0), c, LARGE) }
     let tuft = 1.0 - shaggy * (0.66 - 0.26 * g.own) * (1.0 - g.inner)
-    let top = mix(high * tuft, 1.0, alone)
-    let scar = scarred(v.root)
+    // over old scars hair grows thin and short
+    let top = mix(high * tuft, 1.0, alone) * (1.0 - 0.60 * scarred(v.root))
     let gone3 = part > top
     if gone3 { discard() }
     if gone3 { return no_paint() }
@@ -182,11 +182,10 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     if gone4 { return no_paint() }
     // ---- its own colour
     let fine = ramp(0.5, 1.6, pixel)
-    // on old scars hair grows back white, if at all
-    let share = max(0.55 * ramp(0.30, 1.0, scar), sat(v.how.w * 1.15 - 0.08 + ((k.own - 0.5) * 0.50 + (g.own - 0.5) * 0.45) * sat(v.how.w * 3.0)) * 0.78)
+    let share = sat(v.how.w * 1.15 - 0.08 + ((k.own - 0.5) * 0.50 + (g.own - 0.5) * 0.45) * sat(v.how.w * 3.0)) * 0.78
     let gray = if fract(r.x * 13.7 + r.y * 5.1) < share { 1.0 } else { 0.0 }
     let white = mix(gray, share, fine * 0.8)
-    let mut ink = v.ink.xyz * (0.40 + 0.72 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
+    let mut ink = v.ink.xyz * (0.34 + 0.60 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
     ink = mix3(ink, vec3(0.118, 0.121, 0.128) * (0.30 + 1.30 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     if v.state.x > 0.0 { let soil = muddy(v.root, v.state.x) * (0.55 + 0.45 * r.y) * mix(0.6, 1.0, k.own)
         ink = mix3(ink, MUD * (0.6 + 0.8 * r.x), soil)
@@ -210,25 +209,25 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let th = dot(t, h)
     let nl = dot(n, l)
     let slip = (g.own - 0.5) * 0.16 + (k.own - 0.5) * 0.10
-    let glint = pow(sqrt(max(1.0 - sq(th + 0.10 + slip), 0.0)), 90.0) * (0.0100 + 0.020 * wet)
-    let glow = pow(sqrt(max(1.0 - sq(th - 0.16 + slip), 0.0)), 16.0)
+    let glint = pow(sqrt(max(1.0 - sq(th + 0.10 + slip), 0.0)), 90.0) * (0.0125 * (1.0 - 0.45 * fine) + 0.020 * wet)
+    let glow = pow(sqrt(max(1.0 - sq(th - 0.16 + slip), 0.0)), 26.0)
     let front = ramp(-0.35, 0.65, nl)
     let edge = 1.0 - sat(dot(skin, eye))
-    let through = pow(sat(0.0 - dot(eye, l)), 4.0) * edge
+    let through = pow(sat((0.25 - dot(eye, l)) * 0.8), 2.5) * edge
     // the deeper between hairs, the less light comes down; lower where the sun stands low over the skin
     let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.30, 1.0, tuft)
     // what shades it is what stands off it, not the swellings of the back itself: those shade by how they face
     let sunny = sun_on(f, v.at + l * (0.060 + v.how.y * 0.80) + skin * (0.030 + v.how.y * 0.20), side, v.clip.xy, shade, tap)
-    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * (0.20 - 0.04 * white) * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0030)) * glow * 0.25) * (front * deep)
-        + (ink * 1.6 + vec3(0.020, 0.014, 0.009)) * (through * 4.0 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
+    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * (0.20 - 0.04 * white) * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0014)) * glow * 0.19) * (front * deep)
+        + (ink * 1.3 + vec3(0.0105, 0.0078, 0.0054)) * (through * 3.4 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
     // from all around: what goes into the hair, and the cool sheen of the sky on its back
     let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.40, 1.0, tuft)
     let up = unit(n + t * 0.30)
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
     // the picture's grade turns shade blue: here that is taken back, or black would be navy
-    let soft = vec3(1.10, 1.0, 0.80) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 0.55 * white))) + paled(around(f, toward), 0.90) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
+    let soft = vec3(1.10, 1.0, 0.80) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 1.25 * white))) + paled(around(f, toward), 0.90) * ((0.016 + 0.055 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
-    paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
+    paint(direct + lamp_on(f, ink * 0.40, n, eye, 0.0055) * deep, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }
 
 /// For the shadow maps: the skin, swollen to about where the hair ends.
@@ -275,27 +274,35 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let mut m = matter(v.ink.xyz, n, 0.55)
     m.open = v.ink.w
     let mut coat = 0.0
+    let mut wet = 0.0
+    let mut lift = 1.0
     if class > 19.5 { // the more hair stands over it, the darker
         let under = sat(v.mat.y * LONG * 150.0) * v.mat.z
         let b = creased(v.rest, v.mat.w, far_)
         // the face is greasy and shines; the breast is smoother than all else
         let face = ramp(1.36, 1.42, v.rest.y) * ramp(0.62, 0.70, v.rest.z) * (1.0 - under)
         let breast = ramp(1.36, 1.30, v.rest.y) * ramp(0.30, 0.36, v.rest.z) * ramp(0.85, 0.95, v.rest.y)
-        n = unit(n - (b.xyz - n * dot(b.xyz, n)) * (0.55 - 0.33 * breast))
+        n = unit(n - (b.xyz - n * dot(b.xyz, n)) * (0.55 - 0.42 * breast))
         m.n = n
         m.ink = v.ink.xyz * (mix(0.70, 1.10, mix(b.w, 1.0, breast * 0.6)) * mix(1.0, 0.40, under))
-        let scar = scarred(v.rest)
-        m.ink = mix3(m.ink, vec3(0.105, 0.062, 0.055), scar * 0.8)
+        m.ink = mix3(m.ink, vec3(0.046, 0.029, 0.026), scarred(v.rest) * 0.8)
         if v.look.x > 0.0 { m.ink = mix3(m.ink, MUD, muddy(v.rest, v.look.x) * mix(1.0, 0.6, b.w)) }
         m.rough = mix(0.68, 0.55, b.w) + 0.3 * under - 0.17 * face
         m.shine = 0.024 + 0.030 * face
         m.open = v.ink.w * mix(0.50, 1.0, b.w) * mix(1.0, 0.25, under)
         m.wrap = vec3(0.16, 0.12, 0.10)
-        coat = (0.28 + 0.30 * face) * (1.0 - under) } else if class > 9.5 { m.rough = 0.30
+        coat = (0.28 + 0.30 * face) * (1.0 - under)
+        wet = 0.10 * face
+        // what the grass throws back into his face, so that it is never a black hole
+        lift = 1.0 + 0.45 * face } else if class > 9.5 { m.rough = 0.30
         m.shine = 0.05 } else if class > 8.5 { m.rough = mix(0.80, 0.22, v.mat.z)
         m.open = (0.30 + 0.70 * v.ink.w) * mix(0.55, 1.0, v.mat.z)
         m.shine = 0.045
-        m.wrap = vec3(0.35, 0.15, 0.12) } else if class > 7.5 { m.rough = 0.20
+        m.wrap = vec3(0.35, 0.15, 0.12)
+        coat = 0.9 * v.mat.z
+        wet = 0.55 * v.mat.z } else if class > 7.5 { m.rough = 0.20
+        coat = 1.0
+        wet = 0.70
         m.shine = 0.05
         m.wrap = vec3(0.3, 0.25, 0.18) } else { // the eye: iris round the middle of its rest direction
         let s = v.side.z
@@ -318,9 +325,12 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let edge = 1.0 - sat(dot(unit(v.n), eye))
     let mut glow = v.look.y * (0.03 + 0.30 * edge * edge) * vec3(1.0, 0.82, 0.62)
     // the sky in a wet eye, which the brow would keep out: a spark of it is what makes him look alive
-    if class < 7.5 { let h = unit(eye * 3.0 + vec3(0.0, 0.55, 0.0) + f.right.xyz * 0.40)
-        glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, h)), 110.0) * 2.2) }
+    let over = unit(eye * 3.0 + vec3(0.0, 0.55, 0.0) + f.right.xyz * 0.40)
+    if class < 7.5 { glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, over)), 50.0) * 3.2) }
+    // and on spit, teeth and the grease of his face
+    if wet > 0.0 { glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, unit(over + vec3(0.0, 0.25, 0.0)))), 36.0) * wet * v.ink.w) }
     // light that has gone through lips and gums fills the mouth, and dies away toward the throat
     if class > 8.5 && class < 9.5 { glow = glow + m.ink * (around(f, vec3(0.0, 1.0, 0.0)) * 0.22 + f.sun_ink.xyz * 0.010) * (sq(ramp(0.64, 0.84, v.rest.z)) * v.ink.w) }
-    paint(direct, (if class > 9.5 { paled(r.soft, 0.55) } else { r.soft }) + glow, n, v.now, v.was)
+    direct = direct + lamp_on(f, m.ink, n, eye, m.shine * 1.6) * m.open
+    paint(direct, (if class > 9.5 { paled(r.soft, 0.55) * lift } else { r.soft }) + glow, n, v.now, v.was)
 }

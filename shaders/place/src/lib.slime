@@ -7,8 +7,12 @@
 /// out at 1, half as tall again as a silverback; every length of his is then taken this many times.
 pub const A_SIZE: f32 = 1.22
 
+/// How far `p` lies out along the middle of the valley, and how far to the right of that. It opens a little north of east: whoever faces the gate has the morning sun
+/// before him on the left, so that it draws every edge with light and throws the shadows across the clearing.
+pub fn out_valley(p: vec2) -> f32 { p.x * 0.9128 + p.y * 0.4085 }
+pub fn off_valley(p: vec2) -> f32 { p.y * 0.9128 - p.x * 0.4085 }
 /// How far the valley lies open in the direction of `p`, which is `r` from the middle: 0 forest, 1 the middle of the gap.
-pub fn valley(p: vec2, r: f32) -> f32 { let t = clamp(((p.x * 0.60 - p.y * 0.80) / max(r, 1.0) - 0.80) * 6.5, 0.0, 1.0)
+pub fn valley(p: vec2, r: f32) -> f32 { let t = clamp((out_valley(p) / max(r, 1.0) - 0.80) * 6.5, 0.0, 1.0)
     t * t * (3.0 - 2.0 * t) }
 /// Height of the ground at x, z in metres.
 pub fn ground_height(p: vec2) -> f32 {

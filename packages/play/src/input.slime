@@ -133,6 +133,8 @@ pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool) {
             h.pointer = vec2(l.number(e, 1), l.number(e, 2))
             h.pointed = true
             h.by_mouse = true
+            // in a frame of somebody else's page no key arrives before this
+            l.call(WINDOW, N_FOCUS, 0)
             let b = l.number(e, 0).trunc_i32()
             if b == 0 { h.left = true
                 h.clicked = true

@@ -124,7 +124,7 @@ pub fn watch(mut c: Count, s: Stage, dt: f32) {
             E_FLUNG => { c.flung += 1
                 if c.flung == 3 { cheer(mut c, F_WHEEL, 3, 0.0, 5.0) } else if c.feat == F_WHEEL { c.many = c.flung } },
             E_ROLL => { if e.power > 0.95 { cheer(mut c, F_TRUCK, 0, 0.0, 5.0) } },
-            E_ROAR => { if e.power > 0.95 { cheer(mut c, F_RAGE, 0, 0.0, 1.0) } },
+            E_ROAR => { if e.power > 0.95 && s.over == 0 { cheer(mut c, F_RAGE, 0, 0.0, 1.0) } },
             _ => {},
         } }
     if c.run > c.told { feat(mut c) }

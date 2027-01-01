@@ -139,6 +139,8 @@ pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
 const MESS: i32 = 12               // so many may lie about where the fight is
 /// Those who are out do not pile up: two or three at a time get up and limp off to the trees, and who lies where nobody looks is carried to the rim.
 pub fn clear_ground(mut g: Sim, mut s: Stage) {
+    // once it is over whoever lies there stays there
+    if g.rule.over != 0 { return }
     let mut n = 0
     let mut limping = 0
     let mut seen = -1

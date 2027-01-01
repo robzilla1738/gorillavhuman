@@ -62,7 +62,10 @@ pub fn last_look(g: Sim, k: usize, ape: vec3) -> vec4 {
 /// All who lie about are laid round the gorilla, as thick as they can lie, the nearest two deep. Only for a moment when the picture jumps to another place.
 pub fn heap_up(mut g: Sim, mut s: Stage) {
     let mut n = 0
-    for k in 0usize..MEN { if !g.man[k].gone || g.man[k].form == F_LED { continue }
+    for k in 0usize..MEN { if !g.man[k].gone { continue }
+        // who was on his way out drops down here with the others
+        if g.man[k].form == F_LED { loosen(mut g, s, k)
+            set_doing(mut g, mut s, k, S_FLY) }
         let b = k * PARTS
         let m = middle(g, k)
         // from the inside outward; the first ones come back once more as a second layer

@@ -128,11 +128,9 @@ pub fn show_doll(g: Sim, mut s: Stage, k: usize) {
         if b == H_PELVIS { s.man_at[first] = root } else if b == H_CHEST { s.man_at[first + 2usize] = top } else { let p = h_parent(b)
             s.man_at[first + i] = s.man_at[first + p.to_usize()] + qrot(turn[p.to_usize()], h_rest(b) - h_rest(p)) * z } } }
 
-/// A lying man begins to get up: remembers how he lay and turns his walking self the way the pose needs it.
+/// A lying man begins to get up: turns his walking self the way the pose needs it.
 pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     let first = k * 24usize
-    for b in 0usize..24usize { g.lay_turn[first + b] = s.man_turn[first + b] }
-    g.lay_at[k] = s.man_at[first]
     let b0 = k * PARTS
     let front = qrot(g.body[b0 + 1usize].q, vec3(0.0, 0.0, 1.0))
     g.man[k].belly = if front.y < 0.0 { 1 } else { 0 }

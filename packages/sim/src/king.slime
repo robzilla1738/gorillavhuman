@@ -18,8 +18,6 @@ const PATIENCE: f32 = 0.30         // how long a press waits
 pub const LEAP_TIME: f32 = 0.92
 const LEAP_PULL: f32 = 19.0
 
-/// Where the player sends it, as a heading: to the right of the picture is where headings get smaller.
-fn way_of(w: Wish) -> f32 { w.yaw - heading(w.go) }
 /// Notes what was pressed.
 pub fn listen_to(mut g: Sim, w: Wish) {
     let k = if w.roar { G_ROAR } else if w.slam { G_SLAM } else if w.leap { G_LEAP } else if w.grab { G_GRAB } else if w.shake { G_SHAKE } else if w.swipe { G_SWIPE } else { 0 }
@@ -97,7 +95,7 @@ fn answer(mut g: Sim, mut s: Stage, w: Wish) {
     let k = g.king.want
     g.king.want = 0
     let push_ = len2(w.go)
-    let way = if push_ > 0.3 { way_of(w) } else { w.yaw }
+    let way = if push_ > 0.3 { wished(w) } else { w.yaw }
     match k {
         G_SWIPE => { let near_ = meant(g, s, way, 4.6, 1.5)
             let next = if g.king.chain_t > 0.0 { (g.king.chain + 1) % 3 } else { 0 }
@@ -162,14 +160,16 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let strong = (1.0 - g.king.weight * 0.62) * (if wild { 1.22 } else { 1.0 })
     let go = w.go * min(1.0, 1.0 / max(len2(w.go), 0.001))
     let ease_ = len2(go)
-    let way = way_of(w)
+    let way = wished(w)
     let running = w.run && ease_ > 0.4 && (act == G_MOVE || act == G_CHARGE || act == G_HOLD)
     // how much of its legs each act leaves it
     let legs = match act { G_MOVE => 1.0, G_CHARGE => 1.0, G_HOLD => 0.92, G_SWIPE => 0.42, G_GRAB => 0.45, G_THROW => 0.3, G_SHAKE => 0.35, G_HURT => 0.25, _ => 0.0 }
     let top = (if running { RUN - 1.4 * g.king.winded } else { WALK }) * strong * legs * ease_
     let speed = len2(g.king.vel)
     let charging = act == G_CHARGE
-    if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
+    if act == G_THROW { // it winds up toward where it will throw
+        if g.king.since < ape_act(G_THROW, 0).hit_from { g.king.yaw = turn_to(g.king.yaw, g.king.throw_yaw, 15.0 * dt) } }
+    else if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
         // it turns on the spot in an instant and leans into a charge
         let rate = if charging { 3.4 } else if act == G_SWIPE || act == G_GRAB { 2.5 } else { 11.0 - min(speed, 6.0) * 0.8 }
         let was = g.king.yaw

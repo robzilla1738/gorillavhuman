@@ -115,7 +115,7 @@ pub fn head_of(mut s: Shape, c: Clay, first: Net, f: Face) { let mut n = copy_ne
         s.corners[w + 7usize] = pack_carry(n.jaw[k], n.lid[k], lip, deep)
         s.corners[w + 8usize] = pack_comb(vec3(f.age, 0.0, 0.0), 0.0) }
     for i in 0usize..n.tri.len() { s.indices.push((base + n.tri[i]).to_u32()) }
-    thin_out(mut s, from, 0.00020, 0.22)
+    thin_out(mut s, from, 0.00029, 0.20)
     let ear = n.at[first.ear.to_usize()]
     ears(mut s, ear, f)
     eyes_and_teeth(mut s, n)
@@ -171,7 +171,7 @@ fn ears(mut s: Shape, at: vec3, f: Face) { let from = s.mark()
     c.fire(mut s, 20000)
     let w = web(s, from)
     w.shade(mut s, 6, 0.0022)
-    thin_out(mut s, from, 0.00060 * f.ear, 0.18)
+    thin_out(mut s, from, 0.00080 * f.ear, 0.15)
     // turned to where it sits: leaning back, standing off the head
     let out = 0.42 + 0.5 * f.out
     let q = qmul(turn(vec3(0.0, 1.0, 0.0), PI * 0.5 - out), turn(vec3(0.0, 0.0, 1.0), 0.16))
@@ -194,8 +194,8 @@ fn eyes_and_teeth(mut s: Shape, n: Net) {
     let white = glaze(0xffffffu32, M_EYE, H_HEAD).glossy(0.95)
     let first = s.count()
     // only the part that can be seen: a cap of the ball, finest in the middle
-    let rings = 6
-    let round = 16
+    let rings = 5
+    let round = 14
     for j in 0..rings + 1 { let a = 1.25 * pow(j.to_f32() / rings.to_f32(), 1.1)
         for i in 0..round { let b = i.to_f32() / round.to_f32() * TAU
             let d = vec3(sine(a) * sine(b), sine(a) * cosine(b), cosine(a))

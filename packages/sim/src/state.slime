@@ -17,6 +17,7 @@ pub const BODIES: usize = 1141
 pub const TOUCHES: usize = 6000
 pub const SHELF: usize = 8192      // where touches of the last slice are found again
 pub const TIES: usize = 96
+pub const WALLS: usize = 35        // OBSTACLES, then the truck and one to spare
 pub const PLOT: usize = 129        // the ground as a grid, PLOT by PLOT heights
 pub const PLOT_STEP: f32 = 0.78
 pub const PLOT_FROM: f32 = -50.0
@@ -87,7 +88,7 @@ pub struct Sim {
     pub seed: u32, pub dice: Dice, pub tick: i32,
     pub body: [Body; 1141], pub part: [Part; 11], pub link: [Link2; 10], pub hinge: [Hinge; 1000],
     pub touch: [Touch; 6000], pub touches: usize, pub kept: [Kept; 8192], pub tie: [Tie; 96],
-    pub wall: [Wall; 31], pub soil: [f32; 16641],
+    pub wall: [Wall; 35], pub soil: [f32; 16641],
     pub man: [Soul; 100], pub walk: [ManWalk; 100], pub ends: [vec4; 800],
     pub gait: ApeWalk, pub king: King, pub rule: Rule, pub log: Log,
     pub prop: [Lump; 24],

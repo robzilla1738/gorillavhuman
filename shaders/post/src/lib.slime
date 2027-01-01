@@ -522,9 +522,10 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     // film sees leaves deeper and less yellow than the eye does
     let leaf = max(min(c.y - c.z, c.y - c.x * 0.80), 0.0) * 0.5
     c = max(c + vec3(-0.90, -0.55, 0.35) * leaf, vec3(0.0))
-    // pale cloth in the sun keeps its folds
-    let most = max(max(c.x, max(c.y, c.z)) - 1.0, 0.0)
-    c = c * (1.0 / (1.0 + 0.12 * most / (1.0 + 0.12 * most)))
+    // pale cloth and fair skin in the sun keep their folds and their colour
+    let top = max(c.x, max(c.y, c.z))
+    let most = max(top - 0.75, 0.0)
+    c = c * (1.0 - (most - most / (1.0 + 0.24 * most)) / max(top, 0.75))
     let mut s = film(c * vec3(0.98, 1.0, 1.10), 1.0, 1.08 - 0.20 * slow + 0.10 * rage - 0.25 * hurt, 1.47 + 0.08 * rage + 0.06 * slow + 0.30 * flash)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0

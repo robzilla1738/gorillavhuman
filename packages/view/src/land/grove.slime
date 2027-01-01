@@ -219,8 +219,8 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
             send_one(mut h, Plant { at: vec3(p.x, ground(p.x, p.y), p.y), size: 1.0, turn: facing_up(own * TAU, 0.0, 0.0), tint: vec3(0.85 + 0.3 * own), own: own }, 0.25, 1.0 - ramp(9.0 * good, 14.0 * good, d), 0.0) } }
     g.note(h, PASS_MAIN, PIPE_LEAF, MESH_LEAVES, strewn)
     // ---- the forest: whole, coarse, and as pictures
-    let n0 = 27.0 * good
-    let n1 = 74.0 * good
+    let n0 = 36.0 * good
+    let n1 = 64.0 * good
     for k in 0..TREES { let tall = TALL[k.to_usize()]
         for lod in 0..2 { if lod == 1 && k == 4 { continue }
             let first = h.count

@@ -83,27 +83,30 @@ pub fn lay_sheet(mut g: Heap) {
     // 4: a fern's frond, two cells tall
     c = cell(mut g, 0.0, 1.0, 2.0, mid)
     c.stalk(mut g, 0.5, 0.0, 0.0, 1.94, 0.016, vec3(0.085, 0.065, 0.022), 0.72)
-    for i in 0..30 { let t = (i.to_f32() + 1.5) / 31.5
+    for i in 0..32 { let t = (i.to_f32() + 1.5) / 33.5
         for z in 0..2 { let e = if z == 0 { 1.0 } else { -1.0 }
             let size = 0.475 * pow(sine(pow(t, 0.72) * 3.05), 0.75) + 0.02
             let ink = blend3(mid * 1.05, blend3(fresh, lime, 0.5), 0.15 + 0.55 * t + 0.25 * d.unit())
-            c.leaf(mut g, 0.5, 0.12 + t * 1.80, e * (1.38 - 0.45 * t), size, 0.125, PINNA, ink, 0.95, 0.35, 0.0, d.span(-0.15, 0.05), d.span(-0.2, 0.2), 0.30 + 0.011 * i.to_f32() + 0.004 * z.to_f32()) } }
+            c.leaf(mut g, 0.5, 0.12 + t * 1.80, e * (1.38 - 0.45 * t), size, 0.068, PINNA, ink, 0.95, 0.35, 0.0, d.span(-0.15, 0.05), d.span(-0.3, 0.3), 0.30 + 0.011 * i.to_f32() + 0.004 * z.to_f32()) } }
     // 5: a long leaf torn by wind, two cells tall
     c = cell(mut g, 1.0, 1.0, 2.0, vec3(0.060, 0.125, 0.018))
     c.leaf(mut g, 0.5, 0.01, 0.0, 1.96, 0.235, STRAP, vec3(0.062, 0.130, 0.018), 1.0, 0.5, 0.75, 0.0, 0.0, 0.5)
     // 6: a great heart-shaped leaf
     c = cell(mut g, 2.0, 1.0, 1.0, vec3(0.045, 0.105, 0.018))
     c.leaf(mut g, 0.5, 0.02, 0.0, 0.96, 0.44, HEART, vec3(0.045, 0.108, 0.018), 0.95, 0.5, 0.6, 0.0, 0.0, 0.5)
-    // 7: a curtain of creeper, hanging down from the upper edge
+    // 7: a curtain of creeper, hanging down from the upper edge, longest in its middle
     c = cell(mut g, 3.0, 1.0, 1.0, mid * 0.8)
-    for k in 0..9 { let x = 0.08 + 0.105 * k.to_f32()
-        let long = d.span(0.55, 0.96)
-        c.stalk(mut g, x, 0.99, PI, long, 0.007, vec3(0.05, 0.045, 0.02), 0.06)
-        for i in 0..15 { let t = (i.to_f32() + 0.3) / 15.0
+    for k in 0..9 { let e = (k.to_f32() - 4.0) / 4.0
+        let x = 0.5 + e * 0.33 + d.span(-0.02, 0.02)
+        let top = 0.97 - 0.20 * e * e
+        let long = (top - 0.10) * (1.0 - 0.55 * abs(e)) * d.span(0.62, 1.0)
+        c.stalk(mut g, x, top, PI, long, 0.007, vec3(0.05, 0.045, 0.02), 0.06)
+        let n = 4 + (long * 13.0).trunc_i32()
+        for i in 0..n { let t = (i.to_f32() + 0.3) / n.to_f32()
             let ink = blend3(deep * 1.2, fresh, d.unit() * 0.9)
-            let size = d.span(0.085, 0.135)
+            let size = d.span(0.090, 0.140) * (1.0 - 0.35 * t)
             let roll = d.span(-0.5, 0.5)
-            c.leaf(mut g, x + d.span(-0.03, 0.03), 0.98 - long * t, PI + d.span(-1.0, 1.0), size, 0.42, HEART, ink, 0.85, 0.4, 0.2, d.span(-0.2, 0.7), roll, 0.12 + 0.045 * i.to_f32() + 0.03 * d.unit()) } }
+            c.leaf(mut g, x + d.span(-0.035, 0.035), top - 0.01 - long * t, PI + d.span(-1.0, 1.0), size, 0.42, HEART, ink, 0.85, 0.4, 0.2, d.span(-0.2, 0.7), roll, 0.12 + 0.045 * i.to_f32() + 0.03 * d.unit()) } }
     // 8: beard lichen, hanging
     c = cell(mut g, 2.0, 2.0, 1.0, vec3(0.20, 0.23, 0.135))
     for k in 0..46 { let long = d.span(0.35, 0.96)
@@ -132,15 +135,20 @@ pub fn lay_sheet(mut g: Heap) {
     for i in 0..20 { let t = i.to_f32() / 20.0
         let e = if i % 2 == 0 { 1.0 } else { -1.0 }
         c.leaf(mut g, 0.75, 0.55 + t * 0.38, e * (2.0 - 0.9 * t) + d.span(-0.3, 0.3), 0.11 * (1.15 - t * 0.7), 0.36, PETAL, blend3(vec3(0.15, 0.13, 0.55), vec3(0.34, 0.26, 0.75), d.unit()), 0.7, 0.5, 0.0, 0.2, 0.0, 0.3 + 0.02 * i.to_f32()) }
-    // 12: a whole clump of leaves, for crowns far away
+    // 12: the end of a branch full of twigs, for crowns farther away: tufts with gaps between, the upper ones lighter
     c = cell(mut g, 2.0, 3.0, 1.0, mid * 0.7)
-    for k in 0..150 { let a = k.to_f32() * 2.39996
-        let r = 0.40 * sqrt((149 - k).to_f32() / 150.0)
+    for k in 0..19 { let a = k.to_f32() * 2.39996 + 0.7
+        let r = 0.315 * sqrt((18.4 - k.to_f32()) / 18.4) * d.span(0.86, 1.10)
         let x = 0.5 + sine(a) * r
-        let y = 0.47 + cosine(a) * r
-        let ink = blend3(deep * 1.1, fresh, d.unit() * (0.45 + 0.5 * y))
-        let roll = d.span(-0.6, 0.6)
-        c.leaf(mut g, x, y, a + d.span(-0.8, 0.8), d.span(0.11, 0.165), 0.27, OVAL, ink, 0.85, 0.4, 0.3, d.span(-0.3, 0.6), roll, 0.06 + 0.0052 * k.to_f32()) }
+        let y = 0.47 + cosine(a) * r * 0.94
+        let high = 0.06 + 0.045 * k.to_f32()
+        let own = d.unit() * 0.5
+        for i in 0..19 { let b = i.to_f32() * 2.39996 + k.to_f32()
+            let q = 0.072 * sqrt((18.5 - i.to_f32()) / 18.5)
+            let up = cosine(b) * 0.5 + 0.5
+            let ink = blend3(deep * 1.1, fresh, sat(own + 0.55 * up * d.unit() + 0.02 * k.to_f32() - 0.12))
+            let roll = d.span(-0.6, 0.6)
+            c.leaf(mut g, x + sine(b) * q, y + cosine(b) * q, b + d.span(-0.7, 0.7), d.span(0.062, 0.098), 0.29, OVAL, ink, 0.85, 0.4, 0.2, d.span(-0.2, 0.6), roll, high + 0.0022 * i.to_f32()) } }
     // 13: bamboo
     c = cell(mut g, 3.0, 3.0, 1.0, vec3(0.07, 0.12, 0.022))
     for k in 0..7 { let s = (k.to_f32() - 3.0) / 3.0

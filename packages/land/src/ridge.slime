@@ -4,8 +4,8 @@ use sculpt.*
 use stage.*
 use common.{ground_height, valley}
 
-const AROUND: i32 = 288
-const OUT: i32 = 58
+const AROUND: i32 = 240
+const OUT: i32 = 46
 /// Distance of ring `j`: close together near the clearing, wide apart far off.
 fn ring_at(j: i32) -> f32 { 96.0 * pow(1380.0 / 96.0, j.to_f32() / (OUT - 1).to_f32()) }
 /// Noise with sharp crests, as rain cuts them.

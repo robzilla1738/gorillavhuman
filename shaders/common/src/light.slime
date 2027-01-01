@@ -164,10 +164,12 @@ pub fn lit_hair(f: Frame, ink: vec3, t: vec3, n: vec3, rough: f32, open: f32, p:
     Lit { direct: direct, soft: soft_ink * shelter(p) } }
 
 // ---------------------------------------------------------------- the air
-/// How thick the haze is at `p`, as the share of light a metre of it takes: it lies near the ground and thickens under the trees.
+/// How thick the haze is at `p`, as the share of light a metre of it takes: it lies near the ground and thickens under the trees. Over the valley
+/// it sinks with the land, so that the mountains behind it can be seen.
 pub fn haze_at(f: Frame, p: vec3) -> f32 { let r = sqrt(p.x * p.x + p.z * p.z)
-    let rise = max(r - 44.0, 0.0) * 0.15
-    f.sun_ink.w * exp(0.0 - max(p.y - rise, 0.0) * f.air.w) * (1.0 + f.mist.x * ramp(28.0, 74.0, r)) }
+    let open = valley(p.xz, r)
+    let rise = max(r - 44.0, 0.0) * (0.15 - 0.45 * open)
+    f.sun_ink.w * exp(0.0 - max(p.y - rise, 0.0) * f.air.w) * (1.0 + f.mist.x * (1.0 - open) * ramp(28.0, 74.0, r)) }
 /// How much haze lies between the eye and `p`, 0..1.
 pub fn haze_to(f: Frame, p: vec3) -> f32 {
     let d = p - f.eye.xyz

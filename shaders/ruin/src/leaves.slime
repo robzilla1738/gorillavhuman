@@ -24,7 +24,7 @@ pub fn cut(kind: vec4, uv: vec2, at: vec3, time: f32) -> vec3 {
         let q = vec2(x, (y - (if k == 0.0 { 0.34 } else { 0.24 })) * 2.0)
         let r = sqrt(dot(q, q))
         let a = abs(atan2(q.x, q.y))
-        let edge = if k == 0.0 { 0.26 + max(max(lobe(a, 0.0, 0.72, 1.0), lobe(a, 1.12, 0.62, 0.72)), lobe(a, 2.12, 0.60, 0.42)) }
+        let edge = if k == 0.0 { 0.36 + max(max(lobe(a, 0.0, 0.80, 0.92), lobe(a, 1.12, 0.70, 0.62)), lobe(a, 2.12, 0.70, 0.36)) }
             else { let t = a * 0.318309886
                 // a heart: a long point, full shoulders, a notch where the stalk sits
                 (0.42 + 0.34 * sin(min(t * 3.6, 2.2))) * (1.0 - 0.55 * ramp(0.86, 1.0, t)) + 1.06 * sq(sq(1.0 - t)) * (1.0 - 0.3 * t) }
@@ -65,10 +65,11 @@ pub fn cut(kind: vec4, uv: vec2, at: vec3, time: f32) -> vec3 {
         return vec3(best, 0.55 + 0.75 * y, 0.5) }
     if k == 7.0 {
         // threads of water, torn apart more the longer they fall
-        let fall = y * 1.6 + 0.9 * y * y - time * 2.3
-        let n = uv.x * 5.0 + sin(y * 5.0 + time * 0.7) * 0.12
-        let a = value2(vec2(n * 2.6, fall * 1.3))
-        let b = value2(vec2(n * 7.0 + 9.0, fall * 3.1))
-        let edge = 1.0 - abs(x) * (1.0 + 0.3 * sin(y * 11.0))
-        return vec3(a * 0.65 + b * 0.45 - 0.42 - 0.16 * y + edge * 0.18 - ramp(0.25, 0.0, edge), 0.55 + 1.5 * sq(b), 0.0) }
+        let fall = y * 1.1 + 1.3 * y * y - time * 1.9
+        let n = uv.x * 4.0 + sin(y * 5.0 + time * 0.7 + kind.z * 20.0) * 0.16
+        let a = value2(vec2(n * 2.3 + kind.z * 31.0, fall * 0.9))
+        let b = value2(vec2(n * 6.5 + 9.0, fall * 2.2))
+        let c = value2(vec2(n * 19.0, fall * 7.0))
+        let edge = 1.0 - abs(x)
+        return vec3(a * 0.55 + b * 0.40 + c * 0.22 - 0.50 - 0.15 * y - ramp(0.45, 0.0, edge) * 0.45, 0.35 + 1.0 * sq(b) + 1.3 * c * c * (0.3 + y), 0.0) }
     vec3(1.0, 1.0, 0.8) }

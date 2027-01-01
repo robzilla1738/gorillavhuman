@@ -174,7 +174,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.55, 1.0, tuft)
     let up = unit(n + t * 0.30)
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
-    let soft = (paled(around(f, up), 0.55) * (ink * (open * mix(0.95, 1.35, white))) + paled(around(f, toward), 0.75) * ((0.012 + 0.050 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
+    let soft = (paled(around(f, up), 0.85) * (ink * (open * 1.45)) + paled(around(f, toward), 0.85) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
     paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), n, v.now, v.was)
 }

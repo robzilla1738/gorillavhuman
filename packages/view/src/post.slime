@@ -6,7 +6,7 @@ use crate.ids.*
 use crate.frame.{Frame, Lights, knobs}
 
 pub struct PostLook { wide: i32, tall: i32 }
-pub fn open_post(mut g: PostLook, mut l: Link, mut d: Device, pack: [u32]) { d.pipe(mut l, pack, 42, "post.screen", "post.picture", 0) }
+pub fn open_post(mut g: PostLook, mut l: Link, mut d: Device, pack: [u32]) { d.pipe(mut l, pack, 63, "post.screen", "post.picture", 0) }
 /// Makes its own textures and targets when the picture has a new size. The main target is made by lib.slime.
 pub fn size_post(mut g: PostLook, mut l: Link, mut d: Device, f: Frame) { g.wide = f.wide
     g.tall = f.tall }
@@ -17,5 +17,5 @@ pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lig
     d.tap(mut l, 10, TEX_DEPTH)
     d.tap(mut l, 11, TEX_LIT)
     d.pass(mut l, 0, WIPE_FORGET, vec4(0.0))
-    d.sheet(mut l, 42)
+    d.sheet(mut l, 63)
 }

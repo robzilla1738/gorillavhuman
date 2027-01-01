@@ -228,7 +228,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // the picture's grade turns shade blue: here that is taken back, or black would be navy
     let soft = vec3(1.10, 1.0, 0.80) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 0.55 * white))) + paled(around(f, toward), 0.90) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
-    paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
+    paint(direct + lamp_on(f, ink * 0.55, n, eye, 0.010) * deep, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }
 
 /// For the shadow maps: the skin, swollen to about where the hair ends.
@@ -322,5 +322,6 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, h)), 110.0) * 2.2) }
     // light that has gone through lips and gums fills the mouth, and dies away toward the throat
     if class > 8.5 && class < 9.5 { glow = glow + m.ink * (around(f, vec3(0.0, 1.0, 0.0)) * 0.22 + f.sun_ink.xyz * 0.010) * (sq(ramp(0.64, 0.84, v.rest.z)) * v.ink.w) }
+    direct = direct + lamp_on(f, m.ink, n, eye, m.shine * 1.6) * m.open
     paint(direct, (if class > 9.5 { paled(r.soft, 0.55) } else { r.soft }) + glow, n, v.now, v.was)
 }

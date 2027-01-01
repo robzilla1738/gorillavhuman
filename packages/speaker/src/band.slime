@@ -1,4 +1,4 @@
-//! The music: drums as tall as a man, low brass, strings, a choir, a flute, a few plucked tongues of steel. Nothing of it is recorded; every note is
+//! The music: drums as tall as a man, a plate of bronze, seeds in a gourd, low brass, strings, a choir, a flute, a few plucked tongues of steel. Nothing of it is recorded; every note is
 //! made here when its time comes. During the fight the parts come in and go out one by one with the heat of it, always on the beat, so it is never the
 //! same twice and never loud for nothing. Title, victory and defeat have pieces of their own.
 use kit.*
@@ -24,6 +24,8 @@ const DEEP_C: str = "6.4.6.4.66446789"
 const TIGHT_A: str = "5.34.534.5.34534"
 const TIGHT_B: str = "5334533453345567"
 const RIM_A: str = "....6.......6..3"
+/// A gourd with seeds in it.
+const SEEDS: str = "3.5.4.6.3.5.4.64"
 const STAB_A: str = "9..7............"
 const STAB_B: str = "................"
 const STAB_C: str = "9.........8....."
@@ -47,6 +49,8 @@ const GRIEF: [i32; 30] = [0, 62, 12, 12, 60, 4, 16, 58, 12, 28, 57, 4, 32, 55, 8
 const GRIEF_CHORDS: [i32; 30] = [38, 50, 53, 57, 62, 31, 50, 55, 58, 62, 34, 50, 53, 58, 62, 33, 49, 52, 57, 61, 34, 46, 50, 53, 58, 38, 45, 50, 53, 57]
 /// A plucked tongue of steel, as on a thumb piano.
 const TONGUE: [f32; 12] = [1.0, 1.0, 1.5, 2.01, 0.20, 0.7, 5.7, 0.20, 0.10, 12.1, 0.07, 0.05]
+/// A plate of bronze as wide as a cart wheel.
+const BRONZE: [f32; 30] = [1.0, 0.7, 3.4, 1.47, 0.9, 3.0, 2.09, 1.0, 2.6, 2.56, 0.8, 2.5, 3.39, 0.9, 2.0, 4.08, 0.8, 1.8, 5.13, 0.7, 1.4, 6.57, 0.6, 1.1, 8.73, 0.5, 0.8, 11.9, 0.4, 0.6]
 
 // ---------------------------------------------------------------- who plays
 const BRASS: i32 = 1
@@ -85,7 +89,7 @@ impl Band {
             if m < least { least = m
                 best = i } }
         let u = self.d.unit()
-        self.tone[best] = Tone { kind: kind, wait: wait + 0.008 * u, f: hz(key) * self.d.span(0.9985, 1.0015), age: 0.0, long: long, loud: loud, now: 0.0, left: sqrt(0.5 - 0.42 * way), right: sqrt(0.5 + 0.42 * way), out: far,
+        self.tone[best] = Tone { kind: kind, wait: wait + 0.008 * u, f: hz(key) * self.d.span(0.9985, 1.0015), age: 0.0, long: long, loud: loud, now: 0.0, left: sqrt(0.5 - 0.48 * way), right: sqrt(0.5 + 0.48 * way), out: far,
             p: [u, self.d.unit(), self.d.unit()], s: [sieve(); 4], sway: [Sway { a: 0.0, b: 0.0 }; 2], beat: u } }
     /// Everybody who still plays comes to an end.
     @no_alloc
@@ -118,6 +122,17 @@ impl Band {
         self.drums.brush(vec3(1.5, 0.0, 3.4), 30.0, 0.4, 0.26 * p)
         self.drums.strike(0.0, WOOD, 880.0, 0.8, 0.85, 1.0) }
     @no_alloc
+    fn seeds(mut self, p: f32) { if p <= 0.0 { return }
+        self.drums.brush(vec3(3.0, 0.0, 2.4), 30.0, 0.3, 0.30 * p)
+        self.drums.air(0.0, 0.010, 0.0, 0.030, 6200.0, 7600.0, 0.9, MID, 0.5)
+        self.drums.air(0.028, 0.002, 0.0, 0.022, 8200.0, 8800.0, 1.2, MID, 0.5) }
+    @no_alloc
+    fn bronze(mut self, p: f32) { if p <= 0.0 { return }
+        self.drums.brush(vec3(-2.6, 0.0, 3.0), 30.0, 0.6, 0.55 * p)
+        self.drums.strike(0.0, BRONZE, 236.0, 1.0, 0.55 + 0.3 * p, 0.5)
+        self.drums.air(0.0, 0.003, 0.03, 1.1, 5200.0, 7400.0, 0.5, MID, 0.30)
+        self.drums.air(0.02, 0.09, 0.05, 1.9, 9000.0, 6800.0, 0.6, MID, 0.16) }
+    @no_alloc
     fn tongue(mut self, key: f32, p: f32, way: f32) { self.drums.brush(vec3(0.0 - way * 3.0, 0.0, 3.0), 30.0, 0.55, p)
         self.drums.strike(0.0, TONGUE, hz(key), 1.0, 0.45, 1.0) }
 
@@ -141,7 +156,7 @@ impl Band {
         let b = rows[a].to_f32()
         if bass > 0.0 { self.note(BASS, 0.0, b, long, bass, 0.0, 0.3) }
         for i in 1usize..5usize { let k = rows[a + i].to_f32()
-            self.note(kind, 0.02 * i.to_f32(), k, long, loud, -0.75 + 0.3 * i.to_f32(), 0.6) } }
+            self.note(kind, 0.02 * i.to_f32(), k, long, loud, -1.0 + 0.4 * i.to_f32(), 0.6) } }
     @no_alloc
     fn title(mut self, n: i32, s: f32) { let at = n % 128
         let bar = at / 16
@@ -156,6 +171,8 @@ impl Band {
         if round % 2 == 0 { self.tune(SONG, at, s, FLUTE, 12.0, 0.50, -0.25, 0.7) } else { self.tune(SONG, at, s, BRASS, 0.0, 0.52, 0.3, 0.7)
             self.tune(SONG, at, s, FLUTE, 24.0, 0.13, -0.4, 0.9) }
         if k == 0 { self.big(0.50) }
+        if bar % 8 == 0 && k == 0 && round > 0 { self.bronze(0.35) }
+        if round > 0 { self.seeds(hard(SEEDS, k) * 0.45) }
         if k == 10 && bar % 2 == 1 { self.big(0.30) }
         if bar == 7 && k >= 8 && round > 0 { self.deep(0.18 + 0.05 * (k - 8).to_f32(), k % 2 == 0) } }
     @no_alloc
@@ -179,6 +196,8 @@ impl Band {
         self.deep(hard(if fill { DEEP_C } else if bar % 2 == 0 { DEEP_A } else { DEEP_B }, k) * p[2] * strong, k % 4 < 2)
         self.tight(hard(if p[5] > 0.5 || fill { TIGHT_B } else { TIGHT_A }, k) * p[3] * 0.9)
         self.rim(hard(RIM_A, k) * p[2] * 0.8)
+        self.seeds(hard(SEEDS, k) * p[1])
+        if k == 0 && bar % 4 == 0 { self.bronze(0.9 * p[3]) }
         // the low strings drive
         let c = (if p[5] > 0.5 && bar % 2 == 1 { RUN_C } else if bar % 2 == 0 { RUN_A } else { RUN_B }).as_bytes()[k.to_usize()].to_i32()
         if c != 46 && p[2] > 0.02 { let key = 38.0 + (root + c - 97).to_f32()
@@ -207,7 +226,8 @@ impl Band {
         let proud = n < 64
         if k == 0 { self.chord(GLORY_CHORDS, bar, 15.8 * s, STRINGS, if proud { 0.32 } else { 0.24 }, 0.26)
             if proud { self.chord(GLORY_CHORDS, bar, 15.0 * s, BRASS, 0.24, 0.0)
-                self.chord(GLORY_CHORDS, bar, 15.0 * s, CHOIR, 0.18, 0.0) } }
+                self.chord(GLORY_CHORDS, bar, 15.0 * s, CHOIR, 0.18, 0.0)
+                self.bronze(if bar % 2 == 0 || bar == 3 { 0.9 } else { 0.0 }) } }
         self.tune(GLORY, at, s, BRASS, 0.0, if proud { 0.70 } else { 0.46 }, 0.2, 0.7)
         if proud { self.tune(GLORY, at, s, BRASS, -12.0, 0.36, -0.2, 0.6)
             if bar < 3 { self.big(hard("9...6...8.6.7.77", k))
@@ -240,7 +260,8 @@ impl Band {
         if self.wild > 0.5 && self.was_wild <= 0.5 && self.plays == PIECE_FIGHT { self.step = -1
             self.t = 0.0
             self.heat = 1.0
-            self.big(1.0) }
+            self.big(1.0)
+            self.bronze(1.0) }
         self.was_wild = self.wild
         if self.rest > 0.0 { self.rest -= TICK_T } else if self.plays != PIECE_NONE { let pace = match self.plays { PIECE_TITLE => 78.0, PIECE_FIGHT => 122.0 + 12.0 * self.heat, PIECE_WIN => 96.0, _ => 60.0 }
             let s = 15.0 / pace

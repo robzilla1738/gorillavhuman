@@ -11,12 +11,6 @@ fn high(x: f32) -> f32 { low(x) + 1.44 + 0.22 * (1.0 - x * x / 8.4) }
 
 pub fn make_gate(mut s: Shape) {
     for k in 0..2 { pillar(mut s, k) }
-    let m = s.mark()
-    arch(mut s)
-    // the arch leans outward and has come down a little in the west
-    let base = ground(0.0, Z)
-    let leaning = |p: vec3| vec3(p.x, base + p.y + p.x * -0.018, Z + p.z + (p.y - 3.6) * 0.055 + sine(p.x * 1.1) * 0.03)
-    move_since(mut s, m, leaning)
     let w = s.mark()
     wing(mut s, 61u32)
     s.place(w, vec3(-2.84, ground(-2.84, Z) + 0.02, Z + 0.20), qmul(turn(vec3(0.0, 1.0, 0.0), -2.10), qmul(turn(vec3(1.0, 0.0, 0.0), 0.09), turn(vec3(0.0, 0.0, 1.0), -0.095))), 1.0)
@@ -24,6 +18,11 @@ pub fn make_gate(mut s: Shape) {
     wing(mut s, 62u32)
     s.place(f, vec3(3.1, ground(2.0, 43.0) + 0.09, 41.2), qmul(turn(vec3(0.0, 1.0, 0.0), -2.3), turn(vec3(1.0, 0.0, 0.0), 1.53)), 1.0)
 }
+/// The arch itself, P_ARCH, in its box: it leans outward and has come down a little in the west.
+pub fn gate_arch(mut s: Shape) { let m = s.mark()
+    arch(mut s)
+    let leaning = |p: vec3| vec3(p.x, p.y + p.x * -0.018 - ARCH_AT, p.z + (p.y - 3.6) * 0.03 + sine(p.x * 1.1) * 0.03 - 0.03)
+    move_since(mut s, m, leaning) }
 /// The map of the grounds, before the wall west of the gate, its little roof half gone.
 pub fn map_board(mut s: Shape) {
     let m = s.mark()

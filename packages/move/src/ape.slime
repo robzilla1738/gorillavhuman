@@ -5,6 +5,7 @@ use bones.*
 use stage.*
 use crate.limb.*
 use crate.ape_keys.*
+use crate.heights.*
 
 /// Times of one thing it does, in seconds. The fight strikes between `hit_from` and `hit_to` with the limbs in `limbs`
 /// (1 left hand, 2 right hand, 4 left foot, 8 right foot, 16 head and shoulders) and lets the player begin something else from `free` on.
@@ -19,6 +20,7 @@ pub fn ape_act(doing: i32, variant: i32) -> Act { match doing {
     8 => Act { long: 0.70, hit_from: 0.30, hit_to: 0.34, free: 0.50, limbs: 2 },       // throw: lets go at hit_from
     9 => Act { long: 1.10, hit_from: 0.20, hit_to: 0.90, free: 0.95, limbs: 0 },       // shake
     10 => Act { long: 0.45, hit_from: 0.0, hit_to: 0.0, free: 0.25, limbs: 0 },        // hurt
+    20 => Act { long: 99.0, hit_from: 0.0, hit_to: 0.0, free: 99.0, limbs: 15 },       // climb: until it is up
     _ => Act { long: 1.0, hit_from: 0.0, hit_to: 0.0, free: 0.0, limbs: 0 } } }
 /// What the fight asks for in one step.
 @copy pub struct ApeWant {
@@ -155,7 +157,7 @@ pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32]
     let aim = Aim { at: w.mark, rage: a.rage, side: w.side, club: w.club }
     let mut p = rest_pose()
     stand(w, a, mut p)
-    if a.doing == G_LEAP || flying { if flying { flight(a.up_vel, mut p) } else { crouch(ramp(0.0, 0.10, a.since), mut p) } } else if a.doing != G_MOVE && a.doing != G_CHARGE { let mut act = rest_pose()
+    if a.doing == G_CLIMB { climbing(a.at, a.up, a.variant == 1, a.since, mut p) } else if a.doing == G_LEAP && a.variant == 1 && flying { dive(a.up_vel, a.up, mut p) } else if a.doing == G_LEAP || flying { if flying { flight(a.up_vel, mut p) } else { crouch(ramp(0.0, 0.10, a.since), mut p) } } else if a.doing != G_MOVE && a.doing != G_CHARGE { let mut act = rest_pose()
         sample(a, aim, a.since, mut act)
         for c in 0usize..CHANNELS { p.v[c] = if c == C_JAW || c == C_LIP || c == C_BROW { max(p.v[c], act.v[c]) } else if c < C_GAZE { p.v[c] * 0.3 + act.v[c] } else { act.v[c] } } }
     let changed = anew || flying != (w.up > 0.02)
@@ -164,7 +166,7 @@ pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32]
         w.off = [0.0; 82]
         w.off_way = [0.0; 82] } else if changed { for c in 0usize..CHANNELS { w.off[c] = w.now[c] - p.v[c]
             w.off_way[c] = clamp(w.way[c], -12.0, 12.0) * 0.45 } }
-    let hurry = match a.doing { 1 => 26.0, 6 => 26.0, 8 => 24.0, 10 => 32.0, 2 => 20.0, 9 => 20.0, 11 => 9.0, 4 => 22.0, _ => 10.0 }
+    let hurry = match a.doing { 1 => 26.0, 6 => 26.0, 8 => 24.0, 10 => 32.0, 2 => 20.0, 20 => 24.0, 9 => 20.0, 11 => 9.0, 4 => 22.0, _ => 10.0 }
     for c in 0usize..CHANNELS { // a limb comes down first and only then takes its weight
         let slow = if c >= C_LIMBS && (c - C_LIMBS) % LIMB == L_FREE && p.v[c] < 0.5 && hurry < 15.0 { 0.6 } else { 1.0 }
         let o = spring(vec2(w.off[c], w.off_way[c]), 0.0, hurry * slow, dt)

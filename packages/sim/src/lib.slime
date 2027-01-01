@@ -1,6 +1,6 @@
 //! The fight: who does what, who hits whom, and what bodies do when they are hit. Fills the `Stage`.
 //! `state` is all it remembers; `parts`, `doll`, `touch`, `solve` are the falling bodies; `king`, `blows`, `cling`, `lumps` the gorilla and what it does
-//! to people and things; `minds` the hundred heads and `wild` what they do together; `falls` what becomes of who was struck; `rules` who is hurt, out, and when it is over; `trial` a player for tests.
+//! to people and things; `minds` the hundred heads and `wild` what they do together; `places` and `truck` what the old zoo does; `falls` what becomes of who was struck; `rules` who is hurt, out, and when it is over; `trial` a player for tests.
 use kit.*
 use bones.*
 use stage.*
@@ -20,6 +20,8 @@ pub mod king
 pub mod falls
 pub mod minds
 pub mod wild
+pub mod places
+pub mod truck
 pub mod trial
 pub mod empty
 pub use empty.{no_sim, no_stage}
@@ -38,6 +40,7 @@ use king.*
 use falls.*
 use minds.*
 use wild.*
+use places.*
 
 const BEAT: f32 = 60.0             // thoughts and poses each second of play, at least
 const SLICES: f32 = 120.0          // and steps of the bodies, each in two halves
@@ -66,6 +69,7 @@ pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
         g.body[APE0 + i].axis = p.axis
         g.body[APE0 + i].half = p.half
         g.body[APE0 + i].r = p.r }
+    begin_places(mut g, mut s)
     pose_king(mut g, mut s, 0.0166667)
     for i in 0usize..LIMBS { g.body[APE0 + i].v = vec3(0.0) }
     publish(mut g, mut s)
@@ -116,6 +120,7 @@ fn beat(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     place_rings(mut g, s)
     direct(mut g, mut s, dt)
     plot_all(mut g, mut s, dt)
+    places(mut g, mut s, dt)
     walk_all(mut g, mut s, dt)
     hang(mut g, mut s, dt)
     for k in 0usize..MEN { if g.man[k].form == F_LOOSE { brace(mut g, s, k, dt) } }
@@ -146,7 +151,12 @@ fn slice(mut g: Sim, mut s: Stage, dt: f32) {
 /// The gorilla's pose, and its limbs as led bodies that reach it at the end of the beat.
 fn pose_king(mut g: Sim, mut s: Stage, dt: f32) {
     let want = king_want(g)
+    let told = s.event_count.to_usize()
     ape_move(mut g.gait, want, dt, mut s)
+    // up on the tower everything is the same, only higher
+    let deck = vec3(0.0, g.king.deck, 0.0)
+    if g.king.deck > 0.0 { for b in 0usize..32usize { s.ape_at[b] = s.ape_at[b] + deck }
+        for i in told..s.event_count.to_usize() { s.events[i].at = s.events[i].at + deck } }
     let per = 1.0 / dt
     for i in 0usize..LIMBS { let p = limb_of(i)
         let b = p.bone.to_usize()

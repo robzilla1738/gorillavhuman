@@ -258,7 +258,7 @@ fn ram(mut g: Sim, mut s: Stage, p: usize, dt: f32) {
         let mut blocked = len2(tip) > MEADOW - 3.0
         for w in 0usize..WALLS { let o = g.wall[w]
             if o.kind != O_LOG && dist(on_wall(o, tip), tip) < o.r + 0.3 { blocked = true } }
-        if g.king.up < 0.9 && seg_dist(g.king.pos, at, tip) < BODY + 0.35 { rammed(mut g, mut s, p)
+        if aloft(g) < 0.9 && seg_dist(g.king.pos, at, tip) < BODY + 0.35 { rammed(mut g, mut s, p)
             return }
         // tired of it, or up against something
         if blocked || q.t > 13.0 { send_home(mut g, p, A_RUSH)

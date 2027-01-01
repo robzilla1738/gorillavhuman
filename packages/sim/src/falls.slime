@@ -78,7 +78,7 @@ pub fn feel_touches(mut g: Sim, mut s: Stage) { for i in 0usize..g.touches { let
             if g.prop[q].thud_t <= 0.0 { g.prop[q].thud_t = 0.16
                 let at = g.body[t.b].x + t.rb
                 let kind = s.prop[q].kind
-                s.tell(E_KNOCK, at, t.n, sat(speed / 10.0), kind) } }
+                s.tell(if kind == P_TRUCK { E_ROLL } else { E_KNOCK }, at, t.n, sat(speed / 10.0), if kind == P_TRUCK { SITE_TRUCK } else { kind }) } }
         if t.a < PROP0 && t.b < PROP0 && g.man[t.a / PARTS].thud_t <= 0.0 && speed > 4.5 { g.man[t.a / PARTS].thud_t = 0.12
             let at = g.body[t.b].x + t.rb
             s.tell(E_CRASH, at, t.n, sat(speed / 12.0), (t.b / PARTS).to_i32()) } } }
@@ -203,7 +203,7 @@ pub fn wake_struck(mut g: Sim, mut s: Stage) { for i in 0usize..g.touches { let 
     // the gorilla's limbs push whoever lies in their way
     for k in 0usize..MEN { if g.man[k].form != F_ASLEEP { continue }
         let d = g.man[k].pos - g.king.pos
-        if dot2(d, d) > 4.5 || g.king.up > 0.8 { continue }
+        if dot2(d, d) > 4.5 || aloft(g) > 0.8 { continue }
         'parts: for p in 0usize..PARTS { for l in 8usize..LIMBS { let e = g.body[APE0 + l].x - g.body[k * PARTS + p].x
                 if dot3(e, e) < sq(g.body[APE0 + l].r + g.body[k * PARTS + p].r + g.body[k * PARTS + p].half * 0.6) && dot3(g.body[APE0 + l].v, g.body[APE0 + l].v) > 0.16 { loosen(mut g, s, k)
                     break 'parts } } } } }

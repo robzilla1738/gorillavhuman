@@ -7,6 +7,8 @@ use crate.board.*
 use crate.signs.*
 use crate.menu.*
 
+/// A phone held sideways needs more room at its sides than above.
+fn top_edge(p: Plan) -> f32 { if p.low { 22.0 * p.u } else { p.edge } }
 pub fn draw_title(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     let u = p.u
     k.fade = fade
@@ -21,7 +23,7 @@ pub fn draw_title(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     if !p.narrow { g.size = min(g.size, p.w * 0.70 / one) }
     g.rim = blend(1.35, 0.26, ease_out(b.since / 2.6))
     g.alpha = ramp(0.0, 1.2, b.since)
-    let top = if p.narrow { max(p.h * 0.125, p.edge + 30.0 * u + g.size * 0.5) } else { p.edge + g.size * 0.5 + 4.0 * u }
+    let top = if p.narrow { max(p.h * 0.125, p.edge + 30.0 * u + g.size * 0.5) } else { top_edge(p) + g.size * 0.5 + 4.0 * u }
     k.say_in_the_mist(p.w * 0.5, top, g)
     // ---- the small v and the hundred
     let mut size = if p.narrow { g.size * 0.64 } else { g.size * 0.43 }
@@ -68,7 +70,7 @@ fn begin_line(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) { let u = p.u
     if b.hand == HAND_PAD { let _ = press_sign(mut k, b, B_LEAP, x, y, high, alpha) } else { let _ = key_sign(mut k, "ENTER", x + 2.0 * u, y, high, alpha) } }
 /// The settings to the right, the best fight so far to the left.
 fn corner(mut m: Menu, mut k: Ink, b: Board, p: Plan, alpha: f32) { let u = p.u
-    let y = p.edge + 2.0 * u
+    let y = top_edge(p) + 2.0 * u
     let warm = m.warm(C_TUNING, b.chosen == C_TUNING, b.dt)
     let mut c = calm(11.0 * u, blend3(ash(), amber(), warm), 1.0)
     c.alpha = alpha

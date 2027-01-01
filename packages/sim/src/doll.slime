@@ -166,6 +166,7 @@ pub fn mass_of(g: Sim, s: Stage, k: usize) -> f32 { let z = s.man[k].size
 /// Flings man `k`: his middle gains `dv`, the parts near `at` more and the far ones less, so that he spins as one does who is struck there.
 pub fn fling(mut g: Sim, s: Stage, k: usize, at: vec3, dv: vec3, focus: f32) {
     loosen(mut g, s, k)
+    g.man[k].plan = A_BACK
     let first = k * PARTS
     let mut sum = 0.0
     let mut all = 0.0

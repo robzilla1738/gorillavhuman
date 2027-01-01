@@ -110,7 +110,8 @@ fn leaves(mut l: Link, mut d: Device, mut h: Heap) {
     let none = vec4(0.0)
     d.texture(mut l, TEX_SPRAY_A, F_SRGB8, 2048, 4096, 6, T_LINEAR | T_CRISP)
     d.texture(mut l, TEX_SPRAY_B, F_RGBA8, 2048, 4096, 6, T_LINEAR)
-    d.texture(mut l, TEX_DEEP, F_DEPTH, 2048, 4096, 1, 0)
+    let deep = if d.room == 0 { F_SHALLOW } else { F_DEPTH }
+    d.texture(mut l, TEX_DEEP, deep, 2048, 4096, 1, 0)
     d.target(mut l, TARGET_ONCE + 1, [TEX_SPRAY_A, TEX_SPRAY_B, -1, -1], TEX_DEEP)
     d.pass(mut l, TARGET_ONCE + 1, WIPE_COLOR | WIPE_DEPTH, none)
     h.count = 0

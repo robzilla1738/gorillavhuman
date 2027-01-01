@@ -9,5 +9,6 @@ mod ape
 mod ape_keys
 mod man
 mod man_keys
+mod proof
 pub use ape.*
 pub use man.*

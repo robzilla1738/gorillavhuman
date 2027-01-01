@@ -84,7 +84,7 @@ impl Pose {
 
 // ---------------------------------------------------------------- the acts
 /// What a key pose may depend on.
-@copy pub struct Aim { pub at: vec3, pub rage: f32, pub side: f32 }
+@copy pub struct Aim { pub at: vec3, pub rage: f32, pub side: f32, pub club: bool }     // club: it has a man in its right hand to hit with
 
 /// When key `i` of an act is, -1 after the last.
 pub fn key_time(doing: i32, variant: i32, i: i32) -> f32 { let t = match doing {
@@ -101,8 +101,8 @@ pub fn key_time(doing: i32, variant: i32, i: i32) -> f32 { let t = match doing {
 
 /// Key `i` of an act, set into a pose at rest.
 pub fn key_pose(doing: i32, variant: i32, i: i32, a: Aim, mut p: Pose) { match doing {
-    1 => { match variant & 3 { 2 => sweep(i, a, mut p), 3 => backhand(i, a, mut p), 1 => { hook(i, Aim { at: vec3(0.0 - a.at.x, a.at.y, a.at.z), ..a }, mut p)
-                p.mirror() }, _ => hook(i, a, mut p) } },
+    1 => { if a.club { club(i, (variant & 3) == 2, a, mut p) } else { match variant & 3 { 2 => sweep(i, a, mut p), 3 => backhand(i, a, mut p), 1 => { hook(i, Aim { at: vec3(0.0 - a.at.x, a.at.y, a.at.z), ..a }, mut p)
+                p.mirror() }, _ => hook(i, a, mut p) } } },
     2 => slam(i, a, mut p), 5 => roar(i, a, mut p), 6 => grab(i, a, mut p), 7 => hold(mut p), 8 => throw_(i, a, mut p), 9 => shake(i, mut p), 10 => hurt(i, a, mut p), 11 => fall(i, mut p), _ => {} } }
 
 /// Right hook: weight back onto the legs and the left fist, the right arm drawn back wide, then hips, shoulders and arm one after the other.
@@ -223,9 +223,9 @@ fn slam(i: i32, a: Aim, mut p: Pose) { for k in 2..4 { p.home(k, if k == 2 { 0.3
             p.trunk(vec3(-0.78, 0.0, 0.0), vec3(-0.16, 0.0, 0.0), vec3(-0.16, 0.0, 0.0))
             both(mut p, 1.0, vec3(0.62, 1.95, 0.52), vec3(0.0, 0.6, 0.0), 1.0, vec3(0.9, -0.1, 0.4), 0.55, 0.10)
             p.face(0.6, 1.0, 1.0) },
-        3 => { p.hips(0.0, 0.16, 0.20)
+        3 => { p.hips(0.0, 0.19, 0.20)
             p.trunk(vec3(-0.84, 0.0, 0.0), vec3(-0.24, 0.0, 0.0), vec3(-0.26, 0.0, 0.0))
-            both(mut p, 1.0, vec3(0.24, 2.52, -0.06), vec3(-0.3, 0.5, 0.0), 1.0, vec3(0.9, 0.3, 0.5), 0.75, 0.0)
+            both(mut p, 1.0, vec3(0.20, 2.80, -0.16), vec3(-0.3, 0.5, 0.0), 1.0, vec3(0.9, 0.2, 0.5), 0.80, 0.0)
             p.head(vec3(0.0), vec3(-0.15, 0.0, 0.0), 1.0)
             p.face(0.8, 1.0, 1.0) },
         4 => { p.hips(0.0, 0.05, 0.34)
@@ -243,35 +243,71 @@ fn slam(i: i32, a: Aim, mut p: Pose) { for k in 2..4 { p.home(k, if k == 2 { 0.3
         _ => {} } }
 
 /// Roar: gathers itself, stands up as tall as it can, chest out and mouth wide, drums on its chest (`ape_move` adds the beating), and falls back onto its hands.
-fn roar(i: i32, a: Aim, mut p: Pose) { for k in 2..4 { p.home(k, if k == 2 { 0.34 } else { -0.34 }, -0.14) }
+fn roar(i: i32, a: Aim, mut p: Pose) { for k in 2..4 { p.home(k, if k == 2 { 0.36 } else { -0.36 }, -0.20) }
     match i {
         0 => {},
-        1 => { p.hips(0.0, -0.14, -0.04)
-            p.trunk(vec3(0.06, 0.0, 0.0), vec3(0.06, 0.0, 0.0), vec3(0.06, 0.0, 0.0))
+        1 => { p.hips(0.0, -0.16, -0.04)
+            p.trunk(vec3(0.06, 0.0, 0.0), vec3(0.08, 0.0, 0.0), vec3(0.08, 0.0, 0.0))
             p.head(vec3(0.2, 0.0, 0.0), vec3(0.25, 0.0, 0.0), 0.7)
             p.face(0.05, 0.3, 0.8) },
-        2 => { p.hips(0.0, 0.12, 0.14)
-            p.trunk(vec3(-0.80, 0.0, 0.0), vec3(-0.20, 0.0, 0.0), vec3(-0.22, 0.0, 0.0))
-            both(mut p, 1.0, vec3(0.92, 1.22, 0.10), vec3(-0.2, 0.9, 0.0), 0.5, vec3(0.5, -0.4, -0.8), 0.30, -0.35)
-            p.head(vec3(0.0), vec3(-0.30, 0.0, 0.0), 0.8)
+        2 => { p.hips(0.0, 0.10, 0.06)
+            p.trunk(vec3(-0.70, 0.0, 0.0), vec3(-0.10, 0.0, 0.0), vec3(-0.06, 0.0, 0.0))
+            both(mut p, 1.0, vec3(0.98, 1.10, 0.20), vec3(-0.2, 0.9, 0.0), 0.5, vec3(0.5, -0.4, -0.8), 0.30, -0.35)
+            p.head(vec3(-0.10, 0.0, 0.0), vec3(-0.22, 0.0, 0.0), 0.9)
             p.face(0.85, 1.0, 0.8) },
-        3 | 4 => { p.hips(0.0, 0.13, 0.15)
-            p.trunk(vec3(-0.84, 0.0, 0.0), vec3(-0.22, 0.0, 0.0), vec3(-0.20, 0.0, 0.0))
-            both(mut p, 1.0, vec3(0.44, 0.80, 0.66), vec3(0.3, 1.2, 0.0), 0.3, vec3(0.95, -0.1, -0.2), 0.20, 0.10)
+        3 | 4 => { p.hips(0.0, 0.11, 0.08)
+            p.trunk(vec3(-0.72, 0.0, 0.0), vec3(-0.14, 0.0, 0.0), vec3(-0.10, 0.0, 0.0))
+            both(mut p, 1.0, vec3(0.36, 0.85, 0.33), vec3(0.3, 1.2, 0.0), 0.25, vec3(1.0, -0.15, -0.1), 0.15, 0.12)
             p.on_chest(0)
             p.on_chest(1)
-            p.head(vec3(0.0), vec3(-0.26, 0.0, 0.0), 0.8)
-            p.face(if i == 3 { 1.0 } else { 0.7 }, 1.0, 0.8) },
-        5 => { p.hips(0.0, 0.08, 0.18)
-            p.trunk(vec3(-0.50, 0.0, 0.0), vec3(-0.06, 0.0, 0.0), vec3(-0.04, 0.0, 0.0))
-            both(mut p, 1.0, vec3(0.50, 1.00, 0.90), vec3(0.1, 0.3, 0.0), 0.7, vec3(0.8, 0.0, -0.4), 0.10, 0.20)
+            p.head(vec3(-0.15, 0.0, 0.0), vec3(-0.24, 0.0, 0.0), 0.9)
+            p.face(if i == 3 { 1.0 } else { 0.75 }, 1.0, 0.8) },
+        5 => { p.hips(0.0, 0.07, 0.14)
+            p.trunk(vec3(-0.44, 0.0, 0.0), vec3(-0.04, 0.0, 0.0), vec3(0.0, 0.0, 0.0))
+            both(mut p, 1.0, vec3(0.50, 0.90, 0.94), vec3(0.1, 0.3, 0.0), 0.7, vec3(0.8, 0.0, -0.4), 0.10, 0.30)
             p.face(0.5, 0.9, 0.9) },
-        6 => { p.hips(0.0, -0.10, 0.10)
+        6 => { p.hips(0.0, -0.12, 0.10)
             p.trunk(vec3(0.08, 0.0, 0.0), vec3(0.08, 0.0, 0.0), vec3(0.08, 0.0, 0.0))
             p.shoulder(0, 0.35, 0.1)
             p.shoulder(1, 0.35, 0.1)
             p.face(0.3, 0.7, 0.9) },
         _ => {} } }
+
+/// With a man in its fist: round and flat across all that is before it, or (`down`) from high over its shoulder onto the ground.
+fn club(i: i32, down: bool, a: Aim, mut p: Pose) { p.home(0, 0.42, 0.50)
+    for k in 2..4 { p.home(k, if k == 2 { 0.34 } else { -0.36 }, if k == 2 { 0.0 } else { -0.24 }) }
+    match i {
+        1 => { p.hips(-0.05, 0.0, -0.08)
+            p.trunk(vec3(-0.34, -0.26, 0.05), vec3(-0.12, -0.28, 0.05), vec3(-0.12, -0.40, 0.08))
+            p.shoulder(1, 0.35, -0.50)
+            p.free(1, 1.0, if down { vec3(-0.72, 1.75, -0.40) } else { vec3(-1.14, 1.24, -0.36) }, vec3(-0.4, -1.0, 0.0), 1.0)
+            p.out(1, vec3(-0.7, -0.2, -0.7))
+            p.face(0.4, 0.8, 1.0) },
+        2 => { p.hips(0.0, 0.03, 0.12)
+            p.trunk(vec3(-0.40, 0.0, 0.02), vec3(-0.10, 0.0, 0.02), vec3(-0.12, -0.10, 0.05))
+            p.shoulder(1, 0.35, 0.10)
+            p.free(1, 1.0, if down { vec3(-0.56, 2.10, 0.52) } else { vec3(-1.14, 1.20, 0.72) }, vec3(-0.4, -1.2, 0.0), 1.0)
+            p.out(1, vec3(-0.8, -0.3, 0.1))
+            p.face(0.7, 1.0, 1.0) },
+        3 => { p.hips(0.05, 0.0, 0.26)
+            p.trunk(vec3(-0.14, 0.24, -0.02), vec3(0.0, 0.24, -0.02), vec3(0.02, 0.28, 0.0))
+            p.shoulder(1, 0.05, 0.60)
+            p.free(1, 1.0, if down { vec3(-0.20, 1.10, 1.50) } else { vec3(a.at.x - 0.20, 0.98, a.at.z - 0.10) }, vec3(0.1, -1.4, 0.0), 1.0)
+            p.out(1, vec3(-0.9, -0.2, -0.1))
+            p.face(0.8, 1.0, 1.0) },
+        4 => { p.hips(0.07, -0.08, 0.24)
+            p.trunk(vec3(0.08, 0.36, -0.06), vec3(0.10, 0.32, -0.05), vec3(0.14, 0.42, -0.05))
+            p.shoulder(1, 0.0, 0.65)
+            p.free(1, 1.0, if down { vec3(0.10, 0.46, 1.16) } else { vec3(0.72, 0.86, 0.96) }, vec3(0.3, -1.4, 0.0), 1.0)
+            p.out(1, vec3(-0.9, 0.2, 0.1))
+            p.face(0.5, 0.9, 1.0) },
+        5 => { p.hips(0.02, -0.04, 0.08)
+            p.trunk(vec3(-0.04, 0.12, 0.0), vec3(0.0, 0.10, 0.0), vec3(0.02, 0.12, 0.02))
+            p.shoulder(1, 0.15, 0.35)
+            p.free(1, 1.0, vec3(-0.30, 0.98, 0.96), vec3(0.0, -1.3, 0.0), 0.9)
+            p.out(1, vec3(-0.8, -0.3, -0.3))
+            p.face(0.3, 0.6, 0.9) },
+        _ => hold(mut p) } }
 
 /// Grab: the right hand shoots out open, closes and pulls toward itself.
 fn grab(i: i32, a: Aim, mut p: Pose) { p.home(0, 0.40, 0.50)
@@ -407,7 +443,7 @@ fn fall(i: i32, mut p: Pose) { match i {
             p.free(3, 1.0, vec3(-0.18, 0.13, 0.30), vec3(0.3, 0.0, 0.0), 0.0)
             p.free(0, 1.0, vec3(-0.18, 0.16, 0.86), vec3(0.3, 0.2, 0.0), 0.4)
             p.free(1, 1.0, vec3(-0.90, 0.12, 0.98), vec3(0.2, 0.2, 0.0), 0.4)
-            p.out(0, vec3(0.3, 0.8, -0.3))
+            p.out(0, vec3(0.5, 0.1, 0.9))
             p.out(1, vec3(-0.2, -0.1, -0.9))
             p.face(0.20, 0.05, 0.0) } } }
 

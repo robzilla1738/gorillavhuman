@@ -244,11 +244,12 @@ fn arm(k: i32, p: Hold, size: f32, chest: vec4, chest_at: vec3, mut local: [vec4
     let bent = bend_limb(top, chest_at + qrot(chest, goal - h_rest(H_CHEST)) * size, qrot(chest, p.get3(c + B_OUT)), u, b, vec3(-0.77, side * -0.64, 0.0))
     let line = b * (-1.0 / sqrt(dot3(b, b)))
     let twist = side * p.v[c + B_TWIST]
+    let close = vec3(0.77, side * 0.64, 0.0)
     let fore_ = qmul(bent.lower, turn(line, twist * 0.5))
     local[(H_ARM + k).to_usize()] = qmul(qinv(q), bent.upper)
     local[(H_FOREARM + k).to_usize()] = qmul(qinv(bent.upper), fore_)
-    local[(H_HAND + k).to_usize()] = qmul(turn(line, twist * 0.5), turn(vec3(1.0, 0.0, 0.0), p.v[c + B_BEND]))
-    local[(H_FINGERS + k).to_usize()] = turn(vec3(1.0, 0.0, 0.0), 0.12 + 1.45 * sat(p.v[c + B_FIST]))
+    local[(H_HAND + k).to_usize()] = qmul(turn(line, twist * 0.5), turn(close, p.v[c + B_BEND]))
+    local[(H_FINGERS + k).to_usize()] = turn(close, 0.12 + 2.1 * sat(p.v[c + B_FIST]))
 }
 
 /// Hip, knee, ankle, toes. Returns by how much the leg is too short for where it stands.

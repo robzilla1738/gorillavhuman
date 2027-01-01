@@ -689,7 +689,7 @@ fn folded(v: Folk, side: vec3, top: bool, sewn: f32, foot: f32, soft: sampler, c
     let about = unit(cross(way, side) + vec3(0.00001))
     // each man and each piece has his own part of the picture
     let move = vec2(luck(v.own.x, if top { 21.0 } else { 22.0 }), luck(v.own.x, 23.0) + (if top && way.y > 0.9 { 0.0 } else { out * 0.13 }))
-    let fine = log2(max(foot * 640.0, 1.0))
+    let fine = log2(max(foot * 900.0, 1.0))
     let a = creases.sample_level(soft, u + move, fine)
     let b = creases.sample_level(soft, vec2(u.y * 0.8, u.x * 1.0) + vec2(move.y, move.x), fine)
     let stiff = if sewn > 0.75 { 0.10 } else if sewn > 0.72 { 0.30 } else if sewn > 0.45 && sewn < 0.55 { 0.80 } else if sewn > 0.35 && sewn < 0.45 { 0.58 } else if top { 0.80 } else { 0.85 }

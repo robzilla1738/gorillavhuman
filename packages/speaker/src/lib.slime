@@ -132,7 +132,7 @@ fn world_tick(mut v: Voice) {
     v.world.forest.tick(e, mut v.world.bank, mut v.bus)
     // everybody makes way for the blow and for the roar, and for the roar even the blows do
     let heat = sat(v.world.beast.heat)
-    fade_bus(mut v.bus, 0.55 * (1.0 - 0.72 * v.world.mind.thump) * (1.0 - 0.72 * heat))
+    fade_bus(mut v.bus, (1.0 - 0.45 * v.world.mind.heat) * (1.0 - 0.72 * v.world.mind.thump) * (1.0 - 0.72 * heat))
     v.world.bank.tick(e, mut v.bus)
     fade_bus(mut v.bus, 1.0 - 0.74 * heat)
     v.world.beast.give = 0.6 * v.world.mind.thump

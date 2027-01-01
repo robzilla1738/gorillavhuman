@@ -417,6 +417,7 @@ fn write_board(mut g: Game, dt: f32) {
     g.board.dt = dt
     g.board.hand = if g.asked.hand >= 0 { g.asked.hand } else { g.hands.hand }
     g.board.side = atan2(sine(g.eye.fov * 0.5) / cosine(g.eye.fov * 0.5) * g.board.wide / g.board.tall, 1.0)
+    g.board.known = learnt(mut g.card.hud, g.board.known)
     g.board.full = g.hands.full
     g.board.caps = g.hands.caps
     g.board.stick = g.hands.stick

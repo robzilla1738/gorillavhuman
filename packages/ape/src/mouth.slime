@@ -26,7 +26,13 @@ fn palate(mut s: Shape, g: Glaze) {
             let way = vec3((vault(x + e, z, wide) - vault(x - e, z, wide)) / (2.0 * e), -1.0, (vault(x, z + e, wide) - vault(x, z - e, wide)) / (2.0 * e))
             s.corner(p, dir3(way), g, 1.0, 0.0) } }
     for j in 0..52 { for i in 0..14 { let a = first + j * 15 + i
-        s.quad(a, a + 1, a + 16, a + 15) } } }
+        s.quad(a, a + 1, a + 16, a + 15) } }
+    // a plain lid on top, in the flesh, so that it is a body and not a sheet
+    let lid = s.count()
+    for j in 0..53 { for k in [0, 14] { let p = s.at(first + j * 15 + k)
+            s.corner(p, vec3(0.0, 1.0, 0.0), g, 1.0, 0.0) } }
+    for j in 0..52 { let a = lid + j * 2
+        s.quad(a, a + 2, a + 3, a + 1) } }
 
 pub fn mouth(mut s: Shape) {
     let gum = glaze(0x6a4a48u32, M_MOUTH, A_HEAD).glossy(0.95)

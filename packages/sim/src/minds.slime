@@ -285,6 +285,12 @@ fn cheer(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 { if s.man[k].doin
     g.man[k].plan = A_TAUNT
     g.man[k].shout_t -= dt
     if g.man[k].shout_t < 0.0 { cry(mut g, mut s, k, 0.0, 0.9) }
+    // not on top of the one that lies there
+    let mut off = vec2(0.0)
+    for i in 0usize..LIMBS { let b = g.body[APE0 + i].x
+        let e = g.man[k].pos - vec2(b.x, b.z)
+        if dot2(e, e) < 1.0 { off = off + e } }
+    if dot2(off, off) > 0.0001 { return dir2(off) * 2.6 }
     let d = g.king.pos - g.man[k].pos
     let l = len2(d)
     if l > 4.5 + hash1(k.to_i32(), 3u32) * 8.0 { d * (2.8 / l) } else { vec2(0.0) } }

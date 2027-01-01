@@ -172,7 +172,8 @@ fn lift(mut g: Game, mut l: Link) { let q = g.asked
         fight(mut g.sim, mut g.stage, w, 0.0166667)
         watch(mut g.board.count, g.stage, 0.0166667)
         look(mut g, w, 0.0166667) }
-    if q.screen >= 0 { set_trial(q, mut g.stage, mut g.board)
+    if q.screen >= 0 { if q.screen == SCREEN_END && g.stage.over == 0 { cut(mut g.camera) }
+        set_trial(q, mut g.stage, mut g.board)
         settled_hud(mut g.hud, g.stage, g.board) } }
 
 /// A new fight, from the beginning.

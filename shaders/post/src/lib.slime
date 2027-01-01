@@ -372,7 +372,7 @@ pub fn measured(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
             let w = exp(-3.0 * dot(o, o))
             sum = sum + log2(luma(img.sample_level(soft, u, 0.0).xyz) + 0.002) * w
             all = all + w } }
-    let want = clamp(exp2((log2(0.80) - sum / all) * 0.45), 0.70, 2.60) * f.jitter.w
+    let want = clamp(exp2((log2(0.80) - sum / all) * 0.52), 0.70, 3.40) * f.jitter.w
     let was = last.load(vec2i(0, 0), 0).x
     vec4(was + (want - was) * k.a.x, 0.0, 0.0, 1.0)
 }
@@ -482,11 +482,12 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     let rage = f.mood.x
     let slow = f.mood.y
     let hurt = f.mood.z
-    c = c * (expo * (1.0 - off * (0.55 + 0.20 * rage + 0.25 * slow)))
+    c = c * (expo * (1.0 - off * (0.55 + 0.20 * rage + 0.12 * slow)))
     c = c * mix3(vec3(1.0), vec3(1.06, 0.90, 0.82), rage * ramp(0.08, 0.50, off))
-    c = c + vec3(0.42, 0.012, 0.006) * (hurt * ramp(0.06, 0.46, off)) + vec3(0.030, 0.006, 0.003) * (rage * ramp(0.20, 0.5, off))
-    c = c + vec3(1.6, 1.5, 1.3) * (f.mood.w * f.mood.w)
-    let mut s = film(c * vec3(0.935, 1.0, 1.095), 1.0, 1.30 - 0.36 * slow + 0.10 * rage - 0.25 * hurt, 1.34 + 0.08 * rage + 0.08 * slow)
+    c = c + vec3(0.24, 0.010, 0.006) * (hurt * ramp(0.10, 0.50, off)) + vec3(0.030, 0.006, 0.003) * (rage * ramp(0.20, 0.5, off))
+    // a flash is more of the light that is there, and only when strong a veil over it
+    c = c * (1.0 + 2.4 * f.mood.w) + vec3(1.6, 1.45, 1.2) * (f.mood.w * f.mood.w * f.mood.w)
+    let mut s = film(c * vec3(0.935, 1.0, 1.095), 1.0, 1.30 - 0.28 * slow + 0.10 * rage - 0.25 * hurt, 1.32 + 0.08 * rage + 0.04 * slow)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
     let l = luma(s)

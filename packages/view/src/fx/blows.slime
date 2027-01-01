@@ -131,8 +131,8 @@ pub fn slam(mut g: Bits, mut h: Soft, p: vec3, power: f32, mut d: Dice) {
             g.clod[i].v = o * (0.9 / max(r, 0.3)) + vec3(0.0, d.span(0.8, 2.6) * (3.6 - r) * 0.5, 0.0) } }
     tongues(mut h, p, 9, 0.75, 0.62 * power, 1.9, mut d)
     // a wall that rolls outward, a slower one behind it, and torn plumes over both
-    skirt(mut h, p, s, 21, 0.9, 9.0 * power, 0.42, 0.85 + 0.25 * power, 2.2, 0.90, vec3(0.0, 1.4, 0.0), mut d)
-    skirt(mut h, p, s, 12, 0.5, 4.6 * power, 0.48, 1.00 + 0.30 * power, 2.9, 0.68, vec3(0.0, 2.0, 0.0), mut d)
+    skirt(mut h, p, s, 21, 0.9, 9.0 * power, 0.42, 0.85 + 0.25 * power, 1.9, 0.84, vec3(0.0, 1.4, 0.0), mut d)
+    skirt(mut h, p, s, 12, 0.5, 4.6 * power, 0.48, 1.00 + 0.30 * power, 2.5, 0.55, vec3(0.0, 2.0, 0.0), mut d)
     for i in 0..9 { let o = round_(mut d)
         let ink = toned(s.dust, d.span(0.95, 1.2))
         let mut c = puff(p + o * 0.9 + vec3(0.0, 0.4, 0.0), o * (d.span(2.5, 6.5) * power) + vec3(0.0, d.span(2.4, 4.6) * power, 0.0), 0.30, 1.05, d.span(1.4, 2.5), 0.50, ink, mut d)

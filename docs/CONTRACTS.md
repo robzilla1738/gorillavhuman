@@ -114,7 +114,7 @@ middle of the clearing.
   and lit from wherever the sun stands. Three looks into the shadow map along their depth let shafts of sun fall through them. They thin out where they come near to a surface, close to the eye and
   between the eye and him, settle where a puddle lies, and throw shadows of their own into the nearest map (`fx.puff_shadow`).
 - **Specks** are never sent one by one: an instance is a burst of 96, and the card works out where each is from the time that has gone by. Pollen needs no stream at all.
-- Together clouds cover the picture at most 2, 4, 7.5 or 12 times over, by quality; the farthest fade first.
+- Together clouds cover the picture at most 1.5, 3, 5.5 or 8 times over, by quality; the farthest fade first.
 
 ## How loud things are to each other
 

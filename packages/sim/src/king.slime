@@ -91,6 +91,8 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     strike(mut g, mut s, w, dt)
     face_about(mut g, s, w) }
 
+/// The heading the player pushes toward. To the right in the picture is the smaller heading.
+fn wished(w: Wish) -> f32 { w.yaw - heading(w.go) }
 fn answer(mut g: Sim, mut s: Stage, w: Wish) {
     let k = g.king.want
     g.king.want = 0

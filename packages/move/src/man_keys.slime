@@ -27,11 +27,12 @@ pub const F_OUT: usize = 6usize      // how far the knee points outward
 pub const F_POINT: usize = 7usize    // toes pointed (up below 0) while it is free
 pub const LEG: usize = 8usize
 pub const FIGURES: usize = 50usize
-pub struct Hold { pub v: [f32; 50] }
+/// `habit` names the way he stands; where it changes, the movement leads over from one to the next.
+pub struct Hold { pub v: [f32; 50], pub habit: i32 }
 
 fn side_of(k: i32) -> f32 { if k == 0 { 1.0 } else { -1.0 } }
 /// Standing with his arms at his sides.
-pub fn at_ease() -> Hold { let mut p = Hold { v: [0.0; 50] }
+pub fn at_ease() -> Hold { let mut p = Hold { v: [0.0; 50], habit: 0 }
     p.v[D_GAZE] = 1.0
     p.v[D_HIPS + 1usize] = -0.025
     p.hands(vec3(0.275, 0.93, 0.03), vec3(0.25, 0.0, -1.0), 1.1, 0.1, 0.35)
@@ -86,7 +87,8 @@ impl Hold {
 // ---------------------------------------------------------------- standing about
 /// Ready and nervous: each man has a way of his own, and changes it now and then.
 pub fn stand_pose(w: Who, mut p: Hold) {
-    if w.fear < 0.0 { cheer(w, mut p)
+    if w.fear < 0.0 { p.habit = -1
+        cheer(w, mut p)
         return }
     let bob = sine(w.t * (2.6 + 1.2 * w.b))
     let shift = sine(w.t * (0.7 + 0.5 * w.a) + w.c * 6.0)
@@ -95,6 +97,7 @@ pub fn stand_pose(w: Who, mut p: Hold) {
     let bold = 1.0 - sat(w.fear)
     let way = if w.a * 0.55 + mood * 0.45 < 0.62 - 0.35 * sat(w.fear) { 0 } else { 1 }
     let kind = (w.b * 3.99).trunc_i32()
+    p.habit = turn_ * 4 + way * 2 + (if w.fear > 0.25 { 1 } else { 0 })
     // on his toes, one foot before the other
     p.home(0, 0.13 + 0.04 * w.b, 0.10 + 0.12 * w.a)
     p.home(1, -0.14 - 0.04 * w.c, -0.12 - 0.12 * w.b)
@@ -146,9 +149,9 @@ pub fn stand_pose(w: Who, mut p: Hold) {
     if w.fear > 0.05 { let mut q = at_ease()
         cower(w, j, mut q)
         p.toward(q, ramp(0.35, 1.0, w.fear) * (0.55 + 0.45 * w.a)) }
-    if w.tired > 0.4 && bold > 0.3 { let mut q = at_ease()
+    if w.tired > 0.4 && bold > 0.2 { let mut q = at_ease()
         spent(w, mut q)
-        p.toward(q, ramp(0.45, 0.85, w.tired) * ramp(0.35, 0.65, hash1(turn_, 91u32) * 0.5 + w.b * 0.5)) }
+        p.toward(q, ramp(0.45, 0.85, w.tired) * ramp(0.2, 0.4, bold) * ramp(0.35, 0.65, hash1(turn_, 91u32) * 0.5 + w.b * 0.5)) }
     if w.c > 0.5 { p.mirror() } }
 /// Small, turned half away, hands before his face.
 fn cower(w: Who, j: vec3, mut p: Hold) { let shake = 0.008 * sine(w.t * 31.0 + w.a * 6.0)

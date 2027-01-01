@@ -202,10 +202,10 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     if b.count.feat == F_NONE || b.count.since > 1.5 { return }
     let t = b.count.since
     let u = p.u
-    let heavy = b.count.feat >= F_ROW
+    let heavy = b.count.feat == F_ROW || b.count.feat >= F_MANY
     let base = (if heavy { 82.0 } else { 62.0 }) * u
     k.begin()
-    k.add(feat_name(b.count.feat))
+    k.add(feat_name(b.count.feat, b.count.many))
     let mut w = loud(base, if heavy { amber() } else { bone() }, 0.5)
     w.slant = 0.16
     // as wide as the picture allows
@@ -231,7 +231,7 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
         k.add(" METRES") } else if b.count.feat == F_ROW { k.add_number(b.count.many)
         k.add(" HITS") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add("FINISH IT") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else { k.add_number(b.count.many)
         k.add(" AT ONCE") }
-    if b.count.feat != F_TEN { let _ = k.say(x + 8.0 * u, y + base * 0.5 + 20.0 * u, n) }
+    if b.count.feat != F_RAGE { let _ = k.say(x + 8.0 * u, y + base * 0.5 + 20.0 * u, n) }
 }
 
 fn wanted(s: Stage) -> i32 { if s.over != 0 { 0 } else if s.ape.clinging >= 3 { B_SHAKE } else if s.ape.rage >= 0.995 && s.ape.doing != G_ROAR { B_ROAR } else if s.ape.doing == G_HOLD { B_GRAB } else { 0 } }

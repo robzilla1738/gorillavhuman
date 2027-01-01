@@ -222,10 +222,11 @@ pub fn level(d: Device, id: i32, want: i32) -> i32 { let mut k = want
     id + k }
 
 /// How finely a man is drawn whose middle is so far away, seen through a lens of 45 degrees: a level, and the next coarser one that comes in.
-const NEARER: [f32; 3] = [3.4, 5.4, 9.5]
+/// Each quality has its three edges in metres.
+const NEARER: [[f32; 3]; 4] = [[1.5, 2.4, 4.3], [1.9, 3.0, 5.6], [2.0, 3.1, 5.8], [3.4, 5.4, 9.5]]
 @copy struct Detail { level: i32, next: f32, far: f32 }
-fn detail(far_: f32, k: f32) -> Detail {
-    for i in 0..LEVELS - 1 { let edge = NEARER[i.to_usize()] * k
+fn detail(far_: f32, edges: [f32; 3]) -> Detail {
+    for i in 0..LEVELS - 1 { let edge = edges[i.to_usize()]
         if far_ < edge { return Detail { level: i, next: ramp(edge * 0.92, edge, far_), far: far_ } } }
     Detail { level: LEVELS - 1, next: 0.0, far: far_ } }
 
@@ -317,11 +318,11 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
     // ---- who is drawn where
     g.count = 0
     g.batch_count = 0
-    let fine_ = match quality { 0 => 0.45, 1 => 0.60, 2 => 0.68, _ => 1.0 }
+    let edges = NEARER[min(quality, 3).to_usize()]
     let mut want = [Detail { level: 0, next: 0.0, far: 0.0 }; 100]
     for k in 0..FOLK { let at = s.man_at[(k * H_BONES + H_WAIST).to_usize()]
         let away = at - f.eye
-        want[k.to_usize()] = detail(sqrt(dot3(away, away)) * f.tan_y, fine_) }
+        want[k.to_usize()] = detail(sqrt(dot3(away, away)) * f.tan_y, edges) }
     for pass in 0..5 { let main_ = pass == PASS_MAIN
         // two entries for a man on his way from one level to the next: who, which level, and how far he has come in
         let mut who = [0; 200]
@@ -348,7 +349,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                 lod[n] = e.level + 1
                 n += 1usize } }
         for part in 0..4 { // in the map of what is far off a texel is wider than any hair stands out
-            if pass == 2 && part == 2 { continue }
+            if part == 2 && (pass == 2 || pass == 1 && quality < 3) { continue }
             let kinds = if part == 0 { g.bodies } else if part == 1 { g.heads } else { g.hairs }
             // sorted by mesh: counted first, then put in their places
             let mut many = [0; 72]
@@ -366,7 +367,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                 let w = mesh_of(o, part, lod[i], main_)
                 if w < 0 { continue }
                 let m = w.to_usize()
-                person(mut g, next[m], s.man[k.to_usize()], k, block + k, part, share[i], ramp(1.6, 5.0, want[k.to_usize()].far / fine_), s.time)
+                person(mut g, next[m], s.man[k.to_usize()], k, block + k, part, share[i], ramp(1.6, 5.0, want[k.to_usize()].far * 3.4 / edges[0]), s.time)
                 next[m] += 1 }
             g.count = sum }
         // ---- single hairs over the hair of those that are near

@@ -29,7 +29,7 @@ pub fn ginger(fine: bool, mut s: Shape) {
         let foot = out * d.span(0.05, 0.34)
         let n = if fine { 9 } else { 5 }
         let tip = foot + vec3(0.0, tall, 0.0) + out * (lean * tall)
-        if fine { s.rod([vec4(foot - vec3(0.0, 0.1, 0.0), 0.014), vec4(blend3(foot, tip, 0.5) - out * 0.05, 0.011), vec4(tip, 0.005)], glaze(0x6c8438u32, M_BARK, 0).swaying(0.5), 4, 4) }
+        if fine { s.rod([vec4(foot - vec3(0.0, 0.1, 0.0), 0.014), vec4(blend3(foot, tip, 0.5) - out * 0.05, 0.011), vec4(tip, 0.005)], glaze(0x6c8438u32, M_BARK, 0).sheer(0.4).swaying(0.5), 4, 4) }
         for j in 0..n { let t = 0.22 + 0.78 * j.to_f32() / (n - 1).to_f32()
             let w = a + (if j % 2 == 0 { 1.35 } else { -1.35 }) + d.span(-0.25, 0.25)
             let q = dir3(round(w) + out * 0.5)
@@ -45,7 +45,7 @@ pub fn elephant_ear(fine: bool, mut s: Shape) {
         let out = round(a)
         let tall = blend(0.55, 1.45, t) * d.span(0.9, 1.1)
         let top = out * blend(0.75, 0.32, t) + vec3(0.0, tall, 0.0)
-        if fine { s.rod([vec4(out * 0.04, 0.020), vec4(out * 0.14 + vec3(0.0, tall * 0.55, 0.0), 0.014), vec4(top, 0.008)], glaze(0x748c40u32, M_BARK, 0).swaying(0.5), 4, 5) }
+        if fine { s.rod([vec4(out * 0.04, 0.020), vec4(out * 0.14 + vec3(0.0, tall * 0.55, 0.0), 0.014), vec4(top, 0.008)], glaze(0x748c40u32, M_BARK, 0).sheer(0.4).swaying(0.5), 4, 5) }
         let long = d.span(0.55, 0.85)
         let b = Bend { droop: d.span(0.22, 0.45), fold: 0.20, heart: vec3(0.0, 0.3, 0.0), round: 0.2, sway: vec2(0.5, 1.0), shade: vec2(0.35 + 0.6 * t, 0.5 + 0.5 * t) }
         card(mut s, heart(), top - out * (long * 0.14), out + vec3(0.0, d.span(-0.35, 0.05), 0.0), vec3(0.0, 1.0, 0.0) + out * 0.4, long, long, if fine { 5 } else { 2 }, b, green(if i % 3 == 0 { 0xf4f8d0u32 } else { 0xc4dcb4u32 }, 0.75)) }
@@ -125,7 +125,7 @@ pub fn flowers(k: i32, mut s: Shape) {
         let top = at + vec3(0.0, tall, 0.0) + lean * tall
         let b = Bend { droop: 0.0, fold: 0.0, heart: vec3(0.0), round: 0.0, sway: vec2(1.0, 1.0), shade: vec2(1.0, 1.0) }
         let q = blossom(k)
-        s.rod([vec4(at, 0.0025), vec4(top, 0.0018)], glaze(0x5c7838u32, M_BARK, 0).swaying(1.0), 3, 2)
+        s.rod([vec4(at, 0.0025), vec4(top, 0.0018)], glaze(0x5c7838u32, M_BARK, 0).sheer(0.4).swaying(1.0), 3, 2)
         if k == 3 { let w = round(a)
             for c in 0..2 { let side_ = if c == 0 { w } else { vec3(w.z, 0.0, 0.0 - w.x) }
                 card(mut s, q, top - vec3(0.0, 0.10, 0.0), vec3(0.0, 1.0, 0.0), side_, 0.17, 0.17, 1, b, green(0xffffffu32, 0.2)) } }

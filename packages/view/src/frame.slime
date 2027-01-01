@@ -15,9 +15,10 @@ pub const SUN_HIGH: f32 = 0.38
 /// Where the picture is taken from.
 @copy
 pub struct Eye { pub at: vec3, pub yaw: f32, pub pitch: f32, pub roll: f32, pub fov: f32, pub focus: f32, pub blur: f32 }   // yaw 0 looks along +z; fov is the height of the view in radians
-/// Things the game adds to the picture's mood.
+/// Things the game adds to the picture's mood. `hero`: 1 while the picture is of him alone, near and from before: the roar, the last one, the end, and less
+/// behind the title. A film lamp is set up for it, which comes and goes softly.
 @copy
-pub struct Mood { pub rage: f32, pub slow: f32, pub hurt: f32, pub flash: f32, pub lamp: f32 }   // lamp: how much of the lamp that is set up for his great moments
+pub struct Mood { pub rage: f32, pub slow: f32, pub hurt: f32, pub flash: f32, pub hero: f32 }
 
 pub struct Lights {
     pub sun: vec3, pub low: f32,            // direction to it; how high it stands as far as colour goes, as a sine
@@ -221,7 +222,7 @@ pub fn send(f: Frame, w: Lights, mut l: Link, mut d: Device, e: Eye, m: Mood, he
     four(mut l, cross3(w.sun, right), 0.20 * sine(f.time * 0.29 + 2.0))
     // the lamp stands beside the camera and as low, on the side where the sun is not
     let side = clamp(dot3(f.right, w.sun) * -3.0, -1.0, 1.0)
-    four(mut l, dir3(f.front * -0.62 + f.right * (0.78 * side) + vec3(0.0, 0.10, 0.0)), m.lamp)
+    four(mut l, dir3(f.front * -0.62 + f.right * (0.78 * side) + vec3(0.0, 0.10, 0.0)), m.hero)
     d.streamed(mut l)
 }
 /// Up to sixteen free numbers for the next draws, slot 1.

@@ -92,7 +92,7 @@ pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     c.lamp += (lit - c.lamp) * (if c.view_t <= dt && c.mix_long <= 0.0 { 1.0 } else { chase(3.5, dt) })
     taken(mut c, s, b, m, dt)
 }
-pub fn mood(c: Camera, s: Stage) -> Mood { Mood { rage: s.ape.rage, slow: s.slow, hurt: if c.view == V_TITLE { 0.0 } else { c.hurt }, flash: c.flash, lamp: c.lamp } }
+pub fn mood(c: Camera, s: Stage) -> Mood { Mood { rage: s.ape.rage, slow: s.slow, hurt: if c.view == V_TITLE || c.view == V_HERO { 0.0 } else { c.hurt }, flash: c.flash, hero: c.lamp } }
 
 /// Left alone it comes round behind him, unless he runs toward it.
 fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {

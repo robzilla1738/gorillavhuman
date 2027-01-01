@@ -138,7 +138,6 @@ function carry() {
       case 8: { const o = things[u32[at++]], name = names[u32[at++]], kind = u32[at++], stop = u32[at++], fields = text().split(',').filter(Boolean).map(f => f.split('.'))
         o?.addEventListener?.(name, e => { if (stop && e.cancelable && !own(e)) e.preventDefault(); tell(kind, fields.map(f => f.reduce((v, k) => v?.[k], e))) }, {passive: !stop}); break }
       case 9: { const v = things[u32[at++]], kind = u32[at++], out = u32[at++]; Promise.resolve(v).then(r => { if (out) things[out] = r; tell(kind, [v !== undefined]) }, () => tell(kind, [0])); break }
-      case 10: things[u32[at++]] = undefined; break
       case 11: { const k = u32[at++]; presses[k] = {o: u32[at++], f: names[u32[at++]], firm: u32[at++]}; break }
       default: throw Error('An unknown call: ' + (head & 255))
     }

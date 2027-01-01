@@ -9,7 +9,6 @@ use crate.larder.*
 // objects of the page, by number
 pub const GL: i32 = 8
 const SCRATCH: i32 = 9
-const SCRATCH2: i32 = 10
 const FROM: i32 = 15
 const CONSOLE: i32 = 11
 const PARALLEL: i32 = 12
@@ -30,8 +29,6 @@ const NEWS_LINKED: i32 = 5000
 const NEWS_FACT: i32 = 6000
 
 pub const MAX_PIPES: i32 = 128
-pub const MAX_TEXTURES: i32 = 128
-pub const MAX_TARGETS: i32 = 80
 pub const MAX_MESHES: i32 = 256
 
 // ---------------------------------------------------------------- texture formats and traits
@@ -276,7 +273,6 @@ impl Device {
         l.text("PROGRAM BROKEN")
         l.h(SCRATCH)
     }
-    pub fn is_ready(self, id: i32) -> bool { self.pipes[id.to_usize()].state == 3 }
 
     // ------------------------------------------------------------ textures
     /// Makes texture `id`, or makes it anew if its size changed. `levels` 0 is a full chain of smaller pictures (fill it with `mips`).
@@ -291,8 +287,8 @@ impl Device {
         self.textures[id.to_usize()] = Tex { format: format, w: w, h: h, levels: n, traits: traits }
         l.call_to(GL, N_CREATE_TEXTURE, TEX + id, 0)
         self.hold(mut l, id)
-        // a card that draws only half floats: distances then are a little coarser
-        let f = format_of(if format == F_R32F && self.floats == 0 { F_R16F } else { format })
+        // a card that draws only half floats: distances then are a little coarser, and light takes twice the room
+        let f = format_of(if self.floats != 0 { format } else { match format { F_R32F => F_R16F, F_RGB11F => F_RGBA16F, _ => format } })
         l.call(GL, N_TEX_STORAGE2_D, 5)
         l.i(TEXTURE_2D)
         l.i(n)

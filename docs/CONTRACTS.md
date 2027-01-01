@@ -32,14 +32,25 @@ his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his i
 **The flow of a frame** (`packages/play/src/lib.slime`): wish → `fight` fills the stage → camera → `show` draws → `draw_hud` → `hear_stage`.
 The fight knows nothing of the picture, the picture nothing of the rules.
 
+## The fight
+
+Blows are counted in shares of a man: each has a `tough` of 1 to 5, half of them below 1.7, and a blow that costs less than `GLANCE` of one only pushes. `packages/sim/src/minds.slime` sets the rhythm: five lessons in the first
+quarter of a minute, then waves, and about every eighth man out the others begin something together (`packages/sim/src/wild.slime`). The last ten come at once.
+
+What they do together is a `Deed` on the stage (`W_*`; `step` 1 they gather, 2 they stand ready, 3 they come), and three events tell of it: `E_DEED` when it begins to show, `E_FOILED` when the gorilla
+answers it (`power`: how many went down), `E_MADE` when it strikes him. Each has one best answer: the ram is charged head-on, the pyramid loses its feet, what is thrown is struck back, the man on the
+rock is taken down, the line is leapt into. A new one needs a number in `packages/stage`, a begin and a beat in `wild.slime`, a name and an answer in `deeds` of `packages/hud/src/bout.slime`.
+
+Whoever lies for good stays as long as it looks like a fight and not like a heap: above `MESS` near the gorilla the eldest limp off to the trees, and where nobody looks they are simply gone.
+
 ## Corners and instances
 
 Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),
 `j` four bones u8, `w` their shares u8, `comb` snorm8×3 + sway. Instances are four vectors `a b c d`:
 
-- **People** come in three meshes: body, head, and hair or hat. `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0
-  whole, below 0 going out) or which shell of single hairs, `a.z` his size (below 0 for head and hair), `a.w` his seed. Body and hair: `b`: pattern (whole number the kind, rest chance; for hair
-  how far single hairs stand off), sweat; `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float. A head instead: `b`: hairline
+- **People** come in up to four meshes: body, head, hair or hat, full beard. Any head can wear any hair. `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0
+  whole, below 0 going out) or which shell of single hairs, `a.z` his size (below 0 for all but the body), `a.w` his seed. Body and hair: `b`: pattern (whole number the kind, rest chance; for hair
+  how far single hairs stand off), sweat; `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float. A head or a beard instead: `b`: hairline
   (whole number the kind, rest how thick the hair is), sweat, mouth open 0..1, lids shut 0..1 (below 0 wide open); `c.x`, `d.z`, `d.w` three numbers 0..1 each: inner and outer brows raised, frown;
   upper lip drawn up, smile, mouth wide; where he looks (x, y), lower lids up; `c.y` how long the beard is. What a mood is made of: `packages/view/src/faces.slime`.
 - **The gorilla**: `a.x` 0, his first line in the bone texture.
@@ -52,7 +63,7 @@ The bone texture holds three rows of a matrix for each bone: lines 0 and 1 the g
 the turns of his bones as quaternions: people bend about a pivot, and `comb` of a body's corner is the way to it (a quarter of a metre for 1).
 Heads are one net pulled into many faces, so a corner means the same place in each. A head's corner keeps in `j` where it lies in the first face (two numbers of 16 bits, x and y), in `w` how much it
 follows the jaw, how it goes when the lids shut, whether it is lip, how deep it lies in the mouth, in `comb.x` how old the face is. Hair is made of strips: in `w` how far across and along its strip a
-corner is, a chance, 1 for a solid mass. Which bones carry both follows from where they are (`head_shares` in `shaders/solid/src/face.slime`).
+corner is, a chance, 1 for a solid mass. A beard's strips also keep `j` like a head's corner, and in `mat.w` how much they follow the jaw (0.5 not, 1 whole). Which bones carry all this follows from where they are (`head_shares` in `shaders/solid/src/face.slime`).
 For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for cloth how it is sewn (`SEWN_*` in `packages/folk/src/body.slime`).
 
 ## Passes
@@ -63,6 +74,9 @@ Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)
 Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. The far shadow map stands still over the clearing and is drawn every
 frame only at quality 3. Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
+
+The meadow is one thing in three layers, which all go by `worn_down` and `grows_to` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
+as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096 high, 4 by 8 cells; `packages/view/src/land/leaves.slime` paints them and `packages/land/src/cards.slime` names them.
 
 ## Effects
 
@@ -95,8 +109,11 @@ catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
 | the audio thread, or its program from one kind of address | the other kind of address, then silence |
 | pointer lock | the rims of the window turn the camera |
 | the browser's store | nothing is kept between visits |
+| room on the card, as in a phone | what has been painted stays at half its size (`halve` in `Device`): about 160 MB of textures instead of 400 |
 | enough time for a frame | smaller and plainer pictures, step by step (`packages/view/src/pace.slime`); phones begin low |
 | the graphics card, taken away for a while | all that lies on it is in one struct, `Card` of `packages/play`; the page fills it with zeros and Slime makes it anew, the fight waits in the pause |
+
+A target that was needed once goes with `drop_target`: as long as it is there it keeps its textures on the card, even deleted ones.
 
 At most ten textures and eleven varyings a shader: WebGL 2 promises sixteen and fifteen.
 

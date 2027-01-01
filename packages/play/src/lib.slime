@@ -148,7 +148,8 @@ fn lift(mut g: Game, mut l: Link) { let q = g.asked
     for _ in 0..(q.time * 60.0).trunc_i32() { let w = if q.go { self_play(g.stage) } else { no_wish() }
         fight(mut g.sim, mut g.stage, w, 0.0166667)
         watch(mut g.board.count, g.stage, 0.0166667) }
-    if q.screen >= 0 { set_trial(q, mut g.stage, mut g.board) } }
+    if q.screen >= 0 { set_trial(q, mut g.stage, mut g.board)
+        settled_hud(mut g.hud, g.stage) } }
 
 /// A new fight, from the beginning.
 fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)

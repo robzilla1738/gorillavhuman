@@ -86,6 +86,7 @@ pub fn set_trial(q: Asked, mut s: Stage, mut b: Board) {
     s.combo = q.row
     s.combo_left = 2.0
     s.ape.clinging = q.cling
+    set_count(mut b.count, s)
     b.count.feat = q.feat.x.trunc_i32()
     b.count.many = q.feat.y.trunc_i32()
     b.count.far = q.feat.y

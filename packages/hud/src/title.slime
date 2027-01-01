@@ -24,17 +24,18 @@ pub fn draw_title(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     let top = p.edge + g.size * 0.5 + (if p.narrow { 46.0 } else { 4.0 }) * u
     k.say_in_the_mist(p.w * 0.5, top, g)
     // ---- the small v and the hundred
-    let size = if p.narrow { g.size * 0.64 } else { g.size * 0.43 }
+    let mut size = if p.narrow { g.size * 0.64 } else { g.size * 0.43 }
     let y = if p.narrow { p.h * 0.735 } else if p.low { p.h - 84.0 * u } else { p.h - 166.0 * u }
     let mut h = loud(size, bone(), 0.0)
     h.alpha = ramp(1.1, 1.9, b.since)
-    h.rim = size * 0.3
     h.shine = 0.3
     k.begin()
     k.add("100 HUMANS")
-    let wide = k.width(h)
-    let gap = size * 0.68
-    let x = p.w * 0.5 - (wide - gap) * 0.5
+    let all = k.width(h) + size * 0.68
+    let fits = min((p.w - 2.0 * p.edge) / all, 1.0)
+    size *= fits
+    h.size = size
+    let x = p.w * 0.5 + all * fits * 0.5 - k.width(h)
     let _ = k.say(x, y, h)
     k.begin()
     k.letter(SG_DROP)
@@ -55,7 +56,6 @@ fn begin_line(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) { let u = p.u
     let mut c = calm(15.0 * u, bone(), 0.0)
     c.alpha = alpha
     c.air = 20.0
-    c.rim = 10.0 * u
     k.begin()
     k.add(if b.hand == HAND_TOUCH { "TAP TO FIGHT" } else { "TO FIGHT" })
     let w = k.width(c)
@@ -66,28 +66,6 @@ fn begin_line(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) { let u = p.u
     let x = (p.w - w - lead) * 0.5
     let _ = k.say(x + lead, y, c)
     if b.hand == HAND_PAD { let _ = press_sign(mut k, HAND_PAD, B_LEAP, x, y, high, alpha) } else { let _ = key_sign(mut k, "ENTER", x + 2.0 * u, y, high, alpha) } }
-/// Everything he can do, in one quiet row.
-fn controls(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) {
-    let u = p.u
-    if b.hand == HAND_TOUCH || p.narrow { let mut c = calm(10.5 * u, ash(), 0.5)
-        c.alpha = alpha
-        let _ = k.text("LEFT THUMB RUNS", p.w * 0.5, y, c)
-        let _ = k.text("RIGHT THUMB LOOKS AND STRIKES", p.w * 0.5, y + 20.0 * u, c)
-        return }
-    // once to measure, once to write
-    let mut wide = 0.0
-    for turn in 0..2 { let mut x = if turn == 0 { 10000000.0 } else { (p.w - wide) * 0.5 }
-        let from = x
-        let keep = k.n
-        for i in 0..8 { let high = 21.0 * u
-            x += if i == 0 { if b.hand == HAND_PAD { key_sign(mut k, "L", x, y, high, alpha) } else { key_sign(mut k, "W A S D", x, y, high, alpha) } } else { press_sign(mut k, b.hand, match i { 1 => 7, 2 => B_SWIPE, 3 => B_GRAB, 4 => B_SLAM, 5 => B_LEAP, 6 => B_ROAR, _ => B_SHAKE }, x, y, high, alpha) }
-            x += 7.0 * u
-            let mut c = calm(10.0 * u, ash(), 0.0)
-            c.alpha = alpha
-            x += k.text(match i { 0 => "MOVE", 1 => "CHARGE", 2 => "SWIPE", 3 => "GRAB, THROW", 4 => "SLAM", 5 => "LEAP", 6 => "ROAR", _ => "SHAKE OFF" }, x, y, c)
-            x += 22.0 * u }
-        if turn == 0 { wide = x - from - 22.0 * u
-            k.n = keep } } }
 /// The settings to the right, the best fight so far to the left.
 fn corner(mut m: Menu, mut k: Ink, b: Board, p: Plan, alpha: f32) { let u = p.u
     let y = p.edge + 2.0 * u

@@ -32,6 +32,15 @@ pub fn new_bout(mut o: Bout) { o.shown = FOLK
     o.told_since = 99.0
     o.combo = 0 }
 
+/// As if all that the stage shows had happened long ago.
+pub fn settle_bout(mut o: Bout, s: Stage) { o.shown = s.standing
+    for i in 0..FOLK - s.standing { o.fell[i.to_usize()] = 9.0 }
+    o.health = s.ape.health
+    o.lost = s.ape.health
+    o.rage = s.ape.rage
+    o.ask = wanted(s)
+    o.ask_since = 1.0 }
+
 pub fn draw_bout(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan, fade: f32) {
     k.fade = fade
     k.dusk(p.w * 0.5, 75.0 * p.u, p.w, 150.0 * p.u, 1, 1.6, 0.34)
@@ -61,7 +70,6 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let y = (if p.low { 14.0 } else { 22.0 }) * u + size * 0.5
     let few = o.shown <= 10
     let mut t = loud(size * (1.0 + 0.13 * o.jump * o.jump), blend3(bone(), amber(), max(o.jump * 0.8, if few { 1.0 } else { 0.0 })), 0.5)
-    t.rim = size * 0.26
     k.begin()
     k.add_number(o.shown)
     let _ = k.say(p.w * 0.5, y, t)
@@ -73,7 +81,7 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let wing = (p.w * 0.5 - gap - p.edge) / 50.0
     let rows = wing < 4.3 * u
     let step = if rows { min((p.w - 2.0 * p.edge) / 50.0, 8.0 * u) } else { min(wing, 7.4 * u) }
-    let high = step * 2.45
+    let high = step * 2.15
     for i in 0..FOLK { let side = if (i & 1) == 0 { -1.0 } else { 1.0 }
         let out = 49 - (i >> 1u32)
         let mut x = p.w * 0.5 + side * (gap + (out.to_f32() + 0.5) * step)
@@ -168,7 +176,7 @@ fn combo(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let hit = ramp(0.16, 0.0, o.combo_since)
     let size = (if p.narrow || p.low { 40.0 } else { 54.0 }) * u * (1.0 + 0.28 * hit)
     let x = p.w - p.edge - 14.0 * u
-    let y = p.h * (if p.narrow { 0.36 } else { 0.40 })
+    let y = p.h * (if p.narrow { 0.435 } else { 0.40 })
     let gone = ramp(0.0, 0.5, s.combo_left)
     let mut t = loud(size, blend3(bone(), amber(), sat(s.combo.to_f32() / 30.0) + hit * 0.5), 1.0)
     t.slant = 0.14
@@ -179,7 +187,7 @@ fn combo(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let mut c = calm(10.0 * u, ash(), 1.0)
     c.air = 22.0
     c.alpha = gone
-    let _ = k.text("IN A ROW", x, y + 42.0 * u, c)
+    let _ = k.text("COMBO", x, y + 42.0 * u, c)
     // how long until the row ends
     let left = sat(s.combo_left / 3.0)
     k.slab_at(x - 42.0 * u * left, y + 55.0 * u, 84.0 * u * left, 2.5 * u, 0.0, 0.0, 0.3, amber(), gone) }
@@ -205,10 +213,8 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     w.turn = -0.045
     w.alpha = ramp(0.0, 0.07, t) * (1.0 - go)
     w.color = blend3(vec3(1.0), w.color, ramp(0.10, 0.28, t))
-    w.rim = w.size * 0.24
-    w.dark = 0.5
     let x = p.w * 0.5 + go * 60.0 * u
-    let y = p.h * (if p.low { 0.40 } else if p.narrow { 0.33 } else { 0.285 })
+    let y = p.h * (if p.low { 0.40 } else if p.narrow { 0.30 } else { 0.285 })
     let _ = k.say(x, y, w)
     // what it was worth
     let mut n = calm(15.0 * u, bone(), 0.5)
@@ -218,14 +224,15 @@ fn feat_word(mut k: Ink, b: Board, p: Plan) {
     k.begin()
     if b.count.feat == F_MAIL { k.add_tenths(b.count.far)
         k.add(" METRES") } else if b.count.feat == F_ROW { k.add_number(b.count.many)
-        k.add(" IN A ROW") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add("FINISH IT") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else { k.add_number(b.count.many)
+        k.add(" HITS") } else if b.count.feat == F_LAST || b.count.feat == F_LAST_TEN { k.add("FINISH IT") } else if b.count.feat == F_HALF { k.add("FIFTY TO GO") } else { k.add_number(b.count.many)
         k.add(" AT ONCE") }
     if b.count.feat != F_TEN { let _ = k.say(x + 8.0 * u, y + base * 0.5 + 20.0 * u, n) }
 }
 
+fn wanted(s: Stage) -> i32 { if s.over != 0 { 0 } else if s.ape.clinging >= 3 { B_SHAKE } else if s.ape.rage >= 0.995 && s.ape.doing != G_ROAR { B_ROAR } else if s.ape.doing == G_HOLD { B_GRAB } else { 0 } }
 /// What to press right now, and only then.
 fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
-    let want = if s.over != 0 { 0 } else if s.ape.clinging >= 3 { B_SHAKE } else if s.ape.rage >= 0.995 && s.ape.doing != G_ROAR { B_ROAR } else if s.ape.doing == G_HOLD { B_GRAB } else { 0 }
+    let want = wanted(s)
     if want != o.ask { o.ask = want
         o.ask_since = 0.0 }
     o.ask_since += b.dt
@@ -242,7 +249,6 @@ fn asks(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     w.air = 5.0
     w.fat = -1.0
     w.alpha = a
-    w.rim = 11.0 * u
     k.begin()
     k.add(if want == B_SHAKE { "SHAKE THEM OFF" } else if want == B_ROAR { "ROAR: RAMPAGE" } else { "THROW" })
     let wide = k.width(w)

@@ -43,6 +43,11 @@ pub fn new_count(mut c: Count) { c.tally = no_tally()
     c.crashes = 0
     c.row = 0
     c.standing = FOLK }
+/// As if the fight had already come as far as the stage says.
+pub fn set_count(mut c: Count, s: Stage) { c.standing = s.standing
+    c.row = s.combo / 10
+    c.act = s.ape.doing
+    c.act_since = 0.0 }
 fn cheer(mut c: Count, feat: i32, many: i32, far: f32) { if c.since < 0.55 && feat < c.feat { return }
     c.feat = feat
     c.since = 0.0

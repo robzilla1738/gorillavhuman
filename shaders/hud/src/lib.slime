@@ -83,10 +83,9 @@ pub fn ink(v: Leaf, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k:
         let q = v.half.zw * (1.0 / (size * 100.0))
         let m = value2(vec2(q.x * 1.6 - k.b.x * 0.05, q.y * 3.4)) * 0.6 + value2(vec2(q.x * 4.1 - k.b.x * 0.11, q.y * 7.3 + 3.0)) * 0.4
         let mist = ramp(v.d.w, 0.0 - 0.05, high + (m - 0.5) * 0.55)
-        // a worn face: light comes from above, a fine bright edge where it is cut
-        let worn = value2(v.half.zw * (9.0 / size)) * 0.5 + value2(v.half.zw * (27.0 / size)) * 0.5
-        let edge = sat(1.0 + d / (size * 1.3))
-        let face = col * (0.80 + 0.20 * high) * (0.93 + 0.10 * worn) + vec3(0.20, 0.16, 0.09) * (edge * edge * high)
+        // light comes from above and catches the edges
+        let edge = sat(1.0 + d / (size * 1.5))
+        let face = col * (0.84 + 0.16 * high) * (0.97 + 0.06 * value2(v.half.zw * (2.2 / size))) + vec3(0.16, 0.13, 0.08) * (edge * edge * high)
         return inked(face, v.c.w * a * free * (1.0 - mist * 0.92))
     }
     if kind == 4 { // a box. d: half its size, how round, width of its line or 0 for full

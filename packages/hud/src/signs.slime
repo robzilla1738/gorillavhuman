@@ -41,3 +41,25 @@ fn pad_sign(mut k: Ink, which: i32, x: f32, y: f32, high: f32, alpha: f32) -> f3
     w }
 /// A thin line that fades toward its right end is made of three that get fainter.
 pub fn thread(mut k: Ink, x: f32, y: f32, w: f32, thick: f32, alpha: f32) { k.slab_at(x + w * 0.5, y, w, thick, 0.0, 0.0, 0.0, bone(), alpha) }
+/// Everything he can do, in one quiet row.
+pub fn controls(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) {
+    let u = p.u
+    if b.hand == HAND_TOUCH || p.narrow { let mut c = calm(10.5 * u, ash(), 0.5)
+        c.alpha = alpha
+        let _ = k.text("LEFT THUMB RUNS", p.w * 0.5, y, c)
+        let _ = k.text("RIGHT THUMB LOOKS AND STRIKES", p.w * 0.5, y + 20.0 * u, c)
+        return }
+    // once to measure, once to write
+    let mut wide = 0.0
+    for turn in 0..2 { let mut x = if turn == 0 { 10000000.0 } else { (p.w - wide) * 0.5 }
+        let from = x
+        let keep = k.n
+        for i in 0..8 { let high = 21.0 * u
+            x += if i == 0 { if b.hand == HAND_PAD { key_sign(mut k, "L", x, y, high, alpha) } else { key_sign(mut k, "W A S D", x, y, high, alpha) } } else { press_sign(mut k, b.hand, match i { 1 => 7, 2 => B_SWIPE, 3 => B_GRAB, 4 => B_SLAM, 5 => B_LEAP, 6 => B_ROAR, _ => B_SHAKE }, x, y, high, alpha) }
+            x += 7.0 * u
+            let mut c = calm(10.0 * u, ash(), 0.0)
+            c.alpha = alpha
+            x += k.text(match i { 0 => "MOVE", 1 => "CHARGE", 2 => "SWIPE", 3 => "GRAB, THROW", 4 => "SLAM", 5 => "LEAP", 6 => "ROAR", _ => "SHAKE OFF" }, x, y, c)
+            x += 22.0 * u }
+        if turn == 0 { wide = x - from - 22.0 * u
+            k.n = keep } } }

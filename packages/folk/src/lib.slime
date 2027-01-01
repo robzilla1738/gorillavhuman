@@ -5,6 +5,7 @@ use bones.*
 use stage.*
 mod mend
 mod fold
+mod fall
 mod ends
 mod body
 mod mask
@@ -16,7 +17,7 @@ use body.*
 use cast.*
 use hair.*
 
-pub const BODIES: i32 = 11
+pub const BODIES: i32 = 16
 
 pub fn folk_many() -> i32 { BODIES + HEADS + HAIRS }
 /// "body0", "body1", ... then "head0", ..., then "hair0", ...

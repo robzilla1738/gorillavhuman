@@ -7,7 +7,7 @@ use stage.*
 
 /// How far the jaw hangs while it is sculpted.
 pub const AJAR: f32 = 0.34
-fn hung(p: vec3, much: f32) -> vec3 { let o = a_rest(A_JAW)
+fn hung(p: vec3, much: f32) -> vec3 { let o = a_joint(A_JAW)
     o + qrot(turn(vec3(1.0, 0.0, 0.0), AJAR * much), p - o) }
 fn hung4(x: f32, y: f32, z: f32, r: f32) -> vec4 { let q = hung(vec3(x, y, z), 1.0)
     vec4(q.x, q.y, q.z, r) }
@@ -56,7 +56,7 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     c.twin = false
     c.add(egg(vec3(0.0, 1.474, 0.742), vec3(0.110, 0.060, 0.118)).melt(0.035), bare)
     // the inside of the mouth
-    c.carve(egg(hung(vec3(0.0, 1.428, 0.742), 0.5), vec3(0.082, 0.036, 0.094)).turned(AJAR * 0.5, 0.0, 0.0).melt(0.012), inside.on(A_HEAD))
+    c.carve(egg(hung(vec3(0.0, 1.428, 0.742), 0.5), vec3(0.082, 0.036, 0.094)).turned(AJAR * 0.5, 0.0, 0.0).melt(0.012), inside.inked(0x74393au32).glossy(0.6).on(A_HEAD))
     // ---- the bar over the eyes
     c.twin = true
     c.add(tube([vec4(0.000, 1.639, 0.804, 0.0250), vec4(0.050, 1.650, 0.810, 0.0275), vec4(0.096, 1.643, 0.787, 0.0265), vec4(0.129, 1.612, 0.738, 0.0215), vec4(0.133, 1.572, 0.700, 0.0140)]).melt(0.036), bare.on(A_BROW))
@@ -82,18 +82,25 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     c.twin = false
     fold(mut c, [vec2(0.0, 1.560), vec2(0.0, 1.535), vec2(0.0, 1.505), vec2(0.0, 1.475)], 0.0060, 0.0035, false)
     c.twin = true
+    // ---- the cheek is pushed up into a thick roll beside the nose, as in a snarl
+    roll(mut c, [vec3(0.050, 1.590, 0.008), vec3(0.090, 1.560, 0.012), vec3(0.108, 1.518, 0.012), vec3(0.110, 1.480, 0.008)], 0.0065, bare)
     // ---- folds: round the nose, from the eye over the cheek, round the mouth, under the eye, on brow and bridge
-    fold(mut c, [vec2(0.014, 1.574), vec2(0.045, 1.573), vec2(0.082, 1.553), vec2(0.096, 1.515), vec2(0.092, 1.482)], 0.0080, 0.0065, false)
-    fold(mut c, [vec2(0.040, 1.570), vec2(0.078, 1.556), vec2(0.108, 1.520), vec2(0.118, 1.476)], 0.0070, 0.0045, false)
-    fold(mut c, [vec2(0.098, 1.500), vec2(0.116, 1.466), vec2(0.122, 1.430)], 0.0080, 0.0050, false)
+    fold(mut c, [vec2(0.014, 1.574), vec2(0.045, 1.573), vec2(0.082, 1.553), vec2(0.096, 1.515), vec2(0.092, 1.482)], 0.0080, 0.0095, false)
+    fold(mut c, [vec2(0.040, 1.570), vec2(0.078, 1.556), vec2(0.108, 1.520), vec2(0.118, 1.478)], 0.0070, 0.0060, false)
+    fold(mut c, [vec2(0.098, 1.500), vec2(0.116, 1.466), vec2(0.122, 1.430)], 0.0080, 0.0060, false)
+    // over the upper lip, short and steep
+    fold(mut c, [vec2(0.040, 1.478), vec2(0.052, 1.466), vec2(0.060, 1.452)], 0.0050, 0.0040, false)
+    fold(mut c, [vec2(0.070, 1.488), vec2(0.082, 1.470), vec2(0.088, 1.450)], 0.0055, 0.0045, false)
     roll(mut c, [vec3(0.030, 1.583, 0.006), vec3(0.056, 1.573, 0.007), vec3(0.086, 1.580, 0.006)], 0.0035, bare)
-    fold(mut c, [vec2(0.026, 1.580), vec2(0.056, 1.5655), vec2(0.092, 1.574)], 0.0050, 0.0035, false)
+    fold(mut c, [vec2(0.026, 1.580), vec2(0.056, 1.5655), vec2(0.092, 1.574)], 0.0050, 0.0055, false)
     fold(mut c, [vec2(0.034, 1.622), vec2(0.060, 1.6245), vec2(0.090, 1.614)], 0.0050, 0.0040, false)
     fold(mut c, [vec2(0.011, 1.668), vec2(0.014, 1.645), vec2(0.010, 1.620)], 0.0055, 0.0035, false)
     fold(mut c, [vec2(0.045, 1.398), vec2(0.082, 1.400), vec2(0.104, 1.416)], 0.0070, 0.0040, true)
     c.twin = false
-    fold(mut c, [vec2(-0.022, 1.612), vec2(0.0, 1.606), vec2(0.022, 1.612)], 0.0045, 0.0030, false)
-    fold(mut c, [vec2(-0.022, 1.592), vec2(0.0, 1.585), vec2(0.022, 1.592)], 0.0045, 0.0030, false)
+    fold(mut c, [vec2(-0.022, 1.612), vec2(0.0, 1.606), vec2(0.022, 1.612)], 0.0050, 0.0055, false)
+    fold(mut c, [vec2(-0.026, 1.632), vec2(0.0, 1.627), vec2(0.026, 1.632)], 0.0050, 0.0050, false)
+    fold(mut c, [vec2(-0.022, 1.592), vec2(0.0, 1.585), vec2(0.022, 1.592)], 0.0050, 0.0055, false)
+    fold(mut c, [vec2(-0.026, 1.573), vec2(0.0, 1.567), vec2(0.026, 1.573)], 0.0045, 0.0040, false)
     fold(mut c, [vec2(-0.050, 1.394), vec2(0.0, 1.389), vec2(0.050, 1.394)], 0.0070, 0.0045, true)
     // ---- the slit of the eye
     c.twin = true
@@ -104,6 +111,9 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     c.add(tube([vec4(0.179, 1.577, 0.558, 0.0060), vec4(0.183, 1.612, 0.566, 0.0070), vec4(0.189, 1.640, 0.545, 0.0080), vec4(0.194, 1.622, 0.515, 0.0080), vec4(0.190, 1.585, 0.512, 0.0080), vec4(0.183, 1.562, 0.530, 0.0085)]).melt(0.006), ear)
     c.cut(egg(vec3(0.199, 1.604, 0.541), vec3(0.014, 0.023, 0.013)).turned(0.0, -0.45, 0.0).melt(0.006))
     c.twin = false
+    // something once tore a piece out of the left one
+    c.cut(egg(vec3(0.196, 1.642, 0.522), vec3(0.020, 0.013, 0.010)).turned(0.5, 0.0, 0.0).melt(0.003))
+    c.cut(egg(vec3(0.194, 1.606, 0.506), vec3(0.020, 0.006, 0.010)).turned(-0.3, 0.0, 0.0).melt(0.003))
 }
 /// The left eye: its middle and how big it is.
 pub const EYE: vec3 = vec3(0.058, 1.598, 0.7440)

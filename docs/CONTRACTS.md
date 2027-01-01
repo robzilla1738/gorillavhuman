@@ -6,11 +6,14 @@ Nobody bleeds; people get knocked out.
 
 **Space.** Metres, seconds, y up, +z north. A creature at rest faces +z; its left is +x. A yaw of 0 looks along +z and grows toward +x. Light is linear. The sun stands low in the south-east.
 
+**The gorilla's size** is one number, `A_SIZE` in `shaders/common/src/lib.slime` (1.22; packages get it with `bones`). He is sculpted and moves in his own measure (`a_joint`), and everything that leaves
+his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his in the fight, the camera and the picture are written `0.72 * A_SIZE`.
+
 ## Parts
 
 | | |
 |---|---|
-| `tools/make` | the build: compiles what changed, relaxes shaders, bakes models, packs `dist/index.html` |
+| `tools/make` | the build: compiles what changed, makes shaders quick and short, bakes models, packs `dist/index.html` |
 | `web/page.html` | the one page; its small script only carries out the calls Slime writes down |
 | `packages/glass` | that line to the browser (`Link`), the graphics card (`Device`), the larder |
 | `packages/kit` | numbers, chance, turns |
@@ -65,7 +68,27 @@ build it anew from its parts: what it does not read itself arrives as zeros.
 
 - Triangles on screen about 1.5 million, draws under 400. Gorilla 40 000 and its shells. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.
 - The step of the fight under 4 ms, all else on the processor under 3 ms. No memory is ever asked for while playing: fixed arrays only.
-- The page under 15 MB, ready in under five seconds.
+- The page under 12 MB, ready in under five seconds. Shaders that no package asks for stay out of it.
+
+## Where it runs, and what it does without
+
+The page knows nothing of the game: it carries out calls, and what a browser lacks or refuses is simply not there (`dare` in `web/page.html`). What only the moment of a press may do (begin to sound,
+catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
+
+| Missing | Then |
+|---|---|
+| WebGL 2, or both float and half float targets | the page says so in words |
+| `EXT_color_buffer_float` (some phones) | half floats do; distances for the mist and the soft focus are coarser |
+| `KHR_parallel_shader_compile` | one program a step, so the row of figures on the veil still fills |
+| filters of full floats, `EXT_float_blend` | never used |
+| `DecompressionStream`, WebAssembly with vectors (before 2023) | the page says the browser is too old |
+| the audio thread, or its program from one kind of address | the other kind of address, then silence |
+| pointer lock | the rims of the window turn the camera |
+| the browser's store | nothing is kept between visits |
+| enough time for a frame | smaller and plainer pictures, step by step (`packages/view/src/pace.slime`); phones begin low |
+| the graphics card, taken away for a while | all that lies on it is in one struct, `Card` of `packages/play`; the page fills it with zeros and Slime makes it anew, the fight waits in the pause |
+
+At most ten textures and eleven varyings a shader: WebGL 2 promises sixteen and fifteen.
 
 ## Looking at it
 

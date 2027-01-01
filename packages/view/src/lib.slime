@@ -33,6 +33,8 @@ pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: A
     pub asked: vec2,                        // a quality plus 1 and a scale to keep to; 0 leaves them to the time frames take
     steps: Pace, far_shade: i32 }
 
+/// Before the first picture: this card may be a weak one, so it begins small and plain.
+pub fn begin_plain(mut v: View) { v.steps.low() }
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
     light_up(mut v.lights, 0.42, 2.46, 0.25)
@@ -44,10 +46,14 @@ pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
     open_post(mut v.post, mut l, mut d, pack)
     open_fx(mut v.fx, mut l, mut d, pack)
 }
+/// The air goes on by `dt` without a picture: for a fight that is run ahead.
+pub fn let_by(mut v: View, s: Stage, dt: f32) { live_fx(mut v.fx, s, dt) }
 /// Draws one frame into the canvas, which is `wide` by `tall` pixels. `dt` is how much time of the fight went by.
 pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, wide: i32, tall: i32, dt: f32) {
     d.frame()
     d.size(mut l, wide, tall)
+    live_fx(mut v.fx, s, dt)
+    v.frame.blast = blasts(v.fx)
     let choice = v.steps.choose(v.pace, v.asked, wide, tall)
     v.quality = choice.x.trunc_i32()
     v.scale = choice.y
@@ -66,25 +72,27 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     v.frame.full_wide = wide
     v.frame.full_tall = tall
     let hero = s.ape_at[A_CHEST.to_usize()]
+    // The third shadow map stands still and holds the whole forest, where little moves: it is drawn only every few frames. Weaker cards draw the
+    // second one in every other frame, and the third in between.
+    v.far_shade -= 1
+    let first = v.far_shade < 0
+    if v.far_shade <= 0 { v.far_shade = if v.quality > 2 { 4 } else { 6 } }
+    v.frame.due = [1, if first || v.quality > 2 || v.far_shade % 2 == 1 { 1 } else { 0 }, if first || v.far_shade == 6 || v.quality > 2 && v.far_shade == 4 { 1 } else { 0 }, 1]
     aim(mut v.frame, v.lights, e, w, h, hero, dt, vec2(1.0))
     size_post(mut v.post, mut l, mut d, v.frame)
-    send(v.frame, v.lights, mut l, mut d, e, m, vec4(hero, 1.6), v.quality)
+    send(v.frame, v.lights, mut l, mut d, e, m, vec4(hero, 1.6 * A_SIZE), v.quality)
     gather_sky(mut v.sky, mut l, mut d, v.frame, v.lights)
     gather(mut v.figures, mut l, mut d, s, v.frame, v.lights, v.quality)
     gather_ape(mut v.ape, mut l, mut d, s, v.frame, v.lights, v.quality)
     d.tap(mut l, SLOT_BONES, TEX_BONES)
     gather_land(mut v.land, mut l, mut d, s, v.frame, v.lights, v.quality)
     gather_zoo(mut v.zoo, mut l, mut d, s, v.frame, v.lights)
-    gather_fx(mut v.fx, mut l, mut d, s, v.frame, v.lights, dt)
-    // ---- shadow maps. The third stands still and holds the whole forest: weaker cards draw it only every second or third frame
+    gather_fx(mut v.fx, mut l, mut d, v.frame, v.quality)
+    // ---- shadow maps, those whose turn it is
     let half_ = v.frame.sheet / 2
-    v.far_shade -= 1
-    let far_too = v.far_shade <= 0
-    if far_too { v.far_shade = 4 - max(v.quality, 1) }
-    d.pass(mut l, TARGET_SHADE, if far_too { WIPE_DEPTH } else { WIPE_NOTHING }, vec4(0.0))
-    if !far_too { d.wipe_depth(mut l, 0, 0, v.frame.sheet, half_)
-        d.wipe_depth(mut l, half_, half_, half_, half_) }
-    for i in 0..4 { if i == 2 && !far_too { continue }
+    d.pass(mut l, TARGET_SHADE, WIPE_NOTHING, vec4(0.0))
+    for i in 0..4 { if v.frame.due[i.to_usize()] == 0 { continue }
+        d.wipe_depth(mut l, (i & 1) * half_, (i >> 1u32) * half_, half_, half_)
         d.window(mut l, (i & 1) * half_, (i >> 1u32) * half_, half_, half_)
         knobs(mut l, mut d, vec4(i.to_f32(), 0.0, 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
         draw_figures(v.figures, mut l, mut d, i)
@@ -103,6 +111,6 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     draw_land(v.land, mut l, mut d, v.frame, PASS_MAIN)
     draw_sky(v.sky, mut l, mut d)
     post_light(mut v.post, mut l, mut d, v.frame, v.lights, v.quality)
-    draw_fx(v.fx, mut l, mut d)
+    draw_fx(v.fx, mut l, mut d, v.quality)
     post_finish(mut v.post, mut l, mut d, v.frame, v.lights, v.quality, e.blur, if v.pace > 0.0 { v.pace } else { 0.0166667 })
 }

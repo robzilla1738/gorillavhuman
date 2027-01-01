@@ -8,7 +8,7 @@ const SKIN: f32 = 0.02             // touches are noted this much before they ha
 
 // ---------------------------------------------------------------- the place
 pub fn lay_place(mut g: Sim) {
-    for j in 0usize..PLOT { for i in 0usize..PLOT { g.plot[j * PLOT + i] = ground(PLOT_FROM + i.to_f32() * PLOT_STEP, PLOT_FROM + j.to_f32() * PLOT_STEP) } }
+    for j in 0usize..PLOT { for i in 0usize..PLOT { g.soil[j * PLOT + i] = ground(PLOT_FROM + i.to_f32() * PLOT_STEP, PLOT_FROM + j.to_f32() * PLOT_STEP) } }
     for i in 0..OBSTACLES { let o = obstacle(i)
         let d = o.b - o.a
         let long = len2(d)
@@ -24,10 +24,10 @@ pub fn lie(g: Sim, x: f32, z: f32) -> vec3 {
     let fu = u - i.to_f32()
     let fv = v - j.to_f32()
     let at = j * PLOT + i
-    let a = g.plot[at]
-    let b = g.plot[at + 1usize]
-    let c = g.plot[at + PLOT]
-    let d = g.plot[at + PLOT + 1usize]
+    let a = g.soil[at]
+    let b = g.soil[at + 1usize]
+    let c = g.soil[at + PLOT]
+    let d = g.soil[at + PLOT + 1usize]
     let near_ = a + (b - a) * fu
     let far_ = c + (d - c) * fu
     vec3(near_ + (far_ - near_) * fv, ((b - a) * (1.0 - fv) + (d - c) * fv) / PLOT_STEP, (far_ - near_) / PLOT_STEP) }

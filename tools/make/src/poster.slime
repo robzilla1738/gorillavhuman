@@ -1,0 +1,93 @@
+//! What the page shows before anything else is there: the outlines of a wood, far and near, the name of the game and the little man, all as paths of SVG
+//! pictures. A picture of the wood is 1600 by 900.
+use kit.*
+use hud.{traced, SG_MAN}
+
+fn whole(mut s: String, lead: str, x: f32, y: f32) { s.push_str("{lead}{(x + 100.5).trunc_i32() - 100} {(y + 100.5).trunc_i32() - 100}") }
+/// A trunk from the top of the picture down to `foot`, where its roots spread.
+fn trunk(mut s: String, x: f32, wide: f32, foot: f32, seed: i32) { let lean = (hash1(seed, 1u32) - 0.5) * 90.0
+    let mut was = vec2(0.0)
+    for side in 0..2 { for i in 0..13 { let k = if side == 0 { i } else { 12 - i }
+            let t = k.to_f32() / 12.0
+            let low = ramp(0.72, 1.0, t)
+            let half = wide * (0.38 + 0.12 * t + 0.62 * low * low * low) + (noise2(t * 7.0, side.to_f32() * 9.0, seed.to_u32()) - 0.5) * wide * 0.2
+            let mid = x + lean * (1.0 - t) * (1.0 - t) + (noise2(t * 3.0, 40.0, seed.to_u32()) - 0.5) * wide * 0.5
+            let p = vec2(mid + (if side == 0 { -half } else { half }), -10.0 + t * (foot + 10.0))
+            // round through the middles between these places
+            if i == 0 { whole(mut s, if side == 0 { "M" } else { "L" }, p.x, p.y) } else { whole(mut s, "Q", was.x, was.y)
+                whole(mut s, " ", (was.x + p.x) * 0.5, (was.y + p.y) * 0.5) }
+            if i == 12 { whole(mut s, "L", p.x, p.y) }
+            was = p } }
+    s.push_str("Z") }
+/// A creeper that hangs between two places.
+fn rope(mut s: String, x: f32, y: f32, x2: f32, y2: f32, sag: f32, wide: f32) {
+    whole(mut s, "M", x, y)
+    whole(mut s, "Q", (x + x2) * 0.5, max(y, y2) + sag)
+    whole(mut s, " ", x2, y2)
+    whole(mut s, "L", x2 + wide, y2)
+    whole(mut s, "Q", (x + x2) * 0.5, max(y, y2) + sag + wide * 1.5)
+    whole(mut s, " ", x + wide, y)
+    s.push_str("Z") }
+/// A frond of a fern: a bent rib with leaflets on both sides that get shorter towards its tip. `turn` is its direction at the root.
+fn frond(mut s: String, x: f32, y: f32, turn: f32, long: f32, droop: f32) { let n = 15
+    let mut p = vec2(x, y)
+    for i in 0..n { let t = i.to_f32() / n.to_f32()
+        let a = turn + droop * t * t
+        let d = vec2(cosine(a), sine(a))
+        let side = vec2(-d.y, d.x)
+        let step = long / n.to_f32()
+        let leaf = long * 0.27 * (1.0 - t * 0.9) * ramp(-0.15, 0.25, t)
+        let next = p + d * step
+        for k in 0..2 { let out = side * (if k == 0 { leaf } else { -leaf }) + d * leaf * 0.45
+            whole(mut s, "M", p.x, p.y)
+            whole(mut s, "L", p.x + out.x, p.y + out.y)
+            whole(mut s, "L", next.x, next.y)
+            s.push_str("Z") }
+        p = next } }
+/// A plant of fronds or of long blades on the ground.
+fn plant(mut s: String, x: f32, y: f32, high: f32, seed: i32) { let n = 6
+    for i in 0..n { let t = i.to_f32() / (n - 1).to_f32() * 2.0 - 1.0
+        let r = hash2(seed, i, 4u32)
+        frond(mut s, x, y, -PI * 0.5 + t * 1.05 + (r - 0.5) * 0.3, high * (0.75 + 0.4 * r), t * 1.1) } }
+/// The floor of the wood from `y` down, with grass up to `high`.
+fn floor_of(mut s: String, y: f32, high: f32, seed: u32) { s.push_str("M-20 920")
+    for i in 0..34 { let x = i.to_f32() * 50.0 - 20.0
+        whole(mut s, "L", x, mound(x, y, seed)) }
+    s.push_str("L1640 920Z")
+    for i in 0..230 { let x = i.to_f32() * 7.0 + 6.0 * hash1(i, seed)
+        let h = high * (0.3 + 0.7 * hash1(i, seed + 1u32)) * (0.4 + noise2(x * 0.02, 9.0, seed))
+        let y2 = mound(x, y, seed) + 3.0
+        whole(mut s, "M", x, y2)
+        whole(mut s, "L", x + (hash1(i, seed + 2u32) - 0.5) * high * 0.7, y2 - h)
+        whole(mut s, "L", x + 2.0 + high * 0.1, y2)
+        s.push_str("Z") } }
+fn mound(x: f32, y: f32, seed: u32) -> f32 { y + (noise2(x * 0.006, 3.0, seed) - 0.5) * 50.0 }
+
+fn picture(name: str, s: str) -> String { "<svg class=\"{name}\" viewBox=\"0 0 1600 900\" preserveAspectRatio=\"xMidYMax slice\"><path d=\"{s}\"/></svg>" }
+/// The wood from behind to before.
+pub fn wood() -> String { let mut far = String.new()
+    for i in 0..15 { trunk(mut far, i.to_f32() * 118.0 - 30.0 + hash1(i, 8u32) * 70.0, 20.0 + 26.0 * hash1(i, 9u32), 690.0, 100 + i) }
+    floor_of(mut far, 690.0, 22.0, 5u32)
+    let mut mid = String.new()
+    for x in [70.0, 268.0, 520.0, 1085.0, 1322.0, 1530.0] { trunk(mut mid, x, 46.0 + 30.0 * hash1(x.trunc_i32(), 2u32), 752.0, x.trunc_i32()) }
+    rope(mut mid, 285.0, -10.0, 505.0, 60.0, 260.0, 4.0)
+    rope(mut mid, 1095.0, 40.0, 1318.0, -10.0, 190.0, 3.0)
+    floor_of(mut mid, 752.0, 34.0, 6u32)
+    for i in 0..9 { plant(mut mid, 60.0 + i.to_f32() * 185.0 + 60.0 * hash1(i, 3u32), 765.0, 60.0 + 40.0 * hash1(i, 7u32), i) }
+    let mut near = String.new()
+    trunk(mut near, 128.0, 150.0, 860.0, 41)
+    trunk(mut near, 1492.0, 118.0, 850.0, 57)
+    rope(mut near, 190.0, -10.0, 40.0, 420.0, 90.0, 6.0)
+    floor_of(mut near, 846.0, 46.0, 7u32)
+    for x in [255.0, 345.0, 1290.0, 1385.0, 1590.0, 20.0] { plant(mut near, x, 868.0, 150.0 + 70.0 * hash1(x.trunc_i32(), 5u32), x.trunc_i32()) }
+    // and what hangs in from above
+    for i in 0..5 { let t = i.to_f32()
+        frond(mut near, -20.0 + t * 46.0, -30.0, 1.25 - t * 0.22, 250.0 + 40.0 * hash1(i, 6u32), 0.5)
+        frond(mut near, 1620.0 - t * 50.0, -30.0, 1.9 + t * 0.2, 230.0 + 50.0 * hash1(i, 7u32), -0.5) }
+    "{picture("far", far)}<i class=\"sun\"></i><i class=\"mist\"></i>{picture("mid", mid)}<i class=\"mist low\"></i>{picture("near", near)}" }
+/// The great word.
+pub fn great_word() -> String { let (d, wide) = traced([71, 79, 82, 73, 76, 76, 65])
+    "<svg id=\"word\" viewBox=\"0 0 {wide.ceil_i32()} 100\"><linearGradient id=\"thin\" x2=\"0\" y2=\"1\"><stop offset=\".1\" stop-color=\"#f6eedf\" stop-opacity=\".8\"/><stop offset=\"1\" stop-color=\"#f6eedf\" stop-opacity=\".12\"/></linearGradient><path fill=\"url(#thin)\" d=\"{d}\" fill-rule=\"evenodd\"/></svg>" }
+/// Two little men, one below the other, in a field of 46 by 190.
+pub fn two_men() -> String { let (d, _) = traced([SG_MAN])
+    "<path d=\"{d}\" transform=\"translate(2 2) scale(.84)\"/><path d=\"{d}\" transform=\"translate(2 104) scale(.84)\"/>" }

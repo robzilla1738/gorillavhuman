@@ -5,7 +5,7 @@ use glass.*
 use bones.*
 use stage.*
 use crate.ids.*
-use crate.frame.{Frame, Lights, in_sight, in_shade, knobs}
+use crate.frame.{Frame, Lights, in_sight, in_shade_once, line_in_shade, knobs}
 use crate.figures.{fine, level}
 mod letters
 use letters.*
@@ -37,7 +37,7 @@ const GREENS: [vec4; 4] = [vec4(3.0, 2.0, 37.5, 20.0), vec4(-31.5, 0.8, -2.5, 13
 const LINES: [vec4; 8] = [vec4(-3.4, 39.5, 3.4, 39.5), vec4(-17.0, 36.4, 22.0, 33.6), vec4(-36.0, 9.0, -26.0, -14.0), vec4(25.0, -12.5, 32.0, -12.5), vec4(11.5, 32.0, 13.7, 32.0), vec4(-24.0, -32.0, -18.5, -35.5), vec4(200.0, 200.0, 200.0, 200.0), vec4(0.0, 32.0, 20.0, 28.0)]
 const GREEN_LINES: [i32; 4] = [1, 2, 3, 5]
 fn green_name(k: i32) -> str { match k { 0 => "zoo_green_north", 1 => "zoo_green_west", 2 => "zoo_green_cage", _ => "zoo_green_grotto" } }
-fn prop_name(kind: i32) -> str { match kind { 1 => "zoo_bench", 2 => "zoo_sign", 3 => "zoo_lamp", 4 => "zoo_barrel", 5 => "zoo_crate", 6 => "zoo_boulder", _ => "zoo_bin" } }
+fn prop_name(kind: i32) -> str { match kind { 1 => "zoo_bench", 2 => "zoo_sign", 3 => "zoo_lamp", 4 => "zoo_barrel", 5 => "zoo_crate", 6 => "zoo_boulder", 7 => "zoo_bin", _ => "zoo_log" } }
 
 @copy struct Run { pass: i32, pipe: i32, mesh: i32, first: i32, count: i32, share: f32 }
 pub struct ZooLook { painted: i32, pen: Pen, things: [f32; 4096], count: i32, runs: [Run; 128], run_count: i32, was_at: [vec3; 24], was_turn: [vec4; 24], warm: bool }
@@ -52,7 +52,7 @@ pub fn open_zoo(mut g: ZooLook, mut l: Link, mut d: Device, pack: [u32]) {
     for k in 0..8 { let id = MESH_STILL + k * 2
         if d.mesh(mut l, pack, id, name_hash(still_name(k))) { d.level(mut l, pack, id + 1, name_hash("{still_name(k)}_1"), id) } }
     for k in 0..4 { d.mesh(mut l, pack, MESH_GREEN + k, name_hash(green_name(k))) }
-    for k in 1..8 { d.mesh(mut l, pack, MESH_PROP + k - 1, name_hash(prop_name(k))) }
+    for k in 1..KINDS { d.mesh(mut l, pack, MESH_PROP + k - 1, name_hash(prop_name(k))) }
 }
 /// Draws the materials and the letters.
 fn paint_once(mut g: ZooLook, mut l: Link, mut d: Device) {
@@ -94,29 +94,34 @@ pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame
     thing(mut g, vec3(0.0), vec3(0.0), no_turn(), no_turn(), 1.0, 0.0)
     for pass in 0..PASS_MAIN + 1 { let main = pass == PASS_MAIN
         for k in 0..8 { let b = STILLS[k.to_usize()]
-            if if main { !in_sight(f, b.xyz, b.w) } else { !in_shade(f, w, pass, b.xyz, b.w) } { continue }
+            if if main { !in_sight(f, b.xyz, b.w) } else { !throws(f, w, pass, k) } { continue }
             run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, level_at(d, MESH_STILL + k * 2, away(f, LINES[k.to_usize()]) * f.tan_y, pass), 0, 1, 1.0) }
-        for kind in 1..8 { let first = g.count
+        for kind in 1..KINDS { let first = g.count
             for i in 0..PROPS { let p = s.prop[i.to_usize()]
                 if p.kind != kind { continue }
                 let r = len3(prop_half(kind)) * p.size
-                if if main { !in_sight(f, p.at, r) } else { !in_shade(f, w, pass, p.at, r) } { continue }
+                if if main { !in_sight(f, p.at, r) } else { !in_shade_once(f, w, pass, p.at, r) } { continue }
                 let was = g.was_at[i.to_usize()]
                 let was_turn = g.was_turn[i.to_usize()]
                 thing(mut g, p.at, was, p.turn, was_turn, p.size, i.to_f32() + clamp(p.hurt, 0.0, 0.99)) }
             let many = g.count - first
             run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, MESH_PROP + kind - 1, first, many, 1.0) }
-        if pass == 3 { continue }
+        // creepers hug their walls: in the wide maps the wall's own shadow is enough
+        if pass == 2 || pass == 3 { continue }
         for k in 0..4 { let b = GREENS[k.to_usize()]
-            if if main { !in_sight(f, b.xyz, b.w) } else { !in_shade(f, w, pass, b.xyz, b.w) } { continue }
+            if if main { !in_sight(f, b.xyz, b.w) } else { !throws(f, w, pass, GREEN_LINES[k.to_usize()]) } { continue }
             // the leaves of a mesh lie in it in no order, so that the first part of them is a thinner creeper
             let far = away(f, LINES[GREEN_LINES[k.to_usize()].to_usize()]) * f.tan_y
-            run(mut g, pass, if main { PIPE_LEAF } else { PIPE_LEAF_SHADOW }, MESH_GREEN + k, 0, 1, clamp(6.0 / max(far, 0.1), if pass < 2 || main { 0.40 } else { 0.25 }, if pass < 2 || main { 1.0 } else { 0.5 })) } }
+            run(mut g, pass, if main { PIPE_LEAF } else { PIPE_LEAF_SHADOW }, MESH_GREEN + k, 0, 1, clamp(6.0 / max(far, 0.1), 0.4, 1.0) * (if main { 1.0 } else if pass == 0 { 0.5 } else { 0.3 })) } }
     keep(mut g, s)
     d.stream(mut l, STREAM, g.count * 16)
     for i in 0usize..(g.count * 16).to_usize() { l.put(g.things[i].to_bits()) }
     d.streamed(mut l)
 }
+/// Does this one of STILLS throw a shadow into map `pass`? What lies out in the forest never stands in the sun, and lamps on their strings are too thin to show far away.
+fn throws(f: Frame, w: Lights, pass: i32, k: i32) -> bool { if k == 6 || k == 7 && pass > 1 { return false }
+    let b = STILLS[k.to_usize()]
+    line_in_shade(f, w, pass, LINES[k.to_usize()], b.y, if k == 1 || k == 2 { 3.0 } else if k == 7 { 12.0 } else { b.y + 2.4 }) }
 fn len3(v: vec3) -> f32 { sqrt(dot3(v, v)) }
 /// How far the eye is from a line on the ground.
 fn away(f: Frame, c: vec4) -> f32 { let d = c.zw - c.xy
@@ -124,8 +129,8 @@ fn away(f: Frame, c: vec4) -> f32 { let d = c.zw - c.xy
     let t = sat((v.x * d.x + v.y * d.y) / max(d.x * d.x + d.y * d.y, 0.0001))
     let w = v - d * t
     sqrt(w.x * w.x + w.y * w.y) }
-/// Near ones in full, the others with fewer triangles on the same corners; so are those in the wide shadow maps.
-fn level_at(d: Device, mesh: i32, far: f32, pass: i32) -> i32 { if (far > 8.5 || pass == 2 || pass == 3) && d.meshes[(mesh + 1).to_usize()].made { mesh + 1 } else { mesh } }
+/// Near ones in full, the others with fewer triangles on the same corners; so are those in the shadow maps.
+fn level_at(d: Device, mesh: i32, far: f32, pass: i32) -> i32 { if (far > 6.0 || pass < PASS_MAIN) && d.meshes[(mesh + 1).to_usize()].made { mesh + 1 } else { mesh } }
 /// Remembers where the loose things are, for the next frame.
 fn keep(mut g: ZooLook, s: Stage) { g.warm = true
     for i in 0usize..PROPS.to_usize() { g.was_at[i] = s.prop[i].at

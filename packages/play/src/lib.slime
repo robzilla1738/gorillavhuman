@@ -264,7 +264,8 @@ fn change(mut g: Game) { let what = g.pending
 fn frame(mut g: Game, mut l: Link, dt: f32) {
     let q = g.asked
     // the canvas
-    let dense = min(max(g.dense, 1.0), 2.0)
+    // a canvas of more than 2560 by 1440 only makes the card warm
+    let dense = min(min(max(g.dense, 1.0), 2.0), max(sqrt(3686400.0 / max(g.wide.to_f32() * g.tall.to_f32(), 1.0)), 1.0))
     let wide = max(if q.wide > 0 { q.wide } else { (g.wide.to_f32() * dense).trunc_i32() }, 16)
     let tall = max(if q.tall > 0 { q.tall } else { (g.tall.to_f32() * dense).trunc_i32() }, 16)
     g.board.wide = wide.to_f32()

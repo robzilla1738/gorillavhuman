@@ -9,7 +9,7 @@ use crate.doll.*
 pub const RAMPAGE: f32 = 8.0
 pub const HARM_PUNCH: f32 = 0.0175
 pub const HARM_CLING: f32 = 0.0105 // a second, the first of them
-pub const HARM_RAM: f32 = 0.075
+pub const HARM_RAM: f32 = 0.055
 pub const HARM_TOWER: f32 = 0.026
 pub const HARM_MISSILE: f32 = 0.024
 const RAGE_BLOW: f32 = 0.0050

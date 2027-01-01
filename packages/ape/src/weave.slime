@@ -113,7 +113,7 @@ pub fn share_more(mut s: Shape, n: Net, rounds: i32, reach: fn(vec3) -> f32) {
         s.corners[k + 7usize] = pack_shares(vec4(much[0], much[1], much[2], much[3])) } }
 /// Takes back a turn of `angle` about x at the joint of `bone` (and of its twin), as if the bones had carried the corners there.
 pub fn unbend(mut s: Shape, from: i32, bone: i32, angle: f32) {
-    let o = a_rest(bone)
+    let o = a_joint(bone)
     for i in from..s.count() { let k = (i * 9).to_usize()
         let b = s.corners[k + 6usize]
         let w = split4(s.corners[k + 7usize])
@@ -134,7 +134,7 @@ pub fn unbend(mut s: Shape, from: i32, bone: i32, angle: f32) {
 /// Turns what was added to the clay since form `from` and point `dot` by `angle` outward about the left shoulder: arms are sculpted held away from the
 /// body, or they would grow together with it. Mirrored forms follow. For eggs, balls and tubes.
 pub fn lift(mut c: Clay, from: usize, dot: usize, angle: f32) {
-    let o = a_rest(A_ARM)
+    let o = a_joint(A_ARM)
     let q = turn(vec3(0.0, 0.0, 1.0), angle)
     for i in from..c.lumps.len() { let f = c.lumps[i].f
         c.lumps[i].f.at = o + qrot(q, f.at - o)
@@ -146,7 +146,7 @@ pub fn lift(mut c: Clay, from: usize, dot: usize, angle: f32) {
         c.pts[i] = vec4(w.x, w.y, w.z, p.w) } }
 /// Lays both lifted arms down again, for the corners before `to`.
 pub fn lower(mut s: Shape, to: i32, angle: f32) {
-    let o = a_rest(A_ARM)
+    let o = a_joint(A_ARM)
     for i in 0..to { let k = (i * 9).to_usize()
         let b = s.corners[k + 6usize]
         let w = split4(s.corners[k + 7usize])

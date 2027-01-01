@@ -3,7 +3,7 @@ use kit.*
 use glass.*
 use stage.*
 use crate.ids.*
-use common.{clear_sky, sun_through, surround}
+use common.{A_SIZE, clear_sky, sun_through, surround}
 
 pub const FRAME_WORDS: i32 = 232
 pub const NEAR: f32 = 0.12
@@ -117,7 +117,7 @@ pub fn aim(mut f: Frame, w: Lights, e: Eye, wide: i32, tall: i32, hero: vec3, dt
         if f.due[i.to_usize()] != 0 { shade_box(mut f, w, i, mid, r) } }
 }
 /// Half the width of each shadow map in metres, and how far each looks toward the sun and away from it.
-const SHADE_REACH: [f32; 4] = [7.5, 24.0, 72.0, 2.9]
+const SHADE_REACH: [f32; 4] = [7.5, 24.0, 72.0, 2.9 * A_SIZE]
 const SHADE_UP: [f32; 4] = [100.0, 110.0, 130.0, 100.0]
 const SHADE_DOWN: [f32; 4] = [26.0, 64.0, 110.0, 6.0]
 /// A box of light `r` metres to each side of `mid`, moved in whole texels so that edges stand still.

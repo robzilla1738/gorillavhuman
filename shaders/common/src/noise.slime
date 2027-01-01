@@ -58,10 +58,11 @@ pub fn patches(p: vec2) -> f32 {
     let q = fract(vec4(0.0, 0.7548777, 0.5698403, 1.324718) + vec4(i.x * 0.7548777 + i.y * 0.5698403))
     let r = fract(q * (q * 137.31 + vec4(182.2)))
     mix(mix(r.x, r.y, u.x), mix(r.z, r.w, u.x), u.y) }
-/// Even, still grain, 0..1. With `step` going up by one each frame it averages out over time.
+/// Even, still grain, 0..1. With `step` going up by one each frame it averages out over time. By itself it lies in slanting lines, which show as ribs on all
+/// that goes along with them, his back before others; so each four by four pixels begin somewhere else in it, and no line gets long.
 pub fn grain(xy: vec2, step: f32) -> f32 { let p = xy + vec2(5.588238) * (step - 64.0 * floor(step * 0.015625))
-    fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) }
-/// The same without any order in it. `grain` has slanting lines, which show as dotted streaks wherever the picture moves on faster than it averages out.
+    fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)) + hash21(floor(xy * 0.25)))) }
+/// The same without any order in it, for what moves on faster than it averages out.
 pub fn speckle(xy: vec2, step: f32) -> f32 { let s = step - 64.0 * floor(step * 0.015625)
     hash21(xy + vec2(s * 7.0, s * 13.0)) }
 /// Chance that sticks to a picture on a surface and moves with it: `at` a spot of it in its own pixels, `size` how many of them one pixel of the screen

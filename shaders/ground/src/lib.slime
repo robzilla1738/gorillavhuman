@@ -83,7 +83,7 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let worn = worn_down(place, close_, tuft)
     // a fine grain in the edge: the sward ends blade by blade
     let crumb = grit.sample(soft, p * 1.37)
-    let bare = sat((worn + (crumb.x - 0.5) * 0.70 + (crumb.w - 0.5) * 0.40 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5 - 0.02) * 1.15)
+    let bare = sat((worn + (crumb.x - 0.5) * 0.70 + (crumb.w - 0.5) * 0.40 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5 + 0.01) * 1.0)
     let leaves = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9) * (1.0 - 0.75 * sat(t.z * 2.0))
     let mossy = ramp(0.52, 0.78, place.z * 0.42 + place.w * 0.55 + (broad.y - 0.5) * 0.9 + (close_.x - 0.5) * 0.35) * (1.0 - sat(t.z * 2.0 + t.x * 0.4))
     let w0 = bare * (1.0 - 0.6 * leaves)
@@ -111,7 +111,7 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let mut ink = a.xyz * (0.72 + 0.56 * broad.x)
     // the grass of the meadow is not one green, and where no tufts are drawn any more the ground takes on their colour
     let green_ = meadow_tint(broad, close_)
-    let tint = green_.xyz * (vec3(1.0) + vec3(0.36, 0.12, 0.06) * green_.w)
+    let tint = green_.xyz * (vec3(1.0) + vec3(0.24, 0.12, 0.06) * green_.w) * mix3(vec3(1.0), vec3(1.02, 0.78, 0.80), sat(place.x * 1.3))
     ink = mix3(ink, mix3(ink * tint, vec3(0.040, 0.057, 0.017) * tint * (0.6 + 0.8 * tuft.x), ramp(16.0, 46.0, away) * 0.9), w.z)
     ink = ink * (1.0 - 0.35 * t.x * w.z)
     // little light comes down to the foot of high grass
@@ -135,14 +135,16 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     // ---- water: mud keeps wet, hollows in it hold puddles
     let hollow = grit.sample(soft, p * 0.094 + vec2(0.13, 0.57))
     let basin = hollow.x * 0.62 + close_.y * 0.26 + broad.y * 0.12
-    let damp = sat(ramp(0.45, 0.68, 1.0 - basin) * (0.35 + 0.65 * w.x) + w.x * 0.22 + place.w * 0.25 + t.y * 1.2)
+    let soaked = sat(ramp(0.45, 0.68, 1.0 - basin) * (0.35 + 0.65 * w.x) + w.x * 0.22 + place.w * 0.25 + t.y * 1.2)
     // what runs over from the pool of the gorilla house stands before it
     let spill = (p - vec2(-17.6, -29.4)) * vec2(0.34, 0.42)
     let over = ramp(1.0, 0.45, sqrt(dot(spill, spill)) + (close_.x - 0.5) * 0.9 + (tuft.x - 0.5) * 0.5)
-    let level_ = max(ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare), over) * (1.0 - sat(t.z * 3.0))
+    let level_ = (crumb.x - 0.5) * 0.30 + max(ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare), over) * (1.0 - sat(t.z * 3.0))
     let pool = ramp(0.0, 0.10, level_ * 0.95 - a.w - 0.02)
+    // round a puddle the earth is black with water
+    let damp = max(soaked, ramp(-0.42, -0.02, level_ * 0.95 - a.w) * (1.0 - 0.6 * w.z))
     let open = b.w * (1.0 - place.w * 0.55) * (1.0 - 0.5 * t.w)
-    ink = ink * (1.0 - 0.42 * damp)
+    ink = ink * (1.0 - 0.54 * damp)
     // between blades of grass nothing shines; far away the bumps are too small to see and make the wet rougher instead
     let wet = 0.46 + 0.26 * ramp(8.0, 32.0, away)
     let mut m = matter(ink, n, mix(mix(b.z, wet, damp * 0.75 * (1.0 - w.z)), 0.95, 0.7 * w.z))
@@ -167,7 +169,9 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
         let trunks = grit.sample_level(soft, vec2(turn_ * 5.1 + p.x * 0.07, ray.y * 0.4), 0.5)
         let bright = 0.10 + 1.6 * ramp(0.42, 0.66, crowns.x * 0.55 + crowns.w * 0.45) * ramp(0.03, 0.30, ray.y) + 0.45 * ramp(0.57, 0.62, trunks.x)
         let leafy = (around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.055, 0.070, 0.038) + f.sun_ink.xyz * vec3(0.010, 0.011, 0.005) * sat(0.25 - dot(unit(vec3(ray.x, 0.0, ray.z)), f.sun.xyz))) * bright
-        let back = mix3(sky.sample_level(soft, sky_uv(ray), 0.5).xyz, leafy, wood)
+        // between the trunks one sees into the lit mist behind them
+        let gap = ramp(0.50, 0.64, trunks.y * 0.6 + crowns.y * 0.4) * 0.65 + 0.12
+        let back = mix3(sky.sample_level(soft, sky_uv(ray), 0.5).xyz, mix3(leafy, haze_ink(f, ray), gap), wood)
         let fresnel = 0.02 + 0.98 * pow(1.0 - sat(dot(eye, up)), 5.0)
         let half = unit(eye + f.sun.xyz)
         let glint = pow(sat(dot(half, up)), 1800.0) * 90.0

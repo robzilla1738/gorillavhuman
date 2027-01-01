@@ -36,7 +36,7 @@ pub fn mood_of(m: Man, k: i32, look: vec2, glad: bool, mut out: [f32; 11]) {
             out[F_OPEN] = roar
             out[F_FROWN] = 0.75 + 0.25 * b
             out[F_SNARL] = 0.45 + 0.5 * own
-            out[F_WIDE] = if odd < 0.72 { 0.15 } else { 0.70 }
+            out[F_WIDE] = if odd < 0.72 { 0.20 + 0.35 * b } else { 0.75 }
             out[F_SQUINT] = 0.35
             out[F_SHUT] = -0.10 },
         S_CLING => { // strain: teeth clenched, eyes narrow, now and then a cry

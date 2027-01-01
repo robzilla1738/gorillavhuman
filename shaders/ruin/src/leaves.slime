@@ -72,5 +72,5 @@ pub fn cut(kind: vec4, uv: vec2, at: vec3, time: f32) -> vec3 {
         let c = value2(vec2(n * 27.0, fall * 6.0))
         let crest = ramp(0.50, 0.86, c * 0.62 + b * 0.38)
         let edge = 1.0 - abs(x)
-        return vec3(a * 0.55 + b * 0.38 + c * 0.30 - 0.55 - 0.15 * y - ramp(0.45, 0.0, edge) * 0.45, 0.14 + 0.45 * b * b + 1.9 * crest * (0.35 + 0.75 * y), 0.0) }
+        return vec3(a * 0.55 + b * 0.38 + c * 0.30 - 0.47 - 0.12 * y - ramp(0.45, 0.0, edge) * 0.45, 0.30 + 0.60 * b * b + 2.4 * crest * (0.40 + 0.75 * y), 0.0) }
     vec3(1.0, 1.0, 0.8) }

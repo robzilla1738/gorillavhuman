@@ -40,7 +40,7 @@ pub fn gather_grass(mut g: Grass, mut h: Heap, f: Frame, quality: i32) {
                 if d - wide > r.e || d + wide < r.a || len2(m) > 66.0 { continue }
                 if !in_sight(f, vec3(m.x, ground(m.x, m.y) + 0.2, m.y), wide + 0.4) { continue }
                 for v in 0..(if barren(m, r.size * 0.5) { 1 } else { r.layers }) { let turn = (hash3(cx + i, cz + j, v, 51u32 + k.to_u32()) * 7.99).trunc_i32()
-                    h.add(vec4(c.x, c.y, r.size, turn.to_f32()), vec4(r.a, r.b, r.c, r.e), vec4(1.0, r.wide, 1.20, 0.0), vec4(0.0)) } } } }
+                    h.add(vec4(c.x, c.y, r.size, turn.to_f32()), vec4(r.a, r.b, r.c, r.e), vec4(1.0, r.wide, 1.35, 0.0), vec4(0.0)) } } } }
     g.first[3] = h.count
 }
 pub fn draw_grass(g: Grass, mut l: Link, mut d: Device) { for k in 0..3 { let i = k.to_usize()

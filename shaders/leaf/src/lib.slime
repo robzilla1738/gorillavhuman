@@ -112,7 +112,7 @@ fn woody(f: Frame, p: vec3, side: vec3, n: vec3, at: vec3, ink: vec4, mat: vec4,
     a = a * share
     rough = rough * share
     open = open * share
-    let mut body = a.xyz * ink.xyz * 2.2
+    let mut body = a.xyz * ink.xyz * (if stone { 2.2 } else { 1.6 })
     // ---- moss
     let broad = grit.sample_level(soft, vec2(at.x + at.z * 0.6, at.y * 0.8 + at.z * 0.3) * 0.13, 0.0)
     let close_ = grit.sample_level(soft, vec2(at.x + at.z * 0.7, at.y + at.z * 0.2) * 0.61, 0.0)
@@ -153,7 +153,7 @@ fn sun_on(f: Frame, p: vec3, shade: depth_texture2d, tap: comparison_sampler) ->
 /// wax. Without any it is a mass of leaves that point every way, which does not glare against the sun.
 fn on_leaf(f: Frame, ink: vec3, n: vec3, p: vec3, v: vec3, thin: f32, gloss: f32, open: f32, sun: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
     let green = ramp(0.0, 0.25, 1.0 - max(ink.x, ink.z) / max(ink.y, 0.001))
-    let through = mix3(ink * 1.2, ink * vec3(2.1, 1.75, 0.50) + vec3(0.008, 0.011, 0.0), green)
+    let through = mix3(ink * 1.2, ink * vec3(1.70, 1.52, 0.42) + vec3(0.005, 0.008, 0.0), green)
     lit_leaf(f, ink, through * thin, n, 0.66 - 0.30 * gloss + 0.33 * ramp(0.35, 0.05, gloss), 0.012 + 0.030 * gloss, open, p, v, sun, sky, soft) }
 /// What the sheet of leaves shows at `uv`. Its alpha is made ready to be held against a half: near by the edge of a leaf is sharp; where leaves are
 /// smaller than a pixel chance decides, so that a crown keeps its gaps and its soft rim.

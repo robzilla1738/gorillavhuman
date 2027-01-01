@@ -64,6 +64,9 @@ Effects are drawn over `TEX_SCENE`, which already has its air and its dark corne
 frame only at quality 3. Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
 
+The meadow is one thing in three layers, which all go by `worn_down` and `grows_to` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
+as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096 high, 4 by 8 cells; `packages/view/src/land/leaves.slime` paints them and `packages/land/src/cards.slime` names them.
+
 ## Budgets (a middling laptop, 1080p, 60 frames)
 
 - Triangles on screen about 1.5 million, draws under 400. Gorilla 40 000 and its shells. A man 9 000 near (to about 8 m), 2 500, then 600. At most 65 535 corners a mesh.

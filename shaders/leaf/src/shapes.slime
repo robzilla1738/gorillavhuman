@@ -123,9 +123,11 @@ fn grassy(uv: vec2, c: vec4, wide: f32, d: vec4, ear: bool) -> Spot {
     if ear { let t = sat((v - 0.66) / 0.33)
         // spikelets to both sides, shorter toward the tip
         let side = if x > 0.0 { 0.0 } else { 0.5 }
-        let row = fract(v * 30.0 + side - abs(x) * 7.0)
-        let husk = 0.105 * pow(sin(pow(t, 0.7) * 3.0), 0.6) * (0.35 + 0.65 * sqrt(sat(1.0 - sq(row * 2.0 - 1.0))))
-        let half = if t > 0.0 { max(husk, 0.012) } else { 0.014 }
+        let row = fract(v * 38.0 + side - abs(x) * 9.0)
+        // some are tight as a cat's tail, others loose, with air between the grains
+        let loose = sat(c.z * 2.0 - 0.7)
+        let husk = (0.040 + 0.040 * loose) * pow(sin(pow(t, 0.7) * 3.0), 0.6) * ((0.5 - 0.42 * loose) + (0.5 + 0.42 * loose) * sqrt(sat(1.0 - sq(row * 2.0 - 1.0))))
+        let half = if t > 0.0 { max(husk, 0.007) } else { 0.008 }
         if abs(x) > half { return none }
         return Spot { ink: d.xyz * (0.30 + 0.75 * v) * (0.75 + 0.5 * row), slope: vec2(x / half * 0.8, 0.0), thin: d.w, open: 0.5 + 0.5 * v } }
     let half = 0.031 * pow(1.0 - v, 0.55) * (0.72 + 0.28 * sat(v * 5.0))

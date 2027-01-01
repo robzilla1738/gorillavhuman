@@ -162,8 +162,8 @@ pub fn tuft(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: samp
         size = vec2(1.0, 0.9) }
     else if pick < 0.13 + 0.45 * tint.w { cell = vec2(0.0, 5.0)
         size = vec2(1.1, 0.95) }
-    else if high > 0.20 && pick > 0.90 - 0.30 * tint.w { cell = vec2(2.0, 4.0)
-        size = vec2(1.0, 1.5) }
+    else if high > 0.20 && pick > 0.92 - 0.16 * tint.w { cell = vec2(2.0, 4.0)
+        size = vec2(1.0, 1.32) }
     else if high > 0.17 && pick > 0.55 { cell = vec2(1.0, 4.0)
         size = vec2(1.1, 1.25) }
     let down = sat(trod_.x)

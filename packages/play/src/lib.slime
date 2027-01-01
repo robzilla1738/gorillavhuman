@@ -46,8 +46,8 @@ const FENCE: i32 = 24
 /// Behind the title: only the fight there begins anew.
 const C_DREAM: i32 = 50
 /// So long people only gather round him behind the title, in seconds of the fight; then it breaks out.
-const GATHERING: f32 = 16.0
-const DREAM: f32 = 95.0
+const GATHERING: f32 = 22.0
+const DREAM: f32 = 66.0
 /// So long the picture stays with the last one, in seconds of the clock.
 const LAST_FLIGHT: f32 = 1.9
 /// The fight goes on in pieces no longer than this.
@@ -55,7 +55,7 @@ const PIECE: f32 = 0.0166668
 
 /// All that lies on the graphics card, and what is known of it. The card can be taken away at any time; then the page fills this with zeros, and it is
 /// opened anew while the fight waits (web/page.html finds it by its name).
-pub struct Card { begun: bool, opened: bool, lifted: bool, drawn: i32, bars: i32, device: Device, view: View, hud: Hud }
+pub struct Card { begun: bool, opened: bool, lifted: bool, played: bool, drawn: i32, bars: i32, device: Device, view: View, hud: Hud }
 pub struct Game {
     begun: bool, unpacked: bool, lifted: bool, shown: i32, lost: i32,      // `lost`: how often the card was taken away
     last: f64, wide: i32, tall: i32, dense: f32,
@@ -140,7 +140,8 @@ pub fn step(mut g: Game, mut l: Link, mut pack: [u32], now: f64) {
     if g.card.device.broken * 3 > g.card.device.asked { g.card.device.opened = -2 }
     if !make_ready(mut g.card.view, mut l, mut g.card.device) { progress(mut g, mut l)
         return }
-    if !g.lifted { lift(mut g) } else if g.card.drawn == 0 { again_there(mut g) }
+    if !g.lifted { lift(mut g) } else if !g.card.played { again_there(mut g) }
+    g.card.played = true
     // one picture that nobody sees, in which everything that can be drawn is drawn once
     if rehearsing(g.card.view) { frame(mut g, mut l, 0.0)
         return }
@@ -209,6 +210,8 @@ fn again_there(mut g: Game) { g.lost += 1
 /// Everything is there: the first screen.
 fn lift(mut g: Game) { let q = g.asked
     g.lifted = true
+    // what was pressed, or left, while everything was still loading does not count
+    hands_done(mut g.hands)
     g.seed = q.seed
     fresh(mut g)
     let title = q.screen == SCREEN_TITLE || q.screen < 0 && !q.fight && q.hold == 0

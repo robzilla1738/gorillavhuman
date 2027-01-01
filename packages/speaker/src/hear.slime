@@ -196,11 +196,11 @@ pub fn live(mut w: World) {
                 let p = w.mind.at[k]
                 w.people.say(U_HELD, k.to_i32(), s, p, vec3(0.0), 1.0) } } }
     if w.mind.won > 0.0 { w.mind.won -= TICK_T
-        if w.mind.won <= 0.0 { cry(mut w, C_ROAR, 1.0) } }
+        if w.mind.won <= 0.0 && n.over == 1 { cry(mut w, C_ROAR, 1.0) } }
     // those who brought him down
     if w.mind.joy > 0.0 { w.mind.joy -= TICK_T
         w.mind.cheer -= TICK_T
-        if w.mind.cheer <= 0.0 { w.mind.cheer = w.mind.d.span(0.06, 0.34)
+        if w.mind.cheer <= 0.0 && n.over == 2 { w.mind.cheer = w.mind.d.span(0.06, 0.34)
             let k = w.mind.d.below(100).to_usize()
             if w.mind.doing[k] != S_OUT && w.mind.doing[k] != S_DOWN { let s = w.mind.size[k]
                 let p = w.mind.at[k]
@@ -213,6 +213,7 @@ pub fn live(mut w: World) {
             w.bank.boom(0.17, 66.0, 42.0, 0.03, 0.20, 0.3, 0.5) } }
     w.mind.worn -= w.mind.worn * TICK_T * (if w.mind.wild { 0.0 } else { 0.10 })
     // left to himself
+    w.mind.idle -= TICK_T
     if w.beast.on || n.doing == G_FALL || n.over == 2 { return }
     // hoot after hoot, faster and faster, which ends in a slap on the chest or a run at somebody
     if w.mind.hoots > 0 && n.doing == G_MOVE { w.mind.gap -= TICK_T
@@ -221,9 +222,8 @@ pub fn live(mut w: World) {
             w.beast.cry(C_HOOT, 0.85 - 0.05 * w.mind.hoots.to_f32())
             w.mind.idle = 2.5 }
         return }
-    w.mind.idle -= TICK_T
     let short = max(n.breath, w.mind.worn)
-    if short > 0.45 && n.doing == G_MOVE && w.mind.d.luck(0.85) { w.beast.cry(C_PANT, 0.3 + 0.6 * short)
+    if short > 0.45 && n.doing == G_MOVE && w.mind.idle > 0.0 { w.beast.cry(C_PANT, 0.3 + 0.6 * short)
         return }
     if w.mind.idle <= 0.0 && n.doing == G_MOVE { let u = w.mind.d.unit()
         w.mind.idle = w.mind.d.span(3.5, 9.0) * (1.2 - 0.6 * h)

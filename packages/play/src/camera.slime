@@ -88,7 +88,7 @@ pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     let m = if t >= 1.0 { o } else { mixed(c.from, o, t) }
     c.shown = m
     // a lamp for his great moments: it is there at once where the picture jumps, else it comes and goes softly
-    let lit = match want { V_TITLE => 0.75, V_HERO => 1.0, V_END => if s.over == 1 { 0.8 } else { 0.35 }, _ => if s.ape.doing == G_ROAR { 0.7 } else { 0.0 } }
+    let lit = match want { V_TITLE => 0.75, V_HERO => 1.0, V_END => if s.over == 1 { 0.8 } else { 0.35 }, _ => 0.0 }
     c.lamp += (lit - c.lamp) * (if c.view_t <= dt && c.mix_long <= 0.0 { 1.0 } else { chase(3.5, dt) })
     taken(mut c, s, b, m, dt)
 }

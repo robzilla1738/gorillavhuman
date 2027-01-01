@@ -116,7 +116,7 @@ fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
         // the first in its way takes the most; what it swings round and round mows them all down alike
         let mows = round_ && club >= 0
         let share = max(1.0 - 0.07 * g.king.struck.to_f32(), if mows { 0.90 } else { 0.65 })
-        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 3.4 } else { 2.1 }) + flag(club >= 0) * 0.9 + flag(mows) * 0.8 + flag(wild) * 0.9) * share, if club >= 0 { C_CLUB } else { C_FIST })
+        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 4.4 } else { 2.4 }) + flag(club >= 0) * 0.9 + flag(mows) * 0.8 + flag(wild) * 0.9) * share, if club >= 0 { C_CLUB } else { C_FIST })
         if club >= 0 { wear_club(mut g, mut s, club, 0.10) } }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
         let p = g.body[PROP0 + t].x
@@ -256,7 +256,7 @@ fn roar(mut g: Sim, mut s: Stage) { if g.rule.over != 0 { return }
     let wild = g.king.variant == 1
     let fresh = 1.0 - 0.75 * sat(g.king.hoarse / 9.0)
     if wild { g.king.rampage = RAMPAGE
-        g.king.health = min(g.king.health + 0.06, 1.0)
+        g.king.health = min(g.king.health + 0.10, 1.0)
         slow_down(mut g, 0.6, 0.5) } else { g.king.hoarse = 12.0
         g.king.rage = min(g.king.rage + 0.05, 1.0) }
     for k in 0usize..MEN { if g.man[k].gone { continue }

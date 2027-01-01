@@ -222,6 +222,7 @@ fn lift(mut g: Game) { let q = g.asked
         watch(mut g.board.count, g.stage, 0.0166667)
         let_by(mut g.card.view, g.stage, g.stage.dt)
         look(mut g, w, 0.0166667) }
+    if q.life.y > 0.0 { g.sim.king.rage = q.life.y }
     if q.screen >= 0 { if q.screen == SCREEN_END { if g.stage.over == 1 { turn_to_the_open(mut g.sim, mut g.stage)
                 heap_up(mut g.sim, mut g.stage) }
             cut(mut g.camera) }

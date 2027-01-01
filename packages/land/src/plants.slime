@@ -1,0 +1,185 @@
+//! What grows knee-high to head-high: ferns, ginger, elephant ears, bananas, bushes, sedge, flowers, and what lies or sits on the ground.
+//! All stand on y = 0. Most have a fine and a coarse version.
+use kit.*
+use sculpt.*
+use stage.*
+use crate.cards.*
+use crate.trees.*
+
+fn green(ink: u32, gloss: f32) -> Glaze { glaze(ink, M_LEAF, 0).glossy(gloss).sheer(0.9) }
+fn round(a: f32) -> vec3 { vec3(sine(a), 0.0, cosine(a)) }
+/// A fern: a wheel of fronds that arch over, 1.1 m wide to each side.
+pub fn fern(fine: bool, mut s: Shape) {
+    let mut d = dice(2001u32)
+    let n = if fine { 15 } else { 8 }
+    for i in 0..n { let t = i.to_f32() / n.to_f32()
+        let a = i.to_f32() * 2.399963 + d.span(-0.2, 0.2)
+        let out = round(a)
+        let long = blend(1.25, 0.72, t) * d.span(0.85, 1.12)
+        let b = Bend { droop: blend(0.62, 0.30, t), fold: 0.20, heart: vec3(0.0, -0.3, 0.0), round: 0.30, sway: vec2(0.0, 1.0), shade: vec2(0.22, 1.0) }
+        card(mut s, frond(), out * 0.05 + vec3(0.0, 0.02, 0.0), out + vec3(0.0, blend(0.55, 2.2, t), 0.0), vec3(0.0, 1.0, 0.0) - out * 0.3, long, long * 0.44, if fine { 6 } else { 3 }, b, green(if i % 5 == 0 { 0xfff0c0u32 } else if i % 2 == 0 { 0xe8f0c8u32 } else { 0xc8dcb8u32 }, 0.35)) }
+}
+/// Wild ginger: leaning stalks with long leaves in two rows, 1.7 m.
+pub fn ginger(fine: bool, mut s: Shape) {
+    let mut d = dice(2002u32)
+    for i in 0..(if fine { 8 } else { 5 }) { let a = i.to_f32() * 2.399963
+        let out = round(a)
+        let lean = d.span(0.12, 0.48)
+        let tall = d.span(1.1, 1.75)
+        let foot = out * d.span(0.05, 0.34)
+        let n = if fine { 9 } else { 5 }
+        let tip = foot + vec3(0.0, tall, 0.0) + out * (lean * tall)
+        if fine { s.rod([vec4(foot - vec3(0.0, 0.1, 0.0), 0.014), vec4(blend3(foot, tip, 0.5) - out * 0.05, 0.011), vec4(tip, 0.005)], glaze(0x6c8438u32, M_BARK, 0).swaying(0.5), 4, 4) }
+        for j in 0..n { let t = 0.22 + 0.78 * j.to_f32() / (n - 1).to_f32()
+            let w = a + (if j % 2 == 0 { 1.35 } else { -1.35 }) + d.span(-0.25, 0.25)
+            let q = dir3(round(w) + out * 0.5)
+            let long = d.span(0.42, 0.60) * (1.0 - 0.25 * t)
+            let b = Bend { droop: d.span(0.35, 0.7), fold: 0.28, heart: vec3(0.0, 0.4, 0.0), round: 0.25, sway: vec2(t * 0.5, 0.5 + 0.5 * t), shade: vec2(0.35 + 0.5 * t, 0.55 + 0.45 * t) }
+            card(mut s, strap(), blend3(foot, tip, t) - out * (0.05 * sine(t * PI)), q + vec3(0.0, 0.55 + 0.5 * t, 0.0), vec3(0.0, 1.0, 0.0), long, long * 0.42, if fine { 4 } else { 2 }, b, green(if j % 3 == 0 { 0xd8e8c0u32 } else { 0xb8d0a8u32 }, 0.8)) } }
+}
+/// Elephant ears: great hearts on long stalks, 1.5 m.
+pub fn elephant_ear(fine: bool, mut s: Shape) {
+    let mut d = dice(2003u32)
+    for i in 0..(if fine { 10 } else { 7 }) { let t = i.to_f32() / 10.0
+        let a = i.to_f32() * 2.399963 + d.span(-0.3, 0.3)
+        let out = round(a)
+        let tall = blend(0.55, 1.45, t) * d.span(0.9, 1.1)
+        let top = out * blend(0.75, 0.32, t) + vec3(0.0, tall, 0.0)
+        if fine { s.rod([vec4(out * 0.04, 0.020), vec4(out * 0.14 + vec3(0.0, tall * 0.55, 0.0), 0.014), vec4(top, 0.008)], glaze(0x748c40u32, M_BARK, 0).swaying(0.5), 4, 5) }
+        let long = d.span(0.55, 0.85)
+        let b = Bend { droop: d.span(0.22, 0.45), fold: 0.20, heart: vec3(0.0, 0.3, 0.0), round: 0.2, sway: vec2(0.5, 1.0), shade: vec2(0.35 + 0.6 * t, 0.5 + 0.5 * t) }
+        card(mut s, heart(), top - out * (long * 0.14), out + vec3(0.0, d.span(-0.35, 0.05), 0.0), vec3(0.0, 1.0, 0.0) + out * 0.4, long, long, if fine { 5 } else { 2 }, b, green(if i % 3 == 0 { 0xf4f8d0u32 } else { 0xc4dcb4u32 }, 0.75)) }
+}
+/// A wild banana, 4 m.
+pub fn banana(fine: bool, mut s: Shape) {
+    let mut d = dice(2004u32)
+    let g = glaze(0xa0a468u32, M_BARK, 0)
+    s.rod([vec4(0.0, -0.3, 0.0, 0.17), vec4(0.0, 0.8, 0.0, 0.13), vec4(0.06, 1.9, 0.0, 0.09), vec4(0.08, 2.4, 0.0, 0.05)], g, if fine { 8 } else { 5 }, 6)
+    for i in 0..(if fine { 10 } else { 8 }) { let t = i.to_f32() / 9.0
+        let a = i.to_f32() * 2.399963 + d.span(-0.25, 0.25)
+        let out = round(a)
+        let long = d.span(1.7, 2.3) * (1.0 - 0.15 * t)
+        let b = Bend { droop: blend(0.66, 0.22, t), fold: 0.24, heart: vec3(0.0, 1.0, 0.0), round: 0.2, sway: vec2(0.10, 1.0), shade: vec2(0.5, 1.0) }
+        card(mut s, strap(), vec3(0.07, 1.85 + 0.5 * t, 0.0) + out * 0.05, out + vec3(0.0, blend(0.9, 3.2, t), 0.0), vec3(0.0, 1.0, 0.0) - out * 0.3, long, long * 0.34, if fine { 8 } else { 4 }, b, green(if i % 3 == 0 { 0xfff8d0u32 } else { 0xe4f4ccu32 }, 0.7)) }
+    for i in 0..3 { let out = round(i.to_f32() * 2.2 + 0.9)
+        card(mut s, strap(), vec3(0.05, 1.75, 0.0) + out * 0.08, out * 0.3 + vec3(0.0, -1.0, 0.0), out, 1.5, 0.42, 3, Bend { sway: vec2(0.0, 0.4), shade: vec2(0.5, 0.5), heart: vec3(0.0), round: 0.0, droop: 0.0, fold: 0.3 }, green(0xb07a48u32, 0.1)) }
+}
+/// A leafy bush, 1.5 m.
+pub fn bush(fine: bool, mut s: Shape) {
+    let mut d = dice(2005u32)
+    let g = timber(0x7a6a5cu32)
+    for i in 0..5 { let out = round(i.to_f32() * 1.2566)
+        if fine { s.rod([vec4(out * 0.05 - vec3(0.0, 0.1, 0.0), 0.02), vec4(out * 0.3 + vec3(0.0, 0.5, 0.0), 0.014), vec4(out * 0.5 + vec3(0.0, 1.0, 0.0), 0.006)], g, 4, 4) } }
+    for i in 0..7 { let a = i.to_f32() * 2.399963
+        let out = round(a) * (if i == 6 { 0.0 } else { 0.52 })
+        let y = if i == 6 { 1.15 } else { 0.55 + 0.4 * d.unit() }
+        cloud(mut s, if fine { if i % 2 == 0 { spray() } else { small() } } else { clump() }, out + vec3(0.0, y, 0.0), vec3(0.50, 0.42, 0.50), if fine { 11 } else { 4 }, if fine { 0.62 } else { 0.95 }, vec3(0.0, 0.5, 0.0), [0xb8ccb0u32, 0xdce8c4u32, 0xf8f0bcu32], mut d, 0.0, 1.5) }
+}
+/// A sapling, 3.4 m.
+pub fn sapling(mut s: Shape) {
+    let mut d = dice(2006u32)
+    s.rod([vec4(0.0, -0.2, 0.0, 0.035), vec4(0.05, 1.2, 0.02, 0.026), vec4(-0.02, 3.0, 0.0, 0.010)], timber(0x8a7c6cu32), 6, 6)
+    for i in 0..14 { let t = i.to_f32() / 13.0
+        let a = i.to_f32() * 2.399963 + d.span(-0.3, 0.3)
+        let out = round(a)
+        let y = 0.9 + 2.2 * t
+        let long = blend(0.95, 0.50, t) * d.span(0.85, 1.15)
+        for k in 0..2 { let b = Bend { droop: d.span(0.2, 0.5), fold: 0.25, heart: vec3(0.0, y - 0.6, 0.0), round: 0.4, sway: vec2(0.3, 1.0), shade: vec2(0.5, 1.0) }
+            card(mut s, if k == 0 { whorl() } else { spray() }, vec3(0.0, y + 0.12 * k.to_f32(), 0.0) + out * 0.02, round(a + 1.3 * k.to_f32()) + vec3(0.0, 0.45, 0.0), vec3(0.0, 1.0, 0.0), long, long * 0.95, 3, b, green(if i % 3 == 0 { 0xfff4c4u32 } else { 0xdcecc8u32 }, 0.7)) } }
+}
+/// A tussock of sedge, 0.9 m.
+pub fn tussock(mut s: Shape) {
+    let mut d = dice(2007u32)
+    for i in 0..8 { let a = i.to_f32() * 2.399963
+        let out = round(a)
+        let side_ = round(a + d.span(0.6, 2.4))
+        let long = d.span(0.72, 0.98)
+        let b = Bend { droop: 0.10, fold: 0.0, heart: vec3(0.0), round: 0.0, sway: vec2(0.0, 1.0), shade: vec2(0.18, 1.0) }
+        card(mut s, sedge(), out * 0.06 - vec3(0.0, 0.03, 0.0), side_ * 0.18 + vec3(0.0, 1.0, 0.0), out + vec3(0.0, 0.5, 0.0), long, long * 0.95, 3, b, green(if i % 3 == 0 { 0xfff0c8u32 } else { 0xe0e8c0u32 }, 0.3)) }
+}
+/// A clump of bamboo, 9 m.
+pub fn bamboo_clump(fine: bool, mut s: Shape) {
+    let mut d = dice(2008u32)
+    for i in 0..(if fine { 13 } else { 8 }) { let a = i.to_f32() * 2.399963
+        let out = round(a)
+        let foot = out * (0.10 + 0.14 * sqrt(i.to_f32()))
+        let tall = d.span(6.0, 9.5)
+        let lean = d.span(0.10, 0.34)
+        let mid = foot + out * (tall * lean * 0.35) + vec3(0.0, tall * 0.62, 0.0)
+        let tip = foot + out * (tall * lean * 1.25) + vec3(0.0, tall * 0.96, 0.0)
+        s.rod([vec4(foot - vec3(0.0, 0.2, 0.0), 0.045), vec4(mid, 0.036), vec4(tip, 0.010)], glaze(if i % 3 == 0 { 0xb8b060u32 } else { 0x9ab058u32 }, M_BARK, 0), if fine { 6 } else { 3 }, if fine { 9 } else { 4 })
+        for j in 0..(if fine { 9 } else { 5 }) { let t = 0.35 + 0.65 * (j.to_f32() + d.unit()) / (if fine { 9.0 } else { 5.0 })
+            let p = if t < 0.62 { blend3(foot, mid, t / 0.62) } else { blend3(mid, tip, (t - 0.62) / 0.38) }
+            let w = round(d.span(0.0, TAU))
+            let long = d.span(0.8, 1.3) * (if fine { 1.0 } else { 1.45 })
+            card(mut s, bamboo(), p, w + out * 0.3 + vec3(0.0, 0.3, 0.0), vec3(0.0, 1.0, 0.0), long, long * 0.8, 2, Bend { droop: d.span(0.3, 0.7), fold: 0.15, heart: vec3(0.0, 4.0, 0.0), round: 0.5, sway: vec2(0.3, 1.0), shade: vec2(0.5 + 0.3 * t, 0.7 + 0.3 * t) }, green(if j % 2 == 0 { 0xf0f4c0u32 } else { 0xd0e0b0u32 }, 0.5)) } }
+}
+/// Flowers over one square metre: `k` 0 balsam, 1 white stars, 2 yellow daisies, 3 blue spires.
+pub fn flowers(k: i32, mut s: Shape) {
+    let mut d = dice(2020u32 + k.to_u32())
+    for i in 0..22 { let a = d.span(0.0, TAU)
+        let r = 0.5 * sqrt(d.unit())
+        let at = round(a) * r
+        let tall = d.span(0.16, 0.38) * (if k == 3 { 1.25 } else { 1.0 })
+        let lean = round(d.span(0.0, TAU)) * d.span(0.0, 0.25)
+        let top = at + vec3(0.0, tall, 0.0) + lean * tall
+        let b = Bend { droop: 0.0, fold: 0.0, heart: vec3(0.0), round: 0.0, sway: vec2(1.0, 1.0), shade: vec2(1.0, 1.0) }
+        let q = blossom(k)
+        s.rod([vec4(at, 0.0025), vec4(top, 0.0018)], glaze(0x5c7838u32, M_BARK, 0).swaying(1.0), 3, 2)
+        if k == 3 { let w = round(a)
+            for c in 0..2 { let side_ = if c == 0 { w } else { vec3(w.z, 0.0, 0.0 - w.x) }
+                card(mut s, q, top - vec3(0.0, 0.10, 0.0), vec3(0.0, 1.0, 0.0), side_, 0.17, 0.17, 1, b, green(0xffffffu32, 0.2)) } }
+        else { let size = d.span(0.055, 0.085) * (if k == 2 { 0.75 } else { 1.0 })
+            let face = dir3(vec3(0.35, 1.0, -0.35) + round(d.span(0.0, TAU)) * 0.6)
+            let way = dir3(cross3(face, round(a)))
+            card(mut s, q, top - way * (size * 0.5), way, face, size, size, 1, b, green(0xffffffu32, 0.2)) }
+        // a leaf or two at its foot
+        let w = round(d.span(0.0, TAU))
+        card(mut s, if k == 2 { heart() } else { whorl() }, at + vec3(0.0, 0.01, 0.0), w + vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 0.17, 0.15, 1, Bend { shade: vec2(0.5, 0.9), ..b }, green(0xe0ecc0u32, 0.4)) }
+}
+/// Single fallen leaves over two metres square, curled, some standing on edge, and sticks and stones among them.
+pub fn leaf_fall(mut s: Shape) {
+    let mut d = dice(2030u32)
+    for i in 0..64 { let at = vec3(d.span(-1.0, 1.0), d.span(0.004, 0.022), d.span(-1.0, 1.0))
+        let way = dir3(round(d.span(0.0, TAU)) + vec3(0.0, d.span(-0.05, 0.28), 0.0))
+        let long = d.span(0.085, 0.19)
+        let b = Bend { droop: d.span(-0.3, 0.35), fold: d.span(-0.3, 0.45), heart: vec3(0.0), round: 0.0, sway: vec2(0.0), shade: vec2(0.85, 1.0) }
+        card(mut s, fallen((d.unit() * 3.99).trunc_i32()), at, way, vec3(d.span(-0.4, 0.4), 1.0, d.span(-0.4, 0.4)), long, long * 0.8, 2, b, green(if i % 4 == 0 { 0xffe8c0u32 } else { 0xd8c8b0u32 }, 0.25)) }
+    for i in 0..9 { let a = d.span(0.0, TAU)
+        let at = vec3(d.span(-0.9, 0.9), 0.008, d.span(-0.9, 0.9))
+        let long = d.span(0.12, 0.42)
+        let w = round(a) * long
+        s.rod([vec4(at - w + vec3(0.0, d.span(0.0, 0.03), 0.0), 0.005), vec4(at + vec3(0.02, 0.008, 0.015), 0.008), vec4(at + w + round(a + 1.0) * 0.05 + vec3(0.0, d.span(0.0, 0.04), 0.0), 0.004)], timber(0x8a7866u32), 5, 4) }
+    for i in 0..10 { let r = d.span(0.012, 0.045)
+        ball(mut s, vec3(d.span(-0.95, 0.95), r * 0.3, d.span(-0.95, 0.95)), vec3(r * d.span(0.9, 1.5), r * 0.7, r), glaze(if i % 2 == 0 { 0xe8e0d4u32 } else { 0xb4aca0u32 }, M_ROCK, 0), 7, 4) }
+}
+/// Brackets and caps on dead wood, over 1 m along x; the wood's top at y = 0.
+pub fn mushrooms(mut s: Shape) {
+    let mut d = dice(2032u32)
+    let cap = glaze(0xe8b070u32, M_BARK, 0).glossy(0.5)
+    for i in 0..26 { let x = d.span(-0.5, 0.5)
+        let z = d.span(-0.20, 0.24)
+        let r = d.span(0.012, 0.042)
+        let y = 0.0 - z * z * 1.2
+        let tall = r * d.span(1.2, 2.4)
+        s.turned(vec3(x, y - 0.01, z), vec3(z * 1.2, 1.0, d.span(-0.15, 0.15)), [vec2(r * 0.16, 0.0), vec2(r * 0.14, tall * 0.8), vec2(r * 0.9, tall * 0.86), vec2(r, tall), vec2(r * 0.75, tall + r * 0.42), vec2(r * 0.3, tall + r * 0.60), vec2(0.0, tall + r * 0.62)], 9, cap.fade(0xfff0d8u32, 0.55, 0.15)) }
+}
+/// Blades of grass over a square metre, for shaders/grass: `k` 0 fine .. 2 coarse. `p` is the root, `w` across and along the blade, `ink` and `mat` chances.
+pub fn turf(k: i32, mut s: Shape) {
+    let mut d = dice(2040u32 + k.to_u32())
+    let n = 16
+    let rows = match k { 0 => 3, 1 => 2, _ => 1 }
+    for i in 0..n * n { // strewn evenly: one in each small square, in an order in which every first part is even too
+        let j = (i * 149) % (n * n)
+        let x = ((j % n).to_f32() + d.unit()) / n.to_f32() - 0.5
+        let z = ((j / n).to_f32() + d.unit()) / n.to_f32() - 0.5
+        let look = glaze(d.bits() & 16777215u32, M_LEAF, 0).glossy(d.unit()).sheer(d.unit()).furred(i.to_f32() / (n * n).to_f32())
+        let own = d.unit()
+        let first = s.count()
+        for v in 0..rows + 1 { let t = v.to_f32() / rows.to_f32()
+            for e in 0..(if v == rows { 1 } else { 2 }) { let u = if v == rows { 0.5 } else { e.to_f32() }
+                // the corner stands where a plain straight blade would be, so that the forge can look it over; the shader goes by `w`
+                s.leaf(vec3(x + (u - 0.5) * 0.01, t * 0.2, z), vec3(0.0, 0.0, -1.0), look, own, t, vec2(u, t)) } }
+        for v in 0..rows { let a = first + v * 2
+            if v == rows - 1 { s.face(a + 1, a, a + 2) } else { s.quad(a + 1, a, a + 2, a + 3) } } }
+}

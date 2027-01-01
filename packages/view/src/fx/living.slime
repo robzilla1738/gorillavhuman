@@ -110,6 +110,13 @@ pub fn live_on(mut g: Living, mut bits: Bits, mut h: Soft, s: Stage, king: vec3,
         let r = max(len2(o), 0.3)
         let mut want = wind * 0.45
         if r < 3.8 { want = want + o * ((3.8 - r) * (0.5 + 0.55 * s.ape.speed) / r) }
+        // and whoever runs or falls through it, a quarter of them each time
+        let mut k = (i + (s.time * 60.0).trunc_i32().to_usize()) % 4usize
+        while k < 100usize { let p = s.man_at[k * H_BONES.to_usize() + H_PELVIS.to_usize()]
+            let q = vec2(m.at.x - p.x, m.at.z - p.z)
+            let l = dot2(q, q)
+            if l < 3.2 && l > 0.01 { m.v = m.v + q * ((3.2 - l) * 1.4 * dt / sqrt(l)) }
+            k += 4usize }
         m.v = m.v + (want - m.v) * chase(1.1, dt)
         m.at.x += m.v.x * dt
         m.at.z += m.v.y * dt
@@ -158,8 +165,8 @@ pub fn send_air(g: Living, mut l: Link, f: Frame) {
         let t = m.age / m.life
         let wide = m.size * (0.8 + 0.5 * t)
         // thin near the eye, or it would be a veil
-        let here = sine(t * PI) * 0.20 * ramp(3.0, 9.0, away(f, m.at))
-        send_four(mut l, vec4(m.at.x, ground(m.at.x, m.at.z) + wide * 0.10, m.at.z, wide), vec4(ink, here, 0.12 + 0.10 * sine(t * 9.0 + m.own * 9.0), (TORN + (i % 2usize).to_i32()).to_f32()), vec4(0.0, 0.21, 0.0, 1.5), vec4(0.0)) }
+        let here = sine(t * PI) * 0.15 * ramp(3.0, 9.0, away(f, m.at))
+        send_four(mut l, vec4(m.at.x, ground(m.at.x, m.at.z) + wide * 0.10, m.at.z, wide), vec4(ink, here, min(0.12 + 0.10 * sine(t * 9.0 + m.own * 9.0) + 0.30 * len2(m.v), 0.7), (TORN + (i % 2usize).to_i32()).to_f32()), vec4(0.0, 0.21, 0.0, 0.5), vec4(0.0)) }
     for i in 0usize..SWARMS.to_usize() { let w = g.swarm[i]
         if away(f, w.xyz) < 22.0 && in_sight(f, w.xyz, 1.5) { send_four(mut l, w, vec4(i.to_f32() * 0.17, 0.75, 0.0, 0.0), vec4(0.0), vec4(0.0)) } } }
 /// Mist comes before the dust, gnats after it.

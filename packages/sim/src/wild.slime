@@ -433,7 +433,7 @@ fn begin_throw(mut g: Sim, s: Stage, p: usize) -> bool {
 /// One of them: fetches it, comes with it over his head, throws.
 fn carry(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     let me = g.man[k]
-    let t = me.load.to_usize()
+    let t = max(me.load, 0).to_usize()
     if me.load < 0 || s.prop[t].kind == P_NONE || g.king.hold == FOLK + me.load || (me.post > 0 && g.prop[t].form != F_LED) { g.man[k].load = -1
         leave(mut g, k)
         g.man[k].plan = A_BACK

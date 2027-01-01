@@ -392,13 +392,16 @@ fn relax(mut n: Net, c: Clay, times: i32) {
             if j == 0 { p.y = y }
             n.at[k] = p } } }
 /// How much of the jaw each corner follows when the mouth opens.
+/// How much the skin at `p` goes with the jaw: below the line of the lips, and past the corners all that lies lower; not the neck, nor what is near the ear.
+pub fn with_jaw(p: vec3) -> f32 { let x = abs(p.x) * 1000.0
+    let y = (p.y - EYES) * 1000.0
+    let under = seam(min(x, MOUTH)) - y
+    ramp(-8.0, 22.0, under - max(x - 20.0, 0.0) * 0.35) * ramp(-158.0, -118.0, y) * ramp(0.0, 40.0, p.z * 1000.0 + max(0.0 - y - 60.0, 0.0) * 0.5) }
 fn jaws(mut n: Net) { for k in 0usize..n.at.len() { let p = n.at[k]
         let x = abs(p.x) * 1000.0
         let y = (p.y - EYES) * 1000.0
         let z = p.z * 1000.0
-        let under = seam(min(x, MOUTH)) - y
-        // below the line of the lips, and past the corners all that lies lower; not the neck, nor what is near the ear
-        let skin = ramp(-8.0, 22.0, under - max(x - 20.0, 0.0) * 0.35) * ramp(-158.0, -118.0, y) * ramp(0.0, 40.0, z + max(0.0 - y - 60.0, 0.0) * 0.5)
+        let skin = with_jaw(p)
         let t = sat(x / MOUTH)
         let lower = n.step[k] > LIPS / 2
         n.jaw[k] = if n.part[k] == N_LIP || n.part[k] == N_MOUTH || n.ring[k] >= 7 && y < -56.0 && y > -95.0 && x < 37.0 && n.part[k] == N_SKIN && near_mouth(n, k) {

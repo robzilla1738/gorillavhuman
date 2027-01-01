@@ -397,7 +397,9 @@ pub fn worn(v: Worn, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         let near = cliff(f, v.at, ray)
         let w = vec4(mix3(wood.xyz, near.xyz, near.w), max(wood.w, near.w))
         let clear = sat(1.0 - s.rough * 2.5)
-        l.soft = mix3(l.soft, around(f, n) * s.ink * s.open + w.xyz * (0.05 + 0.95 * pow(1.0 - sat(dot(eye, n)), 3.6)), w.w * clear) }
+        l.soft = mix3(l.soft, around(f, n) * s.ink * s.open + w.xyz * (0.05 + 0.95 * pow(1.0 - sat(dot(eye, n)), 3.6)), w.w * clear)
+        // creases darken soft light; what water mirrors they do not
+        return paint(l.direct + l.soft, vec3(0.0), n, v.now, v.was) }
     paint(l.direct + s.glow, l.soft, n, v.now, v.was)
 }
 

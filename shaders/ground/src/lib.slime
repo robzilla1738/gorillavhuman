@@ -218,7 +218,8 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
             let high = ray.y * far_
             let crag = grit.sample_level(soft, vec2(right * 0.16, high * 0.22), 0.0)
             let rock = ramp(0.15, -0.10, high - 2.7 - 0.8 * sin(right * 0.9 + 1.0) + (crag.x - 0.5) * 1.6) * ramp(9.5, 8.6, right) * ramp(-5.6, -4.8, right)
-            let fall = ramp(0.75, 0.35, abs(right - 3.45) + (crag.w - 0.5) * 0.4) * ramp(2.7, 2.4, high)
+            let veil = grit.sample_level(soft, vec2(right * 0.9 + 0.3, high * 0.07 - time * 0.05), 0.0)
+            let fall = ramp(0.95, 0.20, abs(right - 3.45) + (veil.w - 0.5) * 0.9) * ramp(2.8, 2.2, high) * (0.35 + 0.65 * ramp(0.35, 0.65, veil.x))
             back = mix3(back, around(f, vec3(0.4, 0.5, 0.6)) * mix3(vec3(0.050, 0.062, 0.026) * (0.3 + 1.6 * crag.y), vec3(0.75), fall) + f.sun_ink.xyz * (0.018 * sq(crag.x)), max(rock, fall)) }
         let fresnel = 0.02 + 0.98 * pow(1.0 - sat(dot(eye, up)), 5.0)
         let half = unit(eye + f.sun.xyz)

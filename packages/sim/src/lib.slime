@@ -3,18 +3,37 @@ use kit.*
 use bones.*
 use stage.*
 use move.*
+pub mod state
+pub use state.Sim
+pub mod parts
+pub mod solve
+pub mod touch
+pub mod doll
+use state.*
+use parts.*
+use solve.*
+use touch.*
+use doll.*
 
-/// Everything the fight remembers that is not to be seen. Zeros at first.
-pub struct Sim { seed: u32, begun: bool, walk: ApeWalk, men: [ManWalk; 100] }
 /// Sets everybody up for a new fight.
 pub fn begin_fight(mut g: Sim, mut s: Stage, seed: u32) {
     g.seed = seed
+    g.dice = dice(seed)
+    g.tick = 1
     s.time = 0.0
     s.over = 0
     s.standing = FOLK
+    lay_parts(mut g)
+    lay_place(mut g)
     s.ape = Ape { doing: G_MOVE, since: 0.0, at: vec3(0.0, ground(0.0, 0.0), 0.0), yaw: 0.0, speed: 0.0, health: 1.0, rage: 0.0, breath: 0.0, clinging: 0, mouth: 0.0, flash: 0.0, dirt: 0.0 }
     let mut d = dice(seed)
-    for k in 0..FOLK { s.man[k.to_usize()] = Man { doing: S_STAND, since: 0.0, size: d.span(0.93, 1.06), seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 } }
+    for k in 0..FOLK { let i = k.to_usize()
+        s.man[i] = Man { doing: S_STAND, since: 0.0, size: d.span(0.93, 1.06), seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
+        g.man[i].size = s.man[i].size
+        g.man[i].bulk = 1.0
+        g.man[i].seat = -1
+        g.man[i].form = F_LED
+        embody(mut g, s, i) }
     for i in 0..PROPS { let p = prop_start(i)
         let kind = p.x.trunc_i32()
         s.prop[i.to_usize()] = Prop { kind: kind, at: vec3(p.y, ground(p.y, p.z) + prop_half(kind).y, p.z), turn: turn(vec3(0.0, 1.0, 0.0), p.w), size: 1.0, hurt: 0.0 } }
@@ -26,13 +45,34 @@ pub fn fight(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     s.dt = dt
     s.time += dt
     let want = still_ape(s)
-    ape_move(mut g.walk, want, dt, mut s)
-    for k in 0..FOLK { let a = k.to_f32() * 2.399963
-        let r = 5.0 + sqrt(k.to_f32()) * 1.35
+    ape_move(mut g.gait, want, dt, mut s)
+    for i in 0usize..LIMBS { let p = limb_of(i)
+        let b = p.bone.to_usize()
+        g.body[APE0 + i].x = s.ape_at[b] + qrot(s.ape_turn[b], p.mid - a_rest(p.bone))
+        g.body[APE0 + i].q = s.ape_turn[b]
+        g.body[APE0 + i].axis = p.axis
+        g.body[APE0 + i].half = p.half
+        g.body[APE0 + i].r = p.r }
+    for k in 0..FOLK { let i = k.to_usize()
+        let a = k.to_f32() * 2.399963
+        let r = 3.0 + sqrt(k.to_f32()) * 0.9
         let x = sine(a) * r
         let z = cosine(a) * r
-        let want = ManWant { doing: S_STAND, since: s.time, variant: k, yaw: a + PI, vel: vec3(0.0), look: vec3(0.0, 1.2, 0.0), at: vec3(x, ground(x, z), z), size: s.man[k.to_usize()].size, seed: s.man[k.to_usize()].seed, fear: 0.0, tired: 0.0 }
-        stand_man(mut s, mut g.men[k.to_usize()], k, want, dt) }
+        let want = ManWant { doing: S_STAND, since: s.time, variant: k, yaw: a + PI, vel: vec3(0.0), look: vec3(0.0, 1.2, 0.0), at: vec3(x, ground(x, z), z), size: s.man[i].size, seed: s.man[i].seed, fear: 0.0, tired: 0.0 }
+        if g.man[i].form == F_LED { lead(mut g, mut s, i, want, dt) }
+        if g.man[i].form == F_LED && s.time > 0.1 { let c = middle(g, i)
+            let up = g.dice.span(3.0, 7.0)
+            fling(mut g, s, i, c + vec3(0.1, 0.3, 0.0), vec3(0.0 - x * 1.3, up, 0.0 - z * 1.3), 1.5) } }
+    for _ in 0..2 { slice(mut g, mut s, dt * 0.5) }
+    for k in 0usize..MEN { if g.man[k].form == F_LOOSE { show_doll(g, mut s, k) } }
+}
+fn slice(mut g: Sim, mut s: Stage, dt: f32) {
+    g.tick += 1
+    bound(mut g, dt)
+    find_touches(mut g, s, dt)
+    solve(mut g, dt, 2)
+    keep_touches(mut g)
+    for k in 0usize..MEN { if g.man[k].form == F_LOOSE && mend(mut g, k) { g.rule.mended += 1 } }
 }
 pub fn still_ape(s: Stage) -> ApeWant { ApeWant { doing: s.ape.doing, since: s.ape.since, variant: 0, at: s.ape.at, yaw: s.ape.yaw, vel: vec3(0.0), up: 0.0, up_vel: 0.0, look: s.ape.at + vec3(sine(s.ape.yaw) * 8.0, 1.5, cosine(s.ape.yaw) * 8.0),
     aim: s.ape.at + vec3(sine(s.ape.yaw) * 1.6, 1.0, cosine(s.ape.yaw) * 1.6), weight: 0.0, rage: s.ape.rage, breath: s.ape.breath, jolt: vec3(0.0) } }

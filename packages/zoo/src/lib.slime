@@ -30,10 +30,18 @@ pub fn zoo_name(k: i32) -> str { match k { 0 => "zoo_gate", 1 => "zoo_north", 2 
     12 => "zoo_bench", 13 => "zoo_sign", 14 => "zoo_lamp", 15 => "zoo_barrel", 16 => "zoo_crate", 17 => "zoo_boulder", 18 => "zoo_bin",
     19 => "bit_plank", 20 => "bit_splinter", 21 => "bit_stone", _ => "bit_rod" } }
 /// How far, in metres, a coarser level may be off.
-pub fn zoo_levels(k: i32) -> [f32; 3] { match k { 0 => [0.022, 0.0, 0.0], 1 | 2 | 5 | 6 => [0.030, 0.0, 0.0], 3 | 4 => [0.014, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
-pub fn zoo_make(k: i32, mut s: Shape) { match k {
+pub fn zoo_levels(k: i32) -> [f32; 3] { match k { 0 => [0.030, 0.0, 0.0], 1 | 2 | 5 => [0.045, 0.0, 0.0], 3 | 4 => [0.016, 0.0, 0.0], 6 => [0.050, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
+pub fn zoo_make(k: i32, mut s: Shape) {
+    make(k, mut s)
+    if k >= 8 && k < 12 { shuffle(mut s) }
+    // half a millimetre is fine enough, and packs better
+    for i in 0..s.count() { let a = s.at(i)
+        for e in 0..3 { let v = if e == 0 { a.x } else if e == 1 { a.y } else { a.z }
+            s.corners[(i * 9 + e).to_usize()] = (floor(v * 2048.0 + 0.5) / 2048.0).to_bits() } } }
+fn make(k: i32, mut s: Shape) { match k {
     0 => make_gate(mut s),
-    1 => { for i in 10..14 { wall(mut s, i) } },
+    1 => { for i in 10..14 { wall(mut s, i) }
+        map_board(mut s) },
     2 => { for i in 14..17 { wall(mut s, i) } },
     3 => make_cage(mut s),
     4 => make_booth(mut s),

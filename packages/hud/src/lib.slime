@@ -31,7 +31,7 @@ const STREAM_HUD: i32 = 9
 const SLOT_DEPTH: i32 = 10
 const SLOT_LINES: i32 = 12
 /// Filled with zeros before `open_hud`.
-pub struct Hud { ink: Ink, menu: Menu, bout: Bout, thumbs: Thumbs }
+pub struct Hud { ink: Ink, menu: Menu, bout: Bout, thumbs: Thumbs, silent: bool, told: f32 }      // whether the sound is off, and how long that still has to be said
 pub fn open_hud(mut h: Hud, mut l: Link, mut d: Device, pack: [u32]) {
     cut_face(mut h.ink.face)
     h.ink.fade = 1.0
@@ -45,8 +45,9 @@ pub fn open_hud(mut h: Hud, mut l: Link, mut d: Device, pack: [u32]) {
 }
 /// A new fight: everybody stands.
 pub fn fresh_hud(mut h: Hud) { new_bout(mut h.bout) }
-/// The fight has already come as far as the stage says: nothing has to fall or fill up first.
-pub fn settled_hud(mut h: Hud, s: Stage) { settle_bout(mut h.bout, s) }
+/// All is already as the stage and the board say: nothing has to fall, fill up or light up first.
+pub fn settled_hud(mut h: Hud, s: Stage, b: Board) { settle_bout(mut h.bout, s)
+    h.menu.settle(b.chosen) }
 /// What can be pressed at this place of the canvas (C_*), as it was drawn last.
 pub fn under(h: Hud, x: f32, y: f32) -> i32 { h.menu.under(x, y) }
 /// Draws straight onto the canvas, after the picture. `depth`: the texture with the distances of the picture, behind which the title stands.
@@ -64,6 +65,13 @@ pub fn draw_hud(mut h: Hud, mut l: Link, mut d: Device, s: Stage, b: Board, dept
         3 => draw_end(mut h.menu, mut h.ink, b, p, 1.0),
         _ => draw_tuning(mut h.menu, mut h.ink, b, p, come),
     }
+    if h.silent != b.mute { h.silent = b.mute
+        h.told = 2.0 }
+    if h.told > 0.0 { h.told -= b.dt
+        let mut c = calm(11.0 * p.u, ash(), 0.0)
+        c.air = 16.0
+        c.alpha = ramp(0.0, 0.3, h.told)
+        let _ = h.ink.text(if b.mute { "SOUND OFF" } else { "SOUND ON" }, p.edge, p.h - p.edge, c) }
     h.ink.slab_at(p.w * 0.5, p.h * 0.5, p.w + 8.0, p.h + 8.0, 0.0, 0.0, 0.0, vec3(0.012, 0.014, 0.011), ease(b.curtain))
     d.uniforms(mut l, 1, 16)
     for v in [b.wide, b.tall, 1.0 / b.wide, 1.0 / b.tall, b.time, b.stands, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] { l.put(v.to_bits()) }

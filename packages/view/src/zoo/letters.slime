@@ -151,7 +151,7 @@ pub fn write_all(mut p: Pen) {
     // a map of the zoo: 410 by 290 from 610, 330
     map(mut p, vec2(610.0, 330.0))
     // stencils: 300 by 100 from 610, 630, 200 by 80 from 610, 740
-    p.write("BANANAS", vec2(760.0, 680.0), 62.0, 0.56, 0.20, BLACK)
+    p.write("BANANAS", vec2(760.0, 680.0), 46.0, 0.52, 0.20, BLACK)
     p.write("LITTER", vec2(710.0, 780.0), 46.0, 0.56, 0.20, CREAM)
     // over the cave: 600 by 120 from 0, 740
     p.frame(vec2(10.0, 750.0), vec2(590.0, 850.0), 2.5, CREAM)

@@ -207,7 +207,9 @@ pub struct Cast { @builtin(position) pub clip: vec4, @location(0) pub uv: vec2, 
 @gpu(vertex)
 pub fn cast(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 8) trod: texture2d<f32>, @binding(0, 5) soft: sampler) -> Cast {
     let i = (k.a.x + 0.5).trunc_i32()
-    Cast { clip: on_tile(f, i, moved(f, v, trod, soft, f.wind.w)), uv: v.w.xy * SPOT, class: floor(v.mat.x * 255.0 + 0.5) } }
+    // piece by piece: what an entry hands on without reading it itself arrives empty
+    let all = Corner { p: v.p, n: v.n, ink: v.ink, mat: v.mat, w: v.w, comb: v.comb, a: v.a, b: v.b, c: v.c, d: v.d }
+    Cast { clip: on_tile(f, i, moved(f, all, trod, soft, f.wind.w)), uv: v.w.xy * SPOT, class: floor(v.mat.x * 255.0 + 0.5) } }
 @gpu(fragment)
 pub fn holes(v: Cast, @binding(0, 5) soft: sampler, @binding(0, 18) la: texture2d<f32>) -> @location(0) vec4 {
     let c = la.sample(soft, v.uv)

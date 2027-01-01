@@ -21,7 +21,7 @@ pub fn draw_title(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     if !p.narrow { g.size = min(g.size, p.w * 0.70 / one) }
     g.rim = blend(1.35, 0.26, ease_out(b.since / 2.6))
     g.alpha = ramp(0.0, 1.2, b.since)
-    let top = p.edge + g.size * 0.5 + (if p.narrow { 46.0 } else { 4.0 }) * u
+    let top = if p.narrow { max(p.h * 0.185, p.edge + 46.0 * u + g.size * 0.5) } else { p.edge + g.size * 0.5 + 4.0 * u }
     k.say_in_the_mist(p.w * 0.5, top, g)
     // ---- the small v and the hundred
     let mut size = if p.narrow { g.size * 0.64 } else { g.size * 0.43 }
@@ -57,7 +57,7 @@ fn begin_line(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) { let u = p.u
     c.alpha = alpha
     c.air = 20.0
     k.begin()
-    k.add(if b.hand == HAND_TOUCH { "TAP TO FIGHT" } else { "TO FIGHT" })
+    k.add(match b.hand { HAND_TOUCH => "TAP TO FIGHT", HAND_PAD => "TO FIGHT", _ => "OR CLICK TO FIGHT" })
     let w = k.width(c)
     if b.hand == HAND_TOUCH { let _ = k.say((p.w - w) * 0.5, y, c)
         return }

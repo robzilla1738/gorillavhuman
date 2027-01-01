@@ -9,6 +9,7 @@ const SKIN: f32 = 0.02             // touches are noted this much before they ha
 // ---------------------------------------------------------------- the place
 pub fn lay_place(mut g: Sim) {
     for j in 0usize..PLOT { for i in 0usize..PLOT { g.soil[j * PLOT + i] = ground(PLOT_FROM + i.to_f32() * PLOT_STEP, PLOT_FROM + j.to_f32() * PLOT_STEP) } }
+    for i in OBSTACLES.to_usize()..WALLS { g.wall[i] = Wall { kind: O_WRECK, a: vec2(0.0, 500.0), way: vec2(1.0, 0.0), long: 0.0, r: 0.0, top: -100.0 } }
     for i in 0..OBSTACLES { let o = obstacle(i)
         let d = o.b - o.a
         let long = len2(d)
@@ -209,7 +210,7 @@ pub fn find_touches(mut g: Sim, s: Stage, dt: f32) {
                     on_ground(mut g, i, b.x + qrot(b.q, (vec3(0.11 * mirror, 0.035, -0.05) - vec3(0.1075 * mirror, 0.2975, -0.005)) * size), 0.035, 0.85, ahead, 1u32)
                     on_ground(mut g, i, b.x + qrot(b.q, (vec3(0.125 * mirror, 0.03, 0.15) - vec3(0.1075 * mirror, 0.2975, -0.005)) * size), 0.03, 0.85, ahead, 2u32) } } }
         // what stands
-        for w in 0usize..31usize { let o = g.wall[w]
+        for w in 0usize..WALLS { let o = g.wall[w]
             if dist_sq(on_wall(o, c), c) > sq(o.r + wide) || lo.y > o.top + 0.1 { continue }
             for p in 0usize..PARTS { let i = first + p
                 let b = g.body[i]
@@ -274,7 +275,7 @@ fn prop_touches(mut g: Sim, s: Stage, t: usize, dt: f32) {
     if round_ { on_ground(mut g, i, b.x, half.y, 0.8, ahead, 0u32) } else {
         for c in 0..8 { let p = b.x + qrot(b.q, vec3(half.x * (if (c & 1) == 0 { 1.0 } else { -1.0 }), half.y * (if (c & 2) == 0 { 1.0 } else { -1.0 }), half.z * (if (c & 4) == 0 { 1.0 } else { -1.0 })))
             corner(mut g, i, p, ahead, c) } }
-    for w in 0usize..31usize { let o = g.wall[w]
+    for w in 0usize..WALLS { let o = g.wall[w]
         if dist_sq(on_wall(o, vec2(b.x.x, b.x.z)), vec2(b.x.x, b.x.z)) > sq(o.r + b.half + b.r + ahead) { continue }
         on_standing(mut g, w, i, b.x - b.a * b.half, b.r, ahead, 0u32)
         on_standing(mut g, w, i, b.x + b.a * b.half, b.r, ahead, 1u32)

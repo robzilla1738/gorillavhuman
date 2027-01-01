@@ -96,7 +96,7 @@ pub fn calmed(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: 
     let mut all = 1.0
     for y in -1..2 { for x in -1..2 { if x == 0 && y == 0 { continue }
             let c = img.load(vec2i(clamp(at.x + x, 0, edge.x), clamp(at.y + y, 0, edge.y)), 0)
-            let w = exp2(0.0 - abs(c.z - mid.z) / (mid.z * 0.012 + 0.01))
+            let w = exp2(0.0 - abs(c.z - mid.z) / (mid.z * 0.028 + 0.02))
             sum = sum + c.xy * w
             all = all + w } }
     vec4(sum * (1.0 / all), mid.z, 1.0)
@@ -131,7 +131,8 @@ pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     for i in 0..n { // how thick the air is changes slowly: one look for two steps
         if (i & 1) == 0 { let x = (i.to_f32() + 0.5 + spin) / k.a.z
             let p = f.eye.xyz + d * (reach * x * sqrt(x))
-            thick = haze_at(f, p) * drifting(f, p, grit, soft)
+            // the first steps before the eye are clear: what is near keeps its blacks
+            thick = haze_at(f, p) * drifting(f, p, grit, soft) * ramp(2.0, 24.0, reach * x * sqrt(x) * long)
             air = f.air.xyz * sheltered(p)
             beam = 0.06 + 2.7 * ramp(0.44, 0.66, dapple(f, p)) }
         let x = (i.to_f32() + 1.0) / k.a.z
@@ -238,7 +239,7 @@ fn recalled(f: Frame, old: texture2d<f32>, soft: sampler, t: vec2, e: f32) -> ve
     let hw = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y
     max(h * (1.0 / hw), vec3(0.0)) }
 /// Mixes the new picture, shifted a little each frame, into all those before it, which move along with what they show. `size` may be smaller than `full`: then
-/// the finished picture gains the fine lines that no single frame holds. What the last frame hid, or what has changed, starts afresh.
+/// the finished picture gains the fine lines that no single frame holds. What the last frame hid, or what has changed, starts afresh. Knobs a.x: 1 if nothing was there before.
 @gpu(fragment)
 pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) now: texture2d<f32>, @binding(0, 12) way: texture2d<f32>,
     @binding(0, 13) old: texture2d<f32>, @binding(0, 14) past: texture2d<f32>, @binding(0, 5) soft: sampler, @binding(0, 24) near: sampler) -> Kept {
@@ -299,7 +300,7 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mean = wide - dim * top_w.y
     let dev = sqrt(max(wide2 - dim * (top * 2.0 - dim) * top_w.y - mean * mean, vec3(0.0)))
     // a picture without a past is a little soft rather than full of grain and steps, the more the coarser it was drawn
-    let calm = mix(0.80, 0.40, sat(zoom * 2.0 - 1.0))
+    let calm = max(mix(0.80, 0.40, sat(zoom * 2.0 - 1.0)), k.a.x * 0.75)
     let plain = mix3(mid, mean, calm)
     if here.x < 0.0 || here.x > 1.0 || here.y < 0.0 || here.y > 1.0 || k.a.x > 0.5 {
         return Kept { ink: vec4(untamed(max(from_ycc(plain), vec3(0.0)), e), 1.0), past: vec4(own, 1.0, goes) } }
@@ -515,19 +516,19 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
         let m = way.sample_level(near, v.uv + aside * f.size.zw, 0.0).xy * f.lens.z
         let long = sqrt(dot(m * f.full.xy, m * f.full.xy))
         if long > 1.5 {
-            // never longer than a twentieth of the picture
-            let less = min(1.0, 0.05 * f.full.y / long)
+            // never longer than a fortieth of the picture: an arm may streak, but a head must stay one
+            let less = min(1.0, 0.025 * f.full.y / long)
             let spin = grain(v.clip.xy, f.jitter.z) - 0.5
             let mut sum = c
             let mut all = 1.0
             for i in 0..n { let t = (i.to_f32() + 0.5 + spin) / k.a.y - 0.5
                 let u = v.uv + m * (less * t)
                 let there = past.sample_level(near, u, 0.0)
-                let off = abs(t) * long
-                let goes = sqrt(dot(there.zw * f.full.xy, there.zw * f.full.xy)) * f.lens.z
+                let off = abs(t) * long * less
+                let goes = sqrt(dot(there.zw * f.full.xy, there.zw * f.full.xy)) * f.lens.z * less
                 // what is nearer smears over this pixel if it goes that far, what lies behind shows if this pixel does
                 let over = sat(0.5 + (here.x - there.x) * 2.0)
-                let w = over * sat(goes * 0.5 - off + 1.0) + (1.0 - over) * sat(own * 0.5 - off + 1.0)
+                let w = over * sat(goes * 0.5 - off + 1.0) + (1.0 - over) * sat(own * less * 0.5 - off + 1.0)
                 sum = sum + img.sample_level(soft, u, 0.0).xyz * w
                 all = all + w }
             c = sum * (1.0 / all) } }

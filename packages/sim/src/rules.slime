@@ -123,7 +123,7 @@ pub fn wound(mut g: Sim, mut s: Stage, full: f32) {
     let harm = full * ramp(-4.0, 22.0, g.rule.since) * (1.12 - 0.002 * s.standing.to_f32()) * blend(0.50, 1.75, sat(g.king.health / 0.75))
     g.king.health -= harm
     g.king.sore += harm
-    if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + harm * 0.9, 1.0) }
+    if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + harm * 1.5, 1.0) }
     // nearly beaten, it finds new strength, once
     if g.king.health < 0.30 && !g.king.low { g.king.low = true
         g.king.rage = 1.0 }

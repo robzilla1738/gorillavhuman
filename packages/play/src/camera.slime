@@ -89,7 +89,7 @@ pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     let m = if t >= 1.0 { o } else { mixed(c.from, o, t) }
     c.shown = m
     // a lamp for his great moments: it is there at once where the picture jumps, else it comes and goes softly
-    let lit = match want { V_TITLE => 0.75, V_HERO => 1.0, V_END => if s.over == 1 { 0.8 } else { 0.35 }, _ => 0.0 }
+    let lit = match want { V_TITLE => 1.0, V_HERO => 1.0, V_END => if s.over == 1 { 0.8 } else { 0.35 }, _ => 0.0 }
     c.lamp += (lit - c.lamp) * (if c.view_t <= dt && c.mix_long <= 0.0 { 1.0 } else { chase(3.5, dt) })
     taken(mut c, s, b, m, dt)
 }
@@ -215,13 +215,13 @@ fn clear_side(s: Stage) -> f32 {
         if bad < worth { worth = bad
             best = side } }
     best }
-/// First nothing but his open mouth, from below and so near that it fills the picture; then, as he drums, back until one sees them tumble away behind him.
+/// It goes right up to his mouth as that opens, from below; then, as he drums, back until he stands there whole.
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
     let back = ease(ramp(0.98, 1.65, t))
     let face = s.ape_at[A_HEAD.to_usize()] + ahead(s.ape.yaw, 0.0) * (0.16 * A_SIZE)
     let all = s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.22 * A_SIZE, 0.0)
-    Orbit { mid: blend3(face, all, back), yaw: s.ape.yaw + PI + c.hero_side - t * 0.09, pitch: blend(0.44, 0.24, back), dist: (1.66 - 0.14 * min(t, 1.0) + 1.9 * back) * A_SIZE, fov: fit(blend(0.56, 0.86, back), blend(0.44, 0.66, back), aspect), aside: 0.0 } }
+    Orbit { mid: blend3(face, all, back), yaw: s.ape.yaw + PI + c.hero_side - t * 0.09, pitch: blend(0.44, 0.24, back), dist: (1.62 - 0.52 * ease(ramp(0.10, 0.62, t)) + 1.75 * back) * A_SIZE, fov: fit(blend(0.56, 0.86, back), blend(0.44, 0.66, back), aspect), aside: 0.0 } }
 /// The heading nearest to `yaw` from which he can be seen from afar for the next quarter of a round, and not as a shadow before the sun.
 fn roomy(site: [Site; 6], mid: vec3, yaw: f32) -> f32 {
     let mut best = yaw
@@ -247,7 +247,8 @@ fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     if c.shot < 0 || c.shot_t > 11.0 { c.shot = (c.shot + 1) % 4
         c.shot_t = 0.0 }
     // he may turn about as he likes, the flight does not follow him round
-    if c.shot_t <= dt { c.facing = s.ape.yaw }
+    let fresh = c.shot_t <= dt
+    if fresh { c.facing = s.ape.yaw }
     let t = c.shot_t / 11.0
     // from where: angle off his face, distance, height of the eye, both in his own measure; then the height of the view
     let (a, b2, d0, d1, h0, h1, fov) = match c.shot { 0 => (0.42, 0.16, 6.9, 5.6, 0.75, 0.95, 0.60), 1 => (0.55, 0.20, 15.0, 10.5, 4.9, 3.6, 0.46), 2 => (-0.62, -0.34, 5.2, 4.6, 0.95, 1.1, 0.60), _ => (-0.20, 0.10, 13.5, 11.8, 1.7, 1.5, 0.32) }
@@ -256,7 +257,20 @@ fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     let half_ = dist * sine(f * 0.5) / cosine(f * 0.5)
     let share = if aspect < 0.95 { 0.54 } else { 0.34 }
     let look = OVER - half_ * share
-    Orbit { mid: vec3(c.x.x, c.y.x + look, c.z.x), yaw: c.facing + PI + blend(a, b2, t), pitch: atan2(look - blend(h0, h1, t) * A_SIZE, dist), dist: dist, fov: f,
+    let mid = vec3(c.x.x, c.y.x + look, c.z.x)
+    let pitch = atan2(look - blend(h0, h1, t) * A_SIZE, dist)
+    let turn = PI + blend(a, b2, t)
+    // a picture begins where there is room for it, else a little farther round him; and if he walks up to a wall, the next one comes early
+    if fresh { let mut best = 0.0
+        let mut most = -1.0
+        for i in 0..9 { let way = ((i + 1) / 2).to_f32() * (if i % 2 == 0 { -0.45 } else { 0.45 })
+            let free = room(s.site, mid, ahead(c.facing + turn + way, pitch) * -1.0, dist)
+            if free > most + 0.5 { most = free
+                best = way } }
+        c.facing += best
+        c.clear = most }
+    else if c.shot_t > 2.0 && c.clear < dist * 0.6 { c.shot_t = 11.0 }
+    Orbit { mid: mid, yaw: c.facing + turn, pitch: pitch, dist: dist, fov: f,
         // his head belongs under the I of the title: before the R it would make a B of it
         aside: if a > 0.0 && aspect >= 0.95 { -0.12 * half_ * aspect } else { 0.0 } } }
 

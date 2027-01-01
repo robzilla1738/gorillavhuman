@@ -504,7 +504,8 @@ fn shod(p: vec3, foot: f32) -> vec2 {
 /// Where on the cloth a place lies: metres round the body or the arm, metres along it, 1 on a sleeve.
 fn cloth_place(p: vec3) -> vec3 { let x = abs(p.x)
     let down = (x - 0.190) * 0.6304 - (p.y - 1.440) * 0.7763
-    if down > 0.018 && x > 0.196 { let over = (x - 0.190) * 0.7763 + (p.y - 1.440) * 0.6304
+    let over = (x - 0.190) * 0.7763 + (p.y - 1.440) * 0.6304
+    if down > 0.018 && x > 0.196 && over > -0.115 {
         return vec3(atan2(over, p.z + 0.021) * 0.0573, down, 1.0) }
     vec3(atan2(p.x, p.z + 0.012) * 0.150, p.y, 0.0) }
 /// Colour of a printed, striped or woven shirt. `own` holds the man's chance and his pattern: a whole number for its kind, the rest is chance.

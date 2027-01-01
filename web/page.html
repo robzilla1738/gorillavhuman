@@ -171,13 +171,14 @@ try {
   // A page that goes into the background gets one more step, to fall silent and to pause; then none until it is back.
   document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(asked); setTimeout(turn) } })
   // The card can be taken away (the machine slept, its driver began anew). All that lay on it is then forgotten, and Slime, which finds that room empty, fills it again.
+  let losses = 0, sounded = false
   stage.addEventListener('webglcontextlost', async e => {
-    e.preventDefault(); gone = true; things[40]?.suspend?.()
+    const loss = ++losses; e.preventDefault(); gone = true; sounded = things[40]?.state === 'running'; things[40]?.suspend?.()
     say('The graphics card was taken away', 'It usually comes back in a moment.')
-    await rest(7000); if (gone) say('The graphics card does not come back', 'Another page may be using it, or its driver has stopped.', true)
+    await rest(7000); if (gone && loss === losses) say('The graphics card does not come back', 'Another page may be using it, or its driver has stopped.', true)
   })
   stage.addEventListener('webglcontextrestored', () => {
-    new Uint8Array(x.memory.buffer, game + CARD_AT, CARD_ROOM).fill(0); $('row').style.display = ''; $('more').textContent = ''; $('again').hidden = true; gone = false
+    new Uint8Array(x.memory.buffer, game + CARD_AT, CARD_ROOM).fill(0); $('row').style.display = ''; $('more').textContent = ''; $('again').hidden = true; gone = false; if (sounded && !document.hidden) things[40].resume()
   })
   next()
 } catch (e) { fail(e) }

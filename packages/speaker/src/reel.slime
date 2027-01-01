@@ -76,7 +76,7 @@ impl Guard {
                 l[i] = blunt(a * self.glue)
                 r[i] = blunt(b * self.glue)
                 top = max(top, max(abs(l[i]), abs(r[i]))) }
-            let need = if top > 0.93 { 0.93 / top } else { 1.0 }
+            let need = if top > 0.86 { 0.86 / top } else { 1.0 }
             let was = self.push
             let mut to = min(need, self.need)
             if to > was { to = min(was + (1.0 - was) * ease, to) }

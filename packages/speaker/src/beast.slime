@@ -22,7 +22,7 @@ pub const C_GROWL: i32 = 11
 fn about(c: i32) -> vec2 { match c { 0 => vec2(1.95, 1.0), 1 => vec2(2.7, 1.0), 2 => vec2(0.27, 0.25), 3 => vec2(0.46, 0.5), 4 => vec2(1.15, 0.1), 5 => vec2(0.2, 0.15), 6 => vec2(1.0, 0.0), 7 => vec2(1.7, 0.9), 8 => vec2(0.5, 0.5), 9 => vec2(3.4, 0.7), 10 => vec2(0.36, 0.1), _ => vec2(1.5, 0.4) } }
 /// How loud it is beside the roar.
 @no_alloc
-fn weight(c: i32) -> f32 { match c { C_GRUNT => 0.38, C_BARK => 0.50, C_RUMBLE => 0.57, C_HOOT => 0.57, C_PANT | C_SNORT => 0.46, C_GROWL => 0.47, _ => 1.0 } }
+fn weight(c: i32) -> f32 { match c { C_GRUNT => 0.40, C_BARK => 0.50, C_RUMBLE => 0.60, C_HOOT => 0.60, C_PANT | C_SNORT => 0.50, C_GROWL => 0.50, C_SCREAM => 0.62, C_HURT => 0.75, _ => 1.0 } }
 // What the throat does meanwhile. In each line: share of the time, pitch of the folds, loudness, jaw, growl, breath, cry.
 // A roar begins in the throat, tears open and is at its highest only in its second half.
 const ROAR: [f32; 63] = [0.0, 62.0, 0.0, 0.15, 0.8, 0.5, 0.0, 0.02, 84.0, 0.55, 0.40, 0.8, 0.5, 0.2, 0.08, 112.0, 0.78, 0.75, 0.8, 0.45, 0.6, 0.24, 104.0, 0.66, 0.70, 0.95, 0.5, 0.5,
@@ -49,6 +49,8 @@ pub struct Beast {
     pub heat: f32,
     /// And how far he himself makes way just now: a grunt for the blow that comes with it, a roar for nothing.
     pub give: f32,
+    /// How far even a roar makes way: for his own hands on his chest.
+    pub part: f32,
     p: f32, turn: f32, size: f32, chaos: f32, c: f32, c_size: f32, purr: f32, tilt: f32, loud: f32, wind: Sway, gale: Sway, tear: f32, slip: f32, slip_to: f32, slip_t: f32, z: u32,
     s: [Sieve; 5], ribs: [Sieve; 2], gruff: Sieve, top: f32, late: [f32; 2048], k: usize, x: [f32; 64], y: [f32; 64],
 }
@@ -135,7 +137,7 @@ impl Beast {
         let purr = (24.0 + 5.0 * wander) * PERIOD
         let drive = 0.50 + 0.50 * loud * self.power
         let bright = 0.9 + 3.9 * loud * jaw
-        let gain = (if about(self.what).y > 0.8 { 1.55 - 0.35 * self.power } else { 1.15 }) * (1.0 - self.give * (1.0 - sat(self.heat * 1.5))) * weight(self.what) * (0.35 + 0.65 * self.power)
+        let gain = (if about(self.what).y > 0.8 { 1.15 - 0.20 * self.power } else { 0.90 }) * (1.0 - self.give * (1.0 - sat(self.heat * 1.5))) * weight(self.what) * (0.35 + 0.65 * self.power) * (1.0 - self.part)
         let from = self.loud
         let to = loud
         for i in 0usize..TICK {

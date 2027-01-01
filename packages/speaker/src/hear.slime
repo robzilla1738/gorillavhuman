@@ -24,12 +24,14 @@ const NOW: usize = 25usize
 pub struct Mind { pub now: Now, pub told: bool, again: f32, idle: f32, hoots: i32, gap: f32, flying: f32, hits: f32, storm: f32, falls: f32, bumps: f32,
     /// Everything else ducks for a blow: 1 just now, gone a fifth of a second later.
     pub thump: f32, pub tap: bool,
+    /// His hands on his chest: 1 just now; how many in this row, and how long since the last. And 0..1 how deep he is under those who hang on him.
+    pub drum: f32, row: i32, rest: f32, pub buried: f32,
     /// How hot the fight is, 0..1; whether he rages; how loud everything is to be; seconds until he roars that he has won.
     pub heat: f32, pub wild: bool, pub loud: f32, won: f32, joy: f32, cheer: f32,
     /// How much he has just done, 0..1, and when his heart beats next.
     worn: f32, heart: f32,
     /// How many usually run, what is left of the cry with which they all went at him, and when they can do it again.
-    usual: f32, surge: f32, hoarse: f32, d: Dice }
+    usual: f32, pub surge: f32, hoarse: f32, d: Dice }
 pub fn open_mind(mut m: Mind, seed: u32) { m.d = dice(seed ^ 0x3c1u32)
     m.loud = 1.0
     m.now = Now { eye: vec3(0.0, 2.0, -7.0), yaw: 0.0, ape: vec3(0.0), doing: 0, speed: 0.0, rage: 0.0, breath: 0.0, health: 1.0, clinging: 0.0, standing: 0.0, fear: 0.0, near_: 0.0, running: 0.0, middle: vec3(0.0), wide: 12.0, combo: 0.0, slow: 0.0, screen: 0, over: 0 }
@@ -88,7 +90,8 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
             w.mind.worn = min(w.mind.worn + 0.055, 1.0)
             let u = w.mind.d.unit()
             let wild = w.mind.wild
-            cry(mut w, if wild && u < 0.22 { C_SCREAM } else if power > 0.9 || wild && u < 0.7 { C_BARK } else { C_GRUNT }, 0.45 + 0.4 * u) },
+            // not every blow costs him a cry: a throat that never rests is not heard any more
+            if u < 0.62 || power > 0.9 { cry(mut w, if wild && u < 0.13 { C_SCREAM } else if power > 0.9 || wild && u < 0.4 { C_BARK } else { C_GRUNT }, 0.45 + 0.6 * u) } },
         E_HIT => { // of several who are swept away together the first is the blow
             let g = 1.0 / (1.0 + 0.7 * w.mind.hits)
             w.mind.hits = min(w.mind.hits + 1.0, 5.0)
@@ -114,7 +117,10 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
             if power > 0.95 { w.mind.wild = true }
             cry(mut w, if power > 0.95 { C_RAMPAGE } else { C_ROAR }, power) },
         E_BEAT => { w.mind.thump = max(w.mind.thump, 0.8)
-            beat(mut w.bank, at, power, who) },
+            w.mind.row = if w.mind.rest < 0.45 { w.mind.row + 1 } else { 0 }
+            w.mind.rest = 0.0
+            w.mind.drum = 1.0
+            beat(mut w.bank, at, power, who, w.mind.row) },
         E_GRAB => { clutch(mut w.bank, at, power)
             cry(mut w, C_GRUNT, 0.5) },
         E_THROW => { swing(mut w.bank, at, 1.0)
@@ -206,6 +212,10 @@ pub fn live(mut w: World) {
     w.mind.falls -= w.mind.falls * TICK_T * 2.2
     w.mind.bumps -= w.mind.bumps * TICK_T * 2.2
     w.mind.thump -= w.mind.thump * TICK_T * 9.0
+    w.mind.drum -= w.mind.drum * TICK_T * 11.0
+    w.mind.rest += TICK_T
+    let deep = if n.over == 0 && n.screen == 1 { smooth((n.clinging - 4.0) * 0.2) } else { 0.0 }
+    w.mind.buried += (deep - w.mind.buried) * tick_follow(if deep > w.mind.buried { 0.35 } else { 0.06 })
     w.beast.seat.at = n.ape + vec3(0.0, 1.6, 0.0)
     // how hot the fight is: men close by, those that hang on him, what he does to them
     let fight = n.screen == 1 || n.screen == 0
@@ -246,12 +256,15 @@ pub fn live(mut w: World) {
             if w.arena.doing[k] != S_OUT && w.arena.doing[k] != S_DOWN { let s = w.arena.size[k]
                 let p = w.arena.at[k]
                 w.people.say(U_CHEER, k.to_i32(), s, p, vec3(0.0), 1.0) } } }
-    // when it is nearly over with him, his heart is all he hears
-    if n.health < 0.28 && n.over == 0 && n.screen == 1 { w.mind.heart -= TICK_T
-        if w.mind.heart <= 0.0 { w.mind.heart = 0.52 + 1.2 * n.health
-            w.bank.brush(n.ape + vec3(0.0, 1.5, 0.0), 30.0, 0.0, 0.75 - 1.5 * n.health)
-            w.bank.boom(0.0, 74.0, 48.0, 0.03, 0.17, 0.3, 0.7)
-            w.bank.boom(0.17, 66.0, 42.0, 0.03, 0.20, 0.3, 0.5) } }
+    // when it is nearly over with him, or when they bury him, his heart is all he hears
+    let need = max(sat((0.30 - n.health) * 4.0), w.mind.buried)
+    if need > 0.05 && n.over == 0 && n.screen == 1 { w.mind.heart -= TICK_T
+        if w.mind.heart <= 0.0 { let u = w.mind.d.unit()
+            w.mind.heart = 0.86 - 0.34 * need + 0.05 * u
+            w.bank.brush(n.ape + vec3(0.0, 1.5, 0.0), 30.0, 0.0, (0.35 + 0.65 * need) * (0.9 + 0.2 * u))
+            w.bank.boom(0.0, 96.0, 50.0, 0.03, 0.17, 0.7, 0.85)
+            w.bank.boom(0.0, 210.0, 120.0, 0.015, 0.06, 0.2, 0.22)
+            w.bank.boom(0.19 - 0.04 * need, 82.0, 44.0, 0.03, 0.20, 0.7, 0.6) } }
     w.mind.worn -= w.mind.worn * TICK_T * (if w.mind.wild { 0.0 } else { 0.10 })
     // left to himself
     w.mind.idle -= TICK_T

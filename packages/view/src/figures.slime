@@ -297,7 +297,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                 continue }
             share[n] = if main_ && e.next > 0.0 { 0.0 - e.next } else { 0.0 }
             // close to where somebody looks the shadows need the same folds as the cloth they fall on
-            lod[n] = if main_ { e.level } else if (pass == 0 || pass == 3) && e.level < (if quality > 2 { 2 } else { 1 }) { 1 } else { 2 }
+            lod[n] = if main_ { e.level } else if (pass == 0 || pass == 3) && e.level < 1 { 1 } else { 2 }
             n += 1usize
             if share[n - 1usize] < 0.0 { who[n] = k
                 share[n] = e.next

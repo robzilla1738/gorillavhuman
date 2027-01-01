@@ -32,6 +32,17 @@ his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his i
 **The flow of a frame** (`packages/play/src/lib.slime`): wish → `fight` fills the stage → camera → `show` draws → `draw_hud` → `hear_stage`.
 The fight knows nothing of the picture, the picture nothing of the rules.
 
+## The fight
+
+Blows are counted in shares of a man: each has a `tough` of 1 to 5, half of them below 1.7, and a blow that costs less than `GLANCE` of one only pushes. `packages/sim/src/minds.slime` sets the rhythm: five lessons in the first
+quarter of a minute, then waves, and about every eighth man out the others begin something together (`packages/sim/src/wild.slime`). The last ten come at once.
+
+What they do together is a `Deed` on the stage (`W_*`; `step` 1 they gather, 2 they stand ready, 3 they come), and three events tell of it: `E_DEED` when it begins to show, `E_FOILED` when the gorilla
+answers it (`power`: how many went down), `E_MADE` when it strikes him. Each has one best answer: the ram is charged head-on, the pyramid loses its feet, what is thrown is struck back, the man on the
+rock is taken down, the line is leapt into. A new one needs a number in `packages/stage`, a begin and a beat in `wild.slime`, a name and an answer in `deeds` of `packages/hud/src/bout.slime`.
+
+Whoever lies for good stays as long as it looks like a fight and not like a heap: above `MESS` near the gorilla the eldest limp off to the trees, and where nobody looks they are simply gone.
+
 ## Corners and instances
 
 Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),

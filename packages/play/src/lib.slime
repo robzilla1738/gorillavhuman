@@ -330,7 +330,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     let q = g.asked
     // the canvas
     // the finished picture is never larger than the card can well fill: a weak one leaves the last step to the browser, which costs nothing
-    let most = if g.card.device.room == 0 { 1250000.0 } else { match g.card.device.force { FORCE_GOOD => 3686400.0, FORCE_FAIR => 2100000.0, _ => 1000000.0 } } * (if g.card.view.steps.poor { 0.5 } else { 1.0 })
+    let most = if g.card.device.room == 0 { 1000000.0 } else { match g.card.device.force { FORCE_GOOD => 3686400.0, FORCE_FAIR => 2100000.0, FORCE_WEAK => 850000.0, _ => 1000000.0 } } * (if g.card.view.steps.poor { 0.5 } else { 1.0 })
     let dense = min(min(max(g.dense, 1.0), 2.0), sqrt(most / max(g.wide.to_f32() * g.tall.to_f32(), 1.0)))
     let wide = max(if q.wide > 0 { q.wide } else { (g.wide.to_f32() * dense).trunc_i32() }, 16)
     let tall = max(if q.tall > 0 { q.tall } else { (g.tall.to_f32() * dense).trunc_i32() }, 16)

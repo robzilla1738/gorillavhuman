@@ -288,6 +288,14 @@ pub fn draw_bits(g: FxLook, mut l: Link, mut d: Device, pass: i32) {
     draw_solid(g.bits, mut l, mut d, pass == PASS_MAIN, pass != 1, PIPE_SHADOW)
     if pass == PASS_MAIN { draw_wings(g.living, mut l, mut d) }
     if pass == 0 { shade_soft(g.soft, mut l, mut d) } }
+/// Every pipe of the effects draws nothing once, into the target where it will be needed.
+pub fn rehearse_fx(mut l: Link, mut d: Device) {
+    d.pass(mut l, TARGET_BEHIND, WIPE_NOTHING, vec4(0.0))
+    d.rehearse_one(mut l, PIPE_COPY, STREAM_NOTHING)
+    d.pass(mut l, TARGET_AIR, WIPE_NOTHING, vec4(0.0))
+    d.rehearse_one(mut l, PIPE_LENS, STREAM_NOTHING)
+    d.pass(mut l, TARGET_VEIL, WIPE_NOTHING, vec4(0.0))
+    for pipe in [PIPE_PUFF, PIPE_SPRAY, PIPE_MOTE, PIPE_GNAT] { d.rehearse_one(mut l, pipe, STREAM_NOTHING) } }
 /// Soft things, drawn over the lit picture with P_MIX, which leaves its alpha, the distance, alone. They also write how they move over the movement of what they
 /// hide, or dust would be smeared the way the grass under it bends. TEX_DEPTH is on slot 10: what lies behind it is left out by the shaders.
 pub fn draw_fx(g: FxLook, mut l: Link, mut d: Device, quality: i32) {

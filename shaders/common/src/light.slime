@@ -113,6 +113,9 @@ pub fn shelter(p: vec3) -> f32 { let rr = p.x * p.x + p.z * p.z
     if rr < 1156.0 { return 1.0 }
     let r = sqrt(rr)
     1.0 - 0.52 * (1.0 - valley(p.xz, r)) * ramp(34.0, 66.0, r) * ramp(27.0, 5.0, p.y - max(r - 44.0, 0.0) * 0.15) }
+/// The same with its colour: what comes down through leaves is green.
+pub fn sheltered(p: vec3) -> vec3 { let s = shelter(p)
+    mix3(vec3(0.74, 1.06, 0.60), vec3(1.0), (s - 0.48) * 1.9230769) * s }
 /// What a mirror of this roughness sees along `r`. The panorama's smaller pictures are what rougher mirrors see; it holds the trees and the ground too.
 pub fn mirrored(f: Frame, r: vec3, rough: f32, sky: texture2d<f32>, soft: sampler) -> vec3 { sky.sample_level(soft, sky_uv(r), rough * 5.0).xyz }
 
@@ -162,7 +165,7 @@ pub fn lit(f: Frame, m: Matter, p: vec3, v: vec3, sun: f32, sky: texture2d<f32>,
     let open = vec3(m.open) + m.ink * (m.open * (1.0 - m.open) * 1.2)
     let all = around(f, m.n)
     let soft_ink = all * m.ink * (open * (1.0 - sheen) + vec3(rim * 0.8)) + mirrored(f, r, m.rough, sky, soft) * (sheen * deep)
-    Lit { direct: direct, soft: soft_ink * shelter(p) } }
+    Lit { direct: direct, soft: soft_ink * sheltered(p) } }
 /// Light on something as thin as a leaf or a blade of grass, seen from either side. `ink` is its colour in the light, `through` the colour of light that
 /// has come through it (greener and yellower), `n` the way one of its sides faces. A waxy leaf: rough 0.4, shine 0.045.
 pub fn lit_leaf(f: Frame, ink: vec3, through: vec3, n: vec3, rough: f32, shine: f32, open: f32, p: vec3, v: vec3, sun: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
@@ -178,7 +181,7 @@ pub fn lit_leaf(f: Frame, ink: vec3, through: vec3, n: vec3, rough: f32, shine: 
     let r = v * -1.0 + m * (2.0 * dot(m, v))
     let all = around_both(f, m)
     let soft_ink = (all.front * ink * 0.75 + all.back * through * 0.45) * open + mirrored(f, r, rough, sky, soft) * (sheen * open * open)
-    Lit { direct: direct, soft: soft_ink * shelter(p) } }
+    Lit { direct: direct, soft: soft_ink * sheltered(p) } }
 /// The same on a mass of leaves so far away that nothing of it glares. The caller sees to `shelter`.
 pub fn lit_mass(f: Frame, ink: vec3, through: vec3, n: vec3, open: f32, v: vec3, sun: f32) -> Lit {
     let nv = dot(n, v)
@@ -213,7 +216,19 @@ pub fn lit_hair(f: Frame, ink: vec3, t: vec3, n: vec3, rough: f32, open: f32, p:
     let r = v * -1.0 + m * (2.0 * dot(m, v))
     let edge = fifth(1.0 - sat(dot(n, v)))
     let soft_ink = around(f, m) * ink * (open * 0.95) + mirrored(f, unit(r - t * dot(r, t) * 0.6), 0.62, sky, soft) * ((0.020 + 0.085 * edge) * open)
-    Lit { direct: direct, soft: soft_ink * shelter(p) } }
+    Lit { direct: direct, soft: soft_ink * sheltered(p) } }
+
+/// The film lamp on him: wide and warm from the front at one side, and a cooler one from behind and above that draws his outline. `shine` is how much of
+/// it his surface mirrors.
+pub fn lamp_on(f: Frame, ink: vec3, n: vec3, v: vec3, shine: f32) -> vec3 {
+    if f.lamp.w <= 0.0 { return vec3(0.0) }
+    let l = f.lamp.xyz
+    let body = sq(sat((dot(n, l) + 0.35) * 0.74074))
+    let broad = pow(sat(dot(n, unit(l + v))), 12.0) * shine
+    let edge = 1.0 - sat(dot(n, v))
+    let back = unit(f.front.xyz * 0.55 - l * 0.35 + vec3(0.0, 0.65, 0.0))
+    let rim = edge * edge * edge * sat(dot(n, back) + 0.25)
+    (vec3(1.0, 0.82, 0.63) * ((ink * (body * 0.8) + vec3(broad)) * 5.0) + (ink + vec3(0.012)) * vec3(0.86, 0.94, 1.0) * (rim * 9.0)) * f.lamp.w }
 
 // ---------------------------------------------------------------- the air
 /// How thick the haze is at `p`, as the share of light a metre of it takes: it lies near the ground and thickens under the trees. Over the valley
@@ -229,9 +244,9 @@ pub fn haze_to(f: Frame, p: vec3) -> f32 {
     // the haze at three places on the way, weighed after Gauss
     let s = haze_at(f, f.eye.xyz + d * 0.1127) * 0.2778 + haze_at(f, f.eye.xyz + d * 0.5) * 0.4444 + haze_at(f, f.eye.xyz + d * 0.8873) * 0.2778
     1.0 - exp(0.0 - s * l) }
-/// How much of the sun's light the haze sends toward the eye from along `d`: a strong glow toward the sun, little to all sides.
+/// How much of the sun's light the haze sends toward the eye from along `d`: a strong glow toward the sun, and to all sides enough for shafts to be seen.
 pub fn haze_glow(f: Frame, d: vec3) -> f32 { let c = dot(d, f.sun.xyz)
     let g = 0.74
-    ((1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5) * 0.0310 + 0.0125) * f.mist.z }
+    ((1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5) * 0.0240 + 0.0240) * f.mist.z }
 /// The colour of the haze looking along `d`: bright toward the sun.
 pub fn haze_ink(f: Frame, d: vec3) -> vec3 { f.air.xyz + f.sun_ink.xyz * (haze_glow(f, d) * 0.6) }

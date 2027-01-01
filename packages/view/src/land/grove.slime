@@ -50,8 +50,8 @@ fn view_near(p: vec2) -> f32 { let mut d = 1000.0
         let t = clamp(dot2(p, m) / dot2(m, m), 0.0, 1.0)
         d = min(d, dist(p, m * t) - 0.8 - 2.6 * t) }
     d }
-/// Gaps in the forest, in line with the morning sun: through the first its light falls on the water of the gorilla house, through the others in shafts.
-fn sunbeam(p: vec2) -> f32 { min(min(seg_dist(p, vec2(-10.5, -44.0), vec2(15.0, -75.5)) - 3.4, seg_dist(p, vec2(46.0, 10.0), vec2(84.0, -37.0)) - 2.6), seg_dist(p, vec2(38.0, -30.0), vec2(66.0, -64.5)) - 2.4) }
+/// Gaps in the forest, in line with the morning sun: through them it falls in shafts behind the gate and between the trunks beside it, and on the trees behind the cage.
+fn sunbeam(p: vec2) -> f32 { min(min(seg_dist(p, vec2(13.0, 46.0), vec2(56.4, 70.9)) - 3.3, seg_dist(p, vec2(-7.0, 46.5), vec2(40.7, 73.9)) - 3.0), seg_dist(p, vec2(30.0, -37.0), vec2(65.0, -17.0)) - 2.4) }
 /// How close `p` is to the pool, where only low things grow before the water.
 fn shore_near(p: vec2) -> f32 { seg_dist(p, vec2(-20.0, -32.0), vec2(-14.5, -23.5)) - 2.4 }
 fn facing_up(a: f32, lean: f32, toward: f32) -> vec4 { let y = vec4(0.0, sine(a * 0.5), 0.0, cosine(a * 0.5))

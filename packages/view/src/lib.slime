@@ -38,7 +38,7 @@ pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: A
 pub fn begin_with(mut v: View, force: i32, small: bool) { v.steps.begin(force, small) }
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
-    light_up(mut v.lights, 0.42, 2.46, 0.33)
+    light_up(mut v.lights, SUN_HIGH, SUN_AT, 0.30)
     open_figures(mut v.figures, mut l, mut d, pack)
     open_ape(mut v.ape, mut l, mut d, pack)
     open_land(mut v.land, mut l, mut d, pack)
@@ -63,7 +63,7 @@ pub fn make_ready(mut v: View, mut l: Link, mut d: Device) -> bool {
     d.frame()
     if k == 0 { // the far trees are painted by shaders that want to know of an eye
         aim(mut v.frame, v.lights, Eye { at: vec3(0.0, 1.6, 0.0), yaw: 0.0, pitch: 0.0, roll: 0.0, fov: 0.8, focus: 8.0, blur: 0.0 }, 64, 64, vec3(0.0), 0.0, vec2(1.0))
-        send(v.frame, v.lights, mut l, mut d, Eye { at: vec3(0.0, 1.6, 0.0), yaw: 0.0, pitch: 0.0, roll: 0.0, fov: 0.8, focus: 8.0, blur: 0.0 }, Mood { rage: 0.0, slow: 1.0, hurt: 0.0, flash: 0.0 }, vec4(0.0, 0.0, 0.0, 1.0), 2)
+        send(v.frame, v.lights, mut l, mut d, Eye { at: vec3(0.0, 1.6, 0.0), yaw: 0.0, pitch: 0.0, roll: 0.0, fov: 0.8, focus: 8.0, blur: 0.0 }, Mood { rage: 0.0, slow: 1.0, hurt: 0.0, flash: 0.0, hero: 0.0 }, vec4(0.0, 0.0, 0.0, 1.0), 2)
         v.frame.count = 0 }
     if k < LAND_TURNS { ready_land(mut v.land, mut l, mut d, k) } else if k < LAND_TURNS + ZOO_TURNS { ready_zoo(mut v.zoo, mut l, mut d, k - LAND_TURNS) } else { gather_sky(mut v.sky, mut l, mut d, v.frame, v.lights) }
     false }

@@ -191,9 +191,9 @@ fn himself(mut g: FxLook, s: Stage, king: vec3, ahead: vec3, dt: f32) {
     g.breath_t -= dt
     if g.roar_t > 0.0 && s.ape.mouth > 0.25 { if g.breath_t <= 0.0 { g.breath_t = 0.045
             breathe(mut g.soft, mouth, face, 0.65 + 0.35 * s.ape.mouth, mut g.chance)
-            if g.chance.luck(0.45) { let o = g.chance.unit()
-                g.soft.add_spray(1, mouth, face * 6.5 + vec3(0.0, 0.6, 0.0), 0.30, 0.05, 0.0042, 0.8, 16777215.0, 0.75, o) } } }
-    else if g.breath_t <= 0.0 { // he breathes: faster after he has spent himself
+            if g.chance.luck(0.12) { let o = g.chance.unit()
+                g.soft.add_spray(1, mouth, face * 6.5 + vec3(0.0, 0.6, 0.0), 0.34, 0.05, 0.0030, 0.5, 10066329.0, 0.30, o) } } }
+    else if g.breath_t <= 0.0 && s.ape.breath > 0.35 { // one sees him breathe only after he has spent himself
         let hard = sat(s.ape.breath)
         let t = s.time * (0.55 + 0.75 * hard)
         g.breath_t = 0.07

@@ -35,13 +35,13 @@ pub fn store_news(mut t: Store, mut l: Link, e: News, mut b: Board) {
     if less { v[n] = 0 - v[n] }
     if !(v[0] == MARK && n == FIELDS - 1usize || v[0] == 1 && n == FIELDS - 2usize) { return }
     b.known = b.known | v[14]
-    b.tuning = Tuning { look: clamp(v[1], 1, 10), invert: v[2] == 1, shake: clamp(v[3], 0, 2), loud: clamp(v[4], 0, 10), picture: clamp(v[5], -1, 3), words: v[6] == 1 }
+    b.tuning = Tuning { look: clamp(v[1], 1, 10), invert: v[2] == 1, shake: clamp(v[3], 0, 2), loud: clamp(v[4], 0, 10), picture: clamp(v[5], -1, 3), words: v[6] == 2 }
     b.best = Tally { time: v[7].to_f32() * 0.1, out: clamp(v[8], 0, 100), throw_: v[9].to_f32() * 0.1, combo: v[10], hit: v[11], won: v[12] == 1, health: v[13].to_f32() * 0.01 } }
 fn tenths(x: f32) -> i32 { (sane(x) * 10.0).trunc_i32() }
 pub fn keep(t: Store, mut l: Link, b: Board) { if !t.there { return }
     let s = b.tuning
     let q = b.best
-    let v = [MARK, s.look, if s.invert { 1 } else { 0 }, s.shake, s.loud, s.picture, if s.words { 1 } else { 0 }, tenths(q.time), q.out, tenths(q.throw_), q.combo, q.hit, if q.won { 1 } else { 0 }, (sat(q.health) * 100.0).trunc_i32(), b.known]
+    let v = [MARK, s.look, if s.invert { 1 } else { 0 }, s.shake, s.loud, s.picture, if s.words { 2 } else { 0 }, tenths(q.time), q.out, tenths(q.throw_), q.combo, q.hit, if q.won { 1 } else { 0 }, (sat(q.health) * 100.0).trunc_i32(), b.known]
     // letter by letter, so that no memory is asked for
     let mut a = [0u32; 176]
     let mut n = 0usize

@@ -63,6 +63,7 @@ pub fn truck(mut g: Sim, mut s: Stage, dt: f32) -> i32 { let p = g.place[T]
     into }
 /// Four who stand far off, keepers first, are the ones who bring it.
 fn come(mut g: Sim, mut s: Stage) { g.place[T].step = 1
+    new_deed(mut g, OF_PLACE + SITE_TRUCK, 100 + SITE_TRUCK)
     g.place[T].since = 0.0
     g.place[T].speed = 11.0
     g.place[T].many = 0
@@ -157,7 +158,9 @@ fn drive(mut g: Sim, mut s: Stage, dt: f32) -> i32 { let p = g.place[T]
         let dv = f * (p.speed * 0.75) + left * (side * 4.0)
         let up = g.dice.span(3.0, 5.5)
         g.man[k].struck = -1
-        blow(mut g, mut s, k, m, vec3(dv.x, up, dv.y), 0.55, C_PROP) }
+        g.by = OF_PLACE + SITE_TRUCK
+        blow(mut g, mut s, k, m, vec3(dv.x, up, dv.y), 2.2, C_PROP)
+        g.by = 0 }
     // something that stands stops it
     for w in 0usize..WALLS { if w == W_TRUCK || g.wall[w].r <= 0.0 || w == 8usize || w == 9usize { continue }
         if dist(nose, on_wall(g.wall[w], nose)) > g.wall[w].r + 0.55 { continue }
@@ -252,7 +255,7 @@ pub fn upset(mut g: Sim, mut s: Stage, way: vec2, by: f32) { let p = g.place[T]
         let a = g.dice.span(0.5, 1.2)
         let b = g.dice.span(-3.5, 3.5)
         let up = g.dice.span(5.0, 8.5)
-        blow(mut g, mut s, k, m, vec3(v.x * a + way.y * b, up, v.y * a - way.x * b), 0.9, C_PROP) } }
+        blow(mut g, mut s, k, m, vec3(v.x * a + way.y * b, up, v.y * a - way.x * b), 30.0, C_PROP) } }
 /// Both hands under its bumper. True if it was there to be taken.
 pub fn heave(mut g: Sim, mut s: Stage, hand: vec3) -> bool { let p = g.place[T]
     if !(p.step == 2 || p.step == 4 || p.step == 1 && p.speed < 2.5) || dist(vec2(hand.x, hand.z), on_wall(g.wall[W_TRUCK], vec2(hand.x, hand.z))) > 2.3 { return false }

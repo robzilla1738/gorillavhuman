@@ -481,7 +481,7 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     // free: where the act has it, over the ground or on the chest
     let mut spot = p.limb3(k, L_AT)
     let beat = if k == 0 { quake.x } else { quake.y }
-    spot = spot + vec3(side * 0.24, -0.20, 0.20) * (beat * quake.z)
+    spot = spot + vec3(side * 0.34, -0.22, 0.30) * (beat * quake.z)
     let on_chest = sat(p.limb(k, L_CHEST))
     let over = a.at + vec3(0.0, a.up, 0.0) + qrot(facing, spot)
     let away = blend3(over, carried(A_CHEST, spot, t, at), on_chest)

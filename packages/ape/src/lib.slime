@@ -30,7 +30,7 @@ const OVER: f32 = 0.010             // the trunk reaches this far under both
 const CUFF: vec3 = vec3(0.0, 0.33, 0.0)
 const UP: vec3 = vec3(0.0, 1.0, 0.0)
 /// Faces whose hair is nowhere longer than this go into the coat, the others into the mane.
-const SHORT: f32 = 0.060
+const SHORT: f32 = 0.044
 
 /// How far the arms are held out from the body while it is sculpted.
 const ASIDE: f32 = 0.60

@@ -35,7 +35,7 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     c.add(tube([vec4(0.0, 0.890, -0.515, 0.110), vec4(0.0, 0.925, -0.430, 0.172), vec4(0.0, 0.990, -0.240, 0.262), vec4(0.0, 1.070, 0.010, 0.365), vec4(0.0, 1.200, 0.215, 0.365), vec4(0.0, 1.330, 0.370, 0.245)])
         .oval(1.13, 1.0, vec3(0.0, 1.0, 0.0)).melt(0.1), fur.on(A_PELVIS).chained(3, 1))
     // the belly hangs below the ribs, round and heavy
-    c.add(egg(vec3(0.0, 0.800, 0.000), vec3(0.345, 0.310, 0.350)).melt(0.075).grip(0.3), fur.on(A_WAIST))
+    c.add(egg(vec3(0.0, 0.790, 0.010), vec3(0.372, 0.325, 0.378)).melt(0.085).grip(0.3), fur.on(A_WAIST))
     c.twin = true
     // broad of the back, then the slab of the shoulder blade with its ridge
     c.add(egg(vec3(0.315, 1.190, 0.030), vec3(0.185, 0.245, 0.290)).turned(0.5, 0.0, 0.0).melt(0.10), fur.on(A_CHEST))
@@ -62,7 +62,7 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     c.cut(groove.melt(0.085))
     c.twin = true
     // ---- breast, bare, heavy and square: a deep fold below it, where the belly begins, and one down the middle
-    c.add(egg(vec3(0.178, 1.095, 0.362), vec3(0.205, 0.170, 0.128)).turned(0.30, 0.34, -0.20).melt(0.050), skin.on(A_CHEST).inked(0x332e30u32))
+    c.add(egg(vec3(0.178, 1.095, 0.362), vec3(0.205, 0.170, 0.128)).turned(0.30, 0.34, -0.20).melt(0.050), skin.on(A_CHEST).inked(0x242021u32))
     c.add(egg(vec3(0.305, 1.225, 0.325), vec3(0.150, 0.125, 0.135)).melt(0.07).grip(0.2), fur.on(A_CHEST))
     c.twin = false
     // ---- arms, the shoulder's cap first, which turns only part of the way with them

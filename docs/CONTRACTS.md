@@ -66,9 +66,10 @@ Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfo
 
 - **People** come in up to four meshes: body, head, hair or hat, full beard. Any head can wear any hair. `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0
   whole, below 0 going out) or which shell of single hairs, `a.z` his size (below 0 for all but the body), `a.w` his seed. Body and hair: `b`: pattern (whole number the kind, rest chance; for hair
-  how far single hairs stand off), sweat; `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float. A head or a beard instead: `b`: hairline
+  how far single hairs stand off; on the other parts of a man how far his hair stands off as a whole, which is more from afar), sweat, 1 for who has his phone in the hand (`holds_phone` in `stage`); `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float. A head or a beard instead: `b`: hairline
   (whole number the kind, rest how thick the hair is), sweat, mouth open 0..1, lids shut 0..1 (below 0 wide open); `c.x`, `d.z`, `d.w` three numbers 0..1 each: inner and outer brows raised, frown;
   upper lip drawn up, smile, mouth wide; where he looks (x, y), lower lids up; `c.y` how long the beard is. What a mood is made of: `packages/view/src/faces.slime`.
+  What people are made of is as dark as in the street: the fairest skin gives back 0.41 of the red light, the whitest cloth 0.55, blond hair a third. Not one in ten is dressed in white. Whoever thinks they are too dark changes the exposure.
 - **The gorilla**: `a.x` 0, his first line in the bone texture.
   The gorilla: `a.w` which shell 0..1, `b`: metres along the hair, share of the wind, how far hair stands up; `c`: dirt, flash, rage, health.
 - **Without bones**: `a.x = -1`, `b` place and size, `c` turn, `d` and `a.yzw` free.
@@ -80,6 +81,7 @@ the turns of his bones as quaternions: people bend about a pivot, and `comb` of 
 Heads are one net pulled into many faces, so a corner means the same place in each. A head's corner keeps in `j` where it lies in the first face (two numbers of 16 bits, x and y), in `w` how much it
 follows the jaw, how it goes when the lids shut, whether it is lip, how deep it lies in the mouth, in `comb.x` how old the face is. Hair is made of strips: in `w` how far across and along its strip a
 corner is, a chance, 1 for a solid mass. A beard's strips also keep `j` like a head's corner, and in `mat.w` how much they follow the jaw (0.5 not, 1 whole). Which bones carry all this follows from where they are (`head_shares` in `shaders/solid/src/face.slime`).
+A phone is painted into the right hand of every body and hidden for who has none. Who sleeps on the ground (`F_ASLEEP`) costs no physics: `groan` in `packages/sim/src/doll.slime` lets him breathe and stir.
 For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for cloth how it is sewn (`SEWN_*` in `packages/folk/src/body.slime`).
 
 ## Passes

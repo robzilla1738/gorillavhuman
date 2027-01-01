@@ -12,6 +12,10 @@ use hud.*
 /// Words behind the address.
 @copy pub struct Asked { pub yaw: f32, pub pitch: f32, pub dist: f32, pub up: f32, pub at: vec3, pub fov: f32, pub time: f32, pub wide: i32, pub tall: i32, pub hold: i32, pub still: bool, pub any: bool, pub on: i32, pub seed: u32, pub fight: bool, pub go: bool,
     pub ape: vec3, pub man: vec3, pub vel: f32, pub screen: i32, pub since: f32, pub hand: i32, pub out: i32, pub life: vec3, pub feat: vec3, pub row: i32, pub cling: i32, pub bare: bool, pub quality: f32, pub scale: f32, pub put: vec3, pub placed: bool }
+/// Whether both ask for the same fight: they may still differ in where the picture is taken from and in how finely it is drawn.
+pub fn same_fight(a: Asked, b: Asked) -> bool { a.time == b.time && a.hold == b.hold && a.seed == b.seed && a.fight == b.fight && a.go == b.go && same(a.ape, b.ape) && same(a.man, b.man) && a.vel == b.vel
+    && a.screen == b.screen && a.since == b.since && a.out == b.out && same(a.life, b.life) && same(a.feat, b.feat) && a.row == b.row && a.cling == b.cling && a.placed == b.placed && same(a.put, b.put) }
+fn same(a: vec3, b: vec3) -> bool { a.x == b.x && a.y == b.y && a.z == b.z }
 pub fn nothing_asked() -> Asked { Asked { yaw: 0.0, pitch: -8.0, dist: 7.0, up: 1.2, at: vec3(0.0), fov: 42.0, time: 0.0, wide: 0, tall: 0, hold: 0, still: false, any: false, on: -2, seed: 7u32, fight: false, go: false,
     ape: vec3(-1.0), man: vec3(-1.0), vel: 0.0, screen: -1, since: 0.0, hand: -1, out: 0, life: vec3(-1.0), feat: vec3(0.0), row: 0, cling: 0, bare: false, quality: 0.0, scale: 0.0, put: vec3(0.0), placed: false } }
 

@@ -93,6 +93,7 @@ pub fn head_of(mut s: Shape, c: Clay, first: Net, f: Face) { let mut n = copy_ne
     way = facing_of(n)
     // ---- into the shape
     let skin = glaze(0xffffffu32, M_SKIN, H_HEAD)
+    let from = s.mark()
     let base = s.count()
     for k in 0usize..n.at.len() { let p = first.at[k]
         let part = n.part[k]
@@ -112,8 +113,9 @@ pub fn head_of(mut s: Shape, c: Clay, first: Net, f: Face) { let mut n = copy_ne
         s.corners[w + 6usize] = { let u = unrolled(p, 0.075)
             pack_spot(u.x, u.y) }
         s.corners[w + 7usize] = pack_carry(n.jaw[k], n.lid[k], lip, deep)
-        s.corners[w + 8usize] = 0u32 }
+        s.corners[w + 8usize] = pack_comb(vec3(f.age, 0.0, 0.0), 0.0) }
     for i in 0usize..n.tri.len() { s.indices.push((base + n.tri[i]).to_u32()) }
+    thin_out(mut s, from, 0.00020, 0.22)
     let ear = n.at[first.ear.to_usize()]
     ears(mut s, ear, f)
     eyes_and_teeth(mut s, n)
@@ -169,7 +171,7 @@ fn ears(mut s: Shape, at: vec3, f: Face) { let from = s.mark()
     c.fire(mut s, 20000)
     let w = web(s, from)
     w.shade(mut s, 6, 0.0022)
-    thin_out(mut s, from, 0.00042 * f.ear, 0.18)
+    thin_out(mut s, from, 0.00060 * f.ear, 0.18)
     // turned to where it sits: leaning back, standing off the head
     let out = 0.42 + 0.5 * f.out
     let q = qmul(turn(vec3(0.0, 1.0, 0.0), PI * 0.5 - out), turn(vec3(0.0, 0.0, 1.0), 0.16))
@@ -205,6 +207,7 @@ fn eyes_and_teeth(mut s: Shape, n: Net) {
             if j > 0 { s.face(a, b, b + round) }
             s.face(a, b + round, a + round) } }
     s.mirror(m, H_PAIRS)
+    for i in first..s.count() { s.corners[(i * 9 + 7).to_usize()] = pack_carry(0.0, 0.0, 0.0, 0.0) }
     // teeth stand where the lips of this face are
     let mut lip = vec3(0.0)
     let mut many = 0.0
@@ -241,7 +244,6 @@ fn eyes_and_teeth(mut s: Shape, n: Net) {
     ball(mut s, lip + vec3(0.0, -0.0105, -0.0210), vec3(0.0145, 0.0050, 0.0200), red, 10, 6)
     for i in t..s.count() { s.corners[(i * 9 + 7).to_usize()] = pack_carry(0.85, 0.0, 0.0, 0.0) }
     for i in first..s.count() { s.corners[(i * 9 + 6).to_usize()] = pack_spot(s.at(i).x, s.at(i).y - EYES)
-        s.corners[(i * 9 + 8).to_usize()] = 0u32
-        if i < t - 150 { s.corners[(i * 9 + 7).to_usize()] = pack_carry(0.0, 0.0, 0.0, 0.0) } }
+        s.corners[(i * 9 + 8).to_usize()] = 0u32 }
 }
 fn fract_(x: f32) -> f32 { x - floor(x) }

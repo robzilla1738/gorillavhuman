@@ -6,6 +6,7 @@ use stage.*
 use bones.*
 mod ids
 mod frame
+mod faces
 mod figures
 mod ape
 mod land
@@ -16,7 +17,6 @@ mod pace
 mod fx
 pub use ids.*
 pub use frame.*
-pub use figures.{dress, Dress}
 use figures.*
 use ape.*
 use land.*

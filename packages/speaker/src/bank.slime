@@ -1,5 +1,6 @@
 //! Blows and everything short: a hundred slots, each playing one layer. Set the brush (`brush`: where and how loud), then lay layers over each other:
-//! `air` shaped hiss, `boom` a falling deep tone, `strike` struck matter that rings in its own ways, `spray` many tiny shocks.
+//! `air` shaped hiss, `boom` a falling deep tone, `strike` struck matter that rings in its own ways, `spray` many tiny shocks, `groan` matter that
+//! gives under a load, sticking and slipping.
 //! A layer's gain is about as loud whatever its pitch and width, so layers can be weighed against each other by their numbers alone.
 use kit.*
 use crate.tone.*
@@ -11,6 +12,7 @@ const AIR: i32 = 1
 const BOOM: i32 = 2
 const STRUCK: i32 = 3
 const SPRAY: i32 = 4
+const GROAN: i32 = 5
 
 // ---------------------------------------------------------------- what things are made of
 // Three numbers for each way a thing rings: pitch, loudness, seconds to die away.
@@ -139,6 +141,26 @@ impl Bank {
             self.v[k].y2[i] = 0.0
             self.v[k].b[i] = 0.0
             self.v[k].c[i] = 0.0 } }
+    /// Something made of `what`, whose lowest note is `f`, groans for `long` seconds: it slips `r0` times a second at first and `r1` times at the end.
+    @no_alloc
+    pub fn groan(mut self, t: f32, long: f32, what: [f32], f: f32, r0: f32, r1: f32, gain: f32) {
+        let k = self.slot(GROAN, t, gain)
+        self.v[k].du = 1.0 / (long * 0.3 * RATE)
+        self.v[k].hold = (long * 0.5 * RATE).trunc_i32()
+        self.v[k].r = fade(long * 0.5)
+        self.v[k].f = r0
+        self.v[k].to = r1
+        self.v[k].glide = tick_follow(long * 0.45)
+        self.v[k].left = 0.0
+        let many = min(what.len() / 3usize, 7usize)
+        self.v[k].modes = many.to_i32()
+        for i in 0usize..many { let w = min(f * self.pitch * what[i * 3usize] * PERIOD, 0.45)
+            let r = fade(what[i * 3usize + 2usize] * 0.55)
+            self.v[k].b[i] = 2.0 * r * wave(w + 0.25)
+            self.v[k].c[i] = 0.0 - r * r
+            self.v[k].g[i] = what[i * 3usize + 1usize] * wave(w) * 0.5
+            self.v[k].y1[i] = 0.0
+            self.v[k].y2[i] = 0.0 } }
     /// How many layers sound.
     pub fn busy(self) -> i32 { let mut n = 0
         for i in 0usize..SLOTS { if self.v[i].kind != IDLE { n += 1 } }
@@ -152,7 +174,7 @@ impl Bank {
             if self.v[i].wait >= 64 { self.v[i].wait -= 64
                 continue }
             match self.v[i].kind { AIR => hiss(mut self.v[i], mut self.x, mut self.z), BOOM => drop(mut self.v[i], mut self.x),
-                STRUCK => ring(mut self.v[i], mut self.x), _ => shower(mut self.v[i], mut self.x, mut self.z) }
+                STRUCK => ring(mut self.v[i], mut self.x), GROAN => slip(mut self.v[i], mut self.x, mut self.z), _ => shower(mut self.v[i], mut self.x, mut self.z) }
             let k = self.v[i].spot
             for j in 0usize..TICK { self.spot[k].x[j] += self.x[j] }
             self.v[i].wait = 0
@@ -230,3 +252,25 @@ fn shower(mut v: Layer, mut x: [f32; 64], mut z: u32) { let from = lead_in(v, mu
         x[i] = y }
     for k in 0usize..4usize { v.y1[k] = tidy(v.y1[k])
         v.y2[k] = tidy(v.y2[k]) } }
+@no_alloc
+fn slip(mut v: Layer, mut x: [f32; 64], mut z: u32) { let from = lead_in(v, mut x)
+    v.f += (v.to - v.f) * v.glide
+    // when it slips within this tick, and how hard
+    let mut hit = [0.0f32; 64]
+    for i in from..TICK { v.left -= 1.0
+        x[i] = 0.0
+        let loud = next_loud(mut v)
+        if v.left <= 0.0 { let u = white(mut z)
+            v.left = RATE / max(v.f, 2.0) * (1.0 + 0.45 * u)
+            hit[i] = loud * (0.45 + 0.55 * abs(white(mut z))) * v.gain } }
+    for m in 0usize..v.modes.to_usize() { let mut y1 = v.y1[m]
+        let mut y2 = v.y2[m]
+        let b = v.b[m]
+        let c = v.c[m]
+        let g = v.g[m]
+        for i in from..TICK { let y = b * y1 + c * y2 + hit[i] * g
+            x[i] += y
+            y2 = y1
+            y1 = y }
+        v.y1[m] = tidy(y1)
+        v.y2[m] = tidy(y2) } }

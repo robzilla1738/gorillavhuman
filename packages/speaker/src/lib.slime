@@ -15,6 +15,7 @@ pub mod forest
 pub mod grove
 pub mod band
 pub mod reel
+pub mod gear
 pub mod arena
 pub mod hear
 use tone.*
@@ -26,6 +27,7 @@ use forest.*
 use grove.*
 use band.*
 use reel.*
+use gear.*
 use arena.*
 use hear.*
 
@@ -40,6 +42,7 @@ pub fn open(mut v: Voice, rate: f32, seed: i32) { v.rate = rate
     gather_people(mut v.world.people, s)
     wake_forest(mut v.world.forest, s)
     open_arena(mut v.world.arena, s)
+    open_gear(mut v.world.gear, s)
     plant(mut v.grove, 1.5, 1.0)
     seat_band(mut v.band, s)
     v.disc.at = 1.0
@@ -136,6 +139,7 @@ fn world_tick(mut v: Voice) {
     // everybody makes way for the blow and for the roar, and for the roar even the blows do
     let heat = sat(1.4 * v.world.beast.heat)
     fade_bus(mut v.bus, (1.0 - 0.45 * v.world.mind.heat) * (1.0 - 0.72 * v.world.mind.thump) * (1.0 - 0.72 * heat))
+    v.world.gear.tick(e, mut v.world.bank, mut v.bus)
     v.world.bank.tick(e, mut v.bus)
     fade_bus(mut v.bus, 1.0 - 0.74 * heat)
     v.world.beast.give = 0.6 * v.world.mind.thump

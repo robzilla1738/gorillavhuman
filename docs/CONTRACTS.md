@@ -43,6 +43,16 @@ rock is taken down, the line is leapt into. A new one needs a number in `package
 
 Whoever lies for good stays as long as it looks like a fight and not like a heap: above `MESS` near the gorilla the eldest limp off to the trees, and where nobody looks they are simply gone.
 
+### The old zoo takes part
+`Stage.site` holds six places (`SITE_*` in `packages/stage/src/scene.slime`, where every `step` is explained): the watch tower, the ticket booth, the merry-go-round, the keepers' truck, the arch of the gate
+and the cage. `packages/sim/src/places.slime` moves them and decides who suffers, `truck.slime` drives; `packages/view/src/zoo.slime` draws them from the site alone. What breaks off is a loose prop like all
+others: the first `ABOUT` of `PROPS` stand about from the start, each of the rest belongs to one thing that can break (`P_ROOF` and up) and has kind 0 until then. Whoever asks what stands in the way asks
+`obstacle_now(stage, i)`, not `obstacle(i)`: a fallen tower is a low wall, a booth in pieces is nothing. Everybody they hit goes through the same door as with the gorilla's blows, so he becomes a rag doll and is counted.
+
+- The gorilla goes up the tower if it leaps at it or keeps walking against it (`G_CLIMB`, `E_CLIMB`, 1.5 s, `E_TOP`), stands `DECK` high, and leaps down with a leap (`E_DIVE`, then `E_BOMB` in place of `E_LAND`).
+- The tower falls after that leap, after a charge or a slam at its legs, or the third swipe: `E_CREAK`, `E_TOPPLE`, two seconds later `E_CRUSH`. Who sees it coming runs out of its shadow.
+- `E_BURST` tells of the booth and the arch, `E_SPIN` and `E_FLUNG` of the merry-go-round, `E_TEAR` of iron. The truck comes when 52 are left: `E_HORN`, `E_SKID`, `E_RUNDOWN` if it hits, `E_ROLL` each time it comes down on its side or roof.
+
 ## Corners and instances
 
 Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),

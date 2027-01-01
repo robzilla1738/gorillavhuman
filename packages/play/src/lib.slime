@@ -5,6 +5,7 @@
 //! `w=960&h=540` sets the size of the picture, `hold=8` stops after eight frames of a sixtieth of a second until the words change, `seed=3` is another fight,
 //! `fight` skips the title, `go` lets the game play the gorilla itself, `ape=1,0.3,0` shows the gorilla in act 1 at 0.3 s, version 0, and
 //! `man=3,0.2,1` all men likewise; `vel=5` says how fast they move meanwhile.
+//! `put=-9,15,-20` begins the fight with the gorilla at x -9, z 15, turned by -20 degrees.
 //! Screens: `screen=0` title, 1 fight, 2 pause, 3 end, 4 settings, without any other words of the camera; `since=3` is how long it has been up;
 //! `hand=0` shows the signs for keys, 1 for a pad, 2 for fingers; `out=63` so many people are already out; `life=0.2,1` strength and rage;
 //! `feat=3,7` a great moment (F_*) with its number, `row=14` blows in a row, `cling=5` so many hang on him; `bare` leaves all words away.
@@ -210,6 +211,12 @@ fn lift(mut g: Game) { let q = g.asked
 
 /// A new fight, from the beginning.
 fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
+    let q = g.asked
+    if q.placed { g.sim.king.pos = vec2(q.put.x, q.put.y)
+        g.sim.king.yaw = q.put.z / 57.29578
+        g.sim.king.eye = g.sim.king.yaw
+        g.stage.ape.at = vec3(q.put.x, ground(q.put.x, q.put.y), q.put.y)
+        g.stage.ape.yaw = g.sim.king.yaw }
     cut(mut g.camera)
     from_here(mut g) }
 /// The fight counts from now on.

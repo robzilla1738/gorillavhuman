@@ -347,7 +347,9 @@ fn treads(mut w: ApeWalk, a: ApeWant, p: Pose, front: vec3, left: vec3, rate: f3
         else { if r.free > 0.12 { news.tell(E_STEP, k, r.spot, if w.up > 0.02 { 0.6 } else { 0.25 }) }
             if r.air < 0.5 { let far = home_of(a, p, k, front, left) - r.spot
                 let lost = far.x * far.x + far.z * far.z > 1.0
-                let spent = here >= share || (here > share * 0.45 && r.over > 0.03)
+                // down ahead of it with the next step due already, it stays there, or it would have to rush
+                let late = here >= share && 1.0 - here < 0.15 * rate && far.x * a.vel.x + far.z * a.vel.z < 0.0
+                let spent = (here >= share && !late) || (here > share * 0.45 && r.over > 0.03)
                 if (w.going && (spent || lost)) || (!w.going && k == worst && (aloft == 0 || (aloft == 1 && most > 0.24))) { r.air = 1.0
                     r.t = 0.0
                     r.gone = 0.0

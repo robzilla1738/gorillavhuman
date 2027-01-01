@@ -169,7 +169,9 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let top = (if running { RUN - 1.4 * g.king.winded } else { WALK }) * strong * legs * ease_
     let speed = len2(g.king.vel)
     let charging = act == G_CHARGE
-    if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
+    if act == G_THROW { // it winds up toward where it will throw
+        if g.king.since < ape_act(G_THROW, 0).hit_from { g.king.yaw = turn_to(g.king.yaw, g.king.throw_yaw, 15.0 * dt) } }
+    else if ease_ > 0.15 && legs > 0.0 && g.rule.over == 0 {
         // it turns on the spot in an instant and leans into a charge
         let rate = if charging { 3.4 } else if act == G_SWIPE || act == G_GRAB { 2.5 } else { 11.0 - min(speed, 6.0) * 0.8 }
         let was = g.king.yaw

@@ -43,8 +43,8 @@ fn arm_at(b: Build, d: f32) -> vec4 {
             return vec4(v.xyz, v.w * (if i == 6usize { blend(b.arm, 0.4 + 0.6 * b.arm, sat(t)) } else { b.arm })) }
         a = q }
     a }
-/// A bare arm.
-fn arm(mut c: Clay, b: Build, g: Glaze) {
+/// A bare arm as far as a sleeve of `under` metres leaves it to be seen; the rest would only come through the cloth.
+fn arm(mut c: Clay, b: Build, g: Glaze, under: f32) {
     let was = c.twin
     c.twin = true
     let k = b.arm
@@ -56,6 +56,7 @@ fn arm(mut c: Clay, b: Build, g: Glaze) {
     c.add(egg(vec3(0.276, 1.338, 0.000), vec3(0.030, 0.072, 0.034) * k).turned(0.0, 0.0, 0.69).melt(0.03), g.on(H_ARM))
     c.add(egg(vec3(0.270, 1.342, -0.046), vec3(0.030, 0.078, 0.032) * k).turned(0.0, 0.0, 0.69).melt(0.03), g.on(H_ARM))
     c.add(egg(vec3(0.418, 1.180, -0.018), vec3(0.036, 0.060, 0.036) * k).turned(0.0, 0.0, 0.66).melt(0.025), g.on(H_FOREARM))
+    if under > 0.06 { c.cut(brick(arm_at(b, under - 0.050).xyz - ARM_WAY * 0.200, vec3(0.13, 0.200, 0.13), 0.002).along(ARM_WAY)) }
     c.twin = was
 }
 /// Both sleeves, `to` metres long, with `e` of room that grows to `wide` at the end. Its end is a flat ring round the arm, which
@@ -74,6 +75,10 @@ fn sleeves(mut c: Clay, b: Build, g: Glaze, e: f32, to: f32, wide: f32) {
     c.cut(brick(at.xyz + ARM_WAY * 0.100, vec3(0.13, 0.100, 0.13), 0.002).along(ARM_WAY))
     c.twin = false
 }
+/// The lower part of a shirt that is not tucked in: it hangs from the belly and the seat and stays clear of what is under it.
+fn skirt(mut c: Clay, b: Build, g: Glaze, low: f32, e: f32) { let x = 0.088 + 0.099 * b.thigh + e
+    let z = (0.118 * b.seat + e) / x
+    c.add(tube([vec4(0.0, 1.060, 0.002, x * 0.90), vec4(0.0, 0.960, -0.010, x), vec4(0.0, low - 0.04, -0.012, x * 1.02)]).oval(1.0, z, vec3(0.0, 0.0, 1.0)).melt(0.06), g) }
 /// A band round the arm between two places on it.
 fn cuff(mut c: Clay, b: Build, g: Glaze, from: f32, to: f32, e: f32) {
     c.twin = true
@@ -178,18 +183,106 @@ fn sleeve_creases(mut all: Vec<Crease>, seed: u32, to: f32, loose: f32) {
 /// Ends the cloth of the trunk at a height, and makes the hole for the neck with a collar `r` wide.
 fn hem(mut c: Clay, low: f32, lean: f32) { c.cut(half(vec3(0.0, low, 0.0), vec3(0.0, 1.0, lean))) }
 fn neck_hole(mut c: Clay, r: f32, deep: f32) { c.cut(tube([vec4(0.0, 1.452 - deep, -0.008 + deep * 0.6, r * 0.80), vec4(0.0, 1.490, -0.026, r * 0.96), vec4(0.0, 1.600, -0.060, r * 1.3)])) }
-/// The knitted rim of a neck: thick `w`.
-fn rim(mut c: Clay, g: Glaze, r: f32, w: f32, tall: f32, drop: f32) { c.add(hoop(vec3(0.0, 1.4840 - drop * 0.5, -0.026 + drop * 0.25), r + drop * 0.25, w, tall).oval(1.0, 1.0 + drop * 3.0, vec3(0.0)).turned(0.42 + drop * 3.0, 0.0, 0.0).melt(0.006), g) }
-/// A collar that lies down: a stand round the neck and two leaves with points in front. `open` metres between them.
-fn collar(mut c: Clay, g: Glaze, r: f32, open: f32) {
-    c.add(hoop(vec3(0.0, 1.490, -0.030), r, 0.0055, 0.0150).oval(1.0, 1.0, vec3(0.0)).turned(0.40, 0.0, 0.0).melt(0.005), g)
-    c.twin = true
-    c.add(tube([vec4(0.0, 1.506, -0.030 - r, 0.0150), vec4(r * 0.75, 1.506, -0.030 - r * 0.64, 0.0155), vec4(r * 1.10, 1.491, -0.018, 0.0165), vec4(r * 0.80, 1.462, -0.018 + r * 0.78, 0.0165), vec4(open + 0.018, 1.440, r * 0.94, 0.0175), vec4(open + 0.040, 1.418, r * 1.06, 0.0085)]).oval(0.42, 1.25, vec3(0.0, 1.0, 0.25)).melt(0.006), g)
-    c.twin = false
+/// How far a place is from the piece that is being made, or from everything if none is open.
+fn off(c: Clay, p: vec3) -> f32 { c.gauge(p, c.all, 0usize, c.all.len(), false) }
+/// Comes down from above until it is `up` metres over the cloth.
+fn laid(c: Clay, x: f32, z: f32, up: f32) -> vec3 { let mut y = 1.64
+    for i in 0..60 { let d = off(c, vec3(x, y, z)) - up
+        if d < 0.0003 || y < 1.2 { break }
+        y -= max(d * 0.8, 0.0006) }
+    vec3(x, y, z) }
+/// Comes in toward the spine until it is `up` metres off the cloth.
+fn hugged(c: Clay, angle: f32, y: f32, up: f32) -> vec3 { let mut r = 0.34
+    for i in 0..60 { let d = off(c, vec3(r * sine(angle), y, r * cosine(angle))) - up
+        if d < 0.0003 || r < 0.05 { break }
+        r -= max(d * 0.8, 0.0006) }
+    vec3(r * sine(angle), y, r * cosine(angle)) }
+/// Moves a place straight out of the cloth or back to it until it is `up` metres off.
+fn pressed(c: Clay, p: vec3, up: f32) -> vec3 { let mut q = p
+    for i in 0..8 { let d = off(c, q)
+        if abs(d - up) < 0.0004 { break }
+        let e = 0.002
+        let g = vec3(off(c, q + vec3(e, 0.0, 0.0)) - off(c, q - vec3(e, 0.0, 0.0)), off(c, q + vec3(0.0, e, 0.0)) - off(c, q - vec3(0.0, e, 0.0)), off(c, q + vec3(0.0, 0.0, e)) - off(c, q - vec3(0.0, 0.0, e)))
+        q = q + dir3(g) * (up - d) }
+    q }
+/// The edge of the hole for the neck, `r` wide and `deep` cut out in front, `a` turns round from the front.
+fn neckline(c: Clay, r: f32, deep: f32, a: f32) -> vec3 { let k = cosine(a * TAU)
+    laid(c, sine(a * TAU) * r, k * r - 0.027 + max(k, 0.0) * deep * 0.5, 0.0005) }
+
+// ---- what is sewn on: bands and collars, thin sheets that are laid over the finished cloth
+/// Which trimming, its cloth, how wide and deep the neck is cut, and how far its ends are from the middle.
+@copy struct Trim { kind: i32, g: Glaze, r: f32, deep: f32, open: f32 }
+const T_RIM: i32 = 0
+const T_COLLAR: i32 = 1
+const T_STAND: i32 = 2
+const T_BELT: i32 = 3
+/// A sheet through a net of places, `across` to a row. Seen with the rows running to the left its outside faces us when a row runs down.
+fn sheet(mut s: Shape, net: Vec<vec3>, across: i32, g: Glaze) {
+    let rows = net.len().to_i32() / across
+    let at = |i: i32, j: i32| net[(clamp(i, 0, rows - 1) * across + clamp(j, 0, across - 1)).to_usize()]
+    let first = s.count()
+    for i in 0..rows { for j in 0..across { let n = dir3(cross3(at(i, j + 1) - at(i, j - 1), at(i + 1, j) - at(i - 1, j)))
+            s.corner(at(i, j), n, g, if j == 0 { 0.45 } else { 0.95 }, 0.0) } }
+    for i in 0..rows - 1 { for j in 0..across - 1 { let a = first + i * across + j
+            s.quad(a, a + 1, a + across + 1, a + across) } } }
+fn trim(mut s: Shape, c: Clay, t: Trim) {
+    let mut net: Vec<vec3> = Vec.new()
+    let side = |p: vec3, by: f32, rise: f32| { let q = dir3(vec3(p.x, 0.0, p.z + 0.027))
+        p + q * by + vec3(0.0, rise, 0.0) }
+    if t.kind == T_RIM { for i in 0..29 { let p = neckline(c, t.r * 1.03, t.deep, i.to_f32() / 28.0)
+            net.push(side(p, -0.0035, -0.008))
+            net.push(side(p, -0.0015, 0.0048))
+            net.push(side(p, 0.0035, 0.0058))
+            net.push(side(p, 0.0085, 0.0035))
+            net.push(pressed(c, side(p, 0.0155, -0.002), 0.0006)) }
+        sheet(mut s, net, 5, t.g) }
+    if t.kind == T_STAND { for i in 0..25 { let a = blend(t.open, 1.0 - t.open, i.to_f32() / 24.0)
+            let p = neckline(c, t.r * 1.05, t.deep, a)
+            let tall = blend(0.030, 0.042, 0.5 - 0.5 * cosine(a * TAU))
+            net.push(side(p, -0.003, -0.010))
+            net.push(side(p, -0.002, tall * 0.5))
+            net.push(side(p, 0.000, tall))
+            net.push(side(p, 0.006, tall + 0.001))
+            net.push(side(p, 0.0085, tall * 0.55))
+            net.push(pressed(c, side(p, 0.011, 0.0), 0.0006)) }
+        sheet(mut s, net, 6, t.g) }
+    if t.kind == T_COLLAR { for i in 0..33 { let a = blend(0.035, 0.965, i.to_f32() / 32.0)
+            let p = neckline(c, t.r * 1.03, t.deep, a)
+            // how far to the front: there the leaf runs out into its point
+            let front = ramp(-0.05, 0.95, cosine(a * TAU))
+            let x = if a < 0.5 { 1.0 } else { -1.0 }
+            let q = vec3(blend(p.x, max(abs(p.x), t.open) * x, front), p.y, p.z)
+            let fold = side(q, 0.003, blend(0.026, 0.009, front))
+            let out = vec2(blend(0.021, 0.030, front), blend(-0.014, -0.030, front))
+            let edge = pressed(c, side(q, out.x, out.y) + vec3(0.020 * x, -0.022, 0.010) * (front * front), 0.0045)
+            let half_ = pressed(c, blend3(fold, edge, 0.5), 0.0)
+            let mid = blend3(fold, edge, 0.5)
+            let lift = max(0.0080 - off(c, mid), 0.0)
+            net.push(side(q, -0.003, -0.008))
+            net.push(side(q, -0.001, blend(0.016, 0.004, front)))
+            net.push(fold)
+            net.push(side(fold, 0.0045, -0.003))
+            net.push(mid + dir3(mid - half_ + vec3(0.0, 0.0001, 0.0)) * lift)
+            net.push(edge)
+            net.push(pressed(c, edge, 0.0005)) }
+        sheet(mut s, net, 7, t.g) }
+    if t.kind == T_BELT { let y = t.r
+        for i in 0..33 { let a = i.to_f32() / 32.0 * TAU
+            net.push(hugged(c, a, y + 0.0175, 0.0002))
+            net.push(hugged(c, a, y + 0.0165, 0.0038))
+            net.push(hugged(c, a, y - 0.0165, 0.0038))
+            net.push(hugged(c, a, y - 0.0175, 0.0002)) }
+        sheet(mut s, net, 4, t.g)
+        let z = hugged(c, 0.0, y, 0.004).z
+        let brass = glaze(0xffffffu32, M_METAL, H_PELVIS).glossy(0.8)
+        let w = 0.0215
+        let h = 0.0165
+        s.rod([vec4(0.0, y + h, z, 0.0026), vec4(w, y + h, z - 0.001, 0.0026), vec4(w, y - h, z - 0.001, 0.0026), vec4(0.0 - w, y - h, z - 0.001, 0.0026), vec4(0.0 - w, y + h, z - 0.001, 0.0026), vec4(0.0, y + h, z, 0.0026)], brass, 5, 20)
+        s.rod([vec4(0.0 - w, y, z + 0.001, 0.0018), vec4(w, y, z + 0.0025, 0.0018)], brass, 4, 2) }
 }
 /// Opens the front from the hem to the neck, wider below and at the chest.
 fn front_open(mut c: Clay, low: f32, wide: f32) {
-    c.cut(plate(vec3(0.0, 1.20, 0.14), vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), 0.16, [vec2(0.0 - wide * 1.9, low - 1.24), vec2(0.0 - wide * 1.25, -0.12), vec2(0.0 - wide, 0.08), vec2(0.0 - wide * 0.95, 0.19), vec2(-0.038, 0.33), vec2(0.038, 0.33), vec2(wide * 0.95, 0.19), vec2(wide, 0.08), vec2(wide * 1.25, -0.12), vec2(wide * 1.9, low - 1.24)]).soft_edge().melt(0.004))
+    c.cut(plate(vec3(0.0, 1.20, 0.10), vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), 0.24, [vec2(0.0 - wide * 1.9, low - 1.24), vec2(0.0 - wide * 1.25, -0.12), vec2(0.0 - wide, 0.08), vec2(0.0 - wide * 0.95, 0.19), vec2(wide * -1.0 - 0.012, 0.33), vec2(wide + 0.012, 0.33), vec2(wide * 0.95, 0.19), vec2(wide, 0.08), vec2(wide * 1.25, -0.12), vec2(wide * 1.9, low - 1.24)]).soft_edge().melt(0.004))
     c.cut(half(vec3(0.0, low - 0.02, 0.0), vec3(0.0, 1.0, 0.0)))
 }
 /// A patch pocket with a flap on the chest or the thigh.
@@ -198,12 +291,6 @@ fn pocket(mut c: Clay, g: Glaze, at: vec3, face: vec3, w: f32, h: f32, thick: f3
     c.add(brick(at, vec3(w, h, thick), 0.006).facing(face, vec3(0.0, 1.0, 0.0)).melt(0.006), g)
     c.add(brick(at + vec3(0.0, h * 0.78, 0.0) + dir3(face) * 0.005, vec3(w * 1.08, h * 0.34, thick), 0.005).facing(face, vec3(0.0, 1.0, 0.0)).melt(0.004), g)
     c.twin = false
-}
-fn belt(mut c: Clay, b: Build, g: Glaze, y: f32) {
-    let e = vec2(0.1480, 0.1065) * b.hip
-    c.add(hoop(vec3(0.0, y, -0.003), e.x + 0.0080, 0.0060, 0.0170).oval(1.0, (e.y + 0.0080) / (e.x + 0.0080), vec3(0.0)).turned(0.05, 0.0, 0.0), g)
-    let z = e.y + 0.0095
-    c.add(brick(vec3(0.0, y - 0.005, z), vec3(0.0210, 0.0155, 0.0042), 0.004), glaze(0xffffffu32, M_METAL, H_PELVIS).glossy(0.8))
 }
 /// A small pack on the back with its straps over the shoulders.
 fn pack(mut c: Clay, g: Glaze, strap: Glaze) {
@@ -254,7 +341,7 @@ fn finish_body(mut s: Shape, from: Mark, k: Cloth, seed: u32, loose: f32) {
             let u = if side == 0usize { body.lie(p) } else { body.other().lie(p) }
             // the creases of both sides meet in the middle, so each side fades out there
             let mid = ramp(-0.01, 0.03, abs(p.x))
-            h += (creased(trunk_[side], u, 2.0 * PI * body.r) * (0.35 + 0.65 * mid) + (drape(p, vec3(0.0, 1.0, 0.0), 0.085, seed + 11u32) * 0.010 + drape(p, dir3(vec3(0.5, 1.0, 0.2)), 0.040, seed + 12u32) * 0.004) * k.top * ramp(1.44, 1.30, p.y)) * (1.0 - a)
+            h += (creased(trunk_[side], u, 2.0 * PI * body.r) * (0.35 + 0.65 * mid) + drape(p, vec3(0.0, 1.0, 0.0), 0.085, seed + 11u32) * 0.008 * k.top * ramp(1.44, 1.30, p.y)) * (1.0 - a)
             if a > 0.0 { let q = if side == 0usize { sleeve.lie(p) } else { sleeve.other().lie(p) }
                 h += (creased(arms_[side], q, 2.0 * PI * sleeve.r) + drape(p, sleeve.t, 0.05, seed + 13u32) * 0.006 * k.top) * a }
             // the hem waves
@@ -262,7 +349,7 @@ fn finish_body(mut s: Shape, from: Mark, k: Cloth, seed: u32, loose: f32) {
             h += g * k.flare * (sine(u.x * 31.0 + hash1(3, seed) * 6.0) * 0.5 + sine(u.x * 53.0 + 1.0) * 0.3 + 0.35)
             edge[i] = if a > 0.5 { k.sleeve - down_arm(p) } else { p.y - k.hem }
         } else { let u = if side == 0usize { leg.lie(p) } else { leg.other().lie(p) }
-            h += creased(legs_[side], u, 2.0 * PI * leg.r) * ramp(0.02, 0.09, u.y) + (drape(p, vec3(0.0, 1.0, 0.0), 0.060, seed + 21u32) * 0.0060 + drape(p, dir3(vec3(0.6, 1.0, 0.5)), 0.034, seed + 22u32) * 0.0030) * (0.4 + 0.6 * k.legs) * ramp(0.0, 0.1, u.y)
+            h += creased(legs_[side], u, 2.0 * PI * leg.r) * ramp(0.02, 0.09, u.y) + drape(p, vec3(0.0, 1.0, 0.0), 0.060, seed + 21u32) * 0.0055 * (0.4 + 0.6 * k.legs) * ramp(0.0, 0.1, u.y)
             edge[i] = p.y - k.low }
         w.at[i] = p + w.way[i] * (h / (1.0 + abs(h) * 30.0)) }
     w.settle(mut s)
@@ -326,18 +413,20 @@ pub fn make_body(k: i32, mut s: Shape) {
     let r = if k < MEN { 0.0690 } else { 0.0610 }
     let mut f = Cloth { top: 1.0, sleeve: 0.215, legs: 1.0, low: 0.040, hem: 0.868, flare: 0.006 }
     let mut foot = SNEAKER
+    let mut sewn: Vec<Trim> = Vec.new()
     match k {
         0 | 7 => { // T-shirt and jeans
             let slim = k == 7
-            arm(mut c, b, skin)
+            arm(mut c, b, skin, if slim { 0.150 } else { 0.215 })
             trousers(mut c, b, jeans, if slim { Fall { thigh: 0.003, knee: 0.005, hem: 0.006, low: 0.070, high: 1.03 } } else { Fall { thigh: 0.006, knee: 0.012, hem: 0.016, low: 0.040, high: 1.03 } })
             f = if slim { Cloth { top: 0.8, sleeve: 0.150, legs: 0.7, low: 0.070, hem: 0.900, flare: 0.005 } } else { f }
             c.open()
             trunk(mut c, b, top, if slim { 0.008 } else { 0.012 })
             sleeves(mut c, b, top, if slim { 0.007 } else { 0.009 }, f.sleeve, if slim { 0.010 } else { 0.018 })
+            skirt(mut c, b, top, f.hem, if slim { 0.006 } else { 0.012 })
             hem(mut c, f.hem, 0.03)
             neck_hole(mut c, r, if slim { 0.022 } else { 0.0 })
-            rim(mut c, knit, r, 0.0055, 0.0100, if slim { 0.022 } else { 0.0 })
+            sewn.push(Trim { kind: T_RIM, g: knit, r: r, deep: if slim { 0.022 } else { 0.0 }, open: 0.0 })
             c.close(0.0) },
         1 => { // a hooded jumper and joggers
             f = Cloth { top: 1.35, sleeve: 0.520, legs: 1.0, low: 0.085, hem: 0.900, flare: 0.0 }
@@ -367,58 +456,61 @@ pub fn make_body(k: i32, mut s: Shape) {
             f = Cloth { top: 1.15, sleeve: 0.335, legs: 1.15, low: 0.050, hem: 0.860, flare: 0.007 }
             foot = BOOT
             let work = chinos.glossy(SEWN_WORK)
-            arm(mut c, b, skin)
+            arm(mut c, b, skin, 0.335)
             trousers(mut c, b, work, Fall { thigh: 0.014, knee: 0.018, hem: 0.022, low: 0.050, high: 1.02 })
             pocket(mut c, work.on(H_THIGH), vec3(0.196, 0.690, 0.008), vec3(1.0, 0.0, 0.12), 0.060, 0.080, 0.011)
             c.open()
             let shirt = top.glossy(SEWN_SHIRT)
             trunk(mut c, b, shirt, 0.016)
             sleeves(mut c, b, shirt, 0.016, 0.320, 0.018)
+            skirt(mut c, b, shirt, f.hem, 0.018)
             hem(mut c, f.hem, 0.05)
             neck_hole(mut c, r, 0.028)
-            collar(mut c, shirt, r + 0.002, 0.016)
+            sewn.push(Trim { kind: T_COLLAR, g: shirt, r: r, deep: 0.028, open: 0.006 })
             pocket(mut c, shirt, vec3(0.088, 1.315, 0.137), vec3(0.34, 0.06, 1.0), 0.046, 0.052, 0.006)
             c.close(0.0)
             cuff(mut c, b, shirt, 0.285, 0.335, 0.022) },
         3 => { // an open shirt over a T-shirt, slim trousers
             f = Cloth { top: 1.0, sleeve: 0.230, legs: 0.9, low: 0.060, hem: 0.858, flare: 0.006 }
-            arm(mut c, b, skin)
+            arm(mut c, b, skin, 0.230)
             trousers(mut c, b, jeans, Fall { thigh: 0.003, knee: 0.006, hem: 0.009, low: 0.060, high: 1.03 })
             c.open()
             trunk(mut c, b, under, 0.007)
+            skirt(mut c, b, under, 0.905, 0.004)
             hem(mut c, 0.905, 0.03)
             neck_hole(mut c, r, 0.0)
-            rim(mut c, under.glossy(SEWN_KNIT), r, 0.0055, 0.0095, 0.0)
+            sewn.push(Trim { kind: T_RIM, g: under.glossy(SEWN_KNIT), r: r, deep: 0.0, open: 0.0 })
             c.close(0.0)
             c.open()
             let shirt = top.glossy(SEWN_SHIRT)
             trunk(mut c, b, shirt, 0.019)
             sleeves(mut c, b, shirt, 0.013, f.sleeve, 0.021)
+            skirt(mut c, b, shirt, f.hem, 0.016)
             hem(mut c, f.hem, 0.05)
             front_open(mut c, f.hem, 0.052)
             neck_hole(mut c, r + 0.006, 0.030)
-            collar(mut c, shirt, r + 0.008, 0.046)
+            sewn.push(Trim { kind: T_COLLAR, g: shirt, r: r + 0.006, deep: 0.030, open: 0.042 })
             c.close(0.0) },
         4 => { // a polo shirt tucked into chinos with a belt
-            f = Cloth { top: 0.9, sleeve: 0.225, legs: 0.85, low: 0.045, hem: 0.985, flare: 0.0 }
+            f = Cloth { top: 0.9, sleeve: 0.225, legs: 0.85, low: 0.045, hem: 1.034, flare: 0.0 }
             foot = BROGUE
-            arm(mut c, b, skin)
+            arm(mut c, b, skin, 0.228)
             trousers(mut c, b, chinos, Fall { thigh: 0.008, knee: 0.011, hem: 0.014, low: 0.045, high: 1.035 })
             c.open()
             trunk(mut c, b, top.glossy(0.35), 0.010)
             c.add(tube([vec4(0.0, 1.120, 0.004, 0.110 * b.waist), vec4(0.0, 1.060, 0.004, 0.116 * b.waist), vec4(0.0, 1.030, 0.000, 0.110 * b.hip)]).oval(1.43, 1.0, vec3(0.0, 0.0, 1.0)).melt(0.03), top.glossy(0.35))
             sleeves(mut c, b, top.glossy(0.35), 0.010, 0.215, 0.012)
-            hem(mut c, 1.000, 0.0)
+            hem(mut c, 1.034, 0.0)
             neck_hole(mut c, r, 0.034)
-            collar(mut c, knit, r + 0.001, 0.020)
+            sewn.push(Trim { kind: T_COLLAR, g: top.glossy(0.35), r: r, deep: 0.034, open: 0.012 })
             c.close(0.0)
             cuff(mut c, b, knit, 0.205, 0.228, 0.014)
-            belt(mut c, b, hide, 1.022) },
+            sewn.push(Trim { kind: T_BELT, g: hide, r: 1.014, deep: 0.0, open: 0.0 }) },
         5 => { // the keeper: khaki with pockets, flaps on the shoulders, belt, boots
-            f = Cloth { top: 0.9, sleeve: 0.240, legs: 1.0, low: 0.055, hem: 0.985, flare: 0.0 }
+            f = Cloth { top: 0.9, sleeve: 0.240, legs: 1.0, low: 0.055, hem: 1.034, flare: 0.0 }
             foot = BOOT
             let work = chinos.glossy(SEWN_WORK)
-            arm(mut c, b, skin)
+            arm(mut c, b, skin, 0.240)
             trousers(mut c, b, work, Fall { thigh: 0.012, knee: 0.016, hem: 0.018, low: 0.055, high: 1.035 })
             pocket(mut c, work.on(H_THIGH), vec3(0.186, 0.700, 0.006), vec3(1.0, 0.0, 0.10), 0.058, 0.076, 0.011)
             c.open()
@@ -426,22 +518,22 @@ pub fn make_body(k: i32, mut s: Shape) {
             trunk(mut c, b, shirt, 0.012)
             c.add(tube([vec4(0.0, 1.120, 0.004, 0.110 * b.waist), vec4(0.0, 1.062, 0.004, 0.117 * b.waist), vec4(0.0, 1.030, 0.000, 0.110 * b.hip)]).oval(1.43, 1.0, vec3(0.0, 0.0, 1.0)).melt(0.03), shirt)
             sleeves(mut c, b, shirt, 0.013, f.sleeve, 0.019)
-            hem(mut c, 1.000, 0.0)
+            hem(mut c, 1.034, 0.0)
             neck_hole(mut c, r, 0.030)
-            collar(mut c, shirt, r + 0.001, 0.017)
+            sewn.push(Trim { kind: T_COLLAR, g: shirt, r: r, deep: 0.030, open: 0.008 })
             pocket(mut c, shirt, vec3(0.088, 1.315, 0.120), vec3(0.34, 0.06, 1.0), 0.048, 0.054, 0.007)
             c.twin = true
             c.add(brick(vec3(0.135, 1.492, -0.024), vec3(0.046, 0.0055, 0.019), 0.005).turned(0.0, 0.0, -0.30), shirt)
             c.twin = false
             c.close(0.0)
-            belt(mut c, b, hide, 1.022)
+            sewn.push(Trim { kind: T_BELT, g: hide, r: 1.014, deep: 0.0, open: 0.0 })
             // a radio on the belt and a badge
             c.add(brick(vec3(-0.158, 1.000, 0.030), vec3(0.016, 0.052, 0.027), 0.006), glaze(0x1c1d1fu32, M_RUBBER, H_PELVIS).glossy(0.4))
             c.add(limb(vec3(-0.160, 1.050, 0.016), vec3(-0.164, 1.118, 0.012), 0.0055, 0.0045), glaze(0x1c1d1fu32, M_RUBBER, H_PELVIS)) },
         6 => { // a walker: shorts, boots and a pack
             f = Cloth { top: 1.0, sleeve: 0.220, legs: 1.0, low: 0.600, hem: 0.872, flare: 0.006 }
             foot = BOOT
-            arm(mut c, b, skin)
+            arm(mut c, b, skin, 0.220)
             legs(mut c, b, skin)
             socks(mut c, b, 0.235)
             let work = chinos.glossy(SEWN_WORK)
@@ -450,15 +542,16 @@ pub fn make_body(k: i32, mut s: Shape) {
             c.open()
             trunk(mut c, b, top, 0.011)
             sleeves(mut c, b, top, 0.009, f.sleeve, 0.015)
+            skirt(mut c, b, top, f.hem, 0.018)
             hem(mut c, f.hem, 0.03)
             neck_hole(mut c, r, 0.0)
-            rim(mut c, knit, r, 0.0055, 0.0100, 0.0)
+            sewn.push(Trim { kind: T_RIM, g: knit, r: r, deep: 0.0, open: 0.0 })
             c.close(0.0)
             pack(mut c, under.glossy(SEWN_WORK), glaze(0x22252au32, M_CLOTH, H_CHEST).glossy(SEWN_WORK)) },
         8 => { // a top with narrow shoulders and running shorts
             f = Cloth { top: 0.7, sleeve: 0.10, legs: 0.9, low: 0.745, hem: 0.945, flare: 0.006 }
             foot = TRAINER
-            arm(mut c, b, skin)
+            arm(mut c, b, skin, 0.0)
             trunk(mut c, b, skin, 0.0)
             legs(mut c, b, skin)
             socks(mut c, b, 0.150)
@@ -477,9 +570,10 @@ pub fn make_body(k: i32, mut s: Shape) {
             trousers(mut c, b, jeans, Fall { thigh: 0.003, knee: 0.005, hem: 0.007, low: 0.060, high: 1.03 })
             c.open()
             trunk(mut c, b, under, 0.007)
+            skirt(mut c, b, under, 0.900, 0.004)
             hem(mut c, 0.900, 0.03)
             neck_hole(mut c, r, 0.020)
-            rim(mut c, under.glossy(SEWN_KNIT), r, 0.0055, 0.0095, 0.020)
+            sewn.push(Trim { kind: T_RIM, g: under.glossy(SEWN_KNIT), r: r, deep: 0.020, open: 0.0 })
             c.close(0.0)
             c.open()
             let coat = top.glossy(SEWN_WARM)
@@ -490,24 +584,31 @@ pub fn make_body(k: i32, mut s: Shape) {
             hem(mut c, 0.915, 0.0)
             front_open(mut c, 0.915, 0.034)
             neck_hole(mut c, r + 0.008, 0.030)
-            c.add(tube([vec4(0.052, 1.440, 0.064, 0.015), vec4(0.078, 1.478, 0.020, 0.017), vec4(0.070, 1.505, -0.045, 0.018), vec4(0.0, 1.515, -0.095, 0.018), vec4(-0.070, 1.505, -0.045, 0.018), vec4(-0.078, 1.478, 0.020, 0.017), vec4(-0.052, 1.440, 0.064, 0.015)]).oval(0.50, 1.4, vec3(0.0, 1.0, 0.0)).melt(0.006), knit)
+            sewn.push(Trim { kind: T_STAND, g: knit, r: r + 0.008, deep: 0.030, open: 0.115 })
             c.close(0.0)
             cuff(mut c, b, knit, 0.488, 0.548, 0.010) },
         _ => { // a jumper and tight sports trousers
             f = Cloth { top: 1.2, sleeve: 0.535, legs: 0.35, low: 0.120, hem: 0.880, flare: 0.006 }
             foot = TRAINER
-            arm(mut c, b, skin)
-            legs(mut c, b, skin)
-            trousers(mut c, b, chinos.glossy(SEWN_WARM), Fall { thigh: -0.002, knee: -0.003, hem: -0.006, low: 0.120, high: 1.03 })
+            // what fits like a skin is the leg itself in another colour
+            let tight = chinos.glossy(SEWN_KNIT - 0.06)
+            legs(mut c, b, tight)
+            trunk(mut c, b, tight.on(H_PELVIS), 0.001)
+            c.cut(half(vec3(0.0, 1.03, 0.0), vec3(0.0, -1.0, 0.0)))
+            c.paint(half(vec3(0.0, 0.120, 0.0), vec3(0.0, 1.0, 0.0)), skin, 1.0)
             c.open()
             trunk(mut c, b, top, 0.014)
-            sleeves(mut c, b, top, 0.013, 0.535, 0.010)
+            sleeves(mut c, b, top, 0.016, 0.535, 0.012)
+            skirt(mut c, b, top, f.hem, 0.010)
             hem(mut c, f.hem, 0.03)
             neck_hole(mut c, r, 0.012)
-            rim(mut c, knit, r, 0.0065, 0.0120, 0.012)
+            sewn.push(Trim { kind: T_RIM, g: knit, r: r, deep: 0.012, open: 0.0 })
             c.close(0.0) } }
     c.fire(mut s, 90000)
     finish_body(mut s, m, f, k.to_u32() * 3u32 + 5u32, 0.0030)
+    let edges = s.mark()
+    for i in 0usize..sewn.len() { trim(mut s, c, sewn[i]) }
+    if sewn.len() > 0usize { hang_body(web(s, edges), mut s) }
     hands(mut s, skin, b.hand, if k < MEN { 1.0 } else { 0.94 }, 0.0017)
     shoes(mut s, foot, if k < MEN { 1.0 } else { 0.92 }, 0.0020)
 }

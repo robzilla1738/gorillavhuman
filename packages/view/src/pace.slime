@@ -16,6 +16,7 @@ pub struct Pace {
     before: f32,           // how long frames took before the last step down
     vain: i32,             // steps down in a row that did not help
     raised: bool,          // the last change was a step up
+    stuck: i32,            // frames in a row of more than a tenth of a second
 }
 impl Pace {
     /// Once a frame. `dt` is how long the last one took in seconds, 0 to change nothing; `asked` a quality plus 1 and a scale that somebody insists on, or zeros.
@@ -25,13 +26,19 @@ impl Pace {
             self.step = if dt > 0.0 { 6 } else { STEPS - 1 }
             self.patience = 2.0
             self.mean = 0.0166667 }
-        if dt > 0.0 && dt < 0.25 { self.weigh(dt) }
+        if dt > 0.0 { self.weigh(dt) }
         let mut want = step_of(self.step)
         if asked.x > 0.0 { want.x = asked.x - 1.0 }
         if asked.y > 0.0 { return vec2(want.x, asked.y) }
         vec2(want.x, want.y * min(1.0, sqrt(ENOUGH / max(wide.to_f32() * tall.to_f32(), 1.0))))
     }
     fn weigh(mut self, dt: f32) {
+        // one long frame is a hiccup, four are a card that cannot do it: straight to the plainest picture
+        self.stuck = if dt > 0.1 { self.stuck + 1 } else { 0 }
+        if self.stuck > 0 { if self.stuck == 4 { self.change(0 - STEPS)
+                self.mean = 0.0166667
+                self.raised = false }
+            return }
         self.since += dt
         // the first frames after a change make new pictures and say nothing
         if self.since < 0.35 { self.mean = self.mean + (0.0166667 - self.mean) * 0.1
@@ -61,7 +68,7 @@ impl Pace {
         self.since = 0.0 }
 }
 /// Filled with zeros, as in the game.
-fn still() -> Pace { Pace { step: 0, begun: false, mean: 0.0, since: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false } }
+fn still() -> Pace { Pace { step: 0, begun: false, mean: 0.0, since: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false, stuck: 0 } }
 test "a weak card gets a smaller picture, a strong one everything" {
     let mut p = still()
     // a card that needs four times as long for the whole picture as it has
@@ -77,6 +84,12 @@ test "a weak card gets a smaller picture, a strong one everything" {
     for _ in 0..3000 { v = r.choose(0.0333, vec2(0.0), 1920, 1080)
         sum += v.x }
     assert sum / 3000.0 > 1.0
+    // somebody left and came back; then it really gets slow
+    let mut u = still()
+    for i in 0..600 { v = u.choose(if i == 300 { 4.0 } else { 0.0083 }, vec2(0.0), 1920, 1080) }
+    let fine = v.x + v.y
+    for _ in 0..5 { v = u.choose(0.4, vec2(0.0), 1920, 1080) }
+    assert fine > 2.9 && v.x == 0.0 && v.y < 0.5
     let mut s = still()
     v = s.choose(0.0, vec2(0.0), 1920, 1080)
     assert v.x == 3.0 && v.y == 1.0

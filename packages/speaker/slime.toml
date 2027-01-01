@@ -8,3 +8,4 @@ path = "src/lib.slime"
 
 [dependencies]
 kit = { path = "../kit" }
+stage = { path = "../stage" }

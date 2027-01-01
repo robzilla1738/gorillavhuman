@@ -127,9 +127,10 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let pool = ramp(0.0, 0.10, level_ * 0.95 - a.w - 0.02)
     let open = b.w * (1.0 - place.w * 0.55) * (1.0 - 0.5 * t.w)
     ink = ink * (1.0 - 0.42 * damp)
-    let mut m = matter(ink, n, mix(b.z, 0.46, damp * 0.75 * (1.0 - w.z)))
-    m.open = open
-    m.shine = 0.03
+    // between blades of grass nothing shines
+    let mut m = matter(ink, n, mix(mix(b.z, 0.46, damp * 0.75 * (1.0 - w.z)), 0.95, 0.7 * w.z))
+    m.open = open * (1.0 - 0.25 * w.z)
+    m.shine = 0.03 * (1.0 - 0.9 * w.z)
     let sun = sunlit(f, v.at, v.n, grain(v.clip.xy, f.jitter.z), shade, tap)
     let l = lit(f, m, v.at, eye, sun, sky, soft)
     let mut direct = l.direct

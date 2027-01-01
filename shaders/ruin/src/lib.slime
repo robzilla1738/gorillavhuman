@@ -172,7 +172,7 @@ fn written(signs: texture2d<f32>, s: sampler, uv: vec2, dx: vec2, dy: vec2) -> v
 fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_form: texture2d<f32>, moss: texture2d<f32>, wood_ink: texture2d<f32>, wood_form: texture2d<f32>,
     iron_ink: texture2d<f32>, iron_form: texture2d<f32>, signs: texture2d<f32>) -> Surface {
     let n = unit(v.side)
-    let t = Spot { p: v.rest, dx: dpdx(v.rest), dy: dpdy(v.rest), k: shares(n) }
+    let t = Spot { p: v.rest, dx: dpdx(v.rest), dy: dpdy(v.rest), k: shares(n, 0.52 - 0.11 * min(f.field.w, 2.0)) }
     let sx = dpdx(v.spot)
     let sy = dpdy(v.spot)
     let class = v.kind.x
@@ -235,7 +235,7 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
             r.rough = mix(r.rough, 0.58, on)
             lean = lean * (1.0 - 0.45 * on) }
         r.ink = mix3(r.ink, r.ink * vec3(0.50, 0.60, 0.33), sat(low * 0.9 + ramp(0.62, 0.3, m1) * 0.45))
-        if v.kind.w > 0.05 { let crack = abs(value2(vec2(dot(v.rest, v.comb) * 2.2, (across + v.rest.y) * 26.0) + at * 40.0) - 0.5)
+        if v.kind.w > 0.05 { let crack = abs(value2(vec2(dot(v.rest, v.comb) * 2.6, dot(v.rest, unit(cross(v.comb, n) + vec3(0.0001))) * 30.0) + at * 40.0) - 0.5)
             let k = ramp(0.10 * v.kind.w, 0.02, crack)
             r.ink = mix3(r.ink, r.ink * 0.12, k)
             // fresh wood shows where it is splintered
@@ -246,7 +246,7 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
         let rust = c.ink.xyz * (0.75 + 0.5 * m2)
         let keep = c.ink.w
         // the slope of the rust and of the paint's edge share one picture: z, w are the paint's
-        let mut left = 1.0 - v.wear.y + (m1 - 0.5) * 0.36 + (m2 - 0.5) * 0.18 + (1.0 - v.ink.w) * 0.25 + low * 0.14 + 0.3 * v.kind.w
+        let mut left = 1.0 - v.wear.y + (m1 - 0.5) * 0.36 + (m2 - 0.5) * 0.18 + (1.0 - v.ink.w) * 0.25 + low * 0.14 + 0.18 * v.kind.w
         let mut coat = v.ink.xyz
         let mut shine = 0.045
         let mut rough = 0.46
@@ -289,7 +289,7 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
         r.open = 1.0
         if on { let s = f.eye.w * 7.0 + v.kind.y * 90.0
             let flick = 0.82 + 0.18 * sin(s) * sin(s * 2.7) - (if fract(s * 0.021) < 0.03 { 0.7 } else { 0.0 })
-            r.glow = vec3(9.0, 4.6, 1.5) * (flick * (0.35 + 0.65 * sq(abs(dot(n, unit(f.eye.xyz - v.at)))))) }
+            r.glow = vec3(17.0, 8.6, 2.9) * (flick * (0.35 + 0.65 * sq(abs(dot(n, unit(f.eye.xyz - v.at)))))) }
         high = 1.0 }
     else if class == WATER { return pool(v, f, n) }
     else { r.ink = vec3(0.004, 0.0035, 0.003)
@@ -335,11 +335,13 @@ pub fn stand_worn(v: Corner, @binding(0, 0) @uniform f: Frame) -> Worn {
     let mut lean = vec3(0.0)
     if hurt > 0.01 {
         if class == IRON_ || class == PLATE || class == TIN {
-            // dents
-            let h = hills3(v.p * 5.3 + vec3(own * 3.7))
-            let deep = 0.085 * hurt
-            p = p - side * (h.x * deep)
-            lean = h.yzw * (0.0 - deep * 5.3)
+            // dents push it in toward its middle, all that lies in one place alike, and what is tall has been bent
+            let h = hills3(v.p * 4.7 + vec3(own * 3.7))
+            let k = ramp(0.45, 0.80, h.x)
+            let deep = 0.34 * hurt
+            let bow = (hash33(vec3(own, 5.0, 9.0)).xz - vec2(0.5)) * (0.10 * hurt * sq(max(v.p.y + 0.3, 0.0)))
+            p = vec3(p.x * (1.0 - deep * k) + bow.x, p.y, p.z * (1.0 - deep * k) + bow.y)
+            lean = h.yzw * (-4.7 * deep * 0.25 * k * (1.0 - k) * 4.0)
         } else if class == WOOD_ || class == BOARD || class == SIGN {
             // every board works loose in its own way
             let r = hash33(vec3(v.mat.w * 97.0, own, 3.0)) - vec3(0.5)

@@ -21,11 +21,11 @@ pub const TONGUE: i32 = 6               // two
 /// thickest, `high` its height against its width, `grain` 0 smoke .. 1 crumbs, `pass` how much light it throws on, `hold` the share of its life before it goes.
 @copy pub struct Puff { pub at: vec3, pub v: vec3, pub size: f32, pub grow: f32, pub drag: f32, pub rise: f32, pub age: f32, pub life: f32, pub cover: f32, pub ink: f32, pub cell: i32,
     pub turn: f32, pub spin: f32, pub high: f32, pub grain: f32, pub pass: f32 }
-/// A burst of specks, which the card moves by itself. `kind`: 0 earth, 1 drops, 2 sparks, 3 chaff.
+/// A burst of specks, which the card moves by itself. `kind`: 0 earth, 1 drops, 2 sparks, 3 chaff, 4 drops that fly only where a puddle lies.
 @copy pub struct Spray { pub at: vec3, pub age: f32, pub v: vec3, pub wild: f32, pub kind: f32, pub size: f32, pub own: f32, pub life: f32, pub ink: f32, pub wide: f32, pub cover: f32 }
 /// `kind`: 0 a ring that runs over the ground, 1 a roar, 2 heat.
 @copy pub struct Lens { pub kind: i32, pub at: vec3, pub size: f32, pub power: f32, pub age: f32, pub life: f32 }
-pub struct Soft { pub puff: [Puff; 150], pub spray: [Spray; 40], pub lens: [Lens; 6], next_puff: i32, next_spray: i32, next_lens: i32, order: [i32; 150], far: [f32; 150], first: [i32; 3], count: [i32; 3] }
+pub struct Soft { pub puff: [Puff; 150], pub spray: [Spray; 40], pub lens: [Lens; 6], next_puff: i32, next_spray: i32, next_lens: i32, order: [i32; 150], far: [f32; 150], first: [i32; 3], count: [i32; 3], dt: f32 }
 
 pub fn puff(at: vec3, v: vec3, size: f32, grow: f32, life: f32, cover: f32, ink: f32, mut d: Dice) -> Puff {
     Puff { at: at, v: v, size: size, grow: grow, drag: 3.0, rise: 0.12, age: 0.0, life: life, cover: cover, ink: ink, cell: LOOSE + d.below(2), turn: d.span(0.0, TAU), spin: d.span(-0.35, 0.35), high: 1.0, grain: 0.35, pass: 1.0 } }
@@ -49,6 +49,7 @@ impl Soft {
         self.next_lens = (self.next_lens + 1) % LENSES }
 }
 pub fn move_soft(mut g: Soft, wind: vec2, dt: f32) {
+    g.dt = dt
     for i in 0usize..PUFFS.to_usize() { let mut p = g.puff[i]
         if p.size <= 0.0 { continue }
         p.age += dt
@@ -59,7 +60,8 @@ pub fn move_soft(mut g: Soft, wind: vec2, dt: f32) {
         p.v = p.v + (vec3(wind.x * 0.7, p.rise, wind.y * 0.7) - p.v) * k
         p.at = p.at + p.v * dt
         p.turn += p.spin * dt * (1.0 + 4.0 * (1.0 - sat(p.age * 2.5)))
-        if p.at.y < 1.5 { p.at.y = max(p.at.y, ground(p.at.x, p.at.z) + (p.size + p.grow * 0.5) * p.high * 0.22) }
+        // it stands on the ground: as it grows, its middle has to rise
+        if p.at.y < 2.5 { p.at.y = max(p.at.y, ground(p.at.x, p.at.z) + wide_now(p) * p.high * 0.40) }
         g.puff[i] = p }
     for i in 0usize..SPRAYS.to_usize() { if g.spray[i].age > 0.0 { g.spray[i].age += dt
             if g.spray[i].age > g.spray[i].life { g.spray[i].age = 0.0 } } }
@@ -115,7 +117,7 @@ pub fn send_soft(g: Soft, mut l: Link, f: Frame) {
             turn_ = 0.0 - dot3(p.v, f.right) * 0.16 }
         // what flies fast is drawn out along its way
         let fast = sqrt(dot3(p.v, p.v))
-        let drawn = if tongue || fast < 0.5 { vec4(0.0) } else { vec4(p.v * (1.0 / fast), sqrt(min((fast - 0.5) * 0.05, 0.38))) }
+        let drawn = vec4(p.v * g.dt, if tongue { 0.0 } else { sqrt(clamp((fast - 1.0) * 0.03, 0.0, 0.20)) })
         send_four(mut l, vec4(at, wide), vec4(p.ink, p.cover * here, (if tongue { 0.1 + 0.75 * t } else { t * 0.85 }), p.cell.to_f32()), vec4(turn_, high, p.grain, p.pass), drawn) }
     for i in 0usize..SPRAYS.to_usize() { let s = g.spray[i]
         if s.age > 0.0 { send_four(mut l, vec4(s.at, s.age), vec4(s.v, s.wild), vec4(s.kind, s.size, s.own, s.life), vec4(s.ink, s.wide, ground(s.at.x, s.at.z), s.cover)) } }
@@ -127,6 +129,9 @@ pub fn send_soft(g: Soft, mut l: Link, f: Frame) {
         else { send_four(mut l, vec4(s.at, s.size * (if s.kind == 1 { 0.3 + 0.9 * t } else { 1.0 })), vec4(s.kind.to_f32(), s.power * (if s.kind == 1 { fade } else { sine(t * PI) }), 0.0, 0.0), vec4(0.0, 0.0, 0.0, s.at.x), vec4(0.0)) } } }
 /// How far pressed air has run `t` seconds after a blow.
 pub fn ring_at(t: f32) -> f32 { 0.5 + 11.5 * (1.0 - 1.0 / (1.0 + 1.7 * t + 1.2 * t * t)) }
+/// Thick clouds throw shadows.
+pub fn shade_soft(g: Soft, mut l: Link, mut d: Device) { d.tap(mut l, 11, TEX_SIX_A)
+    d.sprites(mut l, PIPE_PUFF_SHADOW, 6, STREAM_SOFT, 0, g.count[0]) }
 pub fn any_lens(g: Soft) -> bool { g.count[2] > 0 }
 pub fn draw_soft(g: Soft, mut l: Link, mut d: Device) { d.tap(mut l, 11, TEX_SIX_A)
     d.tap(mut l, 12, TEX_SIX_B)
@@ -144,7 +149,7 @@ test "a new cloud takes a free place, or that of the oldest, and all go in the e
     let mut d = dice(9u32)
     let none = Puff { at: vec3(0.0), v: vec3(0.0), size: 0.0, grow: 0.0, drag: 0.0, rise: 0.0, age: 0.0, life: 0.0, cover: 0.0, ink: 0.0, cell: 0, turn: 0.0, spin: 0.0, high: 0.0, grain: 0.0, pass: 0.0 }
     let mut g = Soft { puff: [none; 150], spray: [Spray { at: vec3(0.0), age: 0.0, v: vec3(0.0), wild: 0.0, kind: 0.0, size: 0.0, own: 0.0, life: 0.0, ink: 0.0, wide: 0.0, cover: 0.0 }; 40],
-        lens: [Lens { kind: 0, at: vec3(0.0), size: 0.0, power: 0.0, age: 0.0, life: 0.0 }; 6], next_puff: 0, next_spray: 0, next_lens: 0, order: [0; 150], far: [0.0; 150], first: [0; 3], count: [0; 3] }
+        lens: [Lens { kind: 0, at: vec3(0.0), size: 0.0, power: 0.0, age: 0.0, life: 0.0 }; 6], next_puff: 0, next_spray: 0, next_lens: 0, order: [0; 150], far: [0.0; 150], first: [0; 3], count: [0; 3], dt: 0.0 }
     for i in 0..PUFFS { let mut c = puff(vec3(0.0, 1.0, 0.0), vec3(3.0, 0.0, 0.0), 0.2, 0.5, 2.0, 0.5, 0.0, mut d)
         c.age = if i == 70 { 1.5 } else { 0.1 }
         g.add_puff(c) }

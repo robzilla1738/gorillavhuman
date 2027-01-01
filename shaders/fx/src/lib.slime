@@ -116,9 +116,9 @@ pub fn wing(v: Wing, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
 
 // ---------------------------------------------------------------- the air between the eye and a soft thing
 /// Where `p` lies on the sheet of shadow maps, ready to be held against it; w below 0: nowhere, and x says how much sun there is. Worked out at corners,
-/// so that a pixel only needs its one tap.
-fn spot_of(f: Frame, p: vec3) -> vec4 {
-    for i in 0..3 { let c = (f.shade[i] * vec4(p, 1.0)).xyz
+/// so that a pixel only needs its one tap. `least`: the finest map it may take.
+fn spot_of(f: Frame, p: vec3, least: i32) -> vec4 {
+    for i in least..3 { let c = (f.shade[i] * vec4(p, 1.0)).xyz
         let x = if i == 1 { 0.75 } else { 0.25 }
         let y = if i == 2 { 0.75 } else { 0.25 }
         if max(abs(c.x - x), abs(c.y - y)) < 0.235 && c.z > 0.0 && c.z < 0.998 { return vec4(c.xy, c.z - f.deep[i] * f.ball[i].w * 0.005, i.to_f32()) } }
@@ -128,7 +128,8 @@ fn sun_at(c: vec4, shade: depth_texture2d, tap: comparison_sampler) -> f32 { if 
 /// How far the picture reaches behind a pixel at `z`, in metres: 0 where something stands in front of it.
 fn room_behind(f: Frame, depth: texture2d<f32>, at: vec2, z: f32) -> f32 { max(far_of(f, depth.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).x) - z, 0.0) }
 
-/// What a soft thing leaves behind: its light over the picture, and its movement over that of what it hides. a is how much of each.
+/// What a soft thing leaves behind: its light over the picture, and over the movement of what it hides its own, with a mark in z (4) that this is dust.
+/// a is how much of each.
 @copy
 pub struct Veil { @location(0) pub ink: vec4, @location(1) pub way: vec4 }
 
@@ -177,8 +178,8 @@ pub fn lay_puff(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8
     let m = vec2(r.x, r.y * c.y) + pull * dot(vec2(r.x, r.y), pull)
     let at = a.xyz + (right * m.x + up * m.y) * a.w
     let l = vec3(dot(f.sun.xyz, right), dot(f.sun.xyz, up), dot(f.sun.xyz, front))
-    // one map for all of it, or its halves would not fit
-    let mid = spot_of(f, a.xyz)
+    // one map for all of it, or its halves would not fit, and not the finest, in which the shadows of clouds are full of holes
+    let mid = spot_of(f, a.xyz, 1)
     let k = max(mid.w, 0.0).trunc_i32()
     // looked up a little nearer to the sun, or every blade of grass would draw a dark line through the dust
     let c0 = f.shade[k] * vec4(at + f.sun.xyz * 0.55 + vec3(0.0, 0.25, 0.0), 1.0)
@@ -190,7 +191,7 @@ pub fn lay_puff(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8
     let ahead = sq(sq(sat(0.0 - l.z)))
     let glow = haze_to(f, at)
     Puff { clip: f.view * vec4(at, 1.0), uv: vec2((q.x * 0.5 + 0.5) * 0.985 + 0.0075 + b.w, (q.y * 0.5 + 0.5) * 0.985 + 0.0075), far: dot(at - f.eye.xyz, f.front.xyz),
-        sun: f.sun_ink.xyz * ink * (0.52 + 1.15 * ahead * c.w), sky: around(f, vec3(0.0, 1.0, 0.0)) * ink * (0.95 * shelter(a.xyz)),
+        sun: f.sun_ink.xyz * ink * (0.30 + 1.0 * ahead * c.w), sky: around(f, vec3(0.0, 1.0, 0.0)) * ink * (0.95 * shelter(a.xyz)),
         haze: vec4(haze_ink(f, unit(at - f.eye.xyz)) * (glow * shelter(at)), 1.0 - glow),
         from: vec3(l.x * o + l.y * s, l.y * o - l.x * s, l.z), own: vec4(b.y * dry * ramp(0.35 + 0.5 * a.w, 1.5 + 1.5 * a.w, away - a.w * 0.35), b.z, a.w, c.z),
         spot: spot, along: if mid.w < 0.0 { vec3(0.0) } else { (f.shade[k] * vec4(front * a.w, 0.0)).xyz },
@@ -207,23 +208,24 @@ pub fn puff(v: Puff, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let curl = mix(g.x * 0.6 + g.y * 0.4, g.w, 0.25 + 0.6 * v.own.w)
     let hold = a.w - v.own.y * 0.95 - (curl - 0.5) * (0.45 + 1.3 * v.own.y + 0.8 * v.own.w)
     let room = room_behind(f, depth, v.clip.xy, v.far - (b.w - 0.5) * v.own.z * 0.9)
-    let alpha = a.w * ramp(0.0, 0.66 - 0.40 * v.own.w, hold) * v.own.x * sat(room / (v.own.z * 0.24 + 0.03))
+    // single blades of grass do not cut it: it thins toward the ground itself
+    let near_ = 0.22 * sat(1.5 - v.way.z)
+    let alpha = a.w * sqrt(a.w) * ramp(0.0, 0.80 - 0.40 * v.own.w, hold) * v.own.x * sat((room + near_) / (v.own.z * 0.34 + 0.05 + near_)) * sat(v.way.z * 5.0 + 0.6)
     // most of a card is empty: that part costs no look into the shadows
     if alpha < 0.008 { discard() }
     let side = from_side(a, b, v.from)
-    // shadows fall through it: chance says how deep in it this pixel looks
-    let deep = grain(v.clip.xy, f.jitter.z) * 0.3 - 0.35
+    // shadows fall through it. No chance here: what differs from pixel to pixel would show as a weave
+    let deep = -0.25
     let mut sun = 0.0
     for i in 0..3 { sun = sun + sun_at(vec4(v.spot.xyz + v.along * (deep + i.to_f32() * 0.3), v.spot.w), shade, tap) * 0.3333 }
     // little of the sky gets down to its foot
     let low = 0.45 + 0.55 * sat(v.way.z * 0.9)
     let light = v.sun * (sun * side * sqrt(side) * (1.0 + 0.5 * (curl - 0.5))) + v.sky * ((0.10 + 0.90 * from_side(a, b, v.top)) * low)
-    // where it hides what lies behind it, the picture moves as the cloud does, or the grass under it would comb it
-    Veil { ink: vec4(light * v.haze.w + v.haze.xyz, alpha), way: vec4(v.way.xy, 0.0, ramp(0.12, 0.55, alpha)) } }
+    Veil { ink: vec4(light * v.haze.w + v.haze.xyz, alpha), way: vec4(v.way.xy, 4.0, alpha) } }
 
 @copy
 pub struct Blot { @builtin(position) pub clip: vec4, @location(0) pub uv: vec2, @location(1) @interpolate(flat) pub own: vec2 }
-/// A thick cloud throws a shadow: a card across the sun's way, full of holes that differ in every frame.
+/// A thick cloud throws a shadow: a card across the sun's way, whole where it is thick and full of holes at its rim. As it thins the rim moves inward.
 @gpu(vertex)
 pub fn puff_shadow(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs) -> Blot {
     if b.y < 0.14 || a.w < 0.25 { return Blot { clip: GONE, uv: vec2(0.0), own: vec2(0.0) } }
@@ -240,7 +242,7 @@ pub fn puff_shadow(@builtin(vertex_index) i: u32, @location(7) a: vec4, @locatio
 @gpu(fragment)
 pub fn puff_dark(v: Blot, @binding(0, 0) @uniform f: Frame, @binding(0, 11) six_a: texture2d<f32>, @binding(0, 5) soft: sampler) -> @location(0) vec4 {
     let a = six_a.sample(soft, v.uv).w
-    if a * ramp(0.0, 0.5, a - v.own.y) * v.own.x < grain(v.clip.xy, f.jitter.z) { discard() }
+    if a * ramp(0.0, 0.5, a - v.own.y) * v.own.x < 0.28 + 0.30 * grain(v.clip.xy, f.jitter.z) { discard() }
     vec4(0.0) }
 
 // ---------------------------------------------------------------- specks: a burst of them is one instance, its card knows where each is
@@ -273,7 +275,7 @@ fn speck(f: Frame, i: u32, p: vec3, v: vec3, half: f32, sun: vec3, other: vec3, 
     let at = p + s * (q.x * wide) + u * (q.y * (wide + long * 0.5))
     let haze = haze_to(f, p)
     Speck { clip: f.view * vec4(at, 1.0), uv: q, sun: vec4(sun * (1.0 - haze), cover * sq(half / wide) * (wide / (wide + long * 0.35))),
-        soft: vec4(other * (1.0 - haze) + haze_ink(f, eye * -1.0) * (haze * shelter(p)), z), spot: spot_of(f, p) } }
+        soft: vec4(other * (1.0 - haze) + haze_ink(f, eye * -1.0) * (haze * shelter(p)), z), spot: spot_of(f, p, 0) } }
 /// `a`: where it bursts, how long ago. `b`: which way and how fast, how far it spreads. `c`: kind (0 earth, 1 drops, 2 sparks, 3 chaff, 4 drops out of a puddle), size, a chance, how
 /// long it lasts. `d`: colour, how wide the place it comes from is, how high the ground lies, how much it covers.
 @gpu(vertex)

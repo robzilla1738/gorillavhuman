@@ -508,7 +508,7 @@ pub fn make_body(k: i32, mut s: Shape) {
             // one looks a little way into it behind the neck
             c.cut(egg(vec3(0.0, 1.512, -0.146), vec3(0.060, 0.050, 0.012)).turned(0.35, 0.0, 0.0).melt(0.010))
             c.close(0.0)
-            sewn.push(Trim { kind: T_STRINGS, g: under.inked(0xf0ece4u32).sheer(0.0), r: 1.432, deep: 0.0, open: 0.27 })
+            sewn.push(Trim { kind: T_STRINGS, g: under.inked(0xbdb9b1u32).sheer(0.0), r: 1.432, deep: 0.0, open: 0.27 })
             cuff(mut c, b, knit, 0.488, 0.548, 0.010) },
         2 => { // flannel with rolled sleeves over a belly, work trousers, boots
             f = Cloth { top: 1.15, sleeve: 0.335, legs: 1.15, low: 0.050, hem: 0.860, flare: 0.007, gap: 0.004, skirt: 0.0, neck: 0.080 }
@@ -767,9 +767,10 @@ pub fn make_body(k: i32, mut s: Shape) {
     if sewn.len() > 0usize { hang_body(web(s, edges), mut s) }
     hands(mut s, skin, b.hand, if man_ { 1.0 } else { 0.94 }, 0.0017)
     shoes(mut s, foot, f.low < 0.3, if man_ { 1.0 } else { 0.92 }, 0.0020)
+    phone(mut s)
 }
 /// Socks up to `high`; such that reach the knee are the calf itself in another colour.
-fn socks(mut c: Clay, b: Build, high: f32) { let g = glaze(0xe6e2d8u32, M_CLOTH, H_SHIN).glossy(SEWN_KNIT)
+fn socks(mut c: Clay, b: Build, high: f32) { let g = glaze(0xb9b5abu32, M_CLOTH, H_SHIN).glossy(SEWN_KNIT)
     c.twin = true
     if high > 0.3 { c.paint(half(vec3(0.0, high, 0.0), vec3(0.0, 1.0, 0.0)), g, 1.0)
         c.add(tube([vec4(0.108, high + 0.010, -0.010, 0.0560 * b.calf), vec4(0.109, high - 0.026, -0.017, 0.0575 * b.calf)]).melt(0.003), g) }

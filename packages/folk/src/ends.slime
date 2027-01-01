@@ -96,6 +96,24 @@ pub fn hands(mut s: Shape, skin: Glaze, fat: f32, size: f32, loose: f32) {
         s.corners[k + 8usize] = pack_comb((h_rest(max(first, second)) - p) * (1.0 / PIVOT), 0.0) }
     s.mirror(m, H_PAIRS)
 }
+/// A phone in the right hand, its screen toward him, held across so that it stands out on both sides of the fist. The fifth part of its light that
+/// shines through (`sheer`) tells the shader what it is: only those who film show it.
+pub fn phone(mut s: Shape) {
+    let m = s.mark()
+    let half_ = vec3(0.077, 0.038, 0.0050)
+    // his arm comes up from the side: so much it is turned in his hand that it lies level
+    let level = turn(vec3(0.0, 0.0, 1.0), 0.52)
+    for f in 0..6 { let up = if f % 2 == 0 { 1.0 } else { -1.0 }
+        let n = if f < 2 { vec3(up, 0.0, 0.0) } else if f < 4 { vec3(0.0, up, 0.0) } else { vec3(0.0, 0.0, up) }
+        let u = if f < 2 { vec3(0.0, 1.0, 0.0) } else if f < 4 { vec3(0.0, 0.0, 1.0) } else { vec3(1.0, 0.0, 0.0) }
+        let v = cross3(n, u)
+        let g = glaze(if f == 5 { 0x9fb6c9u32 } else { 0x1b1c1fu32 }, M_LEATHER, H_HAND + 1).sheer(0.2).glossy(0.8)
+        let first = s.count()
+        for c in 0..4 { let a = if c == 0 || c == 3 { -1.0 } else { 1.0 }
+            let b = if c < 2 { -1.0 } else { 1.0 }
+            s.corner(vec3(0.034, -0.134, -0.030) + qrot(level, (n + u * a + v * b) * half_), qrot(level, n), g, 1.0, 0.0) }
+        s.quad(first, first + 1, first + 2, first + 3) }
+    s.place(m, h_rest(H_HAND + 1), turn(vec3(0.0, 0.0, 1.0), -0.656), 1.0) }
 fn hand_turn() -> vec4 { turn(vec3(0.0, 0.0, 1.0), 0.656) }
 fn hand_place(p: vec3, size: f32) -> vec3 { h_rest(H_HAND) + qrot(hand_turn(), p * size) }
 
@@ -110,8 +128,8 @@ pub fn shoes(mut s: Shape, kind: i32, under: bool, size: f32, loose: f32) {
     let tall = kind == BOOT && !under
     let m = s.mark()
     let upper = if kind == SNEAKER || kind == TRAINER { glaze(0xffffffu32, M_CLOTH, H_FOOT).sheer(0.8).glossy(0.25) } else { glaze(0xffffffu32, M_LEATHER, H_FOOT).sheer(0.8).glossy(0.55) }
-    let sole = match kind { 0 => glaze(0xe9e5dau32, M_RUBBER, H_FOOT).glossy(0.35), 3 => glaze(0xf2f0eau32, M_RUBBER, H_FOOT).glossy(0.35), 1 => glaze(0x2b241fu32, M_RUBBER, H_FOOT).glossy(0.25), _ => glaze(0x2a1c14u32, M_LEATHER, H_FOOT).glossy(0.4) }
-    let trim = match kind { 1 => glaze(0xc9b38au32, M_CLOTH, H_FOOT), 2 => glaze(0x1c1410u32, M_LEATHER, H_FOOT), _ => glaze(0xf4f2ecu32, M_CLOTH, H_FOOT) }
+    let sole = match kind { 0 => glaze(0xb4b0a6u32, M_RUBBER, H_FOOT).glossy(0.35), 3 => glaze(0xb8b6b0u32, M_RUBBER, H_FOOT).glossy(0.35), 1 => glaze(0x2b241fu32, M_RUBBER, H_FOOT).glossy(0.25), _ => glaze(0x2a1c14u32, M_LEATHER, H_FOOT).glossy(0.4) }
+    let trim = match kind { 1 => glaze(0xc9b38au32, M_CLOTH, H_FOOT), 2 => glaze(0x1c1410u32, M_LEATHER, H_FOOT), _ => glaze(0xbcbab4u32, M_CLOTH, H_FOOT) }
     let mut c = clay(0.0042, H_PAIRS)
     c.hush = 0.05
     let high = match kind { 1 => if tall { 0.150 } else { 0.094 }, 0 => 0.088, 3 => 0.092, _ => 0.082 }
@@ -138,7 +156,7 @@ pub fn shoes(mut s: Shape, kind: i32, under: bool, size: f32, loose: f32) {
     if kind != TRAINER { c.carve(half(vec3(0.0, 0.0, 0.150), vec3(0.0, 1.0, -0.20)).melt(0.02), sole) }
     if kind == BOOT || kind == BROGUE { c.carve(brick(vec3(0.0, 0.0, 0.030), vec3(0.08, 0.011, 0.022), 0.004), sole) }
     if kind == SNEAKER { // a rubber cap and a line round the sole
-        c.paint(egg(vec3(0.0, 0.020, 0.200), vec3(0.060, 0.040, 0.050)), sole.inked(0xf3f0e8u32), 1.0)
+        c.paint(egg(vec3(0.0, 0.020, 0.200), vec3(0.060, 0.040, 0.050)), sole.inked(0xb8b5adu32), 1.0)
         c.paint(half(vec3(0.0, 0.0145, 0.0), vec3(0.0, 1.0, 0.0)), sole.inked(0xc9c3b4u32), 1.0) }
     if kind == TRAINER { c.paint(tube([vec4(0.050, 0.040, 0.010, 0.009), vec4(0.052, 0.052, 0.045, 0.011), vec4(0.050, 0.064, 0.078, 0.008)]), trim.sheer(1.0).inked(0xffffffu32), 1.0)
         c.paint(tube([vec4(-0.050, 0.040, 0.010, 0.009), vec4(-0.052, 0.052, 0.045, 0.011), vec4(-0.050, 0.064, 0.078, 0.008)]), trim.sheer(1.0).inked(0xffffffu32), 1.0) }

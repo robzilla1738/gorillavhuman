@@ -174,15 +174,12 @@ fn on_leaf(f: Frame, ink: vec3, n: vec3, p: vec3, v: vec3, thin: f32, gloss: f32
     lit_leaf(f, ink, through * thin, n, 0.66 - 0.30 * gloss + 0.33 * ramp(0.35, 0.05, gloss), 0.012 + 0.030 * gloss, open, p, v, sun, sky, soft) }
 /// What the sheet of leaves shows at `uv`. Its alpha is made ready to be held against a half: near by the edge of a leaf is sharp; where leaves are
 /// smaller than a pixel chance decides, so that a crown keeps its gaps and its soft rim.
-/// `spin` is that chance; below 0 it sticks to the leaves instead of changing with each frame, a little differently for each `own`: for a picture that moves.
-fn cut(t: texture2d<f32>, soft: sampler, uv: vec2, dx: vec2, dy: vec2, size: vec2, chance: f32, own: f32) -> vec4 {
+fn cut(t: texture2d<f32>, soft: sampler, uv: vec2, dx: vec2, dy: vec2, chance: f32) -> vec4 {
     let c = t.sample_grad(soft, uv, dx, dy)
-    let ex = dx * size
-    let ey = dy * size
+    let ex = dx * SHEET
+    let ey = dy * SHEET
     let s = 0.5 * log2(max(max(dot(ex, ex), dot(ey, ey)), 1.0))
-    let mut spin = chance
-    if chance < 0.0 { spin = stuck(uv * size, s, own) }
-    vec4(c.xyz, loose(c.w, s, spin)) }
+    vec4(c.xyz, loose(c.w, s, chance)) }
 /// The alpha `a` of a leaf seen `s` times halved.
 fn loose(a: f32, s: f32, spin: f32) -> f32 { a * (1.0 + 0.05 * min(s, 3.0)) + ramp(0.6, 2.6, s) * (0.44 - 0.88 * spin) * (1.0 - abs(a * 2.0 - 1.0) * 0.6) }
 /// Which way a spot of the sheet faces in the world: `s` its slope in the sheet, `g` the way the card itself faces.
@@ -206,7 +203,7 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let py = dpdy(v.at)
     let rx = dpdx(v.rest)
     let ry = dpdy(v.rest)
-    // most of a card is holes: those end here
+    // most of a card is holes: those end here. Chance sticks to the leaves while the picture moves
     let rush = rushes(v.now, v.was, f.size.xy)
     let noise = if rush { speckle(v.clip.xy, f.jitter.z) } else { grain(v.clip.xy, f.jitter.z) }
     let ex = ux * SHEET
@@ -344,7 +341,7 @@ pub fn sitting(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: 
     if abs(v.now.x) > 1.02 || v.now.y < 0.0 { discard() }
     if v.mat.x != LEAFY { let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, 60.0, ga, gb, grit, soft)
         return Two { a: vec4(m.ink, 1.0), b: vec4(m.n * 0.5 + vec3(0.5), m.open) } }
-    let c = cut(la, soft, v.uv, ux, uy, SHEET, 0.5, 0.0)
+    let c = cut(la, soft, v.uv, ux, uy, 0.5)
     if c.w < 0.5 { discard() }
     let b = lb.sample_grad(soft, v.uv, ux, uy)
     let n = unit(v.n + vec3(b.x - 0.5, 0.2, b.y - 0.5) * 0.9)

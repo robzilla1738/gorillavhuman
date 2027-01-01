@@ -214,7 +214,8 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
     for part in 0..3 { let first = h.count
         for i in 0..g.solids { let p = g.solid[i.to_usize()]
             if p.own >= 10.0 { continue }
-            if part == 0 { if away(f, p.at) < 60.0 && in_sight(f, p.at + vec3(0.0, 9.0, 0.0), 11.0) { send_one(mut h, p, 0.0, 1.0, 0.10) } }
+            if part == 0 { let left = 1.0 - ramp(54.0, 66.0, away(f, p.at))
+                if left > 0.0 && in_sight(f, p.at + vec3(0.0, 9.0, 0.0), 11.0) { send_one(mut h, p, 0.0, left, 0.10) } }
             else if i % 2 == part - 1 && in_sight(f, p.at + vec3(0.0, 20.5 * p.size, 0.0), 12.5 * p.size) { send_one(mut h, p, 0.0, 1.0, 0.22) } }
         g.note(h, PASS_MAIN, PIPE_LEAF, if part == 0 { MESH_DRESS } else { MESH_CROWN + part - 1 }, first) }
     // ---- plants: near ones whole, others coarse, and past that none

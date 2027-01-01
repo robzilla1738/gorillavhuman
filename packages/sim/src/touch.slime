@@ -263,7 +263,7 @@ pub fn find_touches(mut g: Sim, s: Stage, dt: f32) {
             let half = prop_half(s.prop[t].kind) * s.prop[t].size
             for p in 0usize..PARTS { on_box(mut g, t, half, first + p, 0.5, 1000000.0, dt) } } }
     for t in 0usize..THINGS { if g.prop[t].form == F_LOOSE && s.prop[t].kind != P_NONE { prop_touches(mut g, s, t, dt) } }
-    g.rule.most_touches = max(g.rule.most_touches, g.touches.to_i32()) }
+    g.log.most_touches = max(g.log.most_touches, g.touches.to_i32()) }
 fn own(mut g: Sim, first: usize, a: usize, b: usize, dt: f32) { two_capsules(mut g, first + a, first + b, 0.3, 30.0, dt) }
 
 fn prop_touches(mut g: Sim, s: Stage, t: usize, dt: f32) {

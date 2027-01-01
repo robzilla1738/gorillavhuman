@@ -16,7 +16,7 @@ pub const EARTH: usize = 1140
 pub const BODIES: usize = 1141
 pub const TOUCHES: usize = 6000
 pub const SHELF: usize = 8192      // where touches of the last slice are found again
-pub const TIES: usize = 72
+pub const TIES: usize = 96
 pub const PLOT: usize = 129        // the ground as a grid, PLOT by PLOT heights
 pub const PLOT_STEP: f32 = 0.78
 pub const PLOT_FROM: f32 = -50.0
@@ -74,32 +74,37 @@ pub const A_FEINT: i32 = 8
     pub plan: i32, pub plan_t: f32, pub wait: f32, pub slot: f32, pub ring: f32, pub goal: vec2, pub variant: i32, pub done: bool, pub shout_t: f32, pub wave: i32,
     pub seat: i32, pub grip: f32,
     pub tone: f32, pub quiet: f32, pub air: f32, pub stun: f32, pub belly: i32, pub rise: f32, pub thud_t: f32, pub struck: i32, pub flung: i32, pub walls: i32, pub way: f32,
-    pub lo: vec3, pub hi: vec3, pub near: f32,
+    pub lo: vec3, pub hi: vec3, pub away: f32, pub fear: f32, pub gone: bool, pub last_hit: f32, pub state_t: f32, pub side: f32, pub push: vec2,
 }
 
 pub struct Sim {
-    pub seed: u32, pub dice: Dice, pub begun: bool, pub clock: f32, pub tick: i32,
+    pub seed: u32, pub dice: Dice, pub begun: bool, pub tick: i32,
     pub body: [Body; 1141], pub part: [Part; 11], pub link: [Link2; 10], pub hinge: [Hinge; 1000],
-    pub touch: [Touch; 6000], pub touches: usize, pub kept: [Kept; 8192], pub tie: [Tie; 72],
+    pub touch: [Touch; 6000], pub touches: usize, pub kept: [Kept; 8192], pub tie: [Tie; 96],
     pub wall: [Wall; 31], pub plot: [f32; 16641],
     pub man: [Soul; 100], pub walk: [ManWalk; 100], pub ends: [vec4; 800], pub lay_turn: [vec4; 2400], pub lay_at: [vec3; 100],
-    pub gait: ApeWalk, pub king: King, pub rule: Rule,
+    pub gait: ApeWalk, pub king: King, pub rule: Rule, pub log: Log,
     pub prop: [Lump; 24],
+    pub seat: [i32; 26],               // who hangs on each place of the gorilla, -1 nobody
 }
-/// A prop as a body: still, loose, rooted in the ground or in the gorilla's hand.
+/// A prop as a body. `rooted`: stands in the ground until something hits it hard.
 @copy pub struct Lump { pub form: i32, pub quiet: f32, pub flung: i32, pub wear: f32, pub rooted: bool, pub thud_t: f32, pub lo: vec3, pub hi: vec3 }
 
 /// The gorilla's own mind: what it is at, and what the player pressed a moment ago.
 @copy pub struct King {
-    pub act: i32, pub since: f32, pub variant: i32, pub serial: i32, pub struck: i32,
-    pub pos: vec2, pub vel: vec2, pub yaw: f32, pub up: f32, pub up_vel: f32, pub leap_to: vec2, pub jolt: vec3,
-    pub aim: vec3, pub look: vec3, pub chain: i32, pub chain_t: f32, pub want: i32, pub want_t: f32,
-    pub hold: i32, pub hold_t: f32, pub winded: f32, pub rampage: f32, pub calm: f32, pub health: f32, pub rage: f32, pub weight: f32,
-    pub swept: f32, pub freeze: f32, pub slow: f32, pub slow_t: f32, pub sore: f32, pub done: bool, pub old_yaw: f32, pub swing: f32,
+    pub act: i32, pub since: f32, pub variant: i32, pub serial: i32, pub struck: i32, pub told: bool, pub done: bool,
+    pub pos: vec2, pub vel: vec2, pub yaw: f32, pub turning: f32, pub up: f32, pub up_vel: f32, pub air: f32, pub leap_to: vec2, pub jolt: vec3,
+    pub aim: vec3, pub look: vec3, pub target: i32, pub chain: i32, pub chain_t: f32, pub want: i32, pub want_t: f32, pub swept: f32,
+    pub hold: i32, pub throw_yaw: f32, pub throw_pitch: f32, pub winded: f32, pub rampage: f32, pub hoarse: f32, pub health: f32, pub rage: f32, pub weight: f32, pub clinging: i32,
+    pub freeze: f32, pub slow: f32, pub slow_t: f32, pub sore: f32, pub flash: f32, pub dirt: f32, pub mouth: f32, pub alone: f32,
 }
 /// The state of the whole fight: waves, combos, score.
 @copy pub struct Rule {
-    pub wave: i32, pub wave_t: f32, pub heat: f32, pub lull: f32, pub last: f32, pub quiet_hit: f32,
-    pub combo: i32, pub combo_t: f32, pub score: i32, pub kinds: u32, pub over_t: f32, pub best_combo: i32, pub final_rush: bool,
-    pub near: i32, pub near_sum: f32, pub beats: i32, pub blows: i32, pub throws: i32, pub clung: i32, pub worst_v: f32, pub worst_sink: f32, pub mended: i32, pub most_touches: i32, pub most_loose: i32, pub harm: f32,
+    pub phase: i32, pub phase_t: f32, pub wave: i32, pub wave_t: f32, pub heat: f32, pub last_rush: bool, pub shouted: f32,
+    pub combo: i32, pub combo_t: f32, pub score: i32, pub kinds: u32, pub over: i32, pub over_t: f32, pub standing: i32,
+}
+/// What tests want to know afterwards.
+@copy pub struct Log {
+    pub beats: i32, pub near_sum: f32, pub rushing_sum: f32, pub clung_sum: f32, pub most_clung: i32, pub blows: i32, pub throws: i32, pub punches: i32, pub rushes: i32, pub slams: i32, pub bowled: i32, pub walls: i32, pub broken: i32,
+    pub worst_speed: f32, pub worst_sink: f32, pub mended: i32, pub most_touches: i32, pub most_loose: i32, pub best_combo: i32, pub harm_blows: f32, pub harm_cling: f32, pub healed: f32, pub longest_quiet: f32, pub quiet: f32, pub stuck: i32,
 }

@@ -4,6 +4,7 @@ use bones.*
 use stage.*
 use move.*
 use crate.state.*
+use crate.touch.*
 
 /// How heavy and how big the parts of man `k` are.
 fn weigh(mut g: Sim, s: Stage, k: usize) { let z = s.man[k].size
@@ -153,6 +154,11 @@ pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     g.walk[k] = ManWalk { begun: false, phase: 0.0, yaw: g.man[k].yaw, lean: vec2(0.0) }
     weightless(mut g, k)
     g.man[k].form = F_LED }
+
+// ---------------------------------------------------------------- where the gorilla is
+pub fn ahead(g: Sim) -> vec3 { vec3(sine(g.king.yaw), 0.0, cosine(g.king.yaw)) }
+pub fn floor_of(g: Sim) -> vec3 { vec3(g.king.pos.x, lie(g, g.king.pos.x, g.king.pos.y).x, g.king.pos.y) }
+pub fn before_king(g: Sim, by: f32) -> vec3 { floor_of(g) + ahead(g) * by }
 
 // ---------------------------------------------------------------- blows
 pub fn mass_of(g: Sim, s: Stage, k: usize) -> f32 { let z = s.man[k].size

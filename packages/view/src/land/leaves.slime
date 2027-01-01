@@ -134,9 +134,14 @@ pub fn lay_sheet(mut g: Heap) {
     for i in 0..18 { c.leaf(mut g, 0.25, 0.75, i.to_f32() * 0.349 + d.span(-0.05, 0.05), d.span(0.18, 0.22), 0.13, PETAL, vec3(0.80, 0.46, 0.03), 0.7, 0.4, 0.0, 0.1, 0.0, 0.3 + 0.01 * (i % 3).to_f32()) }
     for i in 0..16 { c.leaf(mut g, 0.25, 0.75, i.to_f32() * 2.4, 0.055, 0.42, PETAL, vec3(0.22, 0.10, 0.02), 0.2, 0.6, 0.0, 0.3, 0.0, 0.6 + 0.01 * i.to_f32()) }
     c.stalk(mut g, 0.75, 0.50, 0.0, 0.47, 0.012, vec3(0.05, 0.08, 0.02), 0.2)
-    for i in 0..20 { let t = i.to_f32() / 20.0
+    // whorls of small bells, those in front last, smaller and greener toward the tip
+    for i in 0..56 { let t = (i / 4).to_f32() / 14.0
+        let front = i % 4 >= 2
         let e = if i % 2 == 0 { 1.0 } else { -1.0 }
-        c.leaf(mut g, 0.75, 0.55 + t * 0.38, e * (2.0 - 0.9 * t) + d.span(-0.3, 0.3), 0.11 * (1.15 - t * 0.7), 0.36, PETAL, blend3(vec3(0.15, 0.13, 0.55), vec3(0.34, 0.26, 0.75), d.unit()), 0.7, 0.5, 0.0, 0.2, 0.0, 0.3 + 0.02 * i.to_f32()) }
+        let way = e * (if front { 2.5 - 1.2 * t } else { 1.95 - 1.15 * t }) + d.span(-0.22, 0.22)
+        let long = (if front { 0.044 } else { 0.066 }) * (1.18 - 0.72 * t) * d.span(0.86, 1.1)
+        let ink = blend3(vec3(0.17, 0.12, 0.50), vec3(0.36, 0.25, 0.74), d.unit() * 0.7 + (if front { 0.3 } else { 0.0 }))
+        c.leaf(mut g, 0.75 + e * 0.008, 0.555 + t * 0.385 + d.span(-0.004, 0.004), way, long, 0.50, PETAL, blend3(ink, vec3(0.20, 0.26, 0.16), sat(t * 4.0 - 3.0)), 0.7, 0.6, 0.0, 0.2, 0.0, 0.3 + 0.008 * i.to_f32()) }
     // 12: the end of a branch full of twigs, for crowns farther away: tufts with gaps between, the upper ones lighter
     c = cell(mut g, 2.0, 3.0, 1.0, mid * 0.7)
     for k in 0..19 { let a = k.to_f32() * 2.39996 + 0.7

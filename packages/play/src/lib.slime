@@ -218,7 +218,8 @@ fn lift(mut g: Game) { let q = g.asked
         watch(mut g.board.count, g.stage, 0.0166667)
         let_by(mut g.card.view, g.stage, g.stage.dt)
         look(mut g, w, 0.0166667) }
-    if q.screen >= 0 { if q.screen == SCREEN_END { if g.stage.over == 1 { heap_up(mut g.sim, mut g.stage) }
+    if q.screen >= 0 { if q.screen == SCREEN_END { if g.stage.over == 1 { turn_to_the_open(mut g.sim, mut g.stage)
+                heap_up(mut g.sim, mut g.stage) }
             cut(mut g.camera) }
         set_trial(q, mut g.stage, mut g.board)
         settled_hud(mut g.card.hud, g.stage, g.board) } }
@@ -356,6 +357,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     // the last of them flies as long as he likes; then the picture jumps to where it stands among all who lie there, and the card comes a little later
     if g.stage.over != 0 && g.board.screen == SCREEN_FIGHT { g.over_for += dt
         if g.stage.over == 1 && g.over_for > LAST_FLIGHT && !g.heaped { g.heaped = true
+            turn_to_the_open(mut g.sim, mut g.stage)
             heap_up(mut g.sim, mut g.stage)
             cut(mut g.camera) }
         if g.over_for > (if g.stage.over == 1 { 5.6 } else { 3.2 }) { finish(mut g, mut l) } }

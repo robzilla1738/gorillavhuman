@@ -105,7 +105,13 @@ pub fn fight(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     publish(mut g, mut s)
 }
 /// It stands with its back to all of them, for the picture behind the title. Right after `begin_fight`.
-pub fn turn_its_back(mut g: Sim, mut s: Stage) { g.king.yaw = wrap_angle(g.rule.front + PI)
+pub fn turn_its_back(mut g: Sim, mut s: Stage) { let back = g.rule.front + PI
+    stand_toward(mut g, mut s, back) }
+/// For the last picture it looks over the meadow, so that there is room before it for who wants to see its face. Only when the picture jumps.
+pub fn turn_to_the_open(mut g: Sim, mut s: Stage) { if len2(g.king.pos) < 8.0 { return }
+    let in_ = heading(g.king.pos * -1.0)
+    stand_toward(mut g, mut s, in_) }
+fn stand_toward(mut g: Sim, mut s: Stage, yaw: f32) { g.king.yaw = wrap_angle(yaw)
     for _ in 0..30 { pose_king(mut g, mut s, 0.0166667) }
     publish(mut g, mut s) }
 /// And now it turns round to them.

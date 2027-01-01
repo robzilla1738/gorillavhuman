@@ -77,9 +77,9 @@ pub fn light_up(mut w: Lights, height: f32, around: f32, low: f32) {
     for k in 0usize..9usize { w.sh[k] = vec4(c[k], 0.0) }
     w.haze = 0.0024
     w.thin = 0.060
-    w.air = c[0] * vec3(0.30, 0.44, 0.52)
+    w.air = c[0] * vec3(0.27, 0.36, 0.50)
     w.mist = vec3(3.2, 0.55, 1.0)
-    w.exposure = 0.85
+    w.exposure = 1.36
 }
 
 pub fn aim(mut f: Frame, w: Lights, e: Eye, wide: i32, tall: i32, hero: vec3, dt: f32, shake: vec2) {

@@ -181,7 +181,9 @@ pub fn joined(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unifo
             let w = (abs(1.0 - o.x - g.x) + 0.05) * (abs(1.0 - o.y - g.y) + 0.05) / (abs(a.z - z) / z + 0.006)
             sum = sum + a.xy * w
             all = all + w }
-        let open = sum * (1.0 / all)
+        // where people touch the ground and arms touch bodies it is darker than a half-sized picture can tell
+        let half_ = sum * (1.0 / all)
+        let open = vec2(half_.x * mix(1.0, half_.x, 0.65), half_.y)
         ink = ink * (1.0 - c.w * (1.0 - open.x) - (1.0 - c.w) * (1.0 - open.y)) }
     let s = v.uv * k.b.xy - vec2(0.5)
     let b = floor(s)
@@ -251,7 +253,7 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mean = wide * (1.0 / 9.0)
     let dev = sqrt(max(wide2 * (1.0 / 9.0) - mean * mean, vec3(0.0)))
     let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
-    let goes = way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0).xy
+    let goes = way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0).xy - carried_along(f, v.uv, own)
     let here = v.uv - m
     let fast = sqrt(dot(m * f.full.xy, m * f.full.xy))
     let p = past.sample_level(near, here, 0.0).xy
@@ -294,14 +296,22 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
 }
 
 // ---------------------------------------------------------------- what moves
-/// The fastest movement in four by four pixels, in uv. Knobs a: size of what it reads.
+/// Most of the movement that comes from the camera alone, for what lies `z` away: eyes follow that, so it is not to smear.
+fn carried_along(f: Frame, uv: vec2, z: f32) -> vec2 { let p = vec4(f.eye.xyz + eye_dir(f, uv) * z, 1.0)
+    let a = f.still * p
+    let b = f.before * p
+    if b.w < 0.05 { return vec2(0.0) }
+    (a.xy / a.w - b.xy / b.w) * 0.43 }
+/// The fastest movement in four by four places of each tile, in uv, as `steadied` left it. Knobs a: size of what it reads, b: of what it writes.
 @gpu(fragment)
 pub fn fastest(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 12) way: texture2d<f32>) -> @location(0) vec4 {
     let at = cell(v)
     let mut best = vec2(0.0)
     let mut most = -1.0
-    for y in 0..4 { for x in 0..4 { let q = vec2i(min(at.x * 4 + x, k.a.x.trunc_i32() - 1), min(at.y * 4 + y, k.a.y.trunc_i32() - 1))
-            let m = way.load(q, 0).xy
+    let step = k.a.xy / k.b.xy
+    for y in 0..4 { for x in 0..4 { let q = vec2i(min(((at.x.to_f32() + (x.to_f32() + 0.5) * 0.25) * step.x).trunc_i32(), k.a.x.trunc_i32() - 1), min(((at.y.to_f32() + (y.to_f32() + 0.5) * 0.25) * step.y).trunc_i32(), k.a.y.trunc_i32() - 1))
+            let j = way.load(q, 0)
+            let m = if k.b.z > 0.5 { j.zw } else { j.xy }
             let l = m.x * m.x * k.a.z + m.y * m.y
             if l > most { most = l
                 best = m } } }
@@ -414,9 +424,9 @@ fn film(c: vec3, warm: f32, rich: f32, hard: f32) -> vec3 {
     let x2 = x * x
     let x4 = x2 * x2
     let y = x4 * x2 * 15.5 - x4 * x * 40.14 + x4 * 31.96 - x2 * x * 6.868 + x2 * 0.4298 + x * 0.1191 - vec3(0.00232)
-    // the grade: shade leans to a cool green, light to gold
+    // the grade: shade leans to the blue of the open sky, light to gold
     let l = luma(y)
-    let tint = mix3(vec3(0.955, 1.000, 0.965), vec3(1.040, 1.000, 0.930), ramp(0.12, 0.75, l))
+    let tint = mix3(vec3(0.950, 0.990, 1.060), vec3(1.045, 1.000, 0.950), ramp(0.12, 0.75, l))
     let y2 = pow(max(y * mix3(vec3(1.0), tint, warm), vec3(0.0)), vec3(hard))
     let l2 = luma(y2)
     let z = vec3(l2) + (y2 - vec3(l2)) * rich
@@ -449,7 +459,7 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
         // less where the contrast is high already
         let room = sqrt(sat(min(lo.y, 1.0 - hi.y) / max(hi.y, 0.001)))
         // and none where the picture is only a few frames old: there its steps are smoothed instead
-        let w = mix(0.14, 0.0 - room * k.a.w, ramp(1.0, 6.0, here.y))
+        let w = mix(0.07, 0.0 - room * k.a.w, ramp(1.0, 3.5, here.y))
         c = untamed(clamp((t0 + (ta + tb + td + te) * w) * (1.0 / (1.0 + 4.0 * w)), vec3(0.0), vec3(0.999)), expo)
     }
     // the map of movement is read a little to the side, each pixel elsewhere, so that its squares have no edges
@@ -487,10 +497,13 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     c = c + vec3(0.24, 0.010, 0.006) * (hurt * ramp(0.10, 0.50, off)) + vec3(0.030, 0.006, 0.003) * (rage * ramp(0.20, 0.5, off))
     // a flash is more of the light that is there, and only when strong a veil over it
     c = c * (1.0 + 2.4 * f.mood.w) + vec3(1.6, 1.45, 1.2) * (f.mood.w * f.mood.w * f.mood.w)
-    let mut s = film(c * vec3(0.935, 1.0, 1.095), 1.0, 1.30 - 0.28 * slow + 0.10 * rage - 0.25 * hurt, 1.32 + 0.08 * rage + 0.04 * slow)
+    // film sees leaves deeper and less yellow than the eye does
+    let leaf = max(min(c.y - c.z, c.y - c.x * 0.80), 0.0) * 0.5
+    c = max(c + vec3(-0.90, -0.55, 0.35) * leaf, vec3(0.0))
+    let mut s = film(c * vec3(0.97, 1.0, 1.12), 1.0, 1.12 - 0.22 * slow + 0.10 * rage - 0.25 * hurt, 1.65 + 0.08 * rage + 0.06 * slow)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
     let l = luma(s)
-    s = s + vec3(g * (0.0022 + (0.020 + 0.020 * slow) * l * (1.0 - l)))
+    s = s + vec3(g * (0.0022 + (0.015 + 0.020 * slow) * l * (1.0 - l)))
     vec4(clamp(s, vec3(0.0), vec3(1.0)), 1.0)
 }

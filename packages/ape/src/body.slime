@@ -24,7 +24,7 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     c.cut(tube([vec4(0.0, 1.560, -0.020, 0.040), vec4(0.0, 1.480, -0.190, 0.055), vec4(0.0, 1.345, -0.370, 0.050), vec4(0.0, 1.225, -0.500, 0.035)]).melt(0.075))
     c.twin = true
     // bare breast, heavy and square
-    c.add(egg(vec3(0.165, 1.110, 0.405), vec3(0.185, 0.175, 0.130)).turned(0.35, 0.35, 0.0).melt(0.08), skin.on(A_CHEST))
+    c.add(egg(vec3(0.165, 1.110, 0.405), vec3(0.185, 0.175, 0.130)).turned(0.35, 0.35, 0.0).melt(0.08), skin.on(A_CHEST).inked(0x332e30u32))
     c.twin = false
     // ---- neck: no more than a slope from the back of the skull
     c.add(tube([vec4(0.0, 1.300, -0.010, 0.260), vec4(0.0, 1.490, 0.200, 0.255), vec4(0.0, 1.625, 0.385, 0.200)]).melt(0.12).grip(0.25), fur.on(A_CHEST).chained(3, 1))

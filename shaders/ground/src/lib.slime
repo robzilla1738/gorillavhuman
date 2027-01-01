@@ -167,7 +167,7 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     // what runs over from the pool of the gorilla house stands before it
     let spill = p - vec2(-17.9, -29.5)
     let over = ramp(1.06, 0.84, sqrt(sq(spill.x * 0.6 + spill.y * 0.8) * 0.155 + sq(spill.x * 0.8 - spill.y * 0.6) * 0.088) + (close_.x - 0.5) * 0.55 + (tuft.x - 0.5) * 0.35)
-    let level_ = (crumb.x - 0.5) * 0.30 + max(max(ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare), ramp(0.10, 0.62, mire(p) + (tuft.x - 0.5) * 0.55 + (close_.x - 0.5) * 0.5) * 0.92), over) * (1.0 - sat(t.z * 3.0))
+    let level_ = (crumb.x - 0.5) * 0.30 + max(max(ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare), ramp(0.10, 0.62, mire(p + (vec2(close_.x, close_.w) - vec2(0.5)) * 3.2) + (tuft.x - 0.5) * 0.60 + (close_.y - 0.5) * 0.35) * 0.92), over) * (1.0 - sat(t.z * 3.0))
     let pool = ramp(0.0, 0.10, level_ * 0.95 - a.w - 0.02)
     // round a puddle the earth is black with water
     let damp = max(soaked, ramp(-0.42, -0.02, level_ * 0.95 - a.w) * (1.0 - 0.6 * w.z))
@@ -221,7 +221,8 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
             let veil = grit.sample_level(soft, vec2(right * 0.9 + 0.3, high * 0.07 - time * 0.05), 0.0)
             let fall = ramp(0.95, 0.20, abs(right - 3.45) + (veil.w - 0.5) * 0.9) * ramp(2.8, 2.2, high) * (0.35 + 0.65 * ramp(0.35, 0.65, veil.x))
             back = mix3(back, around(f, vec3(0.4, 0.5, 0.6)) * mix3(vec3(0.050, 0.062, 0.026) * (0.3 + 1.6 * crag.y), vec3(0.75), fall) + f.sun_ink.xyz * (0.018 * sq(crag.x)), max(rock, fall)) }
-        let fresnel = 0.02 + 0.98 * pow(1.0 - sat(dot(eye, up)), 5.0)
+        // more than water does: it is the sky in it that makes a puddle
+        let fresnel = 0.05 + 0.95 * pow(1.0 - sat(dot(eye, up)), 3.6)
         let half = unit(eye + f.sun.xyz)
         let glint = pow(sat(dot(half, up)), 1800.0) * 90.0
         let bed = vec3(0.009, 0.007, 0.004)

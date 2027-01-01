@@ -154,13 +154,13 @@ pub fn lit_hair(f: Frame, ink: vec3, t: vec3, n: vec3, rough: f32, open: f32, p:
     let turn = sat(0.5 + 0.5 * (dot(l, v) - tl * tv) / max(cl * cv, 0.02))
     let face = sat((nl + 0.25) * 0.8)
     let fr = 0.046 + 0.954 * fifth(1.0 - sqrt(turn) * max(cv, cl))
-    let past = exp(0.0 - sq(s) / (4.0 * b)) * sq(sq(1.0 - turn)) * 0.55
+    let past = exp(0.0 - sq(s) / (4.0 * b)) * sq(sq(1.0 - turn)) * 0.85
     let body = ink * (cl * face * 0.30)
     let direct = (body + vec3(one * fr * 0.25 * turn * face) + sqrt(max(ink, vec3(0.0))) * ink * (two * 0.18 * turn * face) + sqrt(max(ink, vec3(0.0))) * (past * sat(nl + 0.55))) * f.sun_ink.xyz * sun
     let m = unit(n + v * 0.25)
     let r = v * -1.0 + m * (2.0 * dot(m, v))
     let edge = fifth(1.0 - sat(dot(n, v)))
-    let soft_ink = around(f, m) * ink * (open * 0.95) + mirrored(f, unit(r - t * dot(r, t) * 0.6), 0.62, sky, soft) * ((0.018 + 0.05 * edge) * open)
+    let soft_ink = around(f, m) * ink * (open * 0.95) + mirrored(f, unit(r - t * dot(r, t) * 0.6), 0.62, sky, soft) * ((0.020 + 0.085 * edge) * open)
     Lit { direct: direct, soft: soft_ink * shelter(p) } }
 
 // ---------------------------------------------------------------- the air

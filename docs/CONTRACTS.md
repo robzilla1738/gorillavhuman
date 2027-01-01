@@ -32,6 +32,17 @@ his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his i
 **The flow of a frame** (`packages/play/src/lib.slime`): wish → `fight` fills the stage → camera → `show` draws → `draw_hud` → `hear_stage`.
 The fight knows nothing of the picture, the picture nothing of the rules.
 
+## The fight
+
+Blows are counted in shares of a man: each has a `tough` of 1 to 5, half of them below 1.7, and a blow that costs less than `GLANCE` of one only pushes. `packages/sim/src/minds.slime` sets the rhythm: five lessons in the first
+quarter of a minute, then waves, and about every eighth man out the others begin something together (`packages/sim/src/wild.slime`). The last ten come at once.
+
+What they do together is a `Deed` on the stage (`W_*`; `step` 1 they gather, 2 they stand ready, 3 they come), and three events tell of it: `E_DEED` when it begins to show, `E_FOILED` when the gorilla
+answers it (`power`: how many went down), `E_MADE` when it strikes him. Each has one best answer: the ram is charged head-on, the pyramid loses its feet, what is thrown is struck back, the man on the
+rock is taken down, the line is leapt into. A new one needs a number in `packages/stage`, a begin and a beat in `wild.slime`, a name and an answer in `deeds` of `packages/hud/src/bout.slime`.
+
+Whoever lies for good stays as long as it looks like a fight and not like a heap: above `MESS` near the gorilla the eldest limp off to the trees, and where nobody looks they are simply gone.
+
 ## Corners and instances
 
 Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),
@@ -60,12 +71,22 @@ For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for clo
 `gather_*` of each part (fills streams, may draw into targets of its own) → four shadow maps in one sheet (near, middle, far, the gorilla's own) → main pass into light (`TEX_LIT`: rgb, share of
 light from all around in alpha), way (`TEX_WAY`: movement in uv, folded normal), depth → `post_light` → effects → `post_finish`. Numbers of pipes, textures, targets, streams and meshes: `packages/view/src/ids.slime`.
 Opaque fragment shaders return `Paint` through `paint(direct, soft, n, now, was)`. Things with holes `discard()`; grain that differs every frame is smoothed over time by the TAA.
-Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`. The far shadow map stands still over the clearing and is drawn every
+Effects are drawn over `TEX_SCENE`, which already has its air and its dark corners: they end in `haze_to` and `haze_ink`, and mix with `P_MIX`, which leaves its alpha (the distance) alone. The far shadow map stands still over the clearing and is drawn every
 frame only at quality 3. Light for leaves and for hair: `lit_leaf`, `lit_hair`; how much sky the trees leave at a place: `shelter`. An entry that hands its whole corner on to a helper must
 build it anew from its parts: what it does not read itself arrives as zeros.
 
 The meadow is one thing in three layers, which all go by `worn_down` and `grows_to` of `shaders/common/src/ground.slime`: the ground with its felt of old grass, tufts on cards (`grass.tuft`) as far
 as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096 high, 4 by 8 cells; `packages/view/src/land/leaves.slime` paints them and `packages/land/src/cards.slime` names them.
+
+## Effects
+
+`live_fx` hears the events of the fight and moves everything by `dt`; it needs no card, so a fight can be wound forward with it (`let_by`). `gather_fx` then fills two streams: solid bits
+(grass and leaves, clods, splinters of four models, wings) and soft things (clouds sorted from far to near, bursts of specks, bent air, mist, gnats). What each event throws up is in `packages/view/src/fx/blows.slime`.
+- **Pressed air** runs over the ground as a ring: `Frame.blast`, two of them, each where it began (x, z), how far it has come, how strong. `blasted` turns it into a push that grass and leaves add to the wind.
+- **Clouds** are cards that look into one of eight small clouds, worked out on the card in the first three frames with the light that reaches them from six sides (`shaders/fx/src/cloud.slime`); so they can be turned
+  and lit from wherever the sun stands. Three looks into the shadow map along their depth let shafts of sun fall through them. They thin out where they come near to a surface, and close to the eye.
+- **Specks** are never sent one by one: an instance is a burst of 96, and the card works out where each is from the time that has gone by. Pollen needs no stream at all.
+- Together clouds cover the picture at most 1.5, 2.5, 4 or 6 times over, by quality; the farthest are left out first.
 
 ## Budgets (a middling laptop, 1080p, 60 frames)
 
@@ -88,8 +109,11 @@ catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
 | the audio thread, or its program from one kind of address | the other kind of address, then silence |
 | pointer lock | the rims of the window turn the camera |
 | the browser's store | nothing is kept between visits |
+| room on the card, as in a phone | what has been painted stays at half its size (`halve` in `Device`): about 160 MB of textures instead of 400 |
 | enough time for a frame | smaller and plainer pictures, step by step (`packages/view/src/pace.slime`); phones begin low |
 | the graphics card, taken away for a while | all that lies on it is in one struct, `Card` of `packages/play`; the page fills it with zeros and Slime makes it anew, the fight waits in the pause |
+
+A target that was needed once goes with `drop_target`: as long as it is there it keeps its textures on the card, even deleted ones.
 
 At most ten textures and eleven varyings a shader: WebGL 2 promises sixteen and fifteen.
 

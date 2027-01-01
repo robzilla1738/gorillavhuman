@@ -16,7 +16,7 @@ const UMPA: [i32; 48] = [41, 57, 60, 36, 57, 60, 36, 58, 64, 43, 58, 64, 36, 58,
 @copy struct Pipe5 { f: f32, p: f32, q: f32, now: f32, want: f32 }
 struct Organ { pipe: [Pipe5; 5], i: usize, left: f32, beat: i32, t: f32, speed: f32, seat: Seat, wind: Sway, s: Sieve, push: f32 }
 // ---------------------------------------------------------------- the truck
-struct Truck { speed: f32, step: i32, old: f32, at: vec3, vel: vec3, turn: f32, p: f32, fire: i32, s: [Sieve; 5], rev: f32, loud: f32, now: f32, bent: f32, seat: Seat, honk: f32, hp: [f32; 2], horn_now: f32, h: [Sieve; 2], strong: f32, shake: Sway, hub: f32, hubs: i32 }
+struct Truck { speed: f32, step: i32, old: f32, at: vec3, vel: vec3, turn: f32, p: f32, fire: i32, s: [Sieve; 5], rev: f32, loud: f32, now: f32, bent: f32, seat: Seat, honk: f32, press: i32, since: f32, hp: [f32; 2], horn_now: f32, h: [Sieve; 2], strong: f32, shake: Sway, hub: f32, hubs: i32 }
 pub struct Gear { organ: Organ, truck: Truck, x: [f32; 64], z: u32, creak: f32, lean: f32, lean_old: f32, lean_at: vec3 }
 pub fn open_gear(mut g: Gear, seed: u32) { g.z = (seed ^ 0x3a7u32) | 1u32
     g.organ.seat = seat(vec3(19.5, 3.0, 28.8), 13.0, 0.7)
@@ -45,7 +45,13 @@ impl Gear {
             self.lean_at = at },
         _ => {} } }
     @no_alloc
-    pub fn horn(mut self, power: f32) { self.truck.honk = if power > 0.8 { 1.25 } else { 0.95 }
+    pub fn horn(mut self, power: f32) { if self.truck.honk > 0.0 { return }
+        // he leans on it once in a while; mostly it is a tap or two, and now and then he has no hand free
+        let luck = 0.5 + 0.5 * white(mut self.z)
+        if self.truck.since < 2.0 && luck < 0.3 { return }
+        self.truck.press = if self.truck.since > 6.0 && power > 0.5 { if luck < 0.5 { 3 } else { 2 } } else if luck < 0.62 { 1 } else { 0 }
+        self.truck.honk = match self.truck.press { 0 => 0.20 + 0.16 * luck, 1 => 0.48, 2 => 1.02, _ => 1.10 + 0.25 * luck }
+        self.truck.since = 0.0
         self.truck.strong = power }
 
     @no_alloc
@@ -135,6 +141,7 @@ impl Gear {
                 b.strike(0.0, TIN, 610.0 - 6.0 * n, 1.6, 0.8, 1.0) } }
         let v = self.truck.speed
         let want = if on { 1.0 } else { 0.0 }
+        self.truck.since += TICK_T
         self.truck.loud += (want - self.truck.loud) * tick_follow(if on { 0.15 } else { 0.5 })
         if self.truck.loud < 0.002 && self.truck.honk <= 0.0 && self.truck.horn_now < 0.001 { return }
         // three gears: the pitch climbs in each and drops into the next
@@ -156,8 +163,8 @@ impl Gear {
         let g = self.truck.loud
         let roll = sat(v * 0.12)
         let want_h = if self.truck.honk > 0.0 { self.truck.honk -= TICK_T
-            // short, then long
-            if self.truck.strong > 0.8 && self.truck.honk < 1.02 && self.truck.honk > 0.90 { 0.0 } else { 1.0 } } else { 0.0 }
+            let h = self.truck.honk
+            match self.truck.press { 1 => if h > 0.22 && h < 0.32 { 0.0 } else { 1.0 }, 2 => if h > 0.80 && h < 0.89 || h > 0.58 && h < 0.67 { 0.0 } else { 1.0 }, _ => 1.0 } } else { 0.0 }
         let h0 = self.truck.horn_now
         self.truck.horn_now += (want_h - h0) * tick_follow(0.014)
         let h1 = self.truck.horn_now

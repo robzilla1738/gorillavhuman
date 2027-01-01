@@ -53,11 +53,11 @@ fn soil(uv: vec2) -> Bit {
     let mut rough = 0.86
     for k in 0..3 { let n = if k == 0 { 16.0 } else if k == 1 { 31.0 } else { 54.0 }
         let s = stones(uv * n, vec2(n), 11.0 + k.to_f32())
-        let r = if s.z > 0.86 { 0.10 + 0.22 * fract(s.z * 13.0) } else { 0.0 }
+        let r = if s.z > 0.89 { 0.10 + 0.22 * fract(s.z * 13.0) } else { 0.0 }
         let t = s.x / max(r, 0.001)
-        let top = 0.44 + 0.42 * sqrt(max(1.0 - t * t, 0.0)) * (0.7 - 0.2 * k.to_f32())
+        let top = 0.41 + 0.42 * sqrt(max(1.0 - t * t, 0.0)) * (0.7 - 0.2 * k.to_f32())
         if t < 1.0 && top > h { h = top
-            ink = mix3(vec3(0.052, 0.043, 0.034), vec3(0.135, 0.112, 0.088), fract(s.z * 29.0)) * (0.72 + 0.5 * fine)
+            ink = mix3(vec3(0.038, 0.030, 0.022), vec3(0.098, 0.079, 0.060), fract(s.z * 29.0)) * (0.72 + 0.5 * fine)
             rough = 0.72 } }
     for y in -1..2 { for x in -1..2 { let p = uv * 6.0
             let c = floor(p) + vec2(x.to_f32(), y.to_f32())
@@ -72,6 +72,24 @@ fn soil(uv: vec2) -> Bit {
                 if top > h { h = top
                     ink = mix3(vec3(0.05, 0.032, 0.02), vec3(0.17, 0.12, 0.08), r.x) * (0.8 + 0.4 * fine)
                     rough = 0.75 } } } }
+    // single leaves, trodden flat
+    for y in -1..2 { for x in -1..2 { let p = uv * 9.0
+            let c = floor(p) + vec2(x.to_f32(), y.to_f32())
+            let r = chance(c, vec2(9.0), 25.0)
+            let q = chance(c, vec2(9.0), 26.0)
+            if q.y > 0.40 { continue }
+            let d = (p - c - r) * 0.2667
+            let a = q.x * 6.2831853
+            let long = 0.030 + 0.10 * q.y
+            let u = (d.x * cos(a) + d.y * sin(a)) / long
+            let w = (d.y * cos(a) - d.x * sin(a)) / long + u * u * (r.x - 0.5) * 0.4
+            let half = 0.44 * pow(max(1.0 - u * u, 0.0), 0.75)
+            if abs(w) >= half { continue }
+            let top = 0.56 + 0.16 * sq(w / half) + 0.06 * u * (r.y - 0.5)
+            if top > h { h = top
+                let rib = 1.0 - sat(abs(w) * 26.0)
+                ink = mix3(vec3(0.048, 0.027, 0.014), vec3(0.175, 0.095, 0.040), fract(q.x * 17.0)) * (0.75 + 0.5 * fine + 0.35 * rib)
+                rough = 0.70 } } }
     Bit { ink: ink, h: h, rough: rough } }
 /// Fallen leaves, one over the other, 2 m.
 fn litter(uv: vec2) -> Bit {

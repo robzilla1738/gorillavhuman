@@ -120,7 +120,7 @@ pub fn spared(g: Sim) -> bool { g.rule.standing == 1 && g.rule.last == 0 && g.ru
 pub fn wound(mut g: Sim, mut s: Stage, full: f32) {
     if g.rule.over != 0 { return }
     // the first half minute forgives; the fewer are left, the better they know how to hit; and the weaker it is, the harder it holds on
-    let harm = full * ramp(-4.0, 22.0, g.rule.since) * (1.06 - 0.002 * s.standing.to_f32()) * blend(0.50, 1.75, sat(g.king.health / 0.75))
+    let harm = full * ramp(-4.0, 22.0, g.rule.since) * (1.14 - 0.002 * s.standing.to_f32()) * blend(0.50, 1.75, sat(g.king.health / 0.75))
     g.king.health -= harm
     g.king.sore += harm
     if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + harm * 1.5, 1.0) }

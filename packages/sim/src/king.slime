@@ -384,9 +384,11 @@ fn face_about(mut g: Sim, s: Stage, w: Wish) {
     let near_ = if g.king.target >= 0 && !g.man[g.king.target.to_usize()].gone { g.king.target } else { whom(g, s, g.king.yaw, 9.0, 1.3) }
     let out = vec3(sine(w.yaw), 0.0, cosine(w.yaw))
     let front = base + ahead(g) * 2.0 + vec3(0.0, 1.25, 0.0)
-    let goal = if near_ >= 0 { let b = near_.to_usize() * PARTS
+    // it roars over their heads, at all of them: its chin is off its breast and its mouth is seen
+    let roars = g.king.act == G_ROAR
+    let goal = if roars { base + ahead(g) * 8.0 + vec3(0.0, 3.4, 0.0) } else if near_ >= 0 { let b = near_.to_usize() * PARTS
         g.body[b + Q_HEAD].x } else { base + out * 9.0 + vec3(0.0, 1.4, 0.0) }
-    let t = 0.12
+    let t = if roars { 0.25 } else { 0.12 }
     g.king.look = g.king.look + (goal - g.king.look) * t
     let mean = if g.king.act == G_THROW { base + vec3(sine(g.king.throw_yaw), 0.15, cosine(g.king.throw_yaw)) * 8.0 + vec3(0.0, 1.5, 0.0) } else if near_ >= 0 && (g.king.act == G_SWIPE || g.king.act == G_GRAB) { let m = middle(g, near_.to_usize())
         let d = m - base

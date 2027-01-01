@@ -4,8 +4,17 @@ use kit.*
 pub fn read(path: str) -> Vec<u8> uses { Fs } { match Fs.read_bytes(path) { Ok(b) => b, Err(_) => Vec.new() } }
 pub fn read_text(path: str) -> String uses { Fs } { let b = read(path)
     match String.from_utf8(b) { Ok(s) => s, Err(_) => String.new() } }
-pub fn write(path: str, b: [u8]) -> bool uses { Fs, Console } { match Fs.write_atomic(path, b) { Ok(_) => true, Err(_) => { println("Could not write {path}")
-            false } } }
+/// Piece by piece, because a file of more than 16 MB is not taken in one.
+pub fn write(path: str, b: [u8]) -> bool uses { Fs, Console } {
+    let mut at = 0usize
+    match Fs.open(path, 14u32) { Ok(f) => { let mut out = f
+            let mut fine = true
+            while at < b.len() && fine { let end = if b.len() - at > 4194304usize { at + 4194304usize } else { b.len() }
+                match out.write(b[at..end]) { Ok(n) => { at += n
+                        fine = n > 0usize }, Err(_) => { fine = false } } }
+            let _ = out.close() }, Err(_) => {} }
+    if at < b.len() { println("Could not write {path}") }
+    at == b.len() }
 pub fn names(dir: str) -> Vec<String> uses { Fs } { match Fs.read_dir(dir) { Ok(v) => v, Err(_) => Vec.new() } }
 pub fn exists(path: str) -> bool uses { Fs } { match Fs.exists(path) { Ok(y) => y, Err(_) => false } }
 /// Everything in a folder and below it, as one number.

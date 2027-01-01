@@ -123,7 +123,6 @@ pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lig
     let old = 1 - g.turn
     g.turn = old
     // ---- smoothed over time
-    d.tap(mut l, 10, TEX_DEPTH)
     d.tap(mut l, 11, TEX_SCENE)
     d.tap(mut l, 12, TEX_WAY)
     d.tap(mut l, 13, TEX_KEPT + old)

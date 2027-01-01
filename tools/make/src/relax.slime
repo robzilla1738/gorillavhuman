@@ -85,6 +85,11 @@ fn plainly(b: [u8], from: usize, to: usize, mut out: Vec<u8>, mut taps: u32, mut
                 i = end + 1usize
                 continue }
         }
+        // "if these numbers are of a usual size, multiply and add, else do it exactly": by now both sides are the same
+        if starts(b, i, "if (") { let end = closing(b, i + 3usize)
+            if holds(b, i, end, "763363328u") { put(mut out, "if (true)")
+                i = end + 1usize
+                continue } }
         if starts(b, i, "_group_0_binding_") { let mut n = 0u32
             let mut k = i + 17usize
             while k < e && b[k] >= 48u8 && b[k] <= 57u8 { n = n * 10u32 + (b[k] - 48u8).to_u32()
@@ -98,6 +103,8 @@ fn plainly(b: [u8], from: usize, to: usize, mut out: Vec<u8>, mut taps: u32, mut
         i = e
     }
 }
+fn holds(b: [u8], from: usize, to: usize, s: str) -> bool { for i in from..to { if b[i] == s.as_bytes()[0usize] && starts(b, i, s) { return true } }
+    false }
 fn text_of(b: [u8], from: usize, to: usize) -> String { match String.from_utf8(b[from..to]) { Ok(s) => s, Err(_) => String.new() } }
 fn blank(c: u8) -> bool { c == 32u8 || c == 10u8 || c == 13u8 || c == 9u8 }
 
@@ -230,12 +237,13 @@ fn self_slot(c: [u8], it: Item, mut r: Relaxed) {
     r.text.push(10u8)
 }
 test "signs come back and dead helpers go" {
-    let src = "#version 300 es\nprecision highp float;\nstruct F {{\n vec4 a;\n}};\nconst uvec2 TBL[2] = uvec2[2](uvec2(1u), uvec2(2u));\nuniform F_block_0Fragment {{ F _group_0_binding_0_fs; }};\nuniform highp sampler2D _group_0_binding_12_fs;\nfloat slime_exact_mul(float a, float b) {{\n return a;\n}}\nfloat slime_exact_sin(float x) {{ return float(TBL[0].x); }}\nvoid main() {{\n float x = slime_exact_mul(slime_exact_mul(_group_0_binding_0_fs.a.x, 2.0), (1.0));\n x = slime_exact_sin(x) + texture(_group_0_binding_12_fs, vec2(x)).x;\n}}\n"
+    let src = "#version 300 es\nprecision highp float;\nstruct F {{\n vec4 a;\n}};\nconst uvec2 TBL[2] = uvec2[2](uvec2(1u), uvec2(2u));\nuniform F_block_0Fragment {{ F _group_0_binding_0_fs; }};\nuniform highp sampler2D _group_0_binding_12_fs;\nfloat slime_exact_mul(float a, float b) {{\n return a;\n}}\nfloat slime_exact_sin(float x) {{ return float(TBL[0].x); }}\nvoid main() {{\n float x = slime_exact_mul(slime_exact_mul(_group_0_binding_0_fs.a.x, 2.0), (1.0));\n if (((uint(1) >= 763363328u) && (1u < 1367343104u))) {{\n x = 1.0;\n }}\n x = slime_exact_sin(x) + texture(_group_0_binding_12_fs, vec2(x)).x;\n}}\n"
     let r = relax(src.as_bytes())
     let t = text_of(r.text, 0usize, r.text.len())
     println(t)
     assert t.contains("((T0.a.x * 2.0) * (1.0))")
     assert t.contains("return sin(x)")
+    assert t.contains("if (true) {{") && !t.contains("763363328u")
     assert !t.contains("TBL")
     assert t.contains("layout(std140) uniform U0 {{")
     assert r.taps == 4096u32 && r.blocks == 1u32

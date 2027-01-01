@@ -322,7 +322,7 @@ fn solid(mut s: Shape, c: Clay, cut: i32, head: Clay) {
     thin_out(mut s, from, if hairy { 0.0021 } else { 0.00060 }, 0.35) }
 
 /// Strips stay strips however few corners they have; a round mass does not.
-pub fn hair_levels(cut: i32) -> [f32; 3] { match cut { 7 | 8 | 4 => [0.0026, 0.0080, 0.0], 3 => [0.0045, 0.014, 0.0], 11 | 12 => [0.0075, 0.026, 0.0], _ => [0.0045, 0.018, 0.0] } }
+pub fn hair_levels(cut: i32) -> [f32; 3] { match cut { 7 | 8 => [0.0026, 0.0080, 0.0], 4 => [0.0045, 0.0095, 0.0], 3 => [0.0070, 0.016, 0.0], 9 | 10 | 13 => [0.0095, 0.018, 0.0], 11 | 12 => [0.0110, 0.027, 0.0], _ => [0.0056, 0.018, 0.0] } }
 pub fn make_hair(cut: i32, mut s: Shape) {
     let bare = first_clay()
     let c = in_the_way()

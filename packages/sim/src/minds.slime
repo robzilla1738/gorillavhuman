@@ -30,7 +30,7 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
         g.man[k] = Soul { form: F_LED, pos: spot, vel: vec2(0.0), shove: vec2(0.0), yaw: a + PI, role: role, nerve: (match role { R_LEADER => 1.15, R_BRAWLER => 0.95, R_COWARD => 0.45, _ => 0.75 }) + d.span(-0.15, 0.15), force: bulk * d.span(0.85, 1.15), pace: d.span(5.2, 6.7), bulk: bulk, size: s.man[k].size,
             plan: A_WATCH, plan_t: 0.0, wait: d.span(0.0, 3.0), slot: a, ring: far_, goal: spot, variant: d.below(4), done: false, shout_t: d.span(2.0, 9.0), wave: 0, seat: -1, grip: 0.0,
             tone: 0.3, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: if d.luck(0.5) { 1.0 } else { -1.0 }, lo: vec3(0.0), hi: vec3(0.0), away: far_, fear: 0.0, gone: false, last_hit: 0.0, state_t: 0.0, side: 0.0, push: vec2(0.0) }
-        g.walk[k] = ManWalk { begun: false, phase: d.unit(), yaw: a + PI, lean: vec2(0.0) }
+        g.walk[k] = no_man_walk()
         embody(mut g, s, k) } }
 
 fn fit(g: Sim, s: Stage, k: usize) -> bool { !g.man[k].gone && g.man[k].form == F_LED && s.man[k].doing != S_RISE && g.man[k].seat < 0 }

@@ -246,10 +246,22 @@ pub fn hang_body(w: Web, mut s: Shape) {
 }
 
 // ---------------------------------------------------------------- fewer triangles
-/// Takes out what changes nothing by more than `loose` metres, of everything since `from`.
+/// Takes out what changes nothing by more than `loose` metres, of everything since `from`; `looks` is how much paint and light count against
+/// shape. Which bones carry a corner does not count: that changes slowly, and the triangles that stay are small enough for it.
 pub fn thin_out(mut s: Shape, from: Mark, loose: f32, looks: f32) {
+    let mut kept: Vec<u32> = Vec.with_capacity(((s.count() - from.corner) * 2).to_usize())
+    for i in from.corner..s.count() { let k = (i * 9 + 6).to_usize()
+        kept.push(s.corners[k])
+        kept.push(s.corners[k + 1usize])
+        s.corners[k] = 0u32
+        s.corners[k + 1usize] = 255u32 }
     let mut left: Vec<u32> = Vec.new()
     coarser(s, from.index.to_usize(), s.indices.len(), vec3(loose, looks, 0.0), mut left)
     s.indices.truncate(from.index.to_usize())
     for i in 0usize..left.len() { s.indices.push(left[i]) }
+    let mut n = 0usize
+    for i in from.corner..s.count() { let k = (i * 9 + 6).to_usize()
+        s.corners[k] = kept[n]
+        s.corners[k + 1usize] = kept[n + 1usize]
+        n += 2usize }
 }

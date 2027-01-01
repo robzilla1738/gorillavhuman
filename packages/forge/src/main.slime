@@ -26,7 +26,8 @@ fn pack(s: Shape, order: Vec<i32>, new: Vec<i32>, indices: [u32], whole: bool) -
             b.push((v >> 24u32).to_u8()) } }
     b
 }
-fn finish(name: str, s: Shape, levels: [f32; 3], bones: i32) uses { Fs, Console } {
+/// `looks`: how much paint and light count against shape in the coarser levels.
+fn finish(name: str, s: Shape, levels: [f32; 3], bones: i32, looks: f32) uses { Fs, Console } {
     let r = inspect(s, bones)
     println("{name}: {r.corners} corners, {r.faces} triangles, from {r.lo.x} {r.lo.y} {r.lo.z} to {r.hi.x} {r.hi.y} {r.hi.z}, {if r.sound() { "sound" } else { "UNSOUND" }}")
     if !r.sound() { println("  lost {r.lost} thin {r.thin} inward {r.inward} loose {r.loose} volume {r.volume}") }
@@ -40,7 +41,7 @@ fn finish(name: str, s: Shape, levels: [f32; 3], bones: i32) uses { Fs, Console 
     save(name, pack(s, order, new, s.indices, true))
     for k in 0usize..3usize { if levels[k] <= 0.0 { break }
         let mut left: Vec<u32> = Vec.new()
-        coarser(s, 0usize, s.indices.len(), vec3(levels[k], 0.6, 0.0), mut left)
+        coarser(s, 0usize, s.indices.len(), vec3(levels[k], looks, 0.0), mut left)
         println("  level {k + 1usize}: {left.len() / 3usize} triangles")
         save("{name}_{k + 1usize}", pack(s, order, new, left, false)) }
 }
@@ -56,11 +57,11 @@ pub fn main() uses { Fs, Process, Console } {
         return }
     let mut s = shape()
     if what == "ape" { ape_make(k, mut s)
-        finish(ape_name(k), s, ape_levels(k), 40) }
+        finish(ape_name(k), s, ape_levels(k), 40, 0.6) }
     if what == "folk" { folk_make(k, mut s)
-        finish(folk_name(k), s, folk_levels(k), 24) }
+        finish(folk_name(k), s, folk_levels(k), 24, 0.25) }
     if what == "land" { land_make(k, mut s)
-        finish(land_name(k), s, land_levels(k), 255) }
+        finish(land_name(k), s, land_levels(k), 255, 0.6) }
     if what == "zoo" { zoo_make(k, mut s)
-        finish(zoo_name(k), s, zoo_levels(k), 255) }
+        finish(zoo_name(k), s, zoo_levels(k), 255, 0.6) }
 }

@@ -121,11 +121,12 @@ fn heard(mut g: FxLook, s: Stage, e: Event, ahead: vec3) { if e.kind >= E_CLIMB 
         shake_down(mut g.bits, p + ahead * 7.0, 12.0, 1.5, 9.0, 60, mut g.chance)
         flush(mut g.living, p, vec2(ahead.x, ahead.z), mut g.chance)
         blow(mut g, vec3(p.x, 0.0, p.z), 1.3) },
-    E_BEAT => { for k in 0..3 { let mut c = puff(e.at + vec3(0.0, g.chance.span(-0.2, 0.2), 0.0), (ahead + vec3(g.chance.span(-1.0, 1.0), g.chance.span(-0.2, 0.9), g.chance.span(-1.0, 1.0))) * 1.5, 0.09, 0.36, g.chance.span(0.5, 1.1), 0.42, shade3(vec3(0.66, 0.58, 0.47)), mut g.chance)
-            c.pass = 1.4
-            g.soft.add_puff(c) }
+    // a breath of dust out of his coat, which sinks: nothing may hang before his face
+    E_BEAT => { let mut c = puff(e.at - vec3(0.0, 0.15, 0.0), ahead * 0.8 + vec3(g.chance.span(-0.8, 0.8), -0.9, g.chance.span(-0.8, 0.8)), 0.08, 0.30, g.chance.span(0.3, 0.5), 0.09, shade3(vec3(0.40, 0.36, 0.30)), mut g.chance)
+        c.pass = 1.4
+        g.soft.add_puff(c)
         let o = g.chance.unit()
-        g.soft.add_spray(3, e.at, ahead * 1.6 + vec3(0.0, 0.5, 0.0), 1.2, 0.18, 0.004, 1.3, shade3(vec3(0.72, 0.64, 0.50)), 0.7, o) },
+        g.soft.add_spray(3, e.at - vec3(0.0, 0.15, 0.0), ahead * 1.4, 1.1, 0.18, 0.0026, 0.9, shade3(vec3(0.50, 0.44, 0.34)), 0.45, o) },
     E_PUNCH | E_CLING | E_GRAB | E_SHAKE => { let mut c = puff(e.at, e.way * -0.8, 0.06, 0.20, 0.45, 0.17, shade3(vec3(0.62, 0.56, 0.48)), mut g.chance)
         c.cell = TORN + g.chance.below(2)
         c.high = 1.5

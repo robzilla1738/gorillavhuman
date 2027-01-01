@@ -104,9 +104,9 @@ pub fn sky(v: Far, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sample
     let mut c = img.sample_level(soft, vec2(at.x + tear.x / 1024.0, (at.y - 0.5) * 2.0 + tear.y / 256.0), 0.0).xyz
     // seen between crowns it would be plain white: film keeps its blue and its clouds
     let l = luma(c)
-    c = (c * 1.45 - vec3(l * 0.45)) * (0.60 / (1.0 + l * 0.45))
+    c = (c * 1.45 - vec3(l * 0.45)) * (0.74 / (1.0 + l * 0.34))
     // and bright cloud is white, golden only round the sun
-    c = mix3(c, vec3(luma(c)) * vec3(1.0, 0.985, 0.94), 0.55 * sat(l * 0.5) * (1.0 - 0.7 * ramp(0.75, 0.97, dot(d, f.sun.xyz))))
+    c = mix3(c, vec3(luma(c)) * vec3(1.0, 0.985, 0.94), 0.45 * sat(l * 0.5) * (1.0 - 0.7 * ramp(0.75, 0.97, dot(d, f.sun.xyz))))
     c = c + f.sun_ink.xyz * (ramp(0.999955, 0.999975, dot(d, f.sun.xyz)) * 120.0)
     let p = f.eye.xyz + d * 5000.0
     paint(c, vec3(0.0), d, screen_of(f.still, p), screen_of(f.before, p))

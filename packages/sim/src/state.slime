@@ -113,7 +113,7 @@ pub fn no_place() -> Place { Place { step: 0, since: 0.0, angle: 0.0, speed: 0.0
 
 /// The gorilla's own mind: what it is at, and what the player pressed a moment ago.
 @copy pub struct King {
-    pub act: i32, pub since: f32, pub variant: i32, pub serial: i32, pub struck: i32, pub told: bool, pub done: bool,
+    pub act: i32, pub since: f32, pub variant: i32, pub serial: i32, pub struck: i32, pub felled: i32, pub told: bool, pub done: bool,      // `struck`: so many its blow has met, `felled`: so many of them for good
     pub pos: vec2, pub vel: vec2, pub yaw: f32, pub up: f32, pub up_vel: f32, pub steady: f32, pub leap_to: vec2, pub jolt: vec3,
     pub aim: vec3, pub look: vec3, pub target: i32, pub chain: i32, pub chain_t: f32, pub want: i32, pub want_t: f32, pub swept: f32,
     pub hold: i32, pub hold_t: f32, pub throw_yaw: f32, pub throw_pitch: f32, pub winded: f32, pub rampage: f32, pub hoarse: f32, pub health: f32, pub rage: f32, pub weight: f32, pub clinging: i32,
@@ -141,7 +141,7 @@ pub fn no_place() -> Place { Place { step: 0, since: 0.0, angle: 0.0, speed: 0.0
 // ---------------------------------------------------------------- how they are when a fight begins
 pub fn new_king() -> King { let z = vec2(0.0)
     let o = vec3(0.0)
-    King { act: G_MOVE, since: 0.0, variant: 0, serial: 1, struck: 0, told: false, done: false, pos: z, vel: z, yaw: 0.0, up: 0.0, up_vel: 0.0, steady: 0.0, leap_to: z, jolt: o,
+    King { act: G_MOVE, since: 0.0, variant: 0, serial: 1, struck: 0, felled: 0, told: false, done: false, pos: z, vel: z, yaw: 0.0, up: 0.0, up_vel: 0.0, steady: 0.0, leap_to: z, jolt: o,
         aim: vec3(0.0, 1.0, 2.0), look: vec3(0.0, 1.5, 8.0), target: -1, chain: 0, chain_t: 0.0, want: 0, want_t: 0.0, swept: 0.0, hold: -1, hold_t: 0.0, throw_yaw: 0.0, throw_pitch: 0.0, winded: 0.0, rampage: 0.0, hoarse: 0.0, health: 1.0, rage: 0.0, weight: 0.0, clinging: 0,
         freeze: 0.0, slow: 0.0, slow_t: 0.0, sore: 0.0, flash: 0.0, dirt: 0.0, mouth: 0.0, alone: 0.0, deck: 0.0, face: z, dive: false, press: 0.0, spin: 0.0, lets_go: false, about: 0.0, awe: 0.0, eye: 0.0, low: false, idle: 0.0 } }
 pub fn new_rule() -> Rule {

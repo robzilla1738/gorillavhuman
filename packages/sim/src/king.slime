@@ -296,7 +296,7 @@ fn move_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
                 g.king.since = ape_act(G_THROW, 0).hit_from
                 g.king.lets_go = true } else if g.king.spin <= 0.001 { g.king.swept = 1.0
                 let at = floor_of(g) + vec3(0.0, 1.2, 0.0)
-                if g.king.struck > 4 { s.tell(E_FOILED, at, vec3(0.0, 1.0, 0.0), g.king.struck.to_f32(), W_ROUND) } } } }
+                if g.king.felled > 2 { s.tell(E_FOILED, at, vec3(0.0, 1.0, 0.0), g.king.felled.to_f32(), W_ROUND) } } } }
     else if act == G_THROW { // it winds up toward where it will throw
         if g.king.since < ape_act(G_THROW, 0).hit_from { g.king.yaw = turn_to(g.king.yaw, g.king.throw_yaw, 15.0 * dt) } }
     else if g.king.about > 0.0 && ease_ < 0.15 && act == G_MOVE { let left = abs(wrap_angle(g.rule.front - g.king.yaw))

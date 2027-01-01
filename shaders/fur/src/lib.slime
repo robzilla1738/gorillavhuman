@@ -104,6 +104,13 @@ fn clawed(p: vec3, rough: f32) -> f32 {
     let t = (p.x * 0.524 - p.z * 0.852 + 0.313 - k * 0.035) / (0.30 - 0.05 * k)
     if t < 0.0 || t > 1.0 { return 0.0 }
     sat(1.7 - abs(v - k * 0.058) / (0.0075 * (0.25 + 3.0 * t * (1.0 - t)))) }
+/// Scratches of this fight, thin and pink: first two on the breast, then one on the cheek and one on the brow. They fade as his strength comes back.
+fn scratched(p: vec3, hurt: f32) -> f32 {
+    if hurt <= 0.0 || p.z < 0.40 || p.y < 1.03 { return 0.0 }
+    let q = p + vec3(0.0, (value3(p * 43.0) - 0.5) * 0.016, 0.0)
+    let breast = max(gash(q, vec3(0.070, 1.215, 0.550), vec3(0.215, 1.110, 0.520), 0.0034), gash(q, vec3(0.095, 1.180, 0.550), vec3(0.205, 1.085, 0.520), 0.0028))
+    let face = max(gash(q, vec3(-0.120, 1.545, 0.740), vec3(-0.080, 1.470, 0.790), 0.0026), gash(q, vec3(-0.100, 1.660, 0.790), vec3(-0.050, 1.630, 0.830), 0.0026))
+    max(breast * sat(hurt * 2.5), face * sat(hurt * 2.5 - 1.0)) }
 fn gash(p: vec3, from: vec3, to: vec3, wide: f32) -> f32 {
     let way = to - from
     let t = sat(dot(p - from, way) / dot(way, way))
@@ -225,7 +232,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let up = unit(n + t * 0.30)
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
     // black hair keeps no colour of its own in the shade: neither navy from the sky nor brown from the grass
-    let soft = vec3(0.97, 1.0, 0.97) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 1.25 * white))) + paled(around(f, toward), 0.90) * ((0.016 + 0.055 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
+    let soft = vec3(0.97, 1.0, 0.97) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 1.25 * white))) + paled(around(f, toward), 0.90) * ((0.022 + 0.075 * edge * edge) * (0.65 + 0.75 * sat(n.y * 0.6 + 0.4)) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
     paint(direct + lamp_on(f, ink * 0.26, n, eye, 0.0036) * deep, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }
@@ -284,14 +291,15 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         let breast = ramp(1.36, 1.30, v.rest.y) * ramp(0.30, 0.36, v.rest.z) * ramp(0.85, 0.95, v.rest.y)
         n = unit(n - (b.xyz - n * dot(b.xyz, n)) * (0.55 - 0.42 * breast))
         m.n = n
-        m.ink = v.ink.xyz * (mix(0.70, 1.10, mix(b.w, 1.0, breast * 0.6)) * mix(1.0, 0.18, under))
+        m.ink = v.ink.xyz * (1.0 - 0.45 * breast - 0.20 * face) * (mix(0.70, 1.10, mix(b.w, 1.0, breast * 0.6)) * mix(1.0, 0.18, under))
         m.ink = mix3(m.ink, vec3(0.046, 0.029, 0.026), scarred(v.rest) * 0.8)
+        m.ink = mix3(m.ink, vec3(0.150, 0.052, 0.045), scratched(v.rest, ramp(0.85, 0.25, v.look.w)) * (0.6 * (1.0 - 0.7 * under)))
         if v.look.x > 0.0 { m.ink = mix3(m.ink, MUD, muddy(v.rest, v.look.x) * mix(1.0, 0.6, b.w)) }
         m.rough = mix(0.68, 0.55, b.w) + 0.3 * under - 0.17 * face
-        m.shine = 0.024 + 0.030 * face
+        m.shine = 0.024 + 0.010 * face - 0.012 * breast
         m.open = v.ink.w * mix(0.50, 1.0, b.w) * mix(1.0, 0.25, under)
         m.wrap = vec3(0.16, 0.12, 0.10)
-        coat = (0.28 + 0.30 * face) * (1.0 - under)
+        coat = (0.28 + 0.10 * face - 0.16 * breast) * (1.0 - under)
         wet = 0.10 * face
         // what the grass throws back into his face, so that it is never a black hole
         lift = 1.0 + 0.45 * face } else if class > 9.5 { m.rough = 0.30
@@ -310,8 +318,8 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         let iris = 1.0 - ramp(0.56, 0.62, r)
         let pupil = 1.0 - ramp(0.20, 0.25, r)
         let ray = value2(vec2(atan2(v.side.x, v.side.y) * 9.0, r * 4.0))
-        m.ink = mix3(vec3(0.045, 0.026, 0.018), mix3(vec3(0.090, 0.036, 0.010), vec3(0.260, 0.115, 0.032), ray * ramp(0.60, 0.25, r)), iris) * (1.0 - pupil)
-        m.ink = m.ink * mix(0.35, 1.0, ramp(0.50, -0.25, v.side.y))
+        m.ink = mix3(vec3(0.045, 0.026, 0.018), mix3(vec3(0.130, 0.052, 0.014), vec3(0.380, 0.170, 0.046), ray * ramp(0.60, 0.25, r)), iris) * (1.0 - pupil)
+        m.ink = m.ink * mix(0.50, 1.0, ramp(0.50, -0.25, v.side.y))
         m.rough = 0.06
         m.shine = 0.04
         m.open = 0.80 }
@@ -331,6 +339,6 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     if wet > 0.0 { glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, unit(over + vec3(0.0, 0.25, 0.0)))), 36.0) * wet * v.ink.w) }
     // light that has gone through lips and gums fills the mouth, and dies away toward the throat
     if class > 8.5 && class < 9.5 { glow = glow + m.ink * (around(f, vec3(0.0, 1.0, 0.0)) * 0.22 + f.sun_ink.xyz * 0.010) * (sq(ramp(0.64, 0.84, v.rest.z)) * v.ink.w) }
-    direct = direct + lamp_on(f, m.ink, n, eye, m.shine * 1.6) * m.open
+    direct = direct + lamp_on(f, m.ink * (if class > 19.5 { 0.60 } else { 0.85 }), n, eye, if class < 7.5 { 0.008 } else { m.shine * 0.55 }) * m.open
     paint(direct, (if class > 9.5 { paled(r.soft, 0.55) * lift } else { r.soft }) + glow, n, v.now, v.was)
 }

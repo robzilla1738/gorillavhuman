@@ -131,9 +131,10 @@ pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     for i in 0..n { // how thick the air is changes slowly: one look for two steps
         if (i & 1) == 0 { let x = (i.to_f32() + 0.5 + spin) / k.a.z
             let p = f.eye.xyz + d * (reach * x * sqrt(x))
-            thick = haze_at(f, p) * drifting(f, p, grit, soft)
+            // the first steps before the eye are clear: what is near keeps its blacks
+            thick = haze_at(f, p) * drifting(f, p, grit, soft) * ramp(2.0, 24.0, reach * x * sqrt(x) * long)
             air = f.air.xyz * sheltered(p)
-            beam = 0.06 + 2.3 * ramp(0.44, 0.66, dapple(f, p)) }
+            beam = 0.06 + 2.7 * ramp(0.44, 0.66, dapple(f, p)) }
         let x = (i.to_f32() + 1.0) / k.a.z
         let next = reach * x * sqrt(x)
         let t = mix(last, next, spin)
@@ -554,7 +555,7 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     let top = max(c.x, max(c.y, c.z))
     let most = max(top - 0.75, 0.0)
     c = c * (1.0 - (most - most / (1.0 + 0.24 * most)) / max(top, 0.75))
-    let mut s = film(c * vec3(0.99, 1.0, 1.06), 1.0, 1.14 - 0.20 * slow + 0.08 * rage, 1.53 + 0.08 * rage + 0.06 * slow + 0.30 * flash)
+    let mut s = film(c * vec3(0.99, 1.0, 1.06), 1.0, 1.20 - 0.20 * slow + 0.06 * rage, 1.64 + 0.08 * rage + 0.06 * slow + 0.30 * flash)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
     let l = luma(s)

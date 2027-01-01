@@ -55,10 +55,12 @@ pub fn blow(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32, c
     if !first { return }
     g.king.struck += 1
     let n = g.king.struck
-    // the more it catches, the longer the moment hangs
-    if cause == C_FIST || cause == C_CLUB { g.king.freeze = max(g.king.freeze, 0.040 + 0.016 * min(n, 7).to_f32()) } else if cause == C_RUN { g.king.freeze = max(g.king.freeze, 0.02) }
-    if n == 6 && g.king.awe <= 0.0 { linger(mut g, 0.62, 0.40) }
-    if n == 11 { linger(mut g, 0.76, 0.85) } }
+    if down { g.king.felled += 1 }
+    let most = g.king.felled
+    // the more it catches, the longer the moment hangs, and longest for those who will not get up again
+    if cause == C_FIST || cause == C_CLUB { g.king.freeze = max(g.king.freeze, if down { 0.070 + 0.018 * min(most, 5).to_f32() } else { 0.030 + 0.010 * min(n, 5).to_f32() }) } else if cause == C_RUN { g.king.freeze = max(g.king.freeze, if down { 0.035 } else { 0.015 }) }
+    if down && most == 3 && g.king.awe <= 0.0 { linger(mut g, 0.62, 0.45) }
+    if down && most == 7 { linger(mut g, 0.76, 0.85) } }
 const STRONG: f32 = 15.0
 /// He takes it standing, and staggers back.
 fn reel(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32) {
@@ -81,6 +83,7 @@ pub fn begin(mut g: Sim, act: i32, variant: i32) { g.king.act = act
     let n = g.king.serial
     new_deed(mut g, n, act)
     g.king.struck = 0
+    g.king.felled = 0
     g.king.swept = 0.0
     g.king.told = false
     g.king.done = false

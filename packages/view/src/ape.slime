@@ -20,8 +20,8 @@ const STREAM_APE: i32 = 1
 const TEX_LAG: i32 = 18
 const SLOT_LAG: i32 = 16
 
-const HAIR_LONG: f32 = 0.16 * A_SIZE     // as in packages/ape: the longest hair, and the longest of the coat
-const COAT_LONG: f32 = 0.060 * A_SIZE
+const HAIR_LONG: f32 = 0.11 * A_SIZE     // as in packages/ape: the longest hair, and the longest of the coat
+const COAT_LONG: f32 = 0.044 * A_SIZE
 const SHELLS: i32 = 44
 
 pub struct ApeLook { shown: [i32; 8], shells: i32, first_coat: i32, lod: i32,
@@ -53,14 +53,14 @@ fn trail(mut g: ApeLook, s: Stage) {
         g.spot[i] = at
         let push = (v - g.speed[i]) * (1.0 / dt)
         g.speed[i] = v
-        // in shares of the hair's length: a pull of 60 m/s2 turns it aside by about a third
-        let pull = push * -1.2 - v * 2.4 - g.lag[i] * 170.0 - g.swing[i] * 7.5
+        // in shares of the hair's length: a pull of 60 m/s2 turns it aside by about a tenth, no more, or a run would make a heap of it
+        let pull = push * -0.55 - v * 1.5 - g.lag[i] * 320.0 - g.swing[i] * 11.0
         let mut swing = g.swing[i] + pull * dt
         let fast = sqrt(dot3(swing, swing))
         if fast > 12.0 { swing = swing * (12.0 / fast) }
         let mut lag = g.lag[i] + swing * dt
         let far_ = sqrt(dot3(lag, lag))
-        if far_ > 0.75 { lag = lag * (0.75 / far_) }
+        if far_ > 0.24 { lag = lag * (0.24 / far_) }
         g.swing[i] = swing
         g.lag[i] = lag }
     g.warm = true }

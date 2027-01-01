@@ -71,7 +71,7 @@ impl Guard {
                 let b1 = b - 0.8 * self.low[1]
                 let p = a1 * a1 + b1 * b1
                 self.heat += (p - self.heat) * (if p > self.heat { quick } else { calm })
-                let want = if self.heat > 0.07 { exp(log(0.07 / self.heat) * 0.27) } else { 1.0 }
+                let want = if self.heat > 0.15 { exp(log(0.15 / self.heat) * 0.20) } else { 1.0 }
                 self.glue += (want - self.glue) * 0.004
                 l[i] = blunt(a * self.glue)
                 r[i] = blunt(b * self.glue)

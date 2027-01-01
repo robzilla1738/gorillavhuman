@@ -1,4 +1,5 @@
 //! The ruins of the zoo that stand still (`obstacle(i)` of packages/stage/src/scene.slime) and what can be thrown about (`s.prop`).
+//! Their materials are pictures that the card draws itself, once, in the first frame (shaders/ruin/src/bake.slime), and so are the letters.
 use kit.*
 use glass.*
 use bones.*
@@ -6,10 +7,134 @@ use stage.*
 use crate.ids.*
 use crate.frame.{Frame, Lights, in_sight, in_shade, knobs}
 use crate.figures.{fine, level}
+mod letters
+use letters.*
 
-pub struct ZooLook { begun: bool }
-pub fn open_zoo(mut g: ZooLook, mut l: Link, mut d: Device, pack: [u32]) {}
-/// Before the first pass.
-pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights) { g.begun = true }
+const PIPE_SHAPE: i32 = 32
+const PIPE_COLOUR: i32 = 33
+const PIPE_STROKE: i32 = 34
+const PIPE_WORN: i32 = 35
+const PIPE_LEAF: i32 = 36
+const PIPE_LEAF_SHADOW: i32 = 37
+const TEX_STONE: i32 = 32        // each material: its colours, then its slopes
+const TEX_MOSS: i32 = 34         // slopes only
+const TEX_WOOD: i32 = 35
+const TEX_IRON: i32 = 37
+const TEX_LETTERS: i32 = 39      // before that, the shape of the material being drawn
+const TARGET_RAW: i32 = 16
+const TARGET_PAIR: i32 = 17
+const STREAM: i32 = 5
+const MESH_STILL: i32 = 200      // two each: near and far
+const MESH_GREEN: i32 = 216
+const MESH_PROP: i32 = 220       // kind P_BENCH and on, less one
+
+/// What stands still: where its middle is and how far it reaches.
+const STILLS: [vec4; 8] = [vec4(0.0, 2.6, 40.0, 6.5), vec4(3.0, 1.0, 37.5, 20.0), vec4(-31.5, 0.8, -2.5, 13.5), vec4(28.5, 2.4, -12.5, 7.5), vec4(12.6, 1.6, 32.0, 3.6), vec4(-21.5, 1.6, -33.5, 9.0), vec4(0.0, 3.0, 0.0, 70.0), vec4(8.0, 4.0, 32.0, 18.0)]
+fn still_name(k: i32) -> str { match k { 0 => "zoo_gate", 1 => "zoo_north", 2 => "zoo_west", 3 => "zoo_cage", 4 => "zoo_booth", 5 => "zoo_grotto", 6 => "zoo_beyond", _ => "zoo_lamps" } }
+/// The creepers on them, by region.
+const GREENS: [vec4; 4] = [vec4(3.0, 2.0, 37.5, 20.0), vec4(-31.5, 0.8, -2.5, 13.5), vec4(28.5, 2.4, -12.5, 8.0), vec4(-21.5, 1.6, -33.5, 9.5)]
+fn green_name(k: i32) -> str { match k { 0 => "zoo_green_north", 1 => "zoo_green_west", 2 => "zoo_green_cage", _ => "zoo_green_grotto" } }
+fn prop_name(kind: i32) -> str { match kind { 1 => "zoo_bench", 2 => "zoo_sign", 3 => "zoo_lamp", 4 => "zoo_barrel", 5 => "zoo_crate", 6 => "zoo_boulder", _ => "zoo_bin" } }
+
+@copy struct Run { pass: i32, pipe: i32, mesh: i32, first: i32, count: i32 }
+pub struct ZooLook { painted: i32, pen: Pen, things: [f32; 4096], count: i32, runs: [Run; 128], run_count: i32, was_at: [vec3; 24], was_turn: [vec4; 24], warm: bool }
+
+pub fn open_zoo(mut g: ZooLook, mut l: Link, mut d: Device, pack: [u32]) {
+    d.pipe(mut l, pack, PIPE_SHAPE, "ruin.screen", "ruin.shape", 0)
+    d.pipe(mut l, pack, PIPE_COLOUR, "ruin.screen", "ruin.colour", 0)
+    d.pipe(mut l, pack, PIPE_STROKE, "ruin.stroke", "ruin.line", P_MAX)
+    d.pipe(mut l, pack, PIPE_WORN, "ruin.stand_worn", "ruin.worn", P_WRITE | P_BACK)
+    d.pipe(mut l, pack, PIPE_LEAF, "ruin.stand_leaf", "ruin.leaf", P_WRITE)
+    d.pipe(mut l, pack, PIPE_LEAF_SHADOW, "ruin.leaf_shadow", "ruin.leaf_dark", P_WRITE | P_BIAS | P_NO_COLOR)
+    for k in 0..8 { let id = MESH_STILL + k * 2
+        if d.mesh(mut l, pack, id, name_hash(still_name(k))) { d.level(mut l, pack, id + 1, name_hash("{still_name(k)}_1"), id) } }
+    for k in 0..4 { d.mesh(mut l, pack, MESH_GREEN + k, name_hash(green_name(k))) }
+    for k in 1..8 { d.mesh(mut l, pack, MESH_PROP + k - 1, name_hash(prop_name(k))) }
+}
+/// Draws the materials and the letters.
+fn paint_once(mut g: ZooLook, mut l: Link, mut d: Device) {
+    let wide = 1024
+    let some = T_LINEAR | T_REPEAT | T_CRISP
+    d.texture(mut l, TEX_LETTERS, F_RGBA16F, wide, wide, 0, T_LINEAR | T_REPEAT)
+    d.target(mut l, TARGET_RAW, [TEX_LETTERS, -1, -1, -1], -1)
+    for k in 0..4 { let colours = match k { 0 => TEX_STONE, 2 => TEX_WOOD, 3 => TEX_IRON, _ => -1 }
+        let slopes = if k == 1 { TEX_MOSS } else { colours + 1 }
+        knobs(mut l, mut d, vec4(k.to_f32(), 1.0 / wide.to_f32(), 0.0, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
+        d.pass(mut l, TARGET_RAW, 0, vec4(0.0))
+        d.sheet(mut l, PIPE_SHAPE)
+        d.mips(mut l, TEX_LETTERS)
+        d.tap(mut l, 11, TEX_LETTERS)
+        if colours >= 0 { d.texture(mut l, colours, F_SRGB8, wide, wide, 0, some) }
+        d.texture(mut l, slopes, F_RGBA8, wide, wide, 0, some)
+        d.target(mut l, TARGET_PAIR, if colours >= 0 { [colours, slopes, -1, -1] } else { [slopes, -1, -1, -1] }, -1)
+        d.pass(mut l, TARGET_PAIR, 0, vec4(0.0))
+        d.sheet(mut l, PIPE_COLOUR)
+        if colours >= 0 { d.mips(mut l, colours) }
+        d.mips(mut l, slopes) }
+    write_all(mut g.pen)
+    d.stream(mut l, STREAM, g.pen.count * 16)
+    for i in 0usize..(g.pen.count * 16).to_usize() { l.put(g.pen.ink[i].to_bits()) }
+    d.streamed(mut l)
+    d.texture(mut l, TEX_LETTERS, F_RGBA8, wide, wide, 0, T_LINEAR | T_CRISP)
+    d.target(mut l, TARGET_RAW, [TEX_LETTERS, -1, -1, -1], -1)
+    d.pass(mut l, TARGET_RAW, WIPE_COLOR, vec4(0.0))
+    d.sprites(mut l, PIPE_STROKE, 6, STREAM, 0, g.pen.count)
+    d.mips(mut l, TEX_LETTERS) }
+
+/// Before the first pass: what is to be seen and where.
+pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights) {
+    if g.painted == 0 { g.painted = 1
+        paint_once(mut g, mut l, mut d) }
+    if !g.warm { keep(mut g, s) }
+    g.count = 0
+    g.run_count = 0
+    thing(mut g, vec3(0.0), vec3(0.0), no_turn(), no_turn(), 1.0, 0.0)
+    for pass in 0..PASS_MAIN + 1 { let main = pass == PASS_MAIN
+        for k in 0..8 { let b = STILLS[k.to_usize()]
+            if if main { !in_sight(f, b.xyz, b.w) } else { !in_shade(f, w, pass, b.xyz, b.w) } { continue }
+            run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, level_at(d, MESH_STILL + k * 2, f, b), 0, 1) }
+        for kind in 1..8 { let first = g.count
+            for i in 0..PROPS { let p = s.prop[i.to_usize()]
+                if p.kind != kind { continue }
+                let r = len3(prop_half(kind)) * p.size
+                if if main { !in_sight(f, p.at, r) } else { !in_shade(f, w, pass, p.at, r) } { continue }
+                let was = g.was_at[i.to_usize()]
+                let was_turn = g.was_turn[i.to_usize()]
+                thing(mut g, p.at, was, p.turn, was_turn, p.size, i.to_f32() + clamp(p.hurt, 0.0, 0.99)) }
+            let many = g.count - first
+            run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, MESH_PROP + kind - 1, first, many) }
+        if pass == 3 { continue }
+        for k in 0..4 { let b = GREENS[k.to_usize()]
+            if if main { !in_sight(f, b.xyz, b.w) } else { !in_shade(f, w, pass, b.xyz, b.w) } { continue }
+            run(mut g, pass, if main { PIPE_LEAF } else { PIPE_LEAF_SHADOW }, MESH_GREEN + k, 0, 1) } }
+    keep(mut g, s)
+    d.stream(mut l, STREAM, g.count * 16)
+    for i in 0usize..(g.count * 16).to_usize() { l.put(g.things[i].to_bits()) }
+    d.streamed(mut l)
+}
+fn len3(v: vec3) -> f32 { sqrt(dot3(v, v)) }
+/// Near ones in full, the others with fewer triangles on the same corners.
+fn level_at(d: Device, mesh: i32, f: Frame, b: vec4) -> i32 { let away = len3(b.xyz - f.eye) - b.w
+    if away * f.tan_y > 6.0 && d.meshes[(mesh + 1).to_usize()].made { mesh + 1 } else { mesh } }
+/// Remembers where the loose things are, for the next frame.
+fn keep(mut g: ZooLook, s: Stage) { g.warm = true
+    for i in 0usize..PROPS.to_usize() { g.was_at[i] = s.prop[i].at
+        g.was_turn[i] = s.prop[i].turn } }
+fn thing(mut g: ZooLook, at: vec3, was: vec3, turn: vec4, was_turn: vec4, size: f32, own: f32) {
+    if g.count >= 250 { return }
+    let i = (g.count * 16).to_usize()
+    // of the old turn only three numbers go along: the fourth is made positive
+    let o = if was_turn.w < 0.0 { was_turn * -1.0 } else { was_turn }
+    let v = [-1.0, was.x, was.y, was.z, at.x, at.y, at.z, size, turn.x, turn.y, turn.z, turn.w, o.x, o.y, o.z, own]
+    for k in 0usize..16usize { g.things[i + k] = v[k] }
+    g.count += 1 }
+fn run(mut g: ZooLook, pass: i32, pipe: i32, mesh: i32, first: i32, count: i32) {
+    if count <= 0 || g.run_count >= 128 { return }
+    g.runs[g.run_count.to_usize()] = Run { pass: pass, pipe: pipe, mesh: mesh, first: first, count: count }
+    g.run_count += 1 }
+
 /// In passes 0..3 what throws shadows, in PASS_MAIN all of it.
-pub fn draw_zoo(g: ZooLook, mut l: Link, mut d: Device, f: Frame, pass: i32) {}
+pub fn draw_zoo(g: ZooLook, mut l: Link, mut d: Device, f: Frame, pass: i32) {
+    if pass == PASS_MAIN { for k in 0..8 { d.tap(mut l, 16 + k, TEX_STONE + k) } }
+    for i in 0..g.run_count { let r = g.runs[i.to_usize()]
+        if r.pass == pass { d.draw(mut l, r.pipe, r.mesh, STREAM, r.first, r.count) } } }

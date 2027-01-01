@@ -45,6 +45,8 @@ pub fn body(mut c: Clay, fur: Glaze, skin: Glaze, aside: f32) {
     c.twin = false
     // ---- neck: no more than a slope from the back of the skull
     c.add(tube([vec4(0.0, 1.320, 0.060, 0.225), vec4(0.0, 1.470, 0.220, 0.215), vec4(0.0, 1.610, 0.390, 0.170)]).melt(0.11).grip(0.25), fur.on(A_CHEST).chained(3, 1))
+    // and a pad of fat on it, so that it does not fold when he lifts his head
+    c.add(egg(vec3(0.0, 1.450, 0.190), vec3(0.155, 0.155, 0.140)).melt(0.09).grip(0.25), fur.on(A_NECK))
     c.twin = true
     c.add(tube([vec4(0.050, 1.660, 0.410, 0.110), vec4(0.165, 1.525, 0.285, 0.125), vec4(0.370, 1.440, 0.190, 0.115)]).melt(0.08).grip(0.25), fur.on(A_NECK))
     // ---- two ropes of muscle along the spine with a deep groove between them, which runs from between the blades to the rump

@@ -149,10 +149,11 @@ pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lig
         over(mut l, mut d, AT_BLUR, 57, vec4(0.0), vec4(0.0)) }
     // ---- what moves
     let taps = if quality > 1 { quality * 4 } else { 0 }
-    if taps > 0 { for k in 0..2 { let from = if k == 0 { TEX_WAY } else { TEX_TILE }
+    if taps > 0 { for k in 0..2 { let from = if k == 0 { TEX_PAST + now } else { TEX_TILE }
             let s = size_of(d, from)
+            let to = size_of(d, TEX_TILE + k)
             d.tap(mut l, 12, from)
-            over(mut l, mut d, AT_TILE + k, 52, vec4(s, s.x * s.x / (s.y * s.y), 0.0), vec4(0.0)) }
+            over(mut l, mut d, AT_TILE + k, 52, vec4(s, s.x * s.x / (s.y * s.y), 0.0), vec4(to, if k == 0 { 1.0 } else { 0.0 }, 0.0)) }
         let s = size_of(d, TEX_TILE + 1)
         d.tap(mut l, 12, TEX_TILE + 1)
         over(mut l, mut d, AT_TILE + 2, 53, vec4(s, s.x * s.x / (s.y * s.y), 0.0), vec4(0.0)) }
@@ -162,6 +163,6 @@ pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lig
     d.tap(mut l, 12, TEX_TILE + 2)
     d.tap(mut l, 13, TEX_GLOW)
     d.tap(mut l, 15, TEX_LENS + now)
-    over(mut l, mut d, 0, 58, vec4(0.05, taps.to_f32(), if blur > 0.0 { 1.0 } else { 0.0 }, 0.18), vec4(0.0))
+    over(mut l, mut d, 0, 58, vec4(0.05, taps.to_f32(), if blur > 0.0 { 1.0 } else { 0.0 }, 0.26), vec4(0.0))
     g.fresh += 1
 }

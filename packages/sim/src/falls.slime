@@ -113,7 +113,9 @@ pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
         let m = middle(g, k)
         g.man[k].pos = vec2(m.x, m.z)
         g.man[k].away = dist(g.man[k].pos, g.king.pos)
-        if g.man[k].form == F_ASLEEP { if !g.man[k].gone { try_rise(mut g, mut s, k, dt) }
+        if g.man[k].form == F_ASLEEP { g.man[k].quiet += dt
+            if g.man[k].away < 30.0 { show_doll(g, mut s, k) }
+            if !g.man[k].gone { try_rise(mut g, mut s, k, dt) }
             continue }
         let v = pace_of(g, k)
         let l = len3(v)
@@ -130,7 +132,7 @@ pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
             let end = if g.man[k].gone { S_OUT } else { S_DOWN }
             if (high < 0.55 && l < 2.0) || g.man[k].quiet > 0.4 { set_doing(mut g, mut s, k, end) } } else if high > 1.0 && l > 3.0 { set_doing(mut g, mut s, k, S_FLY) }
         if high > 1.1 && g.man[k].quiet > 0.3 && !g.man[k].gone && slide_off(mut g, k, vec2(m.x, m.z)) { continue }
-        if s.man[k].doing == S_DOWN { g.man[k].tone = near(g.man[k].tone, 0.10, dt)
+        if s.man[k].doing == S_DOWN { g.man[k].tone = near(g.man[k].tone, 0.03, dt * 2.5)
             try_rise(mut g, mut s, k, dt) }
         if g.man[k].gone { g.man[k].tone = 0.0 }
         if g.man[k].form == F_LOOSE && g.man[k].quiet > (if g.man[k].gone { 0.45 } else { 0.7 }) { sleep(mut g, k) } } }

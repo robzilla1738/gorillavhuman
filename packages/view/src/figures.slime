@@ -4,7 +4,7 @@ use glass.*
 use bones.*
 use stage.*
 use crate.ids.*
-use crate.frame.{Frame, Lights, in_sight, in_shade}
+use crate.frame.{Frame, Lights, in_sight, in_shade, in_the_way}
 
 const PIPE_MAN: i32 = 8
 const PIPE_MAN_SHADOW: i32 = 9
@@ -136,12 +136,6 @@ fn mesh_of(o: Dress, part: i32, level: i32, main_: bool) -> usize {
     let k = if level < 2 { own } else if part == 0 { if main_ { own } else { SHADE_BODIES[own.to_usize()] } } else if main_ { FAR_HEADS[own.to_usize()] } else { SHADE_HEADS[own.to_usize()] }
     (k * 3 + level).to_usize() }
 
-/// How much is left of a man who stands between the eye and what the picture is about, his waist at `p`: the gorilla is never lost behind a back.
-fn in_the_way(f: Frame, p: vec3) -> f32 { let d = p - f.eye
-    let deep = dot3(d, f.front)
-    if deep > 4.0 || deep < -0.6 || p.y + 0.85 < f.eye.y + f.front.y * deep - 0.35 { return 1.0 }
-    max(ramp(0.45, 0.95, abs(dot3(d, f.right))), max(ramp(3.0, 4.0, deep), 0.12)) }
-
 /// Everything before the first pass: bones to the card, instances into stream 0.
 pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
     // ---- bones: the gorilla's two lines, then the hundred lines whose turn it is
@@ -191,7 +185,8 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
             if !(if main_ { in_sight(f, at, 1.2) } else { in_shade(f, w, pass, at, 1.2) }) { continue }
             let e = want[i]
             who[n] = k
-            let left = if main_ { in_the_way(f, at) } else { 1.0 }
+            let left = if main_ { in_the_way(f, at, 0.25, at.y + 0.85) } else { 1.0 }
+            if left <= 0.0 { continue }
             if left < 1.0 { share[n] = left
                 lod[n] = e.level
                 n += 1usize

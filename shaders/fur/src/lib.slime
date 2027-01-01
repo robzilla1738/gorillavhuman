@@ -291,15 +291,15 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         let breast = ramp(1.36, 1.30, v.rest.y) * ramp(0.30, 0.36, v.rest.z) * ramp(0.85, 0.95, v.rest.y)
         n = unit(n - (b.xyz - n * dot(b.xyz, n)) * (0.55 - 0.42 * breast))
         m.n = n
-        m.ink = v.ink.xyz * (mix(0.70, 1.10, mix(b.w, 1.0, breast * 0.6)) * mix(1.0, 0.18, under))
+        m.ink = v.ink.xyz * (1.0 - 0.45 * breast - 0.20 * face) * (mix(0.70, 1.10, mix(b.w, 1.0, breast * 0.6)) * mix(1.0, 0.18, under))
         m.ink = mix3(m.ink, vec3(0.046, 0.029, 0.026), scarred(v.rest) * 0.8)
         m.ink = mix3(m.ink, vec3(0.150, 0.052, 0.045), scratched(v.rest, ramp(0.85, 0.25, v.look.w)) * (0.6 * (1.0 - 0.7 * under)))
         if v.look.x > 0.0 { m.ink = mix3(m.ink, MUD, muddy(v.rest, v.look.x) * mix(1.0, 0.6, b.w)) }
         m.rough = mix(0.68, 0.55, b.w) + 0.3 * under - 0.17 * face
-        m.shine = 0.024 + 0.030 * face
+        m.shine = 0.024 + 0.010 * face - 0.012 * breast
         m.open = v.ink.w * mix(0.50, 1.0, b.w) * mix(1.0, 0.25, under)
         m.wrap = vec3(0.16, 0.12, 0.10)
-        coat = (0.28 + 0.30 * face) * (1.0 - under)
+        coat = (0.28 + 0.10 * face - 0.16 * breast) * (1.0 - under)
         wet = 0.10 * face
         // what the grass throws back into his face, so that it is never a black hole
         lift = 1.0 + 0.45 * face } else if class > 9.5 { m.rough = 0.30
@@ -339,6 +339,6 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     if wet > 0.0 { glow = glow + around(f, vec3(0.0, 1.0, 0.0)) * (pow(sat(dot(n, unit(over + vec3(0.0, 0.25, 0.0)))), 36.0) * wet * v.ink.w) }
     // light that has gone through lips and gums fills the mouth, and dies away toward the throat
     if class > 8.5 && class < 9.5 { glow = glow + m.ink * (around(f, vec3(0.0, 1.0, 0.0)) * 0.22 + f.sun_ink.xyz * 0.010) * (sq(ramp(0.64, 0.84, v.rest.z)) * v.ink.w) }
-    direct = direct + lamp_on(f, m.ink, n, eye, if class < 7.5 { 0.008 } else { m.shine * 1.6 }) * m.open
+    direct = direct + lamp_on(f, m.ink * (if class > 19.5 { 0.60 } else { 0.85 }), n, eye, if class < 7.5 { 0.008 } else { m.shine * 0.55 }) * m.open
     paint(direct, (if class > 9.5 { paled(r.soft, 0.55) * lift } else { r.soft }) + glow, n, v.now, v.was)
 }

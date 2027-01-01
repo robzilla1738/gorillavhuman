@@ -169,12 +169,12 @@ Quality 0 was never counted at full size.
 | the old zoo | 275 / 3 / 0.2 | 274 / 3 / 0.2 | 541 / 9 / 0.5 |
 | dust, leaves, sparks | 365 / 14 / 3.4 | 564 / 22 / 5.2 | 380 / 18 / 6.2 |
 | corners, light from all around, haze (`post_light`) | 1149 / 45 / 4.1 | 1490 / 52 / 4.1 | 5747 / 78 / 5.2 |
-| smoothing over time | 1168 / 26 / 2.1 | 1339 / 34 / 2.1 | 1328 / 34 / 2.1 |
+| smoothing over time (reckoned anew in the fourth round: nine new pixels, four of the past, at every quality) | 1550 / 41 / 2.1 | 1550 / 41 / 2.1 | 1550 / 41 / 2.1 |
 | soft focus, smear, glow | 105 / 15 / 1.4 | 155 / 17 / 1.5 | 155 / 17 / 1.5 |
 | last pass | 576 / 12 / 2.1 | 901 / 25 / 2.1 | 894 / 28 / 2.1 |
 | the board | 365 / 8 / 1.1 | 365 / 8 / 1.1 | 381 / 8 / 1.3 |
 | corners of all meshes | 512 / 0 / 0.0 | 795 / 0 / 0.0 | 1176 / 0 / 0.0 |
-| all | 11964 / 172 / 36.9 | 14074 / 220 / 49.8 | 18965 / 297 / 87.3 |
+| all | 12346 / 187 / 36.9 | 14285 / 227 / 49.8 | 19187 / 304 / 87.3 |
 
 210, 240 and 290 draws; 0.7, 1.0 and 1.8 million triangles; 330 to 380 KB go to the card in each frame.
 
@@ -231,4 +231,5 @@ At most ten textures and eleven varyings a shader: WebGL 2 promises sixteen and 
 ## Looking at it
 
 `tools/make` from the root: `slime build tools/make --offline --release --opt speed --out build && SLIME=... SLIME_GRANT_FS_ROOT=. ./build/make`. Logs are in `build/logs`.
-The words behind the address (`#on=-1&yaw=30&dist=4...`) are explained at the top of `packages/play/src/lib.slime`.
+The words behind the address (`#on=-1&yaw=30&dist=4...`) are explained at the top of `packages/play/src/lib.slime`. They are read in every frame, so they can be changed while the game runs: words
+about the camera or the quality only change the picture, all others begin the fight anew.

@@ -167,7 +167,7 @@ fn under(mut s: Shape, net: Net, cut: i32) { let from = s.mark()
         deep.push(h)
         let l = lay(cut, p, 0.5, 0.3)
         let t = l.way - way[k] * dot3(l.way, way[k])
-        let c = s.corner(p + way[k] * (l.off * 0.00034 * ramp(-2.0, 14.0, h) + 0.0005), way[k], g, 0.45, 0.0)
+        let c = s.corner(p + way[k] * ((l.off * 0.00034 + 0.0014) * ramp(-2.0, 14.0, h) + 0.0005), way[k], g, 0.45, 0.0)
         let o = (c * 9).to_usize()
         s.corners[o + 4usize] = pack4(0.62, 0.62, 0.62, 0.50)
         s.corners[o + 5usize] = (s.corners[o + 5usize] & 0xffff00ffu32) | (byte(ramp(-1.0, 11.0, h)) << 8u32)
@@ -310,6 +310,8 @@ fn solid(mut s: Shape, c: Clay, cut: i32, head: Clay) {
     s.indices.truncate(kept)
     thin_out(mut s, from, if hairy { 0.0018 } else { 0.00040 }, 0.35) }
 
+/// Strips stay strips however few corners they have; a round mass does not.
+pub fn hair_levels(cut: i32) -> [f32; 3] { if cut == BEANIE || cut == CAP || cut == AFRO || cut == CURLS { [0.0026, 0.0080, 0.0] } else { [0.0045, 0.018, 0.0] } }
 pub fn make_hair(cut: i32, mut s: Shape) {
     let bare = first_clay()
     let c = in_the_way()
@@ -339,11 +341,25 @@ pub fn make_hair(cut: i32, mut s: Shape) {
         let h = into_hair(unrolled(skin, 0.075) * 1000.0, skin.z * 1000.0, cut == SLICK)
         if h < 0.6 { continue }
         let high = (p.y - EYES) * 1000.0
+        // what is drawn back leaves nothing before the ears
+        if (cut == KNOT || cut == TAIL || cut == BUN || cut == SLICK) && high < 27.0 && p.z > -0.022 { continue }
         if hat && high - p.z * 1000.0 * 0.20 > 36.0 { continue }
         if round { grow(mut s, mass, cut, p, i, 0.60) } else { grow(mut s, c, cut, p, i, ramp(-6.0, 7.0, h)) } }
     // ---- the fringe is thicker than what grows elsewhere
     if cut == BOB || cut == SHAG || cut == PIXIE { for i in 0..34 { let p = front_at(bare, (hash1(i, 30u32) * 2.0 - 1.0) * 40.0, 64.0 + 14.0 * hash1(i, 31u32))
             grow(mut s, c, cut, p, 1000 + i, 1.0) } }
+    // ---- seen from the front, past the cheeks, the inside of what hangs behind the neck
+    if cut == BOB || cut == LONG || cut == WAVES || cut == SHAG { let low = match cut { 10 => 84.0, 11 => 205.0, 12 => 180.0, _ => 66.0 }
+        for i in 0..15 { let a = (i.to_f32() / 14.0 - 0.5) * 3.5
+            let mut at: Vec<vec3> = Vec.new()
+            let mut out: Vec<vec3> = Vec.new()
+            for k in 0..6 { let t = k.to_f32() / 5.0
+                let bow = sine((t * 1.3 + hash1(i, 50u32)) * TAU) * (if cut == WAVES { 0.006 } else { 0.0015 })
+                let r = 0.0700 + 0.004 * hash1(i, 51u32)
+                let p = vec3(sine(a) * r + bow, EYES - 0.012 - (low + 12.0 * hash1(i, 52u32)) * 0.001 * t, -0.022 - cosine(a) * r)
+                at.push(p)
+                out.push(vec3(0.0 - sine(a), 0.0, cosine(a))) }
+            strip(mut s, at[..], out[..], 0.0110, 1.0, 1.0, hash1(i, 53u32), 0.62 + 0.2 * hash1(i, 54u32)) } }
     match cut {
         6 => wound(mut s, mm(0.0, 119.0, -70.0), vec3(31.0, 25.0, 30.0), dir3(vec3(0.0, 0.85, -0.5)), 24, 40u32),
         13 => wound(mut s, mm(0.0, 2.0, -118.0), vec3(37.0, 33.0, 26.0), vec3(0.0, 0.0, -1.0), 26, 41u32),

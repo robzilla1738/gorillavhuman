@@ -34,8 +34,13 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 
 ## The fight
 
-Blows are counted in shares of a man: each has a `tough` of 1 to 9, nearly half of them below 1.7, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
-slam, of a landing or of a full turn with something in its fist is out, while a quick swipe mostly knocks over; what it swings round and round mows down about every second one it meets. The words of praise, and the small number beside the great one, count only who is out (`run` in `packages/hud/src/count.slime`).
+What one sees and what the number says agree. Whoever rises higher than `HIGH` (2.5 m) or flies farther than `FAR` (6 m), is thrown, lies right under a slam or is struck at speed by a flying man is out, and is counted where
+he comes down (`lie_about` in `packages/sim/src/falls.slime`). Whoever can still take it never flies: he is knocked off his feet (`tripped`, `hold_down`), some reel and stay standing (`reel`), and he comes back. Blows are counted in
+shares of a man: each has a `tough`, a quarter of them below 1.7, the others from 11 on, and a blow that costs less than `GLANCE` of one only pushes. Those who run up in the first seconds are `hotheads` and go down at the first good blow.
+
+Every blow of the gorilla and every blow of the old zoo is a deed with a number of its own (`new_deed` in `packages/sim/src/rules.slime`), and whoever goes down because of it, also at second hand, belongs to it. `E_OUT` tells it: `power` is the number of the
+deed, `way.x` what it was (`G_*`, or 100 + `SITE_*`; 0 is nobody's). The words of praise count by deed (`one_out` in `packages/hud/src/count.slime`), so the number under a word is how many that one deed has put out, and it grows until the last of them has come down.
+The small number beside the great one is how far the great one has just fallen, whoever did it.
 
 `packages/sim/src/minds.slime` sets the rhythm. All of them wait as one horseshoe before the gorilla, up to four deep: everybody has his `slot`, an angle off `rule.front`, and his `ring`, how far off; the front turns slowly to where the
 player looks, so that the crowd stands in the picture behind whoever attacks. Everything in the beginning goes by `rule.since`, the time since the fight counts: three run at 0.9 s, eight across the whole front at 2.6 s, then some from behind; after a
@@ -47,6 +52,9 @@ answers it (`power`: how many went down), `E_MADE` when it strikes him. Each has
 rock is taken down, the line is leapt into. A new one needs a number in `packages/stage`, a begin and a beat in `wild.slime`, a name and an answer in `deeds` of `packages/hud/src/bout.slime`.
 
 Whoever lies for good stays as long as it looks like a fight and not like a heap: above `MESS` near the gorilla the eldest limp off to the trees, and where nobody looks they are simply gone.
+
+While he roars in full rage the camera looks into his mouth from below (`hero_shot` in `packages/play/src/camera.slime`), then draws back. `Board.alone` is 1 meanwhile: nothing of the board stands in the picture but one small word at its foot, and the great number
+waits until it is seen again. `Mood.hero` tells the picture the same, also for the end. What stands between the camera and him goes: leaves by `veils` and `in_face` in `shaders/leaf`, the bars of the iron cage by `opened` in `shaders/ruin`.
 
 ### The old zoo takes part
 `Stage.site` holds six places (`SITE_*` in `packages/stage/src/scene.slime`, where every `step` is explained): the watch tower, the ticket booth, the merry-go-round, the keepers' truck, the arch of the gate

@@ -217,15 +217,15 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // the deeper between hairs, the less light comes down; lower where the sun stands low over the skin
     let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.30, 1.0, tuft)
     // what shades it is what stands off it, not the swellings of the back itself: those shade by how they face
-    let sunny = sun_on(f, v.at + l * (0.060 + v.how.y * 0.80) + skin * (0.030 + v.how.y * 0.20), side, v.clip.xy, shade, tap)
+    let sunny = sun_on(f, v.at + l * (0.030 + v.how.y * 0.80) + skin * (0.018 + v.how.y * 0.20), side, v.clip.xy, shade, tap)
     let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * (0.20 - 0.04 * white) * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0014)) * glow * 0.19) * (front * deep)
         + (ink * 1.3 + vec3(0.0105, 0.0078, 0.0054)) * (through * 3.4 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
     // from all around: what goes into the hair, and the cool sheen of the sky on its back
     let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.40, 1.0, tuft)
     let up = unit(n + t * 0.30)
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
-    // what is left of the blue of the sky is taken back, or black would be navy
-    let soft = vec3(1.01, 1.0, 0.95) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 1.25 * white))) + paled(around(f, toward), 0.90) * ((0.016 + 0.055 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
+    // black hair keeps no colour of its own in the shade: neither navy from the sky nor brown from the grass
+    let soft = vec3(0.97, 1.0, 0.97) * (paled(around(f, up), 0.90) * (ink * (open * (1.45 + 1.25 * white))) + paled(around(f, toward), 0.90) * ((0.016 + 0.055 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
     paint(direct + lamp_on(f, ink * 0.26, n, eye, 0.0036) * deep, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }
@@ -244,7 +244,7 @@ pub fn bare(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: t
     let wing = sat(1.0 - sq((abs(own.x) - 0.052) / 0.036) - sq(own.y / 0.040) - sq(own.z / 0.050)) * v.b.x
     let s = stand(v.p + vec3(if own.x < 0.0 { -0.013 } else { 0.013 }, 0.007, 0.004) * wing, rest, v.comb.xyz, v.j, v.w, v.a, v.b, v.c, bones)
     // below hair it gives way: the pelt is coarser and bends a little differently, and where a flank folds bare hide would come through in patches
-    let at = s.at - unit(s.n) * (clamp(v.mat.y * LONG * 0.75 - 0.008, 0.0, 0.050) * v.mat.z)
+    let at = s.at - unit(s.n) * (clamp(v.mat.y * LONG * 1.3 - 0.004, 0.0, 0.055) * v.mat.z)
     Skin { clip: f.view * vec4(at, 1.0), at: at, n: s.n, ink: vec4(lin(v.ink.xyz), v.ink.w), mat: vec4(floor(v.mat.x * 255.0 + 0.5), v.mat.y, v.mat.z, v.mat.w), rest: v.p * OWN, side: rest, comb: s.comb,
         now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: v.a, look: v.c }
 }
@@ -284,7 +284,7 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         let breast = ramp(1.36, 1.30, v.rest.y) * ramp(0.30, 0.36, v.rest.z) * ramp(0.85, 0.95, v.rest.y)
         n = unit(n - (b.xyz - n * dot(b.xyz, n)) * (0.55 - 0.42 * breast))
         m.n = n
-        m.ink = v.ink.xyz * (mix(0.70, 1.10, mix(b.w, 1.0, breast * 0.6)) * mix(1.0, 0.40, under))
+        m.ink = v.ink.xyz * (mix(0.70, 1.10, mix(b.w, 1.0, breast * 0.6)) * mix(1.0, 0.18, under))
         m.ink = mix3(m.ink, vec3(0.046, 0.029, 0.026), scarred(v.rest) * 0.8)
         if v.look.x > 0.0 { m.ink = mix3(m.ink, MUD, muddy(v.rest, v.look.x) * mix(1.0, 0.6, b.w)) }
         m.rough = mix(0.68, 0.55, b.w) + 0.3 * under - 0.17 * face

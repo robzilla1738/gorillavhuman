@@ -1,5 +1,5 @@
 //! Keeps the score of a fight by watching what happens: how long, how many, how far, and which feat deserves a word. Only who is out counts: no word is
-//! made of people who get up again.
+//! made of people who get up again, and its number is how many that one deed has put out (`E_OUT`).
 use kit.*
 use bones.*
 use stage.*
@@ -56,100 +56,105 @@ fn next_row(n: i32) -> i32 { if n < 10 { 10 } else if n < 20 { 20 } else if n < 
 pub struct Count {
     pub tally: Tally,
     pub feat: i32, pub since: f32, pub many: i32, pub far: f32,      // the word of the moment, how long it has been up, the number that goes with it
-    act: i32, act_since: f32, told: i32,                             // what the gorilla is at, and the greatest number a word was made of since
-    pub run: i32, pub run_t: f32,                                    // so many went out one right after the other, and how long ago the last of them
+    of: i32, waits: i32,                                             // the deed the word is about: its number is that of the deed, and grows with it; or whose deed it waits for
+    no: [i32; 16], outs: [i32; 16], last: i32, last_t: f32,          // the latest deeds and how many each of them has put out; the one that put out somebody last, and how long ago
     ago: [f32; 32],                                                  // since each feat had its word
-    thrown: i32, from: vec3, quiet: f32, crashes: i32, row: i32, standing: i32,          // `row`: the next one that deserves a word
-    flung: i32,                                                      // flung off the merry-go-round since the last blow
+    thrown: i32, from: vec3, quiet: f32, row: i32, standing: i32,    // `row`: the next one that deserves a word
 }
+const DEEDS: i32 = 16
+// whose deed a word may wait for: nobody's, any blow of his, or what a place did (`OF_SITE + SITE_*`)
+const OF_NONE: i32 = -1
+const OF_HIM: i32 = 0
+const OF_SITE: i32 = 100
 pub fn new_count(mut c: Count) { c.tally = no_tally()
     c.feat = F_NONE
     c.since = 99.0
-    c.act = -1
-    c.told = 0
-    c.run = 0
-    c.run_t = 99.0
+    c.of = 0
+    c.waits = OF_NONE
+    for i in 0usize..DEEDS.to_usize() { c.no[i] = 0
+        c.outs[i] = 0 }
+    c.last = 0
+    c.last_t = 99.0
     c.thrown = -1
-    c.crashes = 0
     c.row = next_row(0)
     for i in 0usize..FEATS { c.ago[i] = 99.0 }
-    c.flung = 0
     c.standing = FOLK }
 /// As if the fight had already come as far as the stage says.
 pub fn set_count(mut c: Count, s: Stage) { c.standing = s.standing
-    c.row = next_row(s.combo)
-    c.act = s.ape.doing
-    c.act_since = 0.0 }
+    c.row = next_row(s.combo) }
 /// A word comes up, if the last one has had its time or is the lesser one, and if the same has not been said within `rare` seconds.
-fn cheer(mut c: Count, feat: i32, many: i32, far: f32, rare: f32) { if (c.since < 2.2 && rank(feat) < rank(c.feat)) || c.ago[feat.to_usize()] < rare { return }
+fn cheer(mut c: Count, feat: i32, many: i32, far: f32, rare: f32) -> bool { if (c.since < 2.2 && rank(feat) < rank(c.feat)) || c.ago[feat.to_usize()] < rare { return false }
     c.ago[feat.to_usize()] = 0.0
     c.feat = feat
     c.since = 0.0
     c.many = many
-    c.far = far }
+    c.far = far
+    c.of = 0
+    c.waits = OF_NONE
+    true }
+/// The same for a word whose number comes from a deed: that which has just put somebody out, or the next one that does.
+fn cheer_deed(mut c: Count, feat: i32, whose: i32, rare: f32) { if !cheer(mut c, feat, 0, 0.0, rare) { return }
+    if c.last_t < 0.12 && whose == OF_HIM { c.of = c.last
+        c.many = c.outs[(c.last % DEEDS).to_usize()] } else { c.waits = whose } }
 /// After every step of the fight.
 pub fn watch(mut c: Count, s: Stage, dt: f32) {
     c.since += dt
     for i in 0usize..FEATS { c.ago[i] += dt }
-    c.run_t += dt
-    if c.run_t > RUN { c.run = 0 }
+    c.last_t += dt
     if s.over == 0 { c.tally.time += dt }
     c.tally.out = FOLK - s.standing
     c.tally.combo = max(c.tally.combo, s.combo)
     c.tally.health = s.ape.health
     c.tally.won = s.over == 1
-    if s.ape.doing != c.act || s.ape.since < c.act_since { c.act = s.ape.doing
-        c.told = 0
-        // who still falls belongs to the blow before
-        if c.run_t > 0.15 { c.run = 0 } }
-    c.act_since = s.ape.since
     for i in 0..s.event_count { let e = s.events[i.to_usize()]
         match e.kind {
-            E_OUT => { c.run += 1
-                c.run_t = 0.0 },
-            E_GRAB => { if e.power > 0.9 { cheer(mut c, F_CAUGHT, 0, 0.0, 5.0) } },
+            E_OUT => { one_out(mut c, e.power.round_i32(), e.way.x.round_i32()) },
+            E_GRAB => { if e.power > 0.9 { let _ = cheer(mut c, F_CAUGHT, 0, 0.0, 5.0) } },
             E_THROW => { c.thrown = e.who
                 c.from = e.at
-                c.quiet = 0.0
-                c.crashes = 0 },
-            E_CRASH => { c.crashes += 1 },
-            E_FOILED => { let n = c.run
-                match e.who { W_RAM => cheer(mut c, F_RAM, n, 0.0, 1.0), W_TOWER => cheer(mut c, F_TIMBER, n, 0.0, 1.0), W_THROW => cheer(mut c, F_SENDER, 0, 0.0, 6.0), W_CALLER => cheer(mut c, F_SILENCED, 0, 0.0, 1.0), W_LINE => cheer(mut c, F_LINE, n, 0.0, 1.0), W_LAST => cheer(mut c, F_FAINT, 0, 0.0, 1.0), _ => cheer(mut c, F_ROUND, n, 0.0, 6.0) } },
-            E_TOP => { cheer(mut c, F_TOP, 0, 0.0, 20.0) },
-            E_BOMB => { c.run = 0
-                cheer(mut c, F_METEOR, 0, 0.0, 1.0) },
-            E_CRUSH => { cheer(mut c, F_FELLED, c.run, 0.0, 1.0) },
-            E_BURST => { if e.who == SITE_BOOTH { cheer(mut c, F_BOOTH, 0, 0.0, 1.0) } else if e.who == SITE_GATE { cheer(mut c, F_GATE, 0, 0.0, 1.0) } },
-            E_SPIN => { c.flung = 0 },
-            E_FLUNG => { c.flung += 1
-                if c.flung == 3 { cheer(mut c, F_WHEEL, 3, 0.0, 5.0) } else if c.feat == F_WHEEL { c.many = c.flung } },
-            E_ROLL => { if e.power > 0.95 { cheer(mut c, F_TRUCK, 0, 0.0, 5.0) } },
-            E_ROAR => { if e.power > 0.95 && s.over == 0 { cheer(mut c, F_RAGE, 0, 0.0, 1.0) } },
+                c.quiet = 0.0 },
+            E_FOILED => { match e.who { W_RAM => cheer_deed(mut c, F_RAM, OF_HIM, 1.0), W_TOWER => cheer_deed(mut c, F_TIMBER, OF_HIM, 1.0), W_LINE => cheer_deed(mut c, F_LINE, OF_HIM, 1.0), W_THROW => { let _ = cheer(mut c, F_SENDER, 0, 0.0, 6.0) }, W_CALLER => { let _ = cheer(mut c, F_SILENCED, 0, 0.0, 1.0) }, W_LAST => { let _ = cheer(mut c, F_FAINT, 0, 0.0, 1.0) }, _ => cheer_deed(mut c, F_ROUND, OF_HIM, 6.0) } },
+            E_TOP => { let _ = cheer(mut c, F_TOP, 0, 0.0, 20.0) },
+            E_BOMB => { cheer_deed(mut c, F_METEOR, OF_HIM, 1.0) },
+            E_CRUSH => { cheer_deed(mut c, F_FELLED, OF_SITE + SITE_TOWER, 1.0) },
+            E_BURST => { let _ = if e.who == SITE_BOOTH { cheer(mut c, F_BOOTH, 0, 0.0, 1.0) } else if e.who == SITE_GATE { cheer(mut c, F_GATE, 0, 0.0, 1.0) } else { false } },
+            E_ROLL => { if e.power > 0.95 { let _ = cheer(mut c, F_TRUCK, 0, 0.0, 5.0) } },
+            E_ROAR => { if e.power > 0.95 && s.over == 0 { let _ = cheer(mut c, F_RAGE, 0, 0.0, 1.0) } },
             _ => {},
         } }
-    if c.run > c.told { feat(mut c) }
-    c.tally.hit = max(c.tally.hit, c.run)
     follow_thrown(mut c, s, dt)
     let row = c.row
-    if s.combo >= row { cheer(mut c, F_ROW, row, 0.0, if row < 20 { 25.0 } else { 0.0 }) }
+    if s.combo >= row { let _ = cheer(mut c, F_ROW, row, 0.0, if row < 20 { 25.0 } else { 0.0 }) }
     c.row = next_row(s.combo)
-    if s.standing < c.standing { if c.standing > 50 && s.standing <= 50 { cheer(mut c, F_HALF, s.standing, 0.0, 0.0) }
-        if c.standing > 10 && s.standing <= 10 { cheer(mut c, F_LAST_TEN, s.standing, 0.0, 0.0) }
-        if c.standing > 1 && s.standing == 1 { cheer(mut c, F_LAST, 1, 0.0, 0.0) } }
+    if s.standing < c.standing { if c.standing > 50 && s.standing <= 50 { let _ = cheer(mut c, F_HALF, s.standing, 0.0, 0.0) }
+        if c.standing > 10 && s.standing <= 10 { let _ = cheer(mut c, F_LAST_TEN, s.standing, 0.0, 0.0) }
+        if c.standing > 1 && s.standing == 1 { let _ = cheer(mut c, F_LAST, 1, 0.0, 0.0) } }
     c.standing = s.standing
 }
-/// So long after the last one the next still belongs to the same blow.
-const RUN: f32 = 0.45
-fn feat(mut c: Count) { let n = c.run
-    // the word for the fall of the tower and from it stays, its number grows
-    if (c.feat == F_METEOR || c.feat == F_FELLED) && c.since < 1.0 { c.many = n
-        c.told = n
+/// What a blow is called that has put out `n`, and from how many on it has a name.
+fn word_of(act: i32, n: i32) -> (i32, i32) { match act { G_SWIPE => (F_SWATTED, 3), G_SLAM => (if n >= 5 { F_QUAKE } else { F_SMASH }, 3), G_CHARGE => (if n >= 5 { F_STAMPEDE } else { F_BOWLED }, 3), G_LEAP => (F_CRATER, 3), G_THROW => (F_STRIKE, 3), G_SHAKE => (if n >= 4 { F_BURST } else { F_SHAKEN }, 2),
+    _ => (if act == OF_SITE + SITE_WHEEL { F_WHEEL } else { F_NONE }, 3) } }
+/// Somebody is out, by the deed `no`, which was `act` (G_*, or what a place did). Every number that is shown is that of one deed, so it agrees with how far the great number falls.
+fn one_out(mut c: Count, no: i32, act: i32) { if no <= 0 { return }
+    let i = (no % DEEDS).to_usize()
+    if c.no[i] != no { c.no[i] = no
+        c.outs[i] = 0 }
+    c.outs[i] += 1
+    let n = c.outs[i]
+    let most = n > c.tally.hit
+    c.tally.hit = max(c.tally.hit, n)
+    c.last = no
+    c.last_t = 0.0
+    if c.waits == OF_HIM && act < OF_SITE || c.waits >= OF_SITE && c.waits == act { c.of = no
+        c.waits = OF_NONE }
+    let (name, least) = word_of(act, n)
+    let f = if most && n >= 7 { F_MANY } else { name }
+    if c.of == no && c.since < 1.5 { c.many = n
+        // it stays until all have come down; a greater word takes the place of the lesser
+        if c.feat <= F_STRIKE && rank(f) > rank(c.feat) || c.feat == F_QUAKE && f == F_MANY || c.feat == F_STAMPEDE && f == F_MANY { c.feat = f
+            c.since = 0.05 } else { c.since = min(c.since, 0.45) }
         return }
-    let (f, least) = match c.act { G_SWIPE => (F_SWATTED, 3), G_SLAM => (if n >= 5 { F_QUAKE } else { F_SMASH }, 3), G_CHARGE => (if n >= 5 { F_STAMPEDE } else { F_BOWLED }, 3), G_LEAP => (F_CRATER, 3), G_SHAKE => (if n >= 4 { F_BURST } else { F_SHAKEN }, 2), _ => (F_SMASH, 3) }
-    if n >= 7 && n > c.tally.hit { cheer(mut c, F_MANY, n, 0.0, 4.0) } else if n >= least { cheer(mut c, f, n, 0.0, 9.0) }
-    c.told = n
-    // some more fall while the word comes down
-    if c.since < 0.6 && (c.feat == f || c.feat == F_MANY || c.feat == F_TIMBER || c.feat == F_LINE || c.feat == F_ROUND) { c.many = n } }
+    if f != F_NONE && n >= least && cheer(mut c, f, n, 0.0, if f == F_MANY { 4.0 } else { 9.0 }) { c.of = no } }
 /// Whoever was thrown: how far until he comes down, and whom he meets on the way.
 fn follow_thrown(mut c: Count, s: Stage, dt: f32) { if c.thrown < 0 || c.thrown >= FOLK { return }
     c.quiet += dt
@@ -158,9 +163,17 @@ fn follow_thrown(mut c: Count, s: Stage, dt: f32) { if c.thrown < 0 || c.thrown 
     let d = len2(vec2(at.x - c.from.x, at.z - c.from.z))
     let up = at.y - ground(at.x, at.z)
     if c.quiet > 6.0 || c.quiet > 0.25 && (s.man[k].doing != S_FLY || up < 0.35) { c.tally.throw_ = max(c.tally.throw_, d)
-        if c.crashes >= 3 { cheer(mut c, F_STRIKE, c.crashes, d, 10.0) } else if d > 13.0 { cheer(mut c, F_MAIL, 0, d, 10.0) }
+        if d > 13.0 { let _ = cheer(mut c, F_MAIL, 0, d, 10.0) }
         c.thrown = -1 } }
 test "longer rows deserve greater words" {
     assert next_row(0) == 10 && next_row(20) == 35 && next_row(99) == 100 && next_row(100) == 125
     assert feat_name(F_ROW, 50) == "UNSTOPPABLE"
+}
+test "a number belongs to one deed" { let mut c = Count { tally: no_tally(), feat: F_NONE, since: 0.0, many: 0, far: 0.0, of: 0, waits: 0, no: [0; 16], outs: [0; 16], last: 0, last_t: 0.0, ago: [0.0; 32], thrown: 0, from: vec3(0.0), quiet: 0.0, row: 0, standing: 0 }
+    new_count(mut c)
+    for _ in 0..4 { one_out(mut c, 7, G_SLAM) }
+    one_out(mut c, 8, G_SWIPE)
+    assert c.feat == F_SMASH && c.many == 4
+    one_out(mut c, 7, G_SLAM)
+    assert c.feat == F_QUAKE && c.many == 5 && c.tally.hit == 5
 }

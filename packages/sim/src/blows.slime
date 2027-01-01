@@ -116,7 +116,7 @@ fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
         // the first in its way takes the most; what it swings round and round mows them all down alike
         let mows = round_ && club >= 0
         let share = max(1.0 - 0.07 * g.king.struck.to_f32(), if mows { 0.90 } else { 0.65 })
-        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 3.0 } else { 1.8 }) + flag(club >= 0) * 0.9 + flag(mows) * 0.8 + flag(wild) * 0.9) * share, if club >= 0 { C_CLUB } else { C_FIST })
+        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if third { 3.4 } else { 2.1 }) + flag(club >= 0) * 0.9 + flag(mows) * 0.8 + flag(wild) * 0.9) * share, if club >= 0 { C_CLUB } else { C_FIST })
         if club >= 0 { wear_club(mut g, mut s, club, 0.10) } }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
         let p = g.body[PROP0 + t].x
@@ -156,6 +156,7 @@ fn brush(mut g: Sim, mut s: Stage, k: usize, m: vec3, way: vec2) { g.man[k].stru
 /// The ring of a shock between two radii lifts everybody it passes.
 pub fn shock(mut g: Sim, mut s: Stage, at: vec3, from: f32, to: f32, far_: f32, force: f32) {
     if from > far_ { return }
+    let mut under = 0                  // so many are right under it
     for k in 0usize..MEN { let doing = s.man[k].doing
         if g.man[k].struck == g.king.serial || doing == S_HELD || doing == S_CLING { continue }
         // who sits on the merry-go-round is in for something else
@@ -170,7 +171,8 @@ pub fn shock(mut g: Sim, mut s: Stage, at: vec3, from: f32, to: f32, far_: f32, 
         let up = (3.0 + 6.0 * sqrt(near_) + wild * 1.5) * force * g.dice.span(0.80, 1.20)
         let side = (4.0 + 4.5 * near_ + wild * 1.5) * force * g.dice.span(0.75, 1.30)
         // it empties a circle; at the rim they are only swept off their feet
-        let harm = if l < 2.0 { 30.0 } else if near_ > 0.52 { 4.2 } else if near_ > 0.36 { 1.75 } else { 0.25 }
+        if l < 1.9 { under += 1 }
+        let harm = if l < 1.9 && under <= (if g.king.act == G_SLAM { 7 } else { 5 }) { 30.0 } else if near_ > 0.52 { 4.2 } else if near_ > 0.36 { 1.75 } else { 0.25 }
         if g.man[k].gone && g.man[k].form == F_ASLEEP && l > 3.0 { continue }
         blow(mut g, mut s, k, vec3(m.x - out.x * 0.3, at.y + 0.1, m.z - out.y * 0.3), vec3(out.x * side, up, out.y * side), harm * force, C_SLAM) }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }

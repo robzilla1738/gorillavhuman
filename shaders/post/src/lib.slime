@@ -372,7 +372,7 @@ pub fn measured(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
             let w = exp(-3.0 * dot(o, o))
             sum = sum + log2(luma(img.sample_level(soft, u, 0.0).xyz) + 0.002) * w
             all = all + w } }
-    let want = clamp(exp2((log2(0.80) - sum / all) * 0.40), 0.70, 1.70) * f.jitter.w
+    let want = clamp(exp2((log2(0.80) - sum / all) * 0.45), 0.70, 2.30) * f.jitter.w
     let was = last.load(vec2i(0, 0), 0).x
     vec4(was + (want - was) * k.a.x, 0.0, 0.0, 1.0)
 }
@@ -416,7 +416,7 @@ fn film(c: vec3, warm: f32, rich: f32, hard: f32) -> vec3 {
     let y = x4 * x2 * 15.5 - x4 * x * 40.14 + x4 * 31.96 - x2 * x * 6.868 + x2 * 0.4298 + x * 0.1191 - vec3(0.00232)
     // the grade: shade leans to a cool green, light to gold
     let l = luma(y)
-    let tint = mix3(vec3(0.925, 1.000, 1.055), vec3(1.040, 1.000, 0.930), ramp(0.12, 0.75, l))
+    let tint = mix3(vec3(0.930, 1.000, 1.035), vec3(1.040, 1.000, 0.930), ramp(0.12, 0.75, l))
     let y2 = pow(max(y * mix3(vec3(1.0), tint, warm), vec3(0.0)), vec3(hard))
     let l2 = luma(y2)
     let z = vec3(l2) + (y2 - vec3(l2)) * rich
@@ -483,7 +483,7 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     c = c * mix3(vec3(1.0), vec3(1.12, 0.86, 0.74), rage * ramp(0.05, 0.42, off))
     c = c + vec3(0.42, 0.012, 0.006) * (hurt * ramp(0.06, 0.46, off)) + vec3(0.10, 0.010, 0.004) * (rage * ramp(0.16, 0.5, off))
     c = c + vec3(1.6, 1.5, 1.3) * (f.mood.w * f.mood.w)
-    let mut s = film(c * vec3(0.90, 1.0, 1.16), 1.0, 1.30 - 0.36 * slow + 0.10 * rage - 0.25 * hurt, 1.28 + 0.10 * rage + 0.10 * slow)
+    let mut s = film(c * vec3(0.935, 1.0, 1.095), 1.0, 1.30 - 0.36 * slow + 0.10 * rage - 0.25 * hurt, 1.28 + 0.10 * rage + 0.10 * slow)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
     let l = luma(s)

@@ -33,6 +33,8 @@ pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: A
     pub asked: vec2,                        // a quality plus 1 and a scale to keep to; 0 leaves them to the time frames take
     steps: Pace, far_shade: i32 }
 
+/// Before the first picture: this card may be a weak one, so it begins small and plain.
+pub fn begin_plain(mut v: View) { v.steps.low() }
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
     light_up(mut v.lights, 0.42, 2.46, 0.25)

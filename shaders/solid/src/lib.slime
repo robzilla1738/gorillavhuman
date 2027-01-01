@@ -1,5 +1,7 @@
 //! People, and hard things: rocks, wood, props. Also the shadow maps' shaders for everything made of corners.
 use common.*
+mod face
+use face.*
 
 @copy
 pub struct Corner {
@@ -44,12 +46,8 @@ pub fn flesh(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
 }
 
 // ---------------------------------------------------------------- people: how bones carry them and how a face moves
-/// Metres for a full `comb` of a body's corner (the way to the point it turns about) and of a face's (how it moves when the mouth opens).
-/// Both are written by packages/folk.
+/// Metres for a full `comb` of a body's corner: the way to the point it turns about. Written by packages/folk.
 const PIVOT: f32 = 0.25
-const OPEN: f32 = 0.04
-/// Middle of the left eye at rest.
-const EYE: vec3 = vec3(0.0315, 1.683, 0.0765)
 
 /// Where a man's corner stands now and stood a frame ago, and how its surroundings are turned. The men have two blocks of a hundred lines in the
 /// bone texture, filled in turns, so the other one holds the last frame.
@@ -85,25 +83,15 @@ fn posed(t: texture2d<f32>, line: i32, j: vec4u, w: vec4, p: vec3, c: vec3, size
     Posed { at: carried(t, line, j, w, q, p, c, size), was: carried(t, past, j, w, turn_of(t, past, j, w), p, c, size), turn: q, bend: sat(sqrt(max(1.0 - long, 0.0)) * 3.2) }
 }
 fn posed_here(t: texture2d<f32>, line: i32, j: vec4u, w: vec4, p: vec3, c: vec3, size: f32) -> vec3 { carried(t, line, j, w, turn_of(t, line, j, w), p, c, size) }
-/// Where a corner of a head is when the mouth is `open` and the lids are `shut` (below 0: wide open, with raised brows).
-fn grimace(p: vec3, comb: vec4, open: f32, shut: f32) -> vec3 {
-    let mut q = p + comb.xyz * (OPEN * open)
-    let a = comb.w * shut * 0.62
-    if abs(a) > 0.0001 { let m = vec3(if p.x >= 0.0 { EYE.x } else { 0.0 - EYE.x }, EYE.y, EYE.z)
-        let d = q - m
-        q = m + vec3(d.x, d.y * cos(a) - d.z * sin(a), d.y * sin(a) + d.z * cos(a)) }
-    let wide = max(0.0 - shut, 0.0)
-    let y = (p.y - EYE.y - 0.021) * 62.0
-    q.y = q.y + wide * 0.0052 * max(1.0 - y * y, 0.0) * ramp(0.050, 0.075, p.z)
-    q
-}
 /// No two faces are alike: a wider or narrower head, a broad or a small jaw, a longer or flatter nose, by the man's chance.
 fn own_face(p: vec3, seed: f32) -> vec3 {
     let y = p.y - EYE.y
     let k = vec4(luck(seed, 3.0), luck(seed, 4.0), luck(seed, 5.0), luck(seed, 6.0)) * 2.0 - vec4(1.0)
+    let e = luck(seed, 7.0) * 2.0 - 1.0
     let nose = ramp(0.024, 0.008, abs(p.x)) * ramp(-0.066, -0.050, y) * ramp(0.016, -0.014, y) * ramp(0.088, 0.100, p.z)
     let head = ramp(-0.170, -0.110, y)
-    vec3(p.x * (1.0 + head * (0.035 * k.x + 0.060 * k.y * ramp(-0.020, -0.085, y)) + 0.16 * nose * k.w), p.y + head * 0.07 * min(y, 0.0) * k.z - 0.0035 * nose * k.x, p.z + nose * 0.0045 * k.y) }
+    let brow = ramp(0.030, 0.014, abs(y - 0.018)) * ramp(0.055, 0.080, p.z)
+    vec3(p.x * (1.0 + head * (0.035 * k.x + 0.070 * k.y * ramp(-0.020, -0.085, y)) + 0.16 * nose * k.w), p.y + head * 0.08 * min(y, 0.0) * k.z - 0.0035 * nose * k.x + brow * 0.0018 * e, p.z + nose * 0.0050 * k.y + brow * 0.0022 * k.z) }
 /// A place on a body at rest, for a man who is heavier (below 0 slimmer) and stronger than its model. `arm` and `leg`: the place's share of each;
 /// `trunk`: its share of the trunk. Hands, feet and neck stay as they are.
 pub fn figured(p: vec3, arm: f32, leg: f32, trunk: f32, heavy: f32, strong: f32) -> vec3 {
@@ -141,11 +129,13 @@ pub struct Folk {
     @location(3) pub mat: vec4,       // class, fur, gloss, thin or slot
     @location(4) pub rest: vec3,
     @location(5) pub side: vec3,      // which way it faces at rest
-    @location(6) pub comb: vec4,      // which way hair lies at rest, or how far the joint bends that cloth lies on (x); how far this level of him has come in (below 0: gone out)
+    @location(6) pub comb: vec4,      // which way hair lies at rest, how far the joint bends that cloth lies on (x), or for a head's skin its place in the first face; how far this level of him has come in (below 0: gone out)
     @location(7) pub now: vec3,
     @location(8) pub was: vec3,
     @location(9) pub own: vec4,       // seed, pattern, sweat, dirt
     @location(10) pub hair: vec4,     // colour of his hair, flash
+    @location(11) pub face: vec4,     // a head's skin: how old, brows raised, frown, snarl; eyes: where they look; hair: across its lock, along it, chance, 1 for a solid mass
+    @location(12) pub more: vec4,     // a head's skin: lips and depth of the mouth, smile, kind of hairline + how thick, beard
 }
 /// Two kinds of random hills in space, 0..1, from one look into the picture that `grit` painted: neighbouring heights lie in neighbouring channels.
 fn cloud(t: texture2d<f32>, soft: sampler, p: vec3) -> vec2 {
@@ -212,28 +202,31 @@ fn gloss_of(shine: f32, rough: f32, nv: f32) -> f32 {
 @copy
 struct Scene { pub n: vec3, pub v: vec3, pub l: vec3, pub sun: f32, pub sun_ink: vec3, pub open: f32, pub behind: f32 }
 
-/// Skin. Light goes in, turns red and comes out a little farther on: round the edge of the shade, and through ears and fingers.
-/// `slick` is the direction with all pores, `ink` the body's colour, `thin` how much comes through, `wet` sweat.
-fn skin_light(f: Frame, s: Scene, slick: vec3, ink: vec3, thin: f32, wet: f32, gloss: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
-    let nl = dot(s.n, s.l)
+/// Skin. Light goes in, turns red and comes out a little farther on: round the edge of the shade, and through ears and fingers. Red light has
+/// forgotten the small bumps by then, so it goes by the smooth direction `s.n`, blue by the fine one.
+/// `slick` is the direction with all pores, `fine` with lines and blotches, `ink` the body's colour, `thin` how much comes through, `wet` sweat.
+fn skin_light(f: Frame, s: Scene, slick: vec3, fine: vec3, ink: vec3, thin: f32, wet: f32, gloss: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
+    let nl = vec3(dot(s.n, s.l), dot(unit(s.n + fine), s.l), dot(fine, s.l))
     let nv = max(dot(s.n, s.v), 0.03)
-    let w = vec3(0.10, 0.055, 0.040) * (1.0 + thin)
-    let round = max(vec3(nl) + w, vec3(0.0)) / ((vec3(1.0) + w) * (vec3(1.0) + w))
+    let w = vec3(0.26, 0.11, 0.06) * (1.0 + thin)
+    let round = max(nl + w, vec3(0.0)) / ((vec3(1.0) + w) * (vec3(1.0) + w))
     // the edge of a shadow is red too
-    let sun = vec3(pow(s.sun, 0.75), pow(s.sun, 0.92), s.sun)
-    let through = vec3(1.0, 0.28, 0.13) * (ramp(0.15, 0.9, thin) * s.behind * (0.03 * sat(0.35 - nl) + 0.11 * pow(sat(dot(s.v, vec3(0.0) - s.l)), 3.0)))
+    let sun = vec3(pow(s.sun, 0.62), pow(s.sun, 0.90), s.sun)
+    let through = vec3(1.0, 0.26, 0.11) * (ramp(0.15, 0.9, thin) * s.behind * (0.03 * sat(0.35 - nl.x) + 0.11 * pow(sat(dot(s.v, vec3(0.0) - s.l)), 3.0)))
     let h = unit(s.l + s.v)
     let nh = sat(dot(slick, h))
     let k = sat(dot(slick, s.l))
     let fr = 0.028 + 0.972 * pow(1.0 - sat(dot(s.v, h)), 5.0)
-    let r1 = mix(0.56, 0.34, sat(gloss + wet * 0.7))
-    let shine = (ggx(nh, nv, k, r1) * (0.55 + wet) + ggx(nh, nv, k, 0.66) * 0.6) * fr * k
-    let direct = (ink * (round * sun + through) * 0.318309886 + vec3(min(shine, 12.0) * s.sun * mix(0.5, 1.0, s.open))) * s.sun_ink
+    // two layers: the skin itself, dull, and over it a thin film of grease and sweat
+    let r1 = mix(0.46, 0.26, sat(gloss + wet * 0.7))
+    let shine = (ggx(nh, nv, k, r1) * (0.30 + 0.5 * gloss + wet) + ggx(nh, nv, k, 0.62) * 0.75) * fr * k
+    let direct = (ink * (round * sun + through) * 0.318309886 + vec3(min(shine, 12.0) * s.sun * mix(0.35, 1.0, s.open))) * s.sun_ink
     // from all around: blue and green stay near the surface, so creases are red
-    let open = vec3(pow(s.open, 0.72), s.open, pow(s.open, 1.12))
+    let open = vec3(pow(s.open, 0.62), s.open, pow(s.open, 1.15))
     let r = s.v * -1.0 + slick * (2.0 * dot(slick, s.v))
-    let g = gloss_of(0.028, r1, nv)
-    let soft_ink = around(f, s.n) * vec3(1.10, 1.0, 0.94) * ink * open * (1.0 - g) + mirrored(f, r, r1, sky, soft) * (g * s.open * s.open * (0.8 + wet * 0.5))
+    let g = gloss_of(0.028, r1 + 0.08, nv)
+    let all = vec3(around(f, s.n).x, around(f, fine).yz)
+    let soft_ink = all * vec3(1.10, 1.0, 0.95) * ink * open * (1.0 - g) + mirrored(f, r, r1 + 0.08, sky, soft) * (g * s.open * s.open * (0.55 + 0.6 * gloss + wet * 0.5))
     Lit { direct: direct, soft: soft_ink }
 }
 /// Hair: two highlights across the strands, one white from the surface and one with the hair's colour from inside, and light that comes through.
@@ -290,44 +283,133 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
     let mut s = s0
     let side = unit(v.side)
     let wet = v.own.z
+    let seed = v.own.x
+    let head = v.rest.y > 1.44
+    let light = ramp(0.10, 0.50, luma(v.ink.xyz))      // how fair
     // blotches: more blood here, less there
-    let big = cloud(grit, soft, v.rest * 38.0 + vec3(v.own.x * 50.0)).x
-    let small = cloud(grit, soft, v.rest * 190.0).x
-    let mut ink = v.ink.xyz * mix3(vec3(1.04, 0.955, 0.925), vec3(0.985, 0.86, 0.83), big * 0.7 + small * 0.3)
+    let big = cloud(grit, soft, v.rest * 38.0 + vec3(seed * 50.0)).x
+    let small = cloud(grit, soft, v.rest * 190.0)
+    let mut ink = v.ink.xyz * mix3(vec3(1.03, 0.965, 0.935), vec3(0.985, 0.87, 0.84), big * 0.7 + small.x * 0.3)
+    let mut gloss = v.mat.z * 0.6
+    let mut slope = vec3(0.0)
+    let mut hide = 1.0         // where hair or lip covers the pores
+    if head && v.mat.x < 1.5 { let q = vec2(v.comb.x, v.comb.y)
+        let x = abs(q.x)
+        let own = vec3(luck(seed, 31.0), luck(seed, 32.0), luck(seed, 33.0))
+        let man = v.more.w > 0.005
+        let fine = if man { 0.10 } else { 0.85 }
+        // ---- blood, the thin skin about the eyes, darker lids
+        let red = blood(q) * (0.55 + 0.75 * luck(seed, 34.0)) * (0.75 + 0.5 * big)
+        ink = ink * mix3(vec3(1.0), mix3(vec3(0.97, 0.84, 0.80), vec3(1.0, 0.76, 0.70), light), sat(red))
+        let eye = sockets(q)
+        ink = ink * mix3(vec3(1.0), vec3(0.84, 0.755, 0.745), eye.x * (0.45 + 0.35 * own.y)) * mix3(vec3(1.0), vec3(0.88, 0.82, 0.86), eye.y * (0.35 + 0.6 * v.face.x))
+        // the forehead is paler and shines, so does the nose
+        gloss = 0.28 + 0.30 * exp(0.0 - sq(x / 24.0) - sq((q.y - 42.0) / 18.0)) + 0.38 * exp(0.0 - sq(x / 10.0) - sq((q.y + 32.0) / 22.0)) + 0.18 * exp(0.0 - sq((x - 42.0) / 10.0) - sq((q.y + 20.0) / 9.0)) - 0.25 * eye.x
+        // ---- freckles on some of the fair ones, a few moles on most
+        if light > 0.55 && luck(seed, 35.0) < 0.34 { let c = cloud(grit, soft, v.rest * 430.0 + vec3(seed * 9.0))
+            let much = exp(0.0 - sq((q.y + 18.0) / 30.0) - sq(x / 58.0)) * (0.5 + luck(seed, 36.0))
+            ink = ink * mix3(vec3(1.0), vec3(0.74, 0.58, 0.46), ramp(0.60, 0.74, c.x) * much * mix(0.45, 1.0, seen(0.0022, foot))) }
+        for i in 0..3 { let k = i.to_f32() * 3.0 + 40.0
+            let m = vec2((luck(seed, k) - 0.5) * 110.0, luck(seed, k + 1.0) * 130.0 - 100.0)
+            let d = q - m
+            let wide = 0.7 + 1.1 * sq(luck(seed, k + 2.0))
+            ink = ink * mix3(vec3(1.0), vec3(0.30, 0.20, 0.16), ramp(wide + foot * 700.0, wide * 0.3, sqrt(dot(d, d))) * sat(wide / max(foot * 900.0, 0.1))) }
+        // ---- lips
+        let l = lips(q)
+        if l.x > 0.0 { let rosy = mix3(vec3(0.66, 0.43, 0.42), vec3(0.86, 0.52, 0.50), light)
+            // finest creases run down them
+            let crease = cloud(grit, soft, vec3(v.rest.x * 620.0, v.rest.y * 90.0, v.rest.z * 90.0)).x
+            let paint_ = if !man && luck(seed, 37.0) < 0.30 { vec3(0.88, 0.42, 0.44) } else { vec3(1.0) }
+            ink = mix3(ink, v.ink.xyz * rosy * paint_ * (0.84 + 0.30 * crease), l.x * 0.88)
+            slope.x = (crease - 0.5) * 0.55 * l.x * seen(0.0022, foot)
+            gloss = mix(gloss, 0.62, l.x)
+            hide = 1.0 - l.x }
+        ink = ink * (1.0 - 0.55 * l.y)
+        // ---- lines
+        let line = lines(q, v.face.x, v.face.y, v.face.z, v.more.y, v.face.w, vec2(big - 0.5, small.y - 0.5)) * seen(0.006, foot)
+        slope = slope + vec3(line * 0.55, 0.0)
+        // ---- brows: single hairs near, a shade from afar. They lie outward, the inner ones up
+        let strong = brows(q, own, fine)
+        if strong > 0.0 { let lean = mix(1.6, 0.16, ramp(9.0, 22.0, x))
+            let u = (q.y - x * lean * 0.75) / sqrt(1.0 + lean * lean)
+            let along_ = (x + q.y * lean) * 0.20
+            let n = cloud(grit, soft, vec3(u * 1.9, along_, 3.0 + seed * 20.0)).x
+            let hairs = mix(strong * 0.80, ramp(1.06 - strong, 1.34 - strong, n + 0.22), seen(0.0016, foot))
+            ink = mix3(ink, v.hair.xyz * 0.55 + ink * vec3(0.10, 0.09, 0.08), sat(hairs * (if man { 0.93 } else { 0.84 }) * (0.72 + 0.4 * own.z)))
+            hide = hide * (1.0 - hairs * 0.7) }
+        // ---- lashes: a dark soft line along the upper lid, a faint one below
+        if x > 14.0 && x < 50.0 && abs(q.y) < 9.0 { let e = lid_lines(x)
+            let on = ramp(15.5, 20.0, x) * ramp(49.0, 45.5, x)
+            let up = ramp(-1.2, 0.0, q.y - e.x) * ramp(1.35 + (if man { 0.0 } else { 0.5 }), 0.30, q.y - e.x)
+            let down = ramp(0.9, 0.0, q.y - e.y) * ramp(-1.2, -0.3, q.y - e.y)
+            ink = ink * (1.0 - on * max(up * (if man { 0.80 } else { 0.92 }), down * (if man { 0.20 } else { 0.38 })))
+            // the wet edge of the lids
+            gloss = mix(gloss, 0.8, on * sat(up + down) * 0.6) }
+        // ---- stubble
+        let grown = v.more.w
+        if man { let b = beard(q) * (0.75 + 0.5 * big)
+            if b > 0.01 { let n = cloud(grit, soft, vec3(q.x * 1.9, q.y * 1.5, 7.0 + seed * 11.0)).x
+                let dots = mix(0.5, ramp(0.50, 0.72, n), seen(0.0012, foot))
+                let much = sat(b * grown * 1.5)
+                ink = mix3(ink, v.hair.xyz * 0.55 + ink * vec3(0.30, 0.29, 0.31), much * (0.20 + 0.80 * dots) * (0.45 + 0.50 * grown))
+                gloss = gloss * (1.0 - 0.6 * much) } }
+        // ---- the skin under the hair of the head, and its thin edge
+        let kind = floor(v.more.z)
+        let thick = fract(v.more.z)
+        if x < 84.0 && v.mat.w < 0.5 && thick > 0.01 { let d = into_hair(q, v.rest.z * 1000.0, kind, (big - 0.5) * 1.6 + (own.x - 0.5))
+            if d > -6.0 { let n = cloud(grit, soft, vec3(q.x * 0.85, q.y * 0.55, v.rest.z * 500.0 + seed * 9.0)).x
+                let g = ramp(-4.0, 9.0, d)
+                let roots = mix(g, ramp(1.0 - g, 1.45 - g, n + 0.25), seen(0.0014, foot)) * thick * 1.08
+                ink = mix3(ink, v.hair.xyz * 0.50 + ink * vec3(0.16, 0.15, 0.15), sat(roots))
+                hide = hide * (1.0 - sat(roots) * 0.8)
+                gloss = mix(gloss, 0.15, sat(roots)) } }
+        // ---- inside of mouth and nose
+        let deep = v.more.x
+        if deep > 0.02 { ink = mix3(ink, if q.y < -56.0 { vec3(0.32, 0.075, 0.065) } else { ink * vec3(0.35, 0.20, 0.17) }, ramp(0.05, 0.40, deep))
+            gloss = mix(gloss, 0.7, deep) } }
+    let fine_ = turned(v.turn, bent(side, slope, 1.0))
     // pores, and drops of sweat
-    let mut slick = s.n
-    let near = seen(0.0011, foot)
+    let mut slick = fine_
+    let near = seen(0.0011, foot) * hide
     if near > 0.0 { let a = bumps(grit, soft, v.rest * 1050.0)
         let b = bumps(grit, soft, v.rest * 480.0)
-        slick = turned(v.turn, bent(side, a.yzw + b.yzw * 0.45, near * 0.085))
-        ink = ink * (1.0 - near * 0.10 * ramp(0.55, 0.30, a.x)) }
+        slick = turned(v.turn, bent(side, slope + a.yzw * (near * 0.085) + b.yzw * (near * 0.050), 1.0))
+        ink = ink * (1.0 - near * 0.12 * ramp(0.55, 0.30, a.x)) }
+    // from farther away the same pores make the shine uneven
+    gloss = gloss * (0.70 + 0.60 * small.y)
     let mut drops = 0.0
     if wet > 0.02 { let d = bumps(grit, soft, v.rest * 260.0 + vec3(0.0, f.eye.w * 0.25, 0.0))
         drops = ramp(0.76, 0.84, d.x) * wet * seen(0.0025, foot)
         slick = unit(slick + turned(v.turn, d.yzw) * (drops * -0.25)) }
-    // brows and beards lie in the skin: strands near, a shade from afar
-    let hair = v.mat.y
-    let brow = v.rest.y > EYE.y + 0.006
-    if hair > 0.01 { let q = if brow { vec3(v.rest.x * 520.0, v.rest.y * 2100.0 - abs(v.rest.x) * 700.0, v.rest.z * 500.0) } else { vec3(v.rest.x * 2100.0, v.rest.y * 1700.0, v.rest.z * 2100.0) }
-        let n = cloud(grit, soft, q).x
-        let strands = mix(hair, ramp(1.02 - hair, 1.32 - hair, n + 0.15), seen(if brow { 0.0016 } else { 0.0009 }, foot))
-        ink = mix3(ink, v.hair.xyz * 0.9 + ink * vec3(0.10, 0.09, 0.09), sat(strands * (if brow { 0.94 } else { 0.50 }))) }
     let mud = soiled(v, side, soft, grit)
     ink = dirty(ink, mud)
-    s.n = unit(mix3(s.n, slick, 0.06))
-    skin_light(f, s, slick, ink, v.mat.w, sat(wet * 0.55 + drops * 0.3) * (1.0 - mud.y), v.mat.z * 0.6 * (1.0 - mud.x), sky, soft)
+    skin_light(f, s, slick, fine_, ink, v.mat.w, sat(wet * 0.55 + drops * 0.3) * (1.0 - mud.y), gloss * (1.0 - mud.x), sky, soft)
 }
-/// Is there a hair here? At its roots and ends the mass thins out into strands, from afar into grain.
+/// Is there a hair here? A lock is a strip of some fourteen strands, each of its own length, thick at the root and fine at the tip; a solid mass thins
+/// out at its edges. From afar both are grain.
 fn hair_here(v: Folk, foot: f32, spin: f32, soft: sampler, grit: texture2d<f32>) -> bool {
-    let t = unit(v.comb.xyz + vec3(0.0001))
-    let q = v.rest - t * (dot(v.rest, t) * 0.96)
-    let strands = cloud(grit, soft, q * 900.0).x * 0.6 + cloud(grit, soft, q * 2300.0).y * 0.4
-    v.mat.y * 1.12 > mix(spin, 0.16 + 0.80 * strands, seen(0.0018, foot)) }
+    if v.face.w > 0.5 { let t = unit(v.comb.xyz + vec3(0.0001))
+        let q = v.rest - t * (dot(v.rest, t) * 0.96)
+        let strands = cloud(grit, soft, q * 900.0).x * 0.6 + cloud(grit, soft, q * 2300.0).y * 0.4
+        return v.mat.y * 1.12 > mix(spin, 0.16 + 0.80 * strands, seen(0.0018, foot)) }
+    let u = v.face.x
+    let t = v.face.y
+    // how full it is here on the whole: less at both rims, and toward the tips
+    let rim = ramp(0.0, 0.16, u) * ramp(1.0, 0.84, u)
+    let full = v.mat.y * (0.35 + 0.65 * rim) * (1.0 - 0.85 * ramp(0.45, 1.0, t))
+    let card = floor(v.face.z * 255.0 + 0.5)
+    let s = u * 13.0 + sin(t * 5.0 + card) * 0.5
+    let i = floor(s)
+    let a = hash21(vec2(i + 3.0, card))
+    let b = abs(fract(s) - 0.5) * 2.0
+    let strand = a * 0.72 + 0.28 * b
+    full > mix(0.10 + 0.85 * spin, 0.06 + 0.92 * strand, seen(0.0022, foot)) }
 fn hair_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: sampler, grit: texture2d<f32>) -> Lit {
     let mut s = s0
     let t = unit(v.comb.xyz + vec3(0.0001))
     // strands: noise that hardly changes along them
-    let curly = v.mat.z > 0.40
+    let card = v.face.w < 0.5
+    let curly = v.mat.z > 0.40 && !card
     let q = if curly { v.rest * 0.55 } else { v.rest - t * (dot(v.rest, t) * 0.95) }
     let a = bumps(grit, soft, q * 420.0)
     let b = cloud(grit, soft, q * 1500.0).x
@@ -655,24 +737,48 @@ fn mouth_of(f: Frame, v: Folk, s: Scene, sky: texture2d<f32>, soft: sampler) -> 
 /// c: shoes, extra colour, dirt, flash; d: skin, hair, top, bottom.
 /// A corner put together from its parts: only what an entry point names itself reaches it from the mesh.
 fn whole_corner(p: vec3, n: vec2, ink: vec4, mat: vec4, j: vec4u, w: vec4, comb: vec4, a: vec4, b: vec4, c: vec4, d: vec4) -> Corner { Corner { p: p, n: n, ink: ink, mat: mat, j: j, w: w, comb: comb, a: a, b: b, c: c, d: d } }
+fn mood_of(b: vec4, c: vec4, d: vec4) -> Mood { let x = three(c.x)
+    let y = three(d.z)
+    let z = three(d.w)
+    Mood { open: b.z, shut: b.w, inner: x.x, outer: x.y, frown: x.z, snarl: y.x, smile: y.y, wide: y.z, squint: z.z, look: vec2(z.x, z.y) * 2.0 - vec2(1.0) } }
 fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
     let head = v.a.z < 0.0
     let class = floor(v.mat.x * 255.0 + 0.5)
     let slot = floor(v.mat.w * 5.0 + 0.5)
     let hairy = class == 2.0
-    // shells of hair stand off the mass and bend the way it lies
-    let long = v.mat.z * 0.020 * v.b.x
-    let q = if head && !hairy { grimace(v.p, v.comb, v.b.z, v.b.w) } else if shell > 0.0 { v.p + unfold(v.n) * (long * shell) + v.comb.xyz * (long * shell * shell * 0.9) } else { v.p }
-    let p = if head { own_face(q, v.a.w) } else { figure_of(q, v.j, v.w, v.b.z, v.b.w) }
-    let s = posed(bones, (v.a.x + 0.5).trunc_i32(), v.j, v.w, p, if head { p } else { pivot_of(v.p, v.comb) }, abs(v.a.z))
+    let line = (v.a.x + 0.5).trunc_i32()
+    let rest = unfold(v.n)
+    let mut side = rest
+    let mut face = vec4(0.0)
+    let mut more = vec4(0.0)
+    let mut comb = vec3(0.0)
+    let mut s = Posed { at: vec3(0.0), was: vec3(0.0), turn: vec4(0.0), bend: 0.0 }
+    if head { // hair and hats, or the head itself
+        let worn = class >= 2.0 && class <= 6.0
+        let mut q = v.p
+        if worn { // shells of hair stand off the mass and bend the way it lies
+            let long = v.mat.z * 0.020 * v.b.x
+            if hairy && shell > 0.0 { q = v.p + rest * (long * shell) + v.comb.xyz * (long * shell * shell * 0.9) }
+            comb = v.comb.xyz
+            face = v.w } else { let m = mood_of(v.b, v.c, v.d)
+            let spot = spot_of(v.j)
+            q = moved(v.p, rest, spot, v.w, m)
+            side = moved_way(v.p, rest, spot, v.w, m)
+            comb = vec3(spot, 0.0)
+            face = if class == 7.0 { vec4(m.look, m.shut, 0.0) } else { vec4(v.comb.x, max(m.inner, m.outer), m.frown, m.snarl) }
+            more = vec4(v.w.w, m.smile + 0.5 * m.squint, v.b.x, v.c.y) }
+        let p = own_face(q, v.a.w)
+        s = posed(bones, line, vec4u(4u32, 3u32, 2u32, 0u32), head_shares(p, worn), p, p, abs(v.a.z)) } else {
+        s = posed(bones, line, v.j, v.w, figure_of(v.p, v.j, v.w, v.b.z, v.b.w), pivot_of(v.p, v.comb), v.a.z)
+        comb = vec3(s.bend, 0.0, 0.0) }
     let mut ink = lin(v.ink.xyz)
     let hair = unpack(v.d.y)
     if class == 1.0 || class == 7.0 || class == 10.0 { ink = ink * unpack(v.d.x) }
     else if hairy { ink = ink * hair }
     else if class >= 3.0 && class <= 6.0 {
         if slot == 2.0 { ink = ink * unpack(v.d.z) } else if slot == 3.0 { ink = ink * unpack(v.d.w) } else if slot == 4.0 { ink = ink * unpack(v.c.x) } else if slot == 5.0 { ink = ink * unpack(v.c.y) } }
-    Folk { clip: f.view * vec4(s.at, 1.0), at: s.at, turn: s.turn, ink: vec4(ink, v.ink.w), mat: vec4(class, v.mat.yzw), rest: v.p, side: unfold(v.n), comb: vec4(if hairy { v.comb.xyz } else { vec3(s.bend, 0.0, 0.0) }, if shell > 0.0 { 0.0 } else { v.a.y }),
-        now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: vec4(floor(v.a.w * 1024.0) * 0.0009765625, floor(v.b.x * 256.0) * 0.00390625, v.b.y, v.c.z), hair: vec4(hair, v.c.w) }
+    Folk { clip: f.view * vec4(s.at, 1.0), at: s.at, turn: s.turn, ink: vec4(ink, v.ink.w), mat: vec4(class, v.mat.yzw), rest: v.p, side: side, comb: vec4(comb, if shell > 0.0 { 0.0 } else { v.a.y }),
+        now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: vec4(floor(v.a.w * 1024.0) * 0.0009765625, floor(v.b.x * 256.0) * 0.00390625, v.b.y, v.c.z), hair: vec4(hair, v.c.w), face: face, more: more }
 }
 @gpu(vertex)
 pub fn person(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: texture2d<f32>) -> Folk { person_at(whole_corner(v.p, v.n, v.ink, v.mat, v.j, v.w, v.comb, v.a, v.b, v.c, v.d), f, bones, 0.0) }
@@ -726,9 +832,12 @@ pub fn shadow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unifo
 /// The same for people, who are carried in their own way.
 @gpu(vertex)
 pub fn person_shadow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 2) bones: texture2d<f32>) -> @builtin(position) vec4 {
-    let p = if v.a.z < 0.0 { own_face(v.p, v.a.w) } else { figure_of(v.p, v.j, v.w, v.b.z, v.b.w) }
-    let c = if v.a.z < 0.0 { p } else { pivot_of(v.p, v.comb) }
-    on_tile(f, (k.a.x + 0.5).trunc_i32(), posed_here(bones, (v.a.x + 0.5).trunc_i32(), v.j, v.w, p, c, abs(v.a.z))) }
+    let line = (v.a.x + 0.5).trunc_i32()
+    let tile = (k.a.x + 0.5).trunc_i32()
+    if v.a.z < 0.0 { let p = own_face(v.p, v.a.w)
+        let class = v.mat.x * 255.0
+        return on_tile(f, tile, posed_here(bones, line, vec4u(4u32, 3u32, 2u32, 0u32), head_shares(p, class > 1.5 && class < 6.5), p, p, abs(v.a.z))) }
+    on_tile(f, tile, posed_here(bones, line, v.j, v.w, figure_of(v.p, v.j, v.w, v.b.z, v.b.w), pivot_of(v.p, v.comb), v.a.z)) }
 @gpu(fragment)
 pub fn dark() -> @location(0) vec4 { vec4(0.0) }
 

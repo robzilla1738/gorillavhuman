@@ -2,7 +2,7 @@
 use kit.*
 use sculpt.*
 use stage.*
-use place.{ground_height, valley}
+use place.{ground_height, valley, out_valley, off_valley}
 
 const AROUND: i32 = 240
 const OUT: i32 = 46
@@ -28,8 +28,8 @@ fn high(x: f32, z: f32) -> f32 {
     let crowns = (noise2(x * 0.11, z * 0.11, 41u32) - 0.3) * 6.0 + (noise2(x * 0.27, z * 0.27, 42u32) - 0.5) * 3.0
     let close_ = near_ + blend(13.0, 3.0, v) + crowns
     // in the valley the land lies low and misty until ridge after ridge stands across it; elsewhere it climbs at once
-    let a = x * 0.60 - z * 0.80
-    let b = x * 0.80 + z * 0.60
+    let a = out_valley(vec2(x, z))
+    let b = off_valley(vec2(x, z))
     let bow = a + (noise2(b * 0.0031, a * 0.002, 51u32) - 0.5) * 190.0
     let gap = ramp(190.0, 40.0, abs(b + 60.0 * sine(a * 0.006)))
     let wall = ramp(260.0, 400.0, bow) * 0.25 + ramp(480.0, 660.0, bow) * 0.20 + ramp(760.0, 1020.0, bow) * 0.27

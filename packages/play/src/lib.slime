@@ -11,6 +11,7 @@
 //! (with `go` and `t` he keeps that strength until then, so that a fight can be wound forward to its end);
 //! `feat=3,7` a great moment (F_*) with its number, `row=14` blows in a row, `cling=5` so many hang on him; `bare` leaves all words away.
 //! Picture: `q=2` holds its quality (0..3) and `scale=0.7` how wide it is drawn against the canvas; else both follow from how long frames take.
+//! All of them may be changed while the game runs. The fight then begins anew, unless only the camera or the picture is another.
 use kit.*
 use glass.*
 use bones.*
@@ -114,6 +115,7 @@ pub fn step(mut g: Game, mut l: Link, mut pack: [u32], now: f64) {
     g.last = now
     hear_page(mut g, mut l, pack)
     ask_size(mut l)
+    ask_words(mut l)
     if !g.card.begun { g.card.begun = true
         g.card.device.open(mut l) }
     if g.card.device.opened < 0 { l.set(SAY, N_TEXT_CONTENT)
@@ -173,10 +175,12 @@ fn hear_page(mut g: Game, mut l: Link, pack: [u32]) {
                 let mut sum = 2166136261u32
                 for i in 0..e.count { sum = (sum ^ l.number(e, i).trunc_i32().to_u32()).wrapping_mul(16777619u32) }
                 if sum != g.words { g.words = sum
+                    let was = g.asked
                     g.asked = nothing_asked()
                     read_words(mut g.asked, l, e)
-                    g.lifted = false
-                    g.shown = 0 } },
+                    // another look at the same fight, or a finer one, does not begin it anew
+                    if !g.lifted || g.asked.hold > 0 || !same_fight(was, g.asked) { g.lifted = false
+                        g.shown = 0 } } },
             6 => { if l.number(e, 0) > 0.5 && !g.store.read { g.board.tuning.shake = 1 } },
             _ => { if e.kind >= 200 { ear_news(mut g.ear, mut l, e) } else if e.kind >= 100 { hand_news(mut g.hands, mut l, e, p, g.board.screen == SCREEN_FIGHT) } else if e.kind >= NEWS_STORE { store_news(mut g.store, mut l, e, mut g.board) } },
         } }

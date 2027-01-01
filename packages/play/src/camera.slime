@@ -3,7 +3,7 @@
 use kit.*
 use bones.*
 use stage.*
-use view.{Eye, Mood}
+use view.{Eye, Mood, SUN_AT}
 use hud.*
 
 @copy struct Orbit { mid: vec3, yaw: f32, pitch: f32, dist: f32, fov: f32, aside: f32 }      // aside: metres the middle is moved to the right of the picture
@@ -14,7 +14,6 @@ const V_PLAY: i32 = 2
 const V_HERO: i32 = 3      // from below into his face while he roars in full rage
 const V_END: i32 = 4
 
-const SUN: f32 = 2.46      // the heading of the low sun, as packages/view sets it
 const OVER: f32 = 1.72 * A_SIZE      // the height it looks at: the back of his head
 const FAR: f32 = 6.0       // metres behind him
 const OPENING: f32 = 3.6   // seconds until it has come down to him at the beginning
@@ -27,7 +26,7 @@ pub struct Camera {
     pub yaw: f32, pub pitch: f32, still: f32,                  // where the player looks; how long he has not moved the mouse
     x: vec2, y: vec2, z: vec2, dist: vec2, fov: vec2, roll: vec2, aside: vec2, dip: vec2, lift: vec2,     // springs: where, how fast
     high: vec2, fall: f32, clear: f32, swing: f32, last_yaw: f32,      // `high`: 1 while he is up on the tower; `fall`: 1 while something great goes over near him
-    shock: f32, tremor: f32, hurt: f32, flash: f32,
+    shock: f32, tremor: f32, hurt: f32, flash: f32, lamp: f32,
     open: f32, low: f32, flier: i32, flies: f32,               // since the fight began; how low it is for a landing; who flies, and how much of the picture is his
     shot: i32, shot_t: f32, hero: f32, hero_side: f32, round: f32, facing: f32,
     pub stands: f32,
@@ -88,9 +87,12 @@ pub fn follow(mut c: Camera, s: Stage, b: Board, go: vec2, dt: f32) -> Eye {
     let t = if c.mix_long <= 0.0 { 1.0 } else { ease(c.mix_t / c.mix_long) }
     let m = if t >= 1.0 { o } else { mixed(c.from, o, t) }
     c.shown = m
+    // a lamp for his great moments: it is there at once where the picture jumps, else it comes and goes softly
+    let lit = match want { V_TITLE => 0.75, V_HERO => 1.0, V_END => if s.over == 1 { 0.8 } else { 0.35 }, _ => if s.ape.doing == G_ROAR { 0.7 } else { 0.0 } }
+    c.lamp += (lit - c.lamp) * (if c.view_t <= dt && c.mix_long <= 0.0 { 1.0 } else { chase(3.5, dt) })
     taken(mut c, s, b, m, dt)
 }
-pub fn mood(c: Camera, s: Stage) -> Mood { Mood { rage: s.ape.rage, slow: s.slow, hurt: if c.view == V_TITLE { 0.0 } else { c.hurt }, flash: c.flash } }
+pub fn mood(c: Camera, s: Stage) -> Mood { Mood { rage: s.ape.rage, slow: s.slow, hurt: if c.view == V_TITLE || c.view == V_HERO { 0.0 } else { c.hurt }, flash: c.flash, hero: c.lamp } }
 
 /// Left alone it comes round behind him, unless he runs toward it.
 fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
@@ -203,7 +205,7 @@ fn clear_side(s: Stage) -> f32 {
     for i in 0..8 { let side = (i.to_f32() - 3.5) * 0.30
         let back = ahead(s.ape.yaw + PI + side, 0.27) * -1.0
         let eye = chest + back * 4.9
-        let mut bad = abs(side) * 0.4 + (4.9 - room(s.site, chest, back, 4.9)) * 2.0 + ramp(0.4, 1.0, cosine(s.ape.yaw + PI + side - SUN)) * 1.5
+        let mut bad = abs(side) * 0.4 + (4.9 - room(s.site, chest, back, 4.9)) * 2.0 + ramp(0.4, 1.0, cosine(s.ape.yaw + PI + side - SUN_AT)) * 1.5
         for k in 0..FOLK { let p = s.man_at[(k * H_BONES + H_CHEST).to_usize()]
             if p.y < 0.7 { continue }
             bad += ramp(0.9, 0.4, seg_dist(vec2(p.x, p.z), vec2(chest.x, chest.z), vec2(eye.x, eye.z))) }
@@ -220,7 +222,7 @@ fn roomy(site: [Site; 6], mid: vec3, yaw: f32) -> f32 {
     for i in 0..12 { let side = ((i + 1) / 2).to_f32() * (if i % 2 == 0 { 0.52 } else { -0.52 })
         let mut free = 0.0 - abs(side) * 0.25
         for k in 0..4 { free += room(site, mid, ahead(yaw + side + k.to_f32() * 0.5, 0.0) * -1.0, 6.0) }
-        free -= ramp(0.5, 1.0, cosine(yaw + side + 0.6 - SUN)) * 5.0
+        free -= ramp(0.5, 1.0, cosine(yaw + side + 0.6 - SUN_AT)) * 5.0
         if free > most { most = free
             best = yaw + side } }
     best }
@@ -271,7 +273,7 @@ fn feel(mut c: Camera, s: Stage, b: Board, dt: f32) {
         if e.kind == E_ROAR && e.power > 0.95 { c.hero = 1.75
             c.hero_side = clear_side(s) } }
     c.shock = max(c.shock - dt * 1.25, 0.0)
-    c.hurt = max(c.hurt - dt * 1.4, 0.0)
+    c.hurt = max(c.hurt - dt * 2.6, 0.0)
     c.flash = max(c.flash - dt * 0.9, 0.0)
     // it trembles slower when time does
     c.tremor += dt * (1.0 - 0.7 * s.slow) }

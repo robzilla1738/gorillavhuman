@@ -132,7 +132,7 @@ pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
         if (i & 1) == 0 { let x = (i.to_f32() + 0.5 + spin) / k.a.z
             let p = f.eye.xyz + d * (reach * x * sqrt(x))
             thick = haze_at(f, p) * drifting(f, p, grit, soft)
-            air = f.air.xyz * shelter(p)
+            air = f.air.xyz * sheltered(p)
             beam = 0.12 + 2.1 * ramp(0.44, 0.66, dapple(f, p)) }
         let x = (i.to_f32() + 1.0) / k.a.z
         let next = reach * x * sqrt(x)
@@ -249,38 +249,34 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mut mid = vec3(0.0)
     let mut wide = vec3(0.0)
     let mut wide2 = vec3(0.0)
-    let mut lo = vec3(100.0)
-    let mut hi = vec3(-100.0)
     let mut all = 0.0
     let mut sure = 0.0
     let mut z = 100000.0
     let mut own = 0.0
     let mut at = b
-    // a weak card looks at the four next to it only
-    let nine = f.field.w > 1.5
-    let count = if nine { 1.0 / 9.0 } else { 0.2 }
-    // how near each column and each row of them is
+    // how near each column and each row of the nine pixels round about is, for the picture itself, and, wider, for what is likely there. Both reach nought
+    // where a pixel enters or leaves the nine: otherwise every drawn pixel would show as a square of its own in a picture larger than what was drawn
     let o = b + vec2(0.5) - s
     let ex = exp(vec3(sq(o.x - 1.0), sq(o.x), sq(o.x + 1.0)) * -2.3)
     let ey = exp(vec3(sq(o.y - 1.0), sq(o.y), sq(o.y + 1.0)) * -2.3)
-    for y in -1..2 { for x in -1..2 { if !nine && x != 0 && y != 0 { continue }
-            let q = b + vec2(x.to_f32(), y.to_f32())
+    let wx = vec3(0.25 + o.x * 0.5, 0.5, 0.25 - o.x * 0.5)
+    let wy = vec3(0.25 + o.y * 0.5, 0.5, 0.25 - o.y * 0.5)
+    for y in -1..2 { for x in -1..2 { let q = b + vec2(x.to_f32(), y.to_f32())
             let read = now.sample_level(near, (q + vec2(0.5)) * f.size.zw, 0.0)
             let c = to_ycc(tamed(read.xyz, e))
             let w = (if x < 0 { ex.x } else if x == 0 { ex.y } else { ex.z }) * (if y < 0 { ey.x } else if y == 0 { ey.y } else { ey.z })
+            let w2 = (if x < 0 { wx.x } else if x == 0 { wx.y } else { wx.z }) * (if y < 0 { wy.x } else if y == 0 { wy.y } else { wy.z })
             sure = max(sure, w)
             mid = mid + c * w
             all = all + w
-            wide = wide + c
-            wide2 = wide2 + c * c
-            lo = min(lo, c)
-            hi = max(hi, c)
+            wide = wide + c * w2
+            wide2 = wide2 + c * (c * w2)
             if x == 0 && y == 0 { own = read.w }
             if read.w < z { z = read.w
                 at = q } } }
     mid = mid * (1.0 / all)
-    let mean = wide * count
-    let dev = sqrt(max(wide2 * count - mean * mean, vec3(0.0)))
+    let mean = wide
+    let dev = sqrt(max(wide2 - mean * mean, vec3(0.0)))
     at = clamp(at, vec2(0.0), edge)
     let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
     let mine = way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0)
@@ -289,31 +285,44 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let goes = smears(f, v.uv, own, mine.xy) * (1.0 - dust)
     let here = v.uv - m
     let fast = sqrt(dot(m * f.full.xy, m * f.full.xy))
-    let p = past.sample_level(near, here, 0.0)
-    // gone over the edge, or the last frame had something nearer there
-    let lost = here.x < 0.0 || here.x > 1.0 || here.y < 0.0 || here.y > 1.0 || p.x < z * 0.88 - 0.25 || k.a.x > 0.5
-    if lost { let c = from_ycc(mix3(mid, mean, 0.35))
-        return Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, 1.0, goes) } }
+    // a picture without a past is a little soft rather than full of grain and steps, the more the coarser it was drawn
+    let calm = mix(0.80, 0.40, sat(zoom * 2.0 - 1.0))
+    let plain = mix3(mid, mean, calm)
+    if here.x < 0.0 || here.x > 1.0 || here.y < 0.0 || here.y > 1.0 || k.a.x > 0.5 {
+        return Kept { ink: vec4(untamed(max(from_ycc(plain), vec3(0.0)), e), 1.0), past: vec4(own, 1.0, goes) } }
+    // what the last frame knew of this place, from the four pixels about it: whether something nearer stood there, which hid it, how old the picture
+    // is, and whether any of them went as fast as this one
+    let t = here * f.full.xy - vec2(0.5)
+    let tb = floor(t)
+    let tg = t - tb
+    let runs = sqrt(dot(goes * f.full.xy, goes * f.full.xy))
+    let mut hid = 0.0
+    let mut old_ = 0.0
+    let mut apart = 1000.0
+    for i in 0..4 { let u = vec2((i & 1).to_f32(), (i >> 1u32).to_f32())
+        let q = clamp(tb + u, vec2(0.0), f.full.xy - vec2(1.0))
+        let p = past.load(vec2i(q.x.trunc_i32(), q.y.trunc_i32()), 0)
+        let w = abs(1.0 - u.x - tg.x) * abs(1.0 - u.y - tg.y)
+        let gone = ramp(z * 0.92 - 0.15, z * 0.84 - 0.35, p.x)
+        hid = hid + w * gone
+        old_ = old_ + w * (1.0 - gone) * p.y
+        if w > 0.03 { apart = min(apart, abs(sqrt(dot(p.zw * f.full.xy, p.zw * f.full.xy)) - runs)) } }
     let ho = to_ycc(recalled(f, old, soft, here * f.full.xy, e))
     // the old light may not leave what its neighbours now allow
     let room = mix(1.35, 0.9, sat(fast * 0.15))
-    let a = max(mean - dev * room, min(lo, mid))
-    let z1 = min(mean + dev * room, max(hi, mid))
-    let c2 = (a + z1) * 0.5
-    let half_ = (z1 - a) * 0.5 + vec3(0.0006)
-    let out = ho - c2
-    let over = abs(out) / half_
+    let out = ho - mean
+    let over = abs(out) / (dev * room + vec3(0.0006))
     let far = max(over.x, max(over.y, over.z))
-    let held = if far > 1.0 { c2 + out * (1.0 / far) } else { ho }
+    let held = if far > 1.0 { mean + out * (1.0 / far) } else { ho }
     // what ran there a moment ago does not run now, or the other way round: that was somebody else, and he may not leave a ghost
-    let ran = p.zw * f.full.xy
-    let runs = goes * f.full.xy
-    let other = ramp(1.2, 3.5, abs(sqrt(dot(ran, ran)) - sqrt(dot(runs, runs)))) * (1.0 - dust)
+    let other = max(ramp(1.2, 3.5, apart) * (1.0 - dust), hid)
     // new light counts as much as the frames that were mixed before it, later about a fifteenth; where little of this pixel was drawn in this frame, less
-    let age = min(p.y * (if far > 1.0 { clamp(1.4 / far, 0.35, 1.0) } else { 1.0 }), 14.0 / zoom)
+    let age = min(old_ * (if far > 1.0 { clamp(1.4 / far, 0.35, 1.0) } else { 1.0 }), 14.0 / zoom)
     let share = clamp(max(sure, 0.12) / (age + 1.0), 0.02, 1.0)
-    let share2 = max(share, max(0.035 + 0.12 * sat(fast * 0.05), dust * 0.85))
-    let c = from_ycc(mix3(held + (mid - held) * share2, mix3(mid, mean, 0.25), other))
+    let share2 = max(share, max((0.035 + 0.12 * sat(fast * 0.05)) * mix(sq(sure), 1.0, sat(zoom * 2.0 - 1.0)), dust * 0.85))
+    // where the past is short or was wrong the new picture is taken as softly as where there is none
+    let new = mix3(mid, mean, calm * max(ramp(5.0, 1.0, age), sat(far - 1.0)))
+    let c = from_ycc(mix3(held + (new - held) * share2, plain, other))
     Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, age * (1.0 - other) + max(sure, 0.12), goes) }
 }
 
@@ -450,7 +459,7 @@ fn film(c: vec3, warm: f32, rich: f32, hard: f32) -> vec3 {
     let y = x4 * x2 * 15.5 - x4 * x * 40.14 + x4 * 31.96 - x2 * x * 6.868 + x2 * 0.4298 + x * 0.1191 - vec3(0.00232)
     // the grade: shade leans to the blue of the open sky, light to gold
     let l = luma(y)
-    let tint = mix3(vec3(0.950, 0.990, 1.060), vec3(1.012, 1.000, 0.985), ramp(0.12, 0.75, l))
+    let tint = mix3(vec3(0.965, 1.005, 1.015), vec3(1.012, 1.000, 0.985), ramp(0.12, 0.75, l))
     let y2 = pow(max(y * mix3(vec3(1.0), tint, warm), vec3(0.0)), vec3(hard))
     let l2 = luma(y2)
     let z = vec3(l2) + (y2 - vec3(l2)) * rich
@@ -485,7 +494,8 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
         // and none where the picture is only a few frames old: there its steps are smoothed instead
         // never near a quarter: the sum below would be divided by nothing
         let w = mix(0.07, max(0.0 - room * k.a.w, -0.19), ramp(1.0, 3.5, here.y))
-        c = untamed(clamp((t0 + (ta + tb + td + te) * w) * (1.0 / (1.0 + 4.0 * w)), vec3(0.0), vec3(0.999)), expo)
+        // no brighter and no darker than what lies round it: otherwise every edge gets a pale rim
+        c = untamed(clamp((t0 + (ta + tb + td + te) * w) * (1.0 / (1.0 + 4.0 * w)), lo, hi), expo)
     }
     // the map of movement is read a little to the side, each pixel elsewhere, so that its squares have no edges
     if n > 0 { let aside = vec2(grain(v.clip.xy, f.jitter.z) - 0.5, grain(v.clip.yx + vec2(17.0, 5.0), f.jitter.z) - 0.5) * 16.0
@@ -519,18 +529,19 @@ pub fn picture(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     let hurt = f.mood.z
     c = c * (expo * (1.0 - off * (0.55 + 0.20 * rage + 0.12 * slow)))
     c = c * mix3(vec3(1.0), vec3(1.06, 0.90, 0.82), rage * ramp(0.08, 0.50, off))
-    c = c + vec3(0.24, 0.010, 0.006) * (hurt * ramp(0.10, 0.50, off)) + vec3(0.030, 0.006, 0.003) * (rage * ramp(0.20, 0.5, off))
+    // what hurts him closes in from the rim, dark and red, and lays nothing over the picture
+    c = c * mix3(vec3(1.0), vec3(0.55, 0.055, 0.035), 0.92 * hurt * ramp(0.17, 0.42, off)) + vec3(0.030, 0.006, 0.003) * (rage * ramp(0.20, 0.5, off))
     // a great blow opens the lens for a frame or two, and light and shade stand harder against each other; only a strong flash lays a veil over it
     let flash = ramp(0.055, 0.095, f.mood.w)
     c = c * (1.0 + 1.2 * f.mood.w + 0.45 * flash) + vec3(1.6, 1.45, 1.2) * (f.mood.w * f.mood.w * f.mood.w)
     // film sees leaves deeper and less yellow than the eye does
     let leaf = max(min(c.y - c.z, c.y - c.x * 0.80), 0.0) * 0.5
-    c = max(c + vec3(-0.90, -0.55, 0.35) * leaf, vec3(0.0))
+    c = max(c + vec3(-0.80, -0.45, 0.22) * leaf, vec3(0.0))
     // pale cloth and fair skin in the sun keep their folds and their colour
     let top = max(c.x, max(c.y, c.z))
     let most = max(top - 0.75, 0.0)
     c = c * (1.0 - (most - most / (1.0 + 0.24 * most)) / max(top, 0.75))
-    let mut s = film(c * vec3(0.98, 1.0, 1.10), 1.0, 1.08 - 0.20 * slow + 0.10 * rage - 0.25 * hurt, 1.47 + 0.08 * rage + 0.06 * slow + 0.30 * flash)
+    let mut s = film(c * vec3(0.99, 1.0, 1.06), 1.0, 1.08 - 0.20 * slow + 0.10 * rage, 1.47 + 0.08 * rage + 0.06 * slow + 0.30 * flash)
     // grain as in film: in the half tones, none in black and white
     let g = hash21(v.clip.xy + vec2(f.jitter.z * 7.13, f.jitter.z * 3.71)) + hash21(v.clip.yx + vec2(f.jitter.z * 1.93, f.jitter.z * 5.17)) - 1.0
     let l = luma(s)

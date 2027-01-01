@@ -65,7 +65,7 @@ fn begin_line(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) { let u = p.u
     let lead = if b.hand == HAND_PAD { high * 1.1 } else { 72.0 * u } + 12.0 * u
     let x = (p.w - w - lead) * 0.5
     let _ = k.say(x + lead, y, c)
-    if b.hand == HAND_PAD { let _ = press_sign(mut k, HAND_PAD, B_LEAP, x, y, high, alpha) } else { let _ = key_sign(mut k, "ENTER", x + 2.0 * u, y, high, alpha) } }
+    if b.hand == HAND_PAD { let _ = press_sign(mut k, b, B_LEAP, x, y, high, alpha) } else { let _ = key_sign(mut k, "ENTER", x + 2.0 * u, y, high, alpha) } }
 /// The settings to the right, the best fight so far to the left.
 fn corner(mut m: Menu, mut k: Ink, b: Board, p: Plan, alpha: f32) { let u = p.u
     let y = p.edge + 2.0 * u

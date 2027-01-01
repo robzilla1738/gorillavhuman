@@ -1,0 +1,190 @@
+//! Faces. Each is the first net pulled at some forty places of bone and flesh: how far each place lies from where it was, in millimetres, and
+//! all between follows smoothly. So every face has its own skull, and lids, lips and nostrils stay whole.
+use kit.*
+use sculpt.*
+use crate.mend.*
+use crate.mask.*
+
+// The places. Those off the middle have a twin on the other side.
+pub const B_CROWN: i32 = 0
+pub const B_FRONT: i32 = 1         // middle of the forehead
+pub const B_FRONT_SIDE: i32 = 2
+pub const B_TEMPLE: i32 = 3
+pub const B_RIDGE: i32 = 4         // over the inner end of the brow
+pub const B_RIDGE_OUT: i32 = 5
+pub const B_ROOT: i32 = 6          // root of the nose
+pub const B_BRIDGE: i32 = 7
+pub const B_TIP: i32 = 8
+pub const B_UNDER_NOSE: i32 = 9
+pub const B_WING: i32 = 10
+pub const B_LIP_UP: i32 = 11
+pub const B_CORNER: i32 = 12       // of the mouth
+pub const B_LIP_LOW: i32 = 13
+pub const B_DENT: i32 = 14         // under the lip
+pub const B_CHIN: i32 = 15
+pub const B_CHIN_LOW: i32 = 16
+pub const B_CHIN_SIDE: i32 = 17
+pub const B_JAW: i32 = 18
+pub const B_ANGLE: i32 = 19        // of the jaw
+pub const B_CHEEK: i32 = 20        // cheekbone in front
+pub const B_ARCH: i32 = 21         // and at the side
+pub const B_HOLLOW: i32 = 22
+pub const B_FLESH: i32 = 23        // beside nose and mouth
+pub const B_SIDE: i32 = 24         // of the skull
+pub const B_BEHIND: i32 = 25
+pub const B_NAPE: i32 = 26
+pub const B_THROAT: i32 = 27
+pub const B_NECK: i32 = 28
+pub const B_BAG: i32 = 29          // under the eye
+pub const B_LID: i32 = 30          // flesh between lid and brow
+pub const B_MANY: i32 = 31
+const B_ALL: i32 = 40
+/// Where each place lies on the first head. What comes after B_MANY never moves: neck below, eyes.
+const SPOT: [vec3; 40] = [vec3(0.0, 112.0, -5.0), vec3(0.0, 52.0, 94.0), vec3(40.0, 50.0, 76.0), vec3(63.0, 18.0, 36.0), vec3(11.0, 17.0, 97.0), vec3(44.0, 15.0, 76.0), vec3(0.0, 2.0, 94.0), vec3(0.0, -20.0, 104.0),
+    vec3(0.0, -42.0, 118.0), vec3(0.0, -51.0, 104.0), vec3(16.5, -43.0, 98.0), vec3(0.0, -65.0, 105.0), vec3(25.5, -71.0, 88.0), vec3(0.0, -80.0, 103.0), vec3(0.0, -91.0, 95.0), vec3(0.0, -105.0, 99.0),
+    vec3(0.0, -118.0, 86.0), vec3(18.0, -106.0, 90.0), vec3(40.0, -94.0, 48.0), vec3(54.0, -76.0, 12.0), vec3(42.0, -22.0, 75.0), vec3(68.0, -16.0, 22.0), vec3(47.0, -52.0, 52.0), vec3(27.0, -48.0, 86.0),
+    vec3(75.0, 25.0, -25.0), vec3(0.0, 20.0, -103.0), vec3(0.0, -70.0, -76.0), vec3(0.0, -135.0, 42.0), vec3(50.0, -140.0, -15.0), vec3(31.0, -15.0, 85.0), vec3(33.0, 11.0, 89.0),
+    vec3(0.0, -232.0, 36.0), vec3(60.0, -228.0, -20.0), vec3(0.0, -220.0, -95.0), vec3(17.0, 0.0, 82.0), vec3(46.5, 0.0, 78.0), vec3(31.5, 5.0, 91.0), vec3(31.5, -6.0, 91.0), vec3(24.0, -4.0, 89.0), vec3(39.0, -4.0, 88.0)]
+
+/// A face: how far each place moved, and what is not bone.
+pub struct Face { pub off: [vec3; 40],
+    pub lid: f32,         // millimetres the upper lid hangs lower (above 0) or stands higher
+    pub low: f32,         // the same for the lower lid, upward
+    pub tilt: f32,        // millimetres the outer corner of the eye stands higher
+    pub fold: f32,        // 1 a deep fold over the lid, 0 none
+    pub hood: f32,        // flesh that hangs over the fold
+    pub epi: f32,         // a fold of skin over the inner corner
+    pub lips: f32,        // how full, 1 even
+    pub age: f32, pub fat: f32, pub ear: f32, pub out: f32,     // ears: how large, how far they stand off in turns
+    pub seed: u32 }
+pub fn face(seed: u32) -> Face { Face { off: [vec3(0.0); 40], lid: 0.0, low: 0.0, tilt: 0.0, fold: 1.0, hood: 0.0, epi: 0.0, lips: 1.0, age: 0.2, fat: 0.0, ear: 1.0, out: 0.0, seed: seed } }
+impl Face {
+    pub fn pull(mut self, k: i32, x: f32, y: f32, z: f32) { self.off[k.to_usize()] = self.off[k.to_usize()] + vec3(x, y, z) }
+    // ---- bones, each for about -1 .. 1
+    pub fn jaw(mut self, k: f32) { self.pull(B_ANGLE, 6.0 * k, -3.0 * k, -1.0 * k)
+        self.pull(B_JAW, 4.5 * k, -2.0 * k, 0.0) }
+    pub fn chin(mut self, wide: f32, long: f32, out: f32) { self.pull(B_CHIN_SIDE, 5.0 * wide, -4.0 * long, 2.5 * out)
+        self.pull(B_CHIN, 0.0, -3.0 * long, 4.5 * out)
+        self.pull(B_CHIN_LOW, 0.0, -6.0 * long, 3.0 * out)
+        self.pull(B_DENT, 0.0, -1.0 * long, 1.5 * out)
+        self.pull(B_JAW, 0.0, -3.0 * long, 0.0) }
+    pub fn cheekbones(mut self, wide: f32, out: f32) { self.pull(B_ARCH, 5.0 * wide, 0.0, 1.0 * out)
+        self.pull(B_CHEEK, 2.5 * wide, 1.0 * out, 4.0 * out) }
+    pub fn hollow(mut self, k: f32) { self.pull(B_HOLLOW, -4.0 * k, 0.0, -3.5 * k)
+        self.pull(B_FLESH, 0.0, 0.0, -2.0 * k)
+        self.pull(B_TEMPLE, -2.5 * k, 0.0, -1.0 * k) }
+    pub fn ridge(mut self, k: f32) { self.pull(B_RIDGE, 0.0, -1.0 * k, 3.8 * k)
+        self.pull(B_RIDGE_OUT, 1.5 * k, -1.2 * k, 2.6 * k)
+        self.pull(B_ROOT, 0.0, 0.0, 0.8 * k)
+        self.pull(B_LID, 0.0, -0.8 * k, 1.0 * k) }
+    pub fn forehead(mut self, high: f32, round: f32) { self.pull(B_CROWN, 0.0, 6.0 * high, 0.0)
+        self.pull(B_FRONT, 0.0, 2.0 * high, 4.0 * round)
+        self.pull(B_FRONT_SIDE, -2.0 * round, 2.0 * high, 2.0 * round) }
+    pub fn nose(mut self, long: f32, out: f32, bridge: f32) { self.pull(B_TIP, 0.0, -5.0 * long, 5.0 * out)
+        self.pull(B_UNDER_NOSE, 0.0, -3.2 * long, 0.8 * out)
+        self.pull(B_WING, 0.0, -3.5 * long, 1.0 * out)
+        self.pull(B_BRIDGE, 0.0, -1.0 * long, 2.5 * out + 4.0 * bridge)
+        self.pull(B_ROOT, 0.0, 0.0, 3.5 * bridge) }
+    pub fn wings(mut self, k: f32) { self.pull(B_WING, 4.0 * k, 0.0, 1.0 * k) }
+    pub fn mouth(mut self, wide: f32, out: f32) { self.pull(B_CORNER, 3.5 * wide, 0.0, 1.5 * out)
+        self.pull(B_LIP_UP, 0.0, 0.0, 4.5 * out)
+        self.pull(B_LIP_LOW, 0.0, 0.0, 4.5 * out)
+        self.pull(B_UNDER_NOSE, 0.0, 0.0, 2.0 * out)
+        self.pull(B_DENT, 0.0, 0.0, 2.0 * out) }
+    pub fn neck(mut self, k: f32) { self.pull(B_NECK, 7.0 * k, 0.0, 0.0)
+        self.pull(B_THROAT, 0.0, 0.0, 3.5 * k)
+        self.pull(B_NAPE, 0.0, 0.0, -5.0 * k) }
+    pub fn skull(mut self, wide: f32, long: f32) { self.pull(B_SIDE, 5.0 * wide, 0.0, 0.0)
+        self.pull(B_TEMPLE, 3.5 * wide, 0.0, 0.0)
+        self.pull(B_ARCH, 2.5 * wide, 0.0, 0.0)
+        self.pull(B_BEHIND, 0.0, 0.0, -7.0 * long) }
+    pub fn flesh(mut self, k: f32) { self.fat += k
+        self.pull(B_HOLLOW, 8.0 * k, -3.0 * k, 5.0 * k)
+        self.pull(B_JAW, 9.0 * k, -7.0 * k, 3.0 * k)
+        self.pull(B_ANGLE, 8.0 * k, -3.0 * k, 0.0)
+        self.pull(B_FLESH, 1.0 * k, 0.0, 3.0 * k)
+        self.pull(B_CHEEK, 2.0 * k, -1.0 * k, 2.0 * k)
+        self.pull(B_THROAT, 0.0, -2.0 * k, 13.0 * k)
+        self.pull(B_CHIN_LOW, 0.0, -2.0 * k, 0.0)
+        self.pull(B_NECK, 9.0 * k, 0.0, 3.0 * k)
+        self.pull(B_NAPE, 0.0, 0.0, -8.0 * k)
+        self.pull(B_ARCH, 2.0 * k, 0.0, 0.0) }
+    /// What sets a woman's skull apart, as far as it is a rule at all.
+    pub fn woman(mut self) { self.pull(B_ANGLE, -6.0, 4.0, 2.0)
+        self.pull(B_JAW, -4.5, 5.0, 2.0)
+        self.pull(B_CHIN_SIDE, -5.0, 4.5, -0.5)
+        self.pull(B_CHIN, 0.0, 3.5, -2.0)
+        self.pull(B_CHIN_LOW, 0.0, 6.0, -1.0)
+        self.pull(B_DENT, 0.0, 2.5, 0.0)
+        self.pull(B_RIDGE, 0.0, 2.0, -4.2)
+        self.pull(B_RIDGE_OUT, -1.5, 2.5, -2.2)
+        self.pull(B_ROOT, 0.0, 0.0, -2.5)
+        self.pull(B_BRIDGE, 0.0, 1.0, -3.0)
+        self.pull(B_TIP, 0.0, 4.5, -3.0)
+        self.pull(B_UNDER_NOSE, 0.0, 2.5, -0.5)
+        self.pull(B_WING, -2.4, 3.2, 0.0)
+        self.pull(B_FRONT, 0.0, 0.0, 2.0)
+        self.pull(B_FRONT_SIDE, -3.0, 0.0, 0.0)
+        self.pull(B_TEMPLE, -3.0, 0.0, 0.0)
+        self.pull(B_ARCH, -4.0, 0.0, 0.0)
+        self.pull(B_CHEEK, -0.5, 1.0, 1.0)
+        self.pull(B_HOLLOW, -2.0, 1.5, 0.5)
+        self.pull(B_CORNER, -1.2, 2.0, 0.0)
+        self.pull(B_LIP_UP, 0.0, 2.0, 0.0)
+        self.pull(B_LIP_LOW, 0.0, 2.0, 0.5)
+        self.pull(B_SIDE, -3.5, 0.0, 0.0)
+        self.pull(B_BEHIND, 0.0, 0.0, 4.0)
+        self.pull(B_NECK, -7.0, 0.0, 0.0)
+        self.pull(B_NAPE, 0.0, 0.0, 5.0)
+        self.pull(B_THROAT, 0.0, 0.0, -2.0)
+        self.pull(B_LID, 0.0, 1.5, -0.8)
+        self.lid = -0.3
+        self.tilt = 1.0
+        self.lips = 1.15
+        self.ear = 0.92
+        self.age = 0.12 }
+}
+
+/// Solves a x = b for three right sides at once; `a` is n by n.
+fn solve(mut a: Vec<f32>, mut b: Vec<vec3>) { let n = b.len()
+    for i in 0usize..n { let mut p = i
+        for r in i + 1usize..n { if abs(a[r * n + i]) > abs(a[p * n + i]) { p = r } }
+        if p != i { for c in 0usize..n { let t = a[i * n + c]
+                let u = a[p * n + c]
+                a[i * n + c] = u
+                a[p * n + c] = t }
+            let t = b[i]
+            let u = b[p]
+            b[i] = u
+            b[p] = t }
+        let d = 1.0 / a[i * n + i]
+        for r in i + 1usize..n { let f = a[r * n + i] * d
+            if f == 0.0 { continue }
+            for c in i..n { let v = a[i * n + c]
+                a[r * n + c] -= f * v }
+            let v = b[i]
+            b[r] = b[r] - v * f } }
+    for k in 0usize..n { let i = n - 1usize - k
+        let mut s = b[i]
+        for c in i + 1usize..n { s = s - b[c] * a[i * n + c] }
+        b[i] = s * (1.0 / a[i * n + i]) } }
+fn reach(d: vec3) -> f32 { sqrt(dot3(d, d) + 144.0) }
+/// Pulls all places of a net the way the face wants them.
+pub fn pull_net(mut n: Net, f: Face) {
+    let mut at: Vec<vec3> = Vec.new()
+    let mut to: Vec<vec3> = Vec.new()
+    for k in 0..B_ALL { let p = SPOT[k.to_usize()]
+        let o = if k < B_MANY { f.off[k.to_usize()] } else { vec3(0.0) }
+        at.push(p)
+        to.push(o)
+        if p.x > 0.0 { at.push(vec3(0.0 - p.x, p.y, p.z))
+            to.push(vec3(0.0 - o.x, o.y, o.z)) } }
+    let m = at.len()
+    let mut a: Vec<f32> = Vec.with_capacity(m * m)
+    for i in 0usize..m { for j in 0usize..m { a.push(reach(at[i] - at[j])) } }
+    solve(mut a, mut to)
+    for i in 0usize..n.at.len() { let p = n.at[i]
+        let q = vec3(p.x, p.y - EYES, p.z) * 1000.0
+        let mut s = vec3(0.0)
+        for j in 0usize..m { s = s + to[j] * reach(q - at[j]) }
+        n.at[i] = p + s * 0.001 } }

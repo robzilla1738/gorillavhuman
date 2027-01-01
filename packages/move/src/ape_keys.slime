@@ -33,8 +33,8 @@ pub struct Pose { pub v: [f32; 82] }
 pub fn rest_pose() -> Pose { let mut p = Pose { v: [0.0; 82] }
     p.v[C_GAZE] = 1.0
     for k in 0..4 { let hand = k < 2
-        let wrist = a_rest((if hand { A_HAND } else { A_FOOT - 2 }) + k)
-        let tip = a_rest((if hand { A_TIPS } else { A_TOES - 2 }) + k)
+        let wrist = a_joint((if hand { A_HAND } else { A_FOOT - 2 }) + k)
+        let tip = a_joint((if hand { A_TIPS } else { A_TOES - 2 }) + k)
         let side = if (k & 1) == 0 { 1.0 } else { -1.0 }
         p.free(k, 0.0, wrist, vec3(0.0), 0.3)
         p.home(k, tip.x, if hand { tip.z - 0.03 } else { tip.z })

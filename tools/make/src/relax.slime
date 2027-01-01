@@ -8,8 +8,8 @@ struct Item { from: usize, to: usize, name: u32, kind: i32, kept: bool }   // ki
 /// The text of one shader and which slots it uses, a bit for each.
 pub struct Relaxed { pub text: Vec<u8>, pub taps: u32, pub blocks: u32, pub strange: Vec<u8> }
 
-fn letter(c: u8) -> bool { c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8 || c == 95u8 || c >= 48u8 && c <= 57u8 }
-fn put(mut out: Vec<u8>, s: str) { let b = s.as_bytes()
+pub fn letter(c: u8) -> bool { c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8 || c == 95u8 || c >= 48u8 && c <= 57u8 }
+pub fn put(mut out: Vec<u8>, s: str) { let b = s.as_bytes()
     for i in 0usize..b.len() { out.push(b[i]) } }
 fn put_part(mut out: Vec<u8>, b: [u8], from: usize, to: usize) { for i in from..to { out.push(b[i]) } }
 fn starts(b: [u8], at: usize, s: str) -> bool { let t = s.as_bytes()
@@ -19,7 +19,7 @@ fn starts(b: [u8], at: usize, s: str) -> bool { let t = s.as_bytes()
 fn word_end(b: [u8], at: usize) -> usize { let mut i = at
     while i < b.len() && letter(b[i]) { i += 1usize }
     i }
-fn hash_part(b: [u8], from: usize, to: usize) -> u32 { bytes_hash(b[from..to]) }
+pub fn hash_part(b: [u8], from: usize, to: usize) -> u32 { bytes_hash(b[from..to]) }
 /// Where the bracket that opens at `at` closes.
 fn closing(b: [u8], at: usize) -> usize { let mut deep = 0
     let mut i = at
@@ -105,7 +105,7 @@ fn plainly(b: [u8], from: usize, to: usize, mut out: Vec<u8>, mut taps: u32, mut
 }
 fn holds(b: [u8], from: usize, to: usize, s: str) -> bool { for i in from..to { if b[i] == s.as_bytes()[0usize] && starts(b, i, s) { return true } }
     false }
-fn text_of(b: [u8], from: usize, to: usize) -> String { match String.from_utf8(b[from..to]) { Ok(s) => s, Err(_) => String.new() } }
+pub fn text_of(b: [u8], from: usize, to: usize) -> String { match String.from_utf8(b[from..to]) { Ok(s) => s, Err(_) => String.new() } }
 fn blank(c: u8) -> bool { c == 32u8 || c == 10u8 || c == 13u8 || c == 9u8 }
 
 /// Everything of a shader that stands on its own: functions, constants, structs, inputs and outputs, in order.

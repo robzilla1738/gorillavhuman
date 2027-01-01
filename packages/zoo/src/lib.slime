@@ -23,11 +23,11 @@ use props.*
 use beyond.*
 use green.*
 
-pub fn zoo_many() -> i32 { 23 }
+pub fn zoo_many() -> i32 { 24 }
 pub fn zoo_name(k: i32) -> str { match k { 0 => "zoo_gate", 1 => "zoo_north", 2 => "zoo_west", 3 => "zoo_cage", 4 => "zoo_booth", 5 => "zoo_grotto", 6 => "zoo_beyond", 7 => "zoo_lamps",
     8 => "zoo_green_north", 9 => "zoo_green_west", 10 => "zoo_green_cage", 11 => "zoo_green_grotto",
     12 => "zoo_bench", 13 => "zoo_sign", 14 => "zoo_lamp", 15 => "zoo_barrel", 16 => "zoo_crate", 17 => "zoo_boulder", 18 => "zoo_bin",
-    19 => "bit_plank", 20 => "bit_splinter", 21 => "bit_stone", _ => "bit_rod" } }
+    19 => "bit_plank", 20 => "bit_splinter", 21 => "bit_stone", 22 => "bit_rod", _ => "zoo_log" } }
 /// How far, in metres, a coarser level may be off.
 pub fn zoo_levels(k: i32) -> [f32; 3] { match k { 0 => [0.030, 0.0, 0.0], 1 | 2 | 5 => [0.045, 0.0, 0.0], 3 | 4 => [0.016, 0.0, 0.0], 6 => [0.050, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
 pub fn zoo_make(k: i32, mut s: Shape) {
@@ -72,11 +72,12 @@ fn make(k: i32, mut s: Shape) { match k {
     19 => bit_plank(mut s),
     20 => bit_splinter(mut s),
     21 => bit_stone(mut s),
-    _ => bit_rod(mut s),
+    22 => bit_rod(mut s),
+    _ => log(mut s),
 } }
 
-test "what can be thrown fills its box" { for kind in 1..8 { let mut s = shape()
-        zoo_make(11 + kind, mut s)
+test "what can be thrown fills its box" { for kind in 1..KINDS { let mut s = shape()
+        zoo_make(if kind == P_LOG { 23 } else { 11 + kind }, mut s)
         let h = prop_half(kind)
         let mut most = vec3(0.0)
         for i in 0..s.count() { let p = s.at(i)

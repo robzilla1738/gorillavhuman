@@ -18,11 +18,11 @@ use crate.man_keys.*
 /// What one man's movement remembers. Zeros at first: `no_man_walk()`.
 @copy pub struct ManWalk {
     pub begun: bool, pub phase: f32, pub yaw: f32, pub lean: vec2,
-    going: bool, doing: i32, variant: i32, habit: i32, since: f32, time: f32, fade: f32, moving: f32, run: f32, pace: f32, spin: f32, short: f32,
+    going: bool, doing: i32, variant: i32, habit: i32, since: f32, time: f32, fade: f32, moving: f32, run: f32, pace: f32, spin: f32, short: f32, near: f32,
     at: vec3, aside: vec3, vel: vec3, gaze: vec2, sink: vec2, foot: [Step; 2], now: [f32; 50], off: [f32; 50],
 }
 pub fn no_man_walk() -> ManWalk { let f = Step { spot: vec3(0.0), face: vec3(0.0), yaw: 0.0, gone: 0.0, air: 0.0, t: 0.0, long: 0.0, start: 0.0, free: 0.0, heel: 0.0 }
-    ManWalk { begun: false, phase: 0.0, yaw: 0.0, lean: vec2(0.0), going: false, doing: 0, variant: 0, habit: 0, since: 0.0, time: 0.0, fade: 0.0, moving: 0.0, run: 0.0, pace: 0.0, spin: 0.0, short: 0.0,
+    ManWalk { begun: false, phase: 0.0, yaw: 0.0, lean: vec2(0.0), going: false, doing: 0, variant: 0, habit: 0, since: 0.0, time: 0.0, fade: 0.0, moving: 0.0, run: 0.0, pace: 0.0, spin: 0.0, short: 0.0, near: 0.0,
         at: vec3(0.0), aside: vec3(0.0), vel: vec3(0.0), gaze: vec2(0.0), sink: vec2(0.0), foot: [f; 2], now: [0.0; 50], off: [0.0; 50] } }
 /// How long it takes and when it lands: blows at the gorilla (S_ATTACK: 0 haymaker, 1 one-two, 2 kick, 3 both fists from above, 4 jumps for its back,
 /// 5 dives for its legs, 6 shoulder first, 7 shove), getting up (S_RISE: 1 from the belly, 0 from the back).
@@ -69,6 +69,9 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
     if fresh || dt <= 0.0 { w.vel = a.vel } else { let real = flat * (1.0 / dt)
         let most = 1.2 * sqrt(dot3(a.vel, a.vel)) + 1.5
         w.vel = w.vel + (real * min(1.0, most / max(sqrt(dot3(real, real)), 0.001)) - w.vel) * chase(18.0, dt) }
+    // on somebody's shoulders, on a rock: he stands there, wherever it goes
+    let high = a.at.y - ground(a.at.x, a.at.z) > PERCH
+    if high { w.vel = vec3(0.0) }
     let speed = sqrt(w.vel.x * w.vel.x + w.vel.z * w.vel.z)
     let id = (a.seed * 65536.0).trunc_i32()
     let legs = a.doing == S_STAND || a.doing == S_WALK || a.doing == S_RUN || a.doing == S_FLEE || a.doing == S_ATTACK || a.doing == S_RISE
@@ -93,13 +96,16 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
     w.moving += (flag(w.going) - w.moving) * chase(10.0, dt)
     w.run += (ramp(1.9, 3.2, w.pace) - w.run) * chase(8.0, dt)
     let side = abs(dot3(w.vel, left)) / max(speed, 0.3)
-    let long = (0.72 + 0.55 * w.pace) * (1.0 - 0.25 * side) * size
-    let share = clamp(0.90 * size / long, 0.20, 0.64)
+    let long = (0.62 + 0.53 * w.pace) * (0.91 + 0.18 * hash1(id, 4u32)) * (1.0 - 0.25 * side) * size
+    let share = clamp(0.80 * size / long, 0.20, 0.62)
     let rate = w.pace / long
     if w.going { w.phase = if stood && w.foot[0].air + w.foot[1].air < 0.5 { share - 0.01 } else { part(w.phase + rate * dt) } }
 
     // ---- what he wants to look like
-    let who = Who { doing: a.doing, variant: a.variant, since: a.since, t: w.time, a: hash1(id, 1u32), b: hash1(id, 2u32), c: hash1(id, 3u32), fear: a.fear, tired: a.tired, speed: w.pace }
+    let gap = a.look - a.at
+    let close = ramp(8.5, 5.5, sqrt(gap.x * gap.x + gap.z * gap.z))
+    w.near = if fresh { close } else { w.near + (close - w.near) * chase(1.5, dt) }
+    let who = Who { doing: a.doing, variant: a.variant, since: a.since, t: w.time, a: hash1(id, 1u32), b: hash1(id, 2u32), c: hash1(id, 3u32), fear: a.fear, tired: a.tired, speed: w.pace, near: w.near }
     let belly = (a.variant & 1) == 1
     let mut p = at_ease()
     match a.doing {
@@ -108,12 +114,12 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
         _ => { let m = w.moving
             if a.doing == S_FLEE && w.going { p.v[D_GAZE] = 0.0 } else { stand_pose(who, mut p) }
             if m > 0.01 { // how much of his guard he keeps up while he goes
-                let keep = if a.doing == S_FLEE { 0.0 } else if a.doing == S_RUN { if who.b > 0.72 { 0.55 } else { 0.0 } } else if who.a < 0.6 { 0.75 } else { 0.15 }
+                let keep = if a.fear < -1.5 { 1.0 } else if a.doing == S_FLEE { 0.0 } else if a.doing == S_RUN { if who.b > 0.72 { 0.55 } else { 0.0 } } else if p.habit % 16 < 4 { 0.80 } else { 0.10 }
                 let mut q = at_ease()
                 move_arms(who, w.phase, w.run, mut q)
                 for k in 0..2 { let s = if k == 0 { 1.0 } else { -1.0 }
-                    q.home(k, s * blend(blend(0.105, 0.070, w.run), 0.165, side), blend(-0.02, -0.07, w.run)) }
-                q.v[D_HIPS + 1usize] = blend(-0.035, -0.075, w.run) - 0.03 * side
+                    q.home(k, s * blend(blend(0.075, 0.045, w.run), 0.125, side), 0.0) }
+                q.v[D_HIPS + 1usize] = blend(-0.020, -0.055, w.run) - 0.025 * side
                 q.v[D_SPINE] = 0.04
                 q.v[D_GAZE] = if a.doing == S_FLEE { ramp(0.25, 0.6, sine(w.time * 1.5 + who.b * 6.0)) } else { 1.0 }
                 q.v[D_JAW] = if w.run > 0.5 { 0.55 + 0.25 * sine(w.time * (2.1 + who.b)) } else { 0.1 }
@@ -147,7 +153,7 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
     let f = w.phase
     let m = w.moving * (if a.doing == S_ATTACK || a.doing == S_RISE { 0.4 } else { 1.0 })
     let gait = m * ramp(0.2, 1.4, w.pace)
-    let mid = share * 0.5
+    let mid = share * 0.4
     let beat = cosine((f - mid) * 2.0 * TAU)
     let over = cosine((f - mid) * TAU)
     let reach = cosine(f * TAU)
@@ -189,6 +195,7 @@ pub fn man_move(mut w: ManWalk, wanted: ManWant, real_dt: f32, mut local: [vec4;
 }
 fn sign_of(x: f32) -> f32 { clamp(x * 2.0, -1.0, 1.0) }
 
+const PERCH: f32 = 0.3           // so far above the ground his feet no longer look for it
 /// Plants and lifts the feet. What stands does not move; what is lifted comes down where it will be needed.
 fn steps(mut w: ManWalk, a: ManWant, p: Hold, front: vec3, left: vec3, rate: f32, share: f32, legs: bool, fresh: bool, dt: f32) {
     let stands = min(share / max(rate, 0.05), 1.0)
@@ -198,7 +205,12 @@ fn steps(mut w: ManWalk, a: ManWant, p: Hold, front: vec3, left: vec3, rate: f32
         let mut r = w.foot[i]
         let home = a.at + (left * p.v[c] + front * p.v[c + 1usize]) * a.size
         let here = part(w.phase - 0.5 * k.to_f32())
-        if fresh || !legs || free > 0.15 { // it hangs from the hip; where it would stand only follows
+        let perch = a.at.y - ground(a.at.x, a.at.z)
+        if perch > PERCH { r.spot = vec3(home.x, ground(home.x, home.z) + perch, home.z)
+            r.yaw = a.yaw
+            r.air = 0.0
+            r.face = vec3(0.0, 1.0, 0.0) }
+        else if fresh || !legs || free > 0.15 { // it hangs from the hip; where it would stand only follows
             let more = if fresh { 1.0 } else { max(sq(sat(free)), chase(18.0, dt)) }
             r.spot = r.spot + (vec3(home.x, ground(home.x, home.z), home.z) - r.spot) * more
             r.yaw += wrap_angle(a.yaw - r.yaw) * more
@@ -218,7 +230,7 @@ fn steps(mut w: ManWalk, a: ManWant, p: Hold, front: vec3, left: vec3, rate: f32
             if r.air > 0.5 { let by_stride = w.going && r.start >= 0.0
                 r.t = swing(r.t, by_stride, here, r.start, r.long, dt)
                 let rest = if r.t >= 1.0 { 0.0 } else if !by_stride { (1.0 - r.t) * r.long } else if here < r.start { (1.0 - r.t) * QUICKEST } else { (1.0 - here) / max(rate, 0.05) }
-                let soon = if w.going { rest + stands * 0.5 } else { rest }
+                let soon = if w.going { rest + stands * 0.40 } else { rest }
                 let goal = home + w.vel * soon
                 let x = sat(r.t)
                 let gentle = min(1.0, 0.9 / max(w.pace * r.long * flag(by_stride), 0.1))
@@ -302,7 +314,7 @@ fn leg(mut w: ManWalk, k: i32, a: ManWant, p: Hold, size: f32, facing: vec4, roo
     let goal = blend3(planted, away, free)
     let way = vec3(side * (0.16 + p.v[c + F_OUT]), 0.05, 1.0)
     let out = blend3(qrot(facing, way), qrot(root, way), free)
-    let bent = bend_limb(top, goal, out, u, b, x)
+    let bent = bend_to(top, goal, out, u, b, x, 0.985)
     let foot = qmix(stood, qmul(bent.lower, hinge(p.v[c + F_POINT])), free)
     local[(H_THIGH + k).to_usize()] = qmul(qinv(root), bent.upper)
     local[(H_SHIN + k).to_usize()] = qmul(qinv(bent.upper), bent.lower)

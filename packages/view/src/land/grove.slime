@@ -196,6 +196,7 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
         g.note(h, PASS_MAIN, PIPE_LEAF, if part == 0 { MESH_DRESS } else { MESH_CROWN + part - 1 }, first) }
     // ---- plants: near ones whole, others coarse, and past that none
     for k in TREES..KINDS { let small = k - TREES
+        let whole = if small < PLANTS { MESH_PLANT + small } else { MESH_FLOWER + small - PLANTS }
         let coarse = if small < 5 { MESH_PLANT_FAR + small } else if small == 7 { MESH_PLANT_FAR + 5 } else { -1 }
         let tall = TALL[k.to_usize()]
         let wide = WIDE[k.to_usize()]
@@ -210,7 +211,7 @@ pub fn gather_grove(mut g: Grove, mut h: Heap, f: Frame, w: Lights, quality: i32
                 let share = if lod == 0 { s } else if s > 0.0 { s - 1.0 } else { 1.0 - ramp(end * 0.85, end, d) }
                 if lod == 0 && s <= 0.0 || lod == 1 && s >= 1.0 { continue }
                 send_one(mut h, p, 0.3, if tall < 2.0 { 4.0 + (if coarse < 0 { 1.0 - ramp(end * 0.85, end, d) } else { share }) } else { share }, SWAY[k.to_usize()]) }
-            g.note(h, PASS_MAIN, PIPE_LEAF, if lod == 0 { MESH_PLANT + small } else { coarse }, first) } }
+            g.note(h, PASS_MAIN, PIPE_LEAF, if lod == 0 { whole } else { coarse }, first) } }
     // ---- loose leaves and sticks around the eye
     let strewn = h.count
     let ex = floor(f.eye.x * 0.5).trunc_i32()

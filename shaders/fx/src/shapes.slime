@@ -1,0 +1,61 @@
+//! Corners out of their number: cards, little sheets, balls, wings.
+use common.*
+
+/// Corner `i` of the two triangles of a card, -1..1.
+pub fn quad_corner(i: u32) -> vec2 { vec2(if i == 1u32 || i == 2u32 || i == 4u32 { 1.0 } else { -1.0 }, if i == 2u32 || i == 4u32 || i == 5u32 { 1.0 } else { -1.0 }) }
+/// The same for a sheet of `w` by `h` cells: across -1..1, along 0..1.
+pub fn cell_corner(i: u32, w: u32, h: u32) -> vec2 { let n = i / 6u32
+    let q = quad_corner(i % 6u32) * 0.5 + vec2(0.5)
+    vec2(((n % w).to_f32() + q.x) / w.to_f32() * 2.0 - 1.0, ((n / w).to_f32() + q.y) / h.to_f32()) }
+/// A ball of 32 triangles: each of the eight sides of a diamond cut into four.
+pub fn ball_corner(i: u32) -> vec3 {
+    let side = i / 12u32
+    let part = (i / 3u32) % 4u32
+    let k = i % 3u32
+    let x = vec3(if (side & 1u32) == 0u32 { 1.0 } else { -1.0 }, 0.0, 0.0)
+    let y = vec3(0.0, if (side & 2u32) == 0u32 { 1.0 } else { -1.0 }, 0.0)
+    let z = vec3(0.0, 0.0, if (side & 4u32) == 0u32 { 1.0 } else { -1.0 })
+    let xy = unit(x + y)
+    let yz = unit(y + z)
+    let zx = unit(z + x)
+    if part == 0u32 { if k == 0u32 { x } else if k == 1u32 { xy } else { zx } }
+    else if part == 1u32 { if k == 0u32 { y } else if k == 1u32 { yz } else { xy } }
+    else if part == 2u32 { if k == 0u32 { z } else if k == 1u32 { zx } else { yz } }
+    else { if k == 0u32 { xy } else if k == 1u32 { yz } else { zx } } }
+
+// ---------------------------------------------------------------- wings: 4 cells across (two a side), one along, then a body of two triangles
+/// How far out on its wing a corner lies, -1..1; above 2 the body, across it.
+pub fn wing_out(i: u32) -> f32 { if i >= 24u32 { 3.0 + quad_corner(i - 24u32).x } else { cell_corner(i, 4u32, 1u32).x } }
+/// Where corner `i` is if the span is 1, and how far along the body it lies, 0 behind .. 1 in front.
+pub fn wing_corner(i: u32, lift: f32, bird: f32) -> vec4 {
+    if i >= 24u32 { let q = quad_corner(i - 24u32)
+        let wide = mix(0.018, 0.055, bird)
+        let long = mix(0.26, 0.34, bird)
+        return vec4(q.x * wide, 0.01, q.y * long - 0.06 * bird, q.y * 0.5 + 0.5) }
+    let c = cell_corner(i, 4u32, 1u32)
+    let out = abs(c.x)
+    let side = if c.x >= 0.0 { 1.0 } else { -1.0 }
+    // a bird's wing bends in the middle, and its tip lags behind
+    let bend = lift - bird * (0.55 * lift + 0.25) * ramp(0.4, 0.9, out)
+    let inner = min(out, 0.5) * 0.5
+    let outer = max(out - 0.5, 0.0) * 0.5
+    let x = inner * cos(lift) + outer * cos(bend)
+    let y = inner * sin(lift) + outer * sin(bend)
+    let deep = mix(0.40, 0.15, bird)
+    vec4(side * x, y, (c.y - 0.5) * 2.0 * deep + bird * (0.10 - 0.16 * out * out), c.y) }
+/// Colour of a wing and whether anything is there (w). `u` along the body 0..1, `out` as from `wing_out`.
+pub fn wing_look(u: f32, out: f32, bird: f32, ink: vec3, own: f32) -> vec4 {
+    if out > 1.5 { let w = abs(out - 3.0)
+        let half = pow(max(sin(pow(u, 1.25) * 3.14159265), 0.0), 0.7)
+        return vec4(mix3(vec3(0.02), ink, bird), if w < half { 1.0 } else { 0.0 }) }
+    let o = abs(out)
+    if bird > 0.5 { let lead = 1.0 - 0.45 * o * o
+        let trail = 0.10 + 0.55 * o * o + 0.06 * abs(fract(o * 9.0) - 0.5) * o
+        return vec4(ink * (0.75 + 0.5 * u), if u < lead && u > trail && o < 0.985 { 1.0 } else { 0.0 }) }
+    // two pairs of wings: a pointed one in front, a round one behind
+    let a = (u - 0.60 - 0.22 * o) / (0.36 * sin(min(o * 1.15 + 0.12, 1.0) * 2.6))
+    let b = (u - 0.27 - 0.05 * o) / (0.27 * sin(min(o * 1.35 + 0.10, 1.0) * 2.9))
+    let there = if abs(a) < 1.0 && o < 0.98 || abs(b) < 1.0 && o < 0.74 { 1.0 } else { 0.0 }
+    let rim = max(ramp(0.72, 0.9, o), if abs(a) < 1.0 { ramp(0.72, 0.95, abs(a)) } else { ramp(0.70, 0.95, abs(b)) * 0.8 })
+    let spot = ramp(0.07, 0.04, sqrt(sq(o - 0.62) + sq(u - 0.74)))
+    vec4(mix3(ink * (0.85 + 0.3 * sin(o * 30.0 + own)), vec3(0.025, 0.018, 0.014), max(rim, spot * 0.8)), there) }

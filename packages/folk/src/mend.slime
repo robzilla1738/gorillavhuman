@@ -9,7 +9,7 @@ use stage.*
 pub struct Web {
     pub at: Vec<vec3>, pub way: Vec<vec3>, pub bone: Vec<i32>, pub mat: Vec<i32>,
     pub of: Vec<i32>,                         // the place of each corner, counted from `from`
-    start: Vec<i32>, next_to: Vec<i32>,       // the neighbours of each place
+    pub start: Vec<i32>, pub next_to: Vec<i32>, // the neighbours of each place, each once
     from: i32, first_index: usize,
 }
 pub fn web(s: Shape, from: Mark) -> Web {
@@ -151,7 +151,7 @@ const SHOULDER: vec3 = vec3(0.190, 1.440, -0.020)
 /// How far down the arm a point is, from the shoulder's joint, in metres. Elbow 0.29, wrist 0.551.
 pub fn down_arm(p: vec3) -> f32 { (abs(p.x) - SHOULDER.x) * 0.6304 + (p.y - SHOULDER.y) * -0.7763 }
 /// Shares of all bones at a place: how much it belongs to the arm and the leg of each side is known already, and how far it is into the fingers.
-fn hang(p: vec3, arms: vec2, legs: vec2, mut w: [f32; 24]) {
+fn hang(p: vec3, arms: vec2, legs: vec2, skirt: f32, mut w: [f32; 24]) {
     for b in 0usize..24usize { w[b] = 0.0 }
     let a = sat(arms.x + arms.y)
     let l = sat(legs.x + legs.y) * (1.0 - a)
@@ -173,7 +173,7 @@ fn hang(p: vec3, arms: vec2, legs: vec2, mut w: [f32; 24]) {
     let fore = ramp(0.238, 0.342, d)
     let hand = ramp(0.528, 0.572, d)
     let up = ramp(1.04, 0.90, p.y)
-    let shin = ramp(0.575, 0.445, p.y)
+    let shin = ramp(0.575, 0.445, p.y) * (1.0 - skirt)
     let foot = ramp(0.125, 0.055, p.y)
     let toes = ramp(0.095, 0.145, p.z)
     for s in 0usize..2usize { let m = if s == 0usize { arms.x } else { arms.y }
@@ -219,13 +219,15 @@ pub fn write_bones(mut s: Shape, corner: i32, p: vec3, w: [f32; 24], pivot: bool
     if l > 1.0 { off = off * (1.0 / l) }
     s.corners[k + 8usize] = pack_comb(off, 0.0)
 }
-/// Hangs a body on its bones. What the clay says is only asked for which side of the armpit a place is on; the rest follows from where it is.
+/// Hangs a body on its bones. What the clay says is only asked for which side of the armpit a place is on, and what is a skirt (it hangs on the waist
+/// and goes with both thighs); the rest follows from where it is.
 pub fn hang_body(w: Web, mut s: Shape) {
     let n = w.at.len()
     let mut a0: Vec<f32> = Vec.with_capacity(n)
     let mut a1: Vec<f32> = Vec.with_capacity(n)
     let mut l0: Vec<f32> = Vec.with_capacity(n)
     let mut l1: Vec<f32> = Vec.with_capacity(n)
+    let mut skirts: Vec<f32> = Vec.with_capacity(n)
     for i in 0usize..n { let b = w.bone[i]
         let p = w.at[i]
         let arm = b >= H_ARM && b < H_THIGH
@@ -233,15 +235,17 @@ pub fn hang_body(w: Web, mut s: Shape) {
         a1.push(flag(arm && p.x < 0.0))
         // the crease of the hip runs up and out
         let leg = !arm && p.y < 0.878 + 0.48 * abs(p.x)
-        l0.push(flag(leg && p.x >= 0.0))
-        l1.push(flag(leg && p.x < 0.0)) }
+        let skirt = b == H_WAIST && p.y < 0.98
+        skirts.push(flag(skirt))
+        l0.push(if skirt { ramp(1.00, 0.72, p.y) * ramp(-0.11, 0.11, p.x) } else { flag(leg && p.x >= 0.0) })
+        l1.push(if skirt { ramp(1.00, 0.72, p.y) * ramp(0.11, -0.11, p.x) } else { flag(leg && p.x < 0.0) }) }
     w.spread(mut a0, 70)
     w.spread(mut a1, 70)
     w.spread(mut l0, 110)
     w.spread(mut l1, 110)
     let mut all = [0.0f32; 24]
     for i in 0usize..w.of.len() { let k = w.of[i].to_usize()
-        hang(w.at[k], vec2(a0[k], a1[k]), vec2(l0[k], l1[k]), mut all)
+        hang(w.at[k], vec2(a0[k], a1[k]), vec2(l0[k], l1[k]), skirts[k], mut all)
         write_bones(mut s, w.from + i.to_i32(), w.at[k], all, true) }
 }
 

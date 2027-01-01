@@ -34,10 +34,10 @@ fn side_of(k: i32) -> f32 { if k == 0 { 1.0 } else { -1.0 } }
 /// Standing with his arms at his sides.
 pub fn at_ease() -> Hold { let mut p = Hold { v: [0.0; 50], habit: 0 }
     p.v[D_GAZE] = 1.0
-    p.v[D_HIPS + 1usize] = -0.025
-    p.hands(vec3(0.275, 0.93, 0.03), vec3(0.25, 0.0, -1.0), 1.1, 0.1, 0.35)
+    p.v[D_HIPS + 1usize] = -0.008
+    p.hands(vec3(0.243, 0.915, 0.035), vec3(0.22, 0.0, -1.0), 1.15, 0.12, 0.35)
     for k in 0..2 { let s = side_of(k)
-        p.home(k, 0.115 * s, -0.02)
+        p.home(k, 0.095 * s, -0.01)
         p.kick(k, 0.0, vec3(0.11 * s, 0.085, -0.02), 0.12, 0.0) }
     p }
 impl Hold {
@@ -45,6 +45,9 @@ impl Hold {
     pub fn set3(mut self, c: usize, a: vec3) { self.v[c] = a.x
         self.v[c + 1usize] = a.y
         self.v[c + 2usize] = a.z }
+    fn add3(mut self, c: usize, a: vec3) { self.v[c] = self.v[c] + a.x
+        self.v[c + 1usize] = self.v[c + 1usize] + a.y
+        self.v[c + 2usize] = self.v[c + 2usize] + a.z }
     fn hips(mut self, x: f32, y: f32, z: f32) { self.set3(D_HIPS, vec3(x, y, z)) }
     fn trunk(mut self, pelvis: vec3, spine: vec3) { self.set3(D_PELVIS, pelvis)
         self.set3(D_SPINE, spine) }
@@ -81,96 +84,157 @@ impl Hold {
     pub fn toward(mut self, other: Hold, t: f32) { for c in 0usize..FIGURES { self.v[c] = self.v[c] + (other.v[c] - self.v[c]) * t } }
 }
 
-/// What a pose may depend on. `a`, `b`, `c`: chances of this man, 0..1, always the same for him; `t`: his own time.
-@copy pub struct Who { pub doing: i32, pub variant: i32, pub since: f32, pub t: f32, pub a: f32, pub b: f32, pub c: f32, pub fear: f32, pub tired: f32, pub speed: f32 }
+/// What a pose may depend on. `a`, `b`, `c`: chances of this man, 0..1, always the same for him; `t`: his own time; `near`: how close what he looks at is.
+@copy pub struct Who { pub doing: i32, pub variant: i32, pub since: f32, pub t: f32, pub a: f32, pub b: f32, pub c: f32, pub fear: f32, pub tired: f32, pub speed: f32, pub near: f32 }
 
 // ---------------------------------------------------------------- standing about
-/// Ready and nervous: each man has a way of his own, and changes it now and then.
+/// Both hands hold up something heavy over his head.
+fn carry(w: Who, mut p: Hold) { let strain = 0.5 + 0.5 * sine(w.t * 7.0 + w.a * 6.0)
+    p.hips(0.0, -0.06 - 0.015 * strain, 0.0)
+    p.trunk(vec3(0.03, 0.0, 0.0), vec3(-0.08, 0.0, 0.03 * (strain - 0.5)))
+    p.head(vec3(-0.12, 0.0, 0.0), 0.6, 0.35 + 0.3 * strain)
+    p.shrug(0.75, 0.75)
+    p.hands(vec3(0.20, 1.98, 0.10), vec3(0.7, 0.0, -0.5), 1.6, -0.9, 0.15) }
+/// Slow swaying that never quite repeats, -1..1.
+fn drift(t: f32, k: f32) -> f32 { sine(t * 0.61 + k * 17.0) * 0.55 + sine(t * 1.07 + k * 31.0) * 0.30 + sine(t * 1.83 + k * 53.0) * 0.15 }
+impl Hold {
+    /// All his weight on one leg (0 left, 1 right): that hip goes out and up, the shoulder over it sinks, the other knee gives way.
+    fn rest_on(mut self, k: i32, much: f32, wide: f32, ahead: f32) { let s = side_of(k)
+        self.hips(0.050 * s * much, -0.006, -0.005)
+        self.trunk(vec3(-0.02, 0.0, 0.070 * s * much), vec3(0.05, 0.0, -0.110 * s * much))
+        self.set3(D_HEAD, vec3(0.0, 0.0, 0.050 * s * much))
+        self.home(k, 0.072 * s, -0.015)
+        self.home(1 - k, (0.0 - 0.072 - wide) * s, ahead) }
+}
+/// Nobody stands like his neighbour, and nobody for long: every few seconds he takes up something else. Near the gorilla those with the nerve for it
+/// put up their fists; the others do what people do who cannot believe what they see.
 pub fn stand_pose(w: Who, mut p: Hold) {
+    if w.fear < -1.5 { p.habit = -2
+        carry(w, mut p)
+        return }
     if w.fear < 0.0 { p.habit = -1
         cheer(w, mut p)
         return }
-    let bob = sine(w.t * (2.6 + 1.2 * w.b))
-    let shift = sine(w.t * (0.7 + 0.5 * w.a) + w.c * 6.0)
-    let turn_ = floor(w.t * (0.16 + 0.08 * w.b) + w.a * 7.0).trunc_i32()
-    let mood = hash1(turn_, (w.c * 9999.0).trunc_i32().to_u32() + 7u32)
-    let bold = 1.0 - sat(w.fear)
-    let way = if w.a * 0.55 + mood * 0.45 < 0.62 - 0.35 * sat(w.fear) { 0 } else { 1 }
-    let kind = (w.b * 3.99).trunc_i32()
-    p.habit = turn_ * 4 + way * 2 + (if w.fear > 0.25 { 1 } else { 0 })
-    // on his toes, one foot before the other
-    p.home(0, 0.13 + 0.04 * w.b, 0.10 + 0.12 * w.a)
-    p.home(1, -0.14 - 0.04 * w.c, -0.12 - 0.12 * w.b)
-    p.hips(0.030 * shift, -0.045 - 0.05 * w.a + 0.010 * bob, 0.02 * bob - 0.07 * sat(w.fear))
-    p.trunk(vec3(0.10 + 0.05 * w.c - 0.10 * sat(w.fear), -0.30 - 0.15 * w.a, 0.03 * shift), vec3(0.12 * w.b + 0.02 * bob, 0.14 + 0.05 * shift, -0.04 * shift))
-    p.head(vec3(0.05, 0.0, 0.04 * shift), 1.0, 0.08 + 0.10 * sat(w.fear))
-    let j = vec3(0.010 * sine(w.t * 5.1 + w.a * 9.0), 0.018 * bob, 0.014 * sine(w.t * 4.3 + w.b * 9.0))
-    if way == 0 { match kind {
-            0 | 1 => { // a boxer's guard, or what he takes for one
-                let drop = 0.14 * w.c
-                p.hand(0, vec3(0.14, 1.56 - drop, 0.32) + j, vec3(0.50, -0.85, -0.1), 1.3, 0.0, 1.0)
-                p.hand(1, vec3(-0.11, 1.52 - drop, 0.22) - j, vec3(-0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
-                p.shrug(0.16, 0.16) },
-            2 => { // a wrestler, arms open and low
-                p.hips(0.03 * shift, -0.16 + 0.015 * bob, -0.05)
-                p.trunk(vec3(0.34, -0.12, 0.03 * shift), vec3(0.20, 0.05, 0.0))
-                p.hands(vec3(0.30, 1.20, 0.40) + j, vec3(0.9, -0.5, -0.2), 1.0, -0.2, 0.15)
-                p.home(0, 0.22, 0.10)
-                p.home(1, -0.22, -0.12) },
-            _ => { // hands low, shaking them loose
-                p.hand(0, vec3(0.30, 1.05, 0.20) + j * 2.0, vec3(0.5, -0.1, -0.9), 1.0, 0.1, 0.6)
-                p.hand(1, vec3(-0.29, 1.08, 0.18) - j * 2.0, vec3(-0.5, -0.1, -0.9), 1.0, 0.1, 0.6)
-                p.shrug(0.10 + 0.05 * bob, 0.10 - 0.05 * bob) } } }
-    else { match (mood * 97.0).trunc_i32() % 4 {
-            0 => { // points at it and calls to the others
-                let jab = 0.03 * sine(w.t * 7.0)
-                p.hand(1, vec3(-0.22, 1.47 + jab, 0.50), vec3(-0.6, -0.8, 0.0), 0.3, 0.0, 0.55)
-                p.hand(0, vec3(0.31, 1.06, 0.14) + j, vec3(0.5, 0.0, -0.9), 1.0, 0.1, 0.4)
-                p.head(vec3(0.0, 0.75 * sine(w.t * 0.9 + w.a * 4.0), 0.0), 1.0, 0.35 + 0.35 * sine(w.t * 6.0))
-                p.trunk(vec3(0.02, 0.20, 0.02), vec3(0.02, 0.16, 0.0)) },
-            1 => { // palms out: easy now
-                p.hands(vec3(0.27, 1.34, 0.36) + j, vec3(0.75, -0.7, -0.2), 0.1, -0.9, 0.05)
-                p.trunk(vec3(-0.06, -0.10, 0.0), vec3(-0.02, 0.06, 0.0))
-                p.head(vec3(0.0), 1.0, 0.25) },
-            2 => { // a fist in the air: come on then
-                let pump = sine(w.t * 5.5)
-                p.hand(1, vec3(-0.34, 1.78 + 0.07 * pump, 0.14), vec3(-0.9, -0.2, 0.3), 1.2, 0.0, 1.0)
-                p.hand(0, vec3(0.24, 1.18, 0.28) + j, vec3(0.7, -0.5, -0.5), 1.2, 0.0, 1.0)
-                p.trunk(vec3(0.02, -0.10, 0.04), vec3(-0.06, 0.02, 0.04))
-                p.shrug(0.05, 0.35)
-                p.head(vec3(-0.06, 0.0, 0.0), 1.0, 0.45 + 0.3 * pump) },
-            _ => { // both hands at his head: this cannot be happening
-                if w.fear > 0.25 || w.c > 0.5 { p.hands(vec3(0.17, 1.66, 0.02) + j, vec3(0.95, 0.1, 0.35), 0.9, -0.1, 0.2)
-                    p.shrug(0.28, 0.28)
-                    p.head(vec3(0.0, 0.15 * shift, 0.0), 1.0, 0.3) }
-                else { p.hand(0, vec3(0.22, 1.09, 0.11), vec3(0.95, 0.0, -0.4), 0.6, 0.3, 0.3)
-                    p.hand(1, vec3(-0.22, 1.09, 0.11), vec3(-0.95, 0.0, -0.4), 0.6, 0.3, 0.3)
-                    p.trunk(vec3(0.0, -0.15, 0.05 * shift), vec3(0.0, 0.1, -0.05 * shift)) } } } }
+    let salt = (w.c * 9999.0).trunc_i32().to_u32()
+    let fights = w.near > 0.5 && w.a < 0.72 && w.fear < 0.6
+    let turn_ = floor(w.t * (if fights { 0.22 + 0.10 * w.b } else { 0.10 + 0.07 * w.b }) + w.a * 7.0).trunc_i32()
+    let mood = hash1(turn_, salt + 7u32)
+    let leg = if hash1(turn_, salt + 3u32) < 0.5 { 0 } else { 1 }
+    let sway = drift(w.t, w.b)
+    let air = sine(w.t * (1.5 + 0.5 * w.a) + w.c * 6.0)
+    let j = vec3(0.008 * drift(w.t * 2.3, w.a), 0.006 * air + 0.008 * drift(w.t * 1.9, w.c), 0.010 * drift(w.t * 2.1, w.b + 0.4))
+    let way = if fights { (w.b * 0.55 + mood * 0.45) * 3.99 } else { 4.0 + sat(mood + 0.12 * w.near) * 9.99 }.trunc_i32()
+    p.habit = turn_ * 16 + way
+    if way < 4 { // ready: feet no wider than his shoulders, one before the other, never quite still
+        let beat = floor(w.t * (0.9 + 0.5 * w.b) + w.c * 9.0).trunc_i32()
+        let dx = (hash1(beat, salt) - 0.5) * 0.05
+        let dz = (hash1(beat, salt + 1u32) - 0.5) * 0.11
+        let bob = sine(w.t * (4.6 + 1.9 * w.c) + w.a * 6.0) * (0.4 + 0.6 * sat(drift(w.t, w.c) * 2.0))
+        p.home(0, 0.105 + 0.02 * w.b + dx, 0.15 + 0.05 * w.a + dz)
+        p.home(1, -0.115 - 0.02 * w.c + dx, -0.14 - 0.04 * w.b + dz * 0.6)
+        p.hips(0.020 * sway + dx, -0.040 - 0.025 * w.a + 0.009 * bob, 0.025 * drift(w.t * 1.4, w.a) + dz * 0.5)
+        p.trunk(vec3(0.07 + 0.05 * w.c, -0.34 - 0.18 * w.a, 0.025 * sway), vec3(0.10 + 0.08 * w.b + 0.012 * bob, 0.20 + 0.05 * sway, -0.03 * sway))
+        p.head(vec3(0.05, 0.0, 0.05 * sway), 1.0, 0.10)
+        match way {
+            0 => { // a boxer's guard, or what he takes for one
+                let drop = 0.10 * w.c
+                p.hand(0, vec3(0.135, 1.51 - drop, 0.30) + j, vec3(0.35, -0.95, -0.1), 1.3, 0.05, 1.0)
+                p.hand(1, vec3(-0.105, 1.48 - drop, 0.20) - j, vec3(-0.40, -0.95, -0.1), 1.3, 0.05, 1.0)
+                p.shrug(0.14, 0.14) },
+            1 => { // fists low, he has never done this before
+                p.hand(0, vec3(0.19, 1.25 + 0.06 * w.c, 0.33) + j, vec3(0.40, -0.55, -0.7), 1.2, 0.0, 0.95)
+                p.hand(1, vec3(-0.17, 1.19 + 0.08 * w.a, 0.22) - j, vec3(-0.45, -0.45, -0.8), 1.2, 0.0, 0.95)
+                p.shrug(0.08, 0.10) },
+            2 => { // a wrestler, hands open and low
+                p.hips(0.02 * sway + dx, -0.105 + 0.010 * bob, -0.035 + dz * 0.5)
+                p.trunk(vec3(0.26, -0.14, 0.03 * sway), vec3(0.26, 0.06, 0.0))
+                p.head(vec3(-0.05, 0.0, 0.05 * sway), 1.0, 0.1)
+                p.hand(0, vec3(0.25, 1.24, 0.38) + j, vec3(0.75, -0.6, -0.3), 0.8, -0.35, 0.22)
+                p.hand(1, vec3(-0.22, 1.17, 0.33) - j, vec3(-0.75, -0.6, -0.3), 0.8, -0.35, 0.22) },
+            _ => { // side on, one open hand out to keep it off, a fist at his ribs
+                p.trunk(vec3(0.04, -0.62, 0.02 * sway), vec3(0.06, 0.14, 0.0))
+                p.hand(0, vec3(0.22, 1.40, 0.44) + j, vec3(0.55, -0.8, -0.1), 0.5, -0.75, 0.12)
+                p.hand(1, vec3(-0.19, 1.22, 0.14) - j, vec3(-0.45, -0.35, -0.85), 1.2, 0.0, 1.0) } } }
+    else { let ahead = 0.04 + 0.11 * hash1(turn_, salt + 5u32)
+        p.rest_on(leg, 0.55 + 0.45 * mood + 0.12 * sway, 0.065 + 0.055 * w.b, ahead)
+        p.v[D_HIPS] = p.v[D_HIPS] + 0.008 * sway
+        p.v[D_PELVIS + 1usize] = (if leg == 0 { -0.10 } else { 0.10 }) + 0.05 * sway
+        p.v[D_SPINE] = p.v[D_SPINE] + 0.05 * w.c + 0.008 * air
+        // arms that hang do not hang alike
+        p.hand(0, vec3(0.243, 0.915, 0.030 + 0.04 * w.b) + j, vec3(0.22, 0.0, -1.0), 1.15, 0.12, 0.35)
+        p.hand(1, vec3(-0.240, 0.920, 0.045 - 0.03 * w.c) - j, vec3(-0.22, 0.0, -1.0), 1.15, 0.12, 0.35)
+        p.add3(D_HEAD, vec3(0.02, 0.10 * drift(w.t * 0.7, w.a), 0.0))
+        p.v[D_JAW] = 0.06
+        match way {
+            4 | 5 => { // just stands there, and now and then wipes a hand on his trousers
+                let fidget = ramp(0.55, 0.9, sine(w.t * 0.9 + w.b * 20.0))
+                p.v[D_ARMS + 2usize] = p.v[D_ARMS + 2usize] + 0.05 * fidget * sine(w.t * 6.0)
+                p.v[D_ARMS + 1usize] = p.v[D_ARMS + 1usize] + 0.06 * fidget },
+            6 => { // hands on his hips, or only one
+                p.hand(0, vec3(0.188, 1.065, 0.075), vec3(0.95, -0.05, -0.35), 0.55, 0.45, 0.45)
+                if w.b < 0.6 { p.hand(1, vec3(-0.188, 1.065, 0.075), vec3(-0.95, -0.05, -0.35), 0.55, 0.45, 0.45) } },
+            7 => { // arms folded
+                p.hand(0, vec3(-0.095, 1.205, 0.200), vec3(0.75, -0.75, 0.15), 0.9, 0.25, 0.65)
+                p.hand(1, vec3(0.105, 1.245, 0.170), vec3(-0.75, -0.75, 0.10), 0.5, 0.25, 0.55)
+                p.v[D_PELVIS] = p.v[D_PELVIS] - 0.05 },
+            8 | 9 => { // palms out: easy now
+                let give = 0.03 * drift(w.t * 1.7, w.c)
+                p.hand(0, vec3(0.235, 1.30 + give, 0.34) + j, vec3(0.60, -0.75, -0.35), 0.1, -0.85, 0.06)
+                p.hand(1, vec3(-0.225, 1.26 - give, 0.30) - j, vec3(-0.60, -0.75, -0.35), 0.1, -0.85, 0.06)
+                p.add3(D_PELVIS, vec3(-0.05, 0.0, 0.0))
+                p.add3(D_SPINE, vec3(0.02, 0.06, 0.0))
+                p.v[D_JAW] = 0.25 },
+            10 => { if w.b < 0.5 { // a hand at his mouth, the other arm across his belly
+                    p.hand(1, vec3(-0.045, 1.465, 0.175), vec3(-0.30, -1.0, 0.15), 1.1, 0.45, 0.65)
+                    p.hand(0, vec3(-0.120, 1.165, 0.185), vec3(0.80, -0.55, 0.0), 0.7, 0.2, 0.5) }
+                else { // rubs his neck
+                    p.hand(1, vec3(-0.070, 1.560, -0.060 + 0.01 * sine(w.t * 5.0)), vec3(-0.62, -0.50, 0.60), 0.6, 0.55, 0.45) } },
+            11 => { // both hands at his head: this cannot be happening
+                p.hands(vec3(0.150, 1.685, 0.005) + j, vec3(0.92, 0.05, 0.40), 0.9, 0.15, 0.25)
+                p.shrug(0.20, 0.20)
+                p.v[D_JAW] = 0.35 },
+            12 => { // leans to see past the others, or keeps the low sun off his eyes
+                let s = side_of(leg)
+                if w.c < 0.6 { p.trunk(vec3(0.05, 0.0, 0.10 * s), vec3(0.12, -0.10 * s, 0.20 * s))
+                    p.v[D_HEAD + 2usize] = 0.18 * s } else { p.hand(1, vec3(-0.115, 1.660, 0.150), vec3(-0.95, -0.15, 0.20), 0.1, 0.25, 0.12) } },
+            _ => { let shout = sine(w.t * 6.3)
+                if w.b < 0.5 { // points at it and calls to the others
+                    p.hand(1, vec3(-0.20, 1.45 + 0.02 * shout, 0.49), vec3(-0.5, -0.85, 0.0), 0.3, 0.0, 0.50)
+                    p.v[D_HEAD + 1usize] = 0.70 * sine(w.t * 0.9 + w.a * 4.0) }
+                else { // a fist in the air: come on then
+                    p.hand(1, vec3(-0.30, 1.80 + 0.06 * sine(w.t * 5.5), 0.14), vec3(-0.9, -0.2, 0.3), 1.2, 0.0, 1.0)
+                    p.shrug(0.05, 0.35) }
+                p.v[D_JAW] = 0.40 + 0.35 * shout } } }
     if w.fear > 0.05 { let mut q = at_ease()
         cower(w, j, mut q)
-        p.toward(q, ramp(0.35, 1.0, w.fear) * (0.55 + 0.45 * w.a)) }
-    if w.tired > 0.4 && bold > 0.2 { let mut q = at_ease()
+        p.toward(q, ramp(0.30, 0.85, w.fear) * (0.65 + 0.35 * w.a)) }
+    if w.tired > 0.4 && w.fear < 0.8 { let mut q = at_ease()
         spent(w, mut q)
-        p.toward(q, ramp(0.45, 0.85, w.tired) * ramp(0.2, 0.4, bold) * ramp(0.35, 0.65, hash1(turn_, 91u32) * 0.5 + w.b * 0.5)) }
+        p.toward(q, ramp(0.45, 0.85, w.tired) * ramp(0.8, 0.6, w.fear) * ramp(0.35, 0.65, hash1(turn_, 91u32) * 0.5 + w.b * 0.5)) }
     if w.c > 0.5 { p.mirror() } }
-/// Small, turned half away, hands before his face.
-fn cower(w: Who, j: vec3, mut p: Hold) { let shake = 0.008 * sine(w.t * 31.0 + w.a * 6.0)
-    p.home(0, 0.14, 0.13)
-    p.home(1, -0.15, -0.20)
-    p.hips(0.0, -0.15 - 0.06 * w.b, -0.14)
-    p.trunk(vec3(0.10, -0.35, 0.05), vec3(0.30, 0.10, 0.03))
-    p.hand(0, vec3(0.16, 1.58, 0.30) + j + vec3(shake, 0.0, 0.0), vec3(0.7, -0.7, 0.1), 0.2, -0.7, 0.1)
-    p.hand(1, vec3(-0.10, 1.48, 0.24) - j + vec3(shake, 0.0, 0.0), vec3(-0.7, -0.7, 0.1), 0.2, -0.7, 0.1)
-    p.shrug(0.38, 0.38)
-    p.head(vec3(0.10, 0.20, -0.08), 0.85, 0.35) }
+/// His back bends, his weight is on the leg farther away, he is half turned to go: hands before his face, over his head, or stretched out against it.
+fn cower(w: Who, j: vec3, mut p: Hold) { let shake = 0.007 * sine(w.t * 29.0 + w.a * 6.0)
+    p.home(0, 0.095, 0.16)
+    p.home(1, -0.115, -0.17)
+    p.hips(-0.02, -0.085 - 0.06 * w.b, -0.115)
+    p.trunk(vec3(0.02 + 0.10 * w.c, -0.42, 0.04), vec3(0.42, 0.12, 0.05))
+    p.head(vec3(-0.12, 0.10, -0.08), 0.9, 0.40)
+    p.shrug(0.40, 0.40)
+    match (w.b * 2.99).trunc_i32() {
+        0 => { p.hand(0, vec3(0.16, 1.55, 0.31) + j + vec3(shake, 0.0, 0.0), vec3(0.55, -0.8, 0.1), 0.2, -0.7, 0.08)
+            p.hand(1, vec3(-0.10, 1.46, 0.25) - j + vec3(shake, 0.0, 0.0), vec3(-0.55, -0.8, 0.1), 0.2, -0.7, 0.08) },
+        1 => { p.hand(0, vec3(0.10, 1.70, 0.13) + j + vec3(shake, 0.0, 0.0), vec3(0.75, -0.3, 0.6), 0.4, 0.2, 0.15)
+            p.hand(1, vec3(-0.12, 1.60, 0.21) - j + vec3(shake, 0.0, 0.0), vec3(-0.65, -0.6, 0.5), 0.4, 0.0, 0.15) },
+        _ => { p.hand(0, vec3(0.20, 1.34, 0.45) + j + vec3(shake, 0.0, 0.0), vec3(0.6, -0.8, -0.1), 0.1, -1.0, 0.04)
+            p.hand(1, vec3(-0.09, 1.30, 0.17) - j + vec3(shake, 0.0, 0.0), vec3(-0.6, -0.5, -0.6), 0.9, 0.2, 0.55) } } }
 /// Hands on his knees, fighting for breath.
 fn spent(w: Who, mut p: Hold) { let b = sine(w.t * 5.2)
-    p.home(0, 0.19, 0.03)
-    p.home(1, -0.19, -0.03)
-    p.hips(0.0, -0.13 + 0.008 * b, -0.16)
-    p.trunk(vec3(0.62 + 0.02 * b, 0.0, 0.0), vec3(0.48 - 0.05 * b, 0.0, 0.0))
+    p.home(0, 0.14, 0.02)
+    p.home(1, -0.14, -0.03)
+    p.hips(0.0, -0.085 + 0.008 * b, -0.15)
+    p.trunk(vec3(0.66 + 0.02 * b, 0.0, 0.0), vec3(0.46 - 0.05 * b, 0.0, 0.0))
     // the knees, told as if the chest were at rest: it leans, so they are close before it
-    p.hands(vec3(0.17, 1.00, 0.34), vec3(0.95, 0.1, 0.1), 0.3, -0.5, 0.2)
+    p.hands(vec3(0.15, 1.00, 0.34), vec3(0.85, 0.1, 0.1), 0.3, -0.5, 0.2)
     p.shrug(0.10 + 0.06 * b, 0.10 + 0.06 * b)
     p.head(vec3(0.35, 0.0, 0.0), 0.55, 0.35 + 0.1 * b) }
 /// It is beaten: they jump, throw up their arms, clap, shake their fists.
@@ -178,7 +242,7 @@ fn cheer(w: Who, mut p: Hold) { let rate = 1.7 + 0.5 * w.a
     let x = w.t * rate + w.b * 3.0
     let u = x - floor(x)
     let hop = if w.c < 0.65 { max(sine(u * PI * 1.6), 0.0) * flag(u < 0.625) } else { 0.0 }
-    let sink = if w.c < 0.65 { -0.14 * ramp(0.62, 0.8, u) * ramp(1.0, 0.85, u) } else { 0.02 * sine(x * TAU) - 0.04 }
+    let sink = if w.c < 0.65 { -0.14 * ramp(0.62, 0.8, u) * ramp(1.0, 0.85, u) } else { 0.012 * sine(x * TAU) - 0.02 }
     p.hips(0.0, sink + 0.20 * hop, 0.0)
     p.trunk(vec3(-0.04, 0.0, 0.0), vec3(-0.10, 0.10 * sine(w.t * 1.7), 0.05 * sine(x * PI)))
     p.head(vec3(-0.25, 0.3 * sine(w.t * 1.1 + w.a * 5.0), 0.0), 0.5, 0.7)
@@ -191,26 +255,28 @@ fn cheer(w: Who, mut p: Hold) { let rate = 1.7 + 0.5 * w.a
         _ => { p.hands(vec3(0.46, 1.66 + 0.08 * sine(x * TAU), 0.16), vec3(0.6, -0.7, -0.2), 0.4, -0.4, 0.0) } }
     let air = hop * 0.9
     for k in 0..2 { let s = side_of(k)
-        p.home(k, 0.14 * s, 0.02 * s)
+        p.home(k, 0.10 * s, 0.03 * s)
         p.kick(k, min(air * 3.0, 1.0), vec3(0.14 * s, 0.085 + 0.20 * hop * w.b + 0.02, -0.06 - 0.18 * hop * w.b), 0.15, 0.5) } }
 
 // ---------------------------------------------------------------- on the move: what the arms and the trunk do about it
-/// `f`: how far through the stride, the left foot coming down at 0. `run`: 0 walking .. 1 running.
+/// `f`: how far through the stride, the left foot coming down at 0. `run`: 0 walking .. 1 running. Some run with their hands high, some low,
+/// some with their elbows close, some rowing.
 pub fn move_arms(w: Who, f: f32, run: f32, mut p: Hold) {
     let s = 0.0 - cosine(f * TAU)
-    let flail = if w.doing == S_FLEE { 0.25 + 0.75 * flag(w.a > 0.45) } else { 0.0 }
+    let flail = if w.doing == S_FLEE { 0.20 + 0.80 * flag(w.a > 0.62) } else { 0.0 }
+    let much = 0.75 + 0.45 * w.b
     for k in 0..2 { let x = side_of(k)
-        let fore = 0.5 + 0.5 * s * x
-        let walk = blend3(vec3(0.270, 0.96, -0.17), vec3(0.235, 1.01, 0.25), fore)
-        let runs = blend3(vec3(0.300, 1.10, -0.20), vec3(0.120, 1.39, 0.30), fore)
+        let fore = 0.5 + 0.5 * s * x * (if run > 0.5 { 1.0 } else { much * 0.85 })
+        let walk = blend3(vec3(0.255, 0.940, -0.16), vec3(0.205, 0.990, 0.24), fore)
+        let runs = blend3(vec3(0.245 + 0.04 * w.c, 1.06 + 0.08 * w.b, -0.17 - 0.07 * w.a), vec3(0.090 + 0.08 * w.c, 1.33 + 0.13 * w.b, 0.25 + 0.08 * w.a), fore)
         let mut at = blend3(walk, runs, run)
-        let mut out = blend3(vec3(0.3, -0.1, -1.0), vec3(0.62, -0.35, -0.75), run)
-        let mut fist = blend(0.35, 0.75, run)
-        let mut twist = 1.25
+        let mut out = blend3(vec3(0.22, 0.0, -1.0), vec3(0.24 + 0.36 * w.c, -0.25, -0.90), run)
+        let mut fist = blend(0.35, if w.b > 0.6 { 0.35 } else { 0.85 }, run)
+        let mut twist = 1.3
         let mut bend = 0.1
         if flail > 0.0 { // in panic the arms go anywhere
             let u = f * TAU + (if k == 0 { 0.0 } else { PI }) + w.b * 2.0
-            let wild = if w.c < 0.5 { vec3(0.36 + 0.08 * sine(u), 1.72 + 0.12 * cosine(u), 0.16 + 0.12 * sine(u * 1.0 + 1.0)) } else { vec3(0.28, 1.52 + 0.10 * cosine(u), 0.34 + 0.10 * sine(u)) }
+            let wild = if w.c < 0.35 { vec3(0.34 + 0.08 * sine(u), 1.68 + 0.12 * cosine(u), 0.16 + 0.12 * sine(u + 1.0)) } else if w.c < 0.7 { vec3(0.25, 1.46 + 0.10 * cosine(u), 0.34 + 0.10 * sine(u)) } else { vec3(0.11, 1.68 + 0.03 * sine(u), 0.03) }
             at = blend3(at, wild, flail * 0.85)
             out = blend3(out, vec3(0.9, -0.3, 0.1), flail)
             fist = blend(fist, 0.05, flail)
@@ -223,45 +289,54 @@ pub fn move_arms(w: Who, f: f32, run: f32, mut p: Hold) {
 pub fn blow_time(variant: i32, i: i32) -> f32 { let t = match variant { 0 => [0.0, 0.15, 0.30, 0.42, 0.72], 1 => [0.0, 0.12, 0.27, 0.38, 0.62], 2 => [0.0, 0.17, 0.31, 0.43, 0.76], 3 => [0.0, 0.22, 0.36, 0.50, 0.90],
         6 => [0.0, 0.12, 0.28, 0.44, 0.80], 7 => [0.0, 0.14, 0.27, 0.42, 0.72], _ => [0.0, 0.10, 0.25, 0.60, 1.10] }
     if i < 0 || i > 4 { -1.0 } else { t[i.to_usize()] } }
-fn guard(w: Who, mut p: Hold) { p.home(0, 0.15, 0.20)
-    p.home(1, -0.16, -0.22)
-    p.hips(0.0, -0.10, 0.0)
-    p.trunk(vec3(0.12, -0.32, 0.0), vec3(0.10, 0.14, 0.0))
-    p.hand(0, vec3(0.14, 1.52, 0.32), vec3(0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
-    p.hand(1, vec3(-0.11, 1.50, 0.21), vec3(-0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
-    p.shrug(0.16, 0.16)
+fn guard(w: Who, mut p: Hold) { p.home(0, 0.11, 0.16)
+    p.home(1, -0.12, -0.17)
+    p.hips(0.0, -0.055 - 0.02 * w.a, 0.0)
+    p.trunk(vec3(0.10, -0.36, 0.0), vec3(0.14, 0.18, 0.0))
+    p.hand(0, vec3(0.135, 1.49, 0.30), vec3(0.35, -0.95, -0.1), 1.3, 0.05, 1.0)
+    p.hand(1, vec3(-0.11, 1.46, 0.20), vec3(-0.40, -0.95, -0.1), 1.3, 0.05, 1.0)
+    p.shrug(0.14, 0.14)
     p.head(vec3(0.06, 0.0, 0.0), 1.0, 0.15) }
+/// The whole body goes into a blow: first back onto the hind leg and away, then the hips come round and forward over the front foot, the trunk after
+/// them and the arm last; the hind foot is dragged along.
 pub fn blow_pose(w: Who, i: i32, mut p: Hold) { guard(w, mut p)
     if i == 0 || i == 4 { return }
     match w.variant {
         0 => match i { // a haymaker from behind his ear
-            1 => { p.hips(-0.03, -0.14, -0.10)
-                p.trunk(vec3(0.06, -0.60, 0.05), vec3(0.02, -0.42, 0.10))
+            1 => { p.hips(-0.05, -0.095, -0.13)
+                p.trunk(vec3(-0.04, -0.66, 0.06), vec3(0.02, -0.46, 0.12))
                 p.hand(1, vec3(-0.50, 1.50, -0.22), vec3(-0.7, 0.1, -0.7), 1.2, 0.0, 1.0)
-                p.hand(0, vec3(0.20, 1.45, 0.44), vec3(0.6, -0.8, 0.0), 1.0, 0.0, 0.7)
+                p.hand(0, vec3(0.20, 1.45, 0.44), vec3(0.5, -0.9, 0.0), 1.0, 0.0, 0.7)
                 p.head(vec3(0.0, 0.0, 0.0), 1.0, 0.5) },
-            2 => { p.hips(0.04, -0.12, 0.14)
-                p.trunk(vec3(0.18, 0.18, -0.03), vec3(0.14, 0.42, -0.06))
+            2 => { p.hips(0.06, -0.085, 0.24)
+                p.home(1, -0.13, -0.02)
+                p.trunk(vec3(0.26, 0.26, -0.05), vec3(0.18, 0.44, -0.08))
                 p.hand(1, vec3(-0.06, 1.46, 0.52), vec3(-0.9, -0.1, 0.2), 0.6, 0.0, 1.0)
-                p.hand(0, vec3(0.24, 1.30, 0.18), vec3(0.7, -0.6, -0.4), 1.3, 0.0, 1.0)
+                p.hand(0, vec3(0.24, 1.24, 0.10), vec3(0.6, -0.5, -0.6), 1.3, 0.0, 1.0)
                 p.head(vec3(0.05, 0.0, 0.0), 1.0, 0.8) },
-            _ => { p.hips(0.06, -0.15, 0.16)
-                p.trunk(vec3(0.24, 0.36, -0.06), vec3(0.20, 0.60, -0.08))
-                p.hand(1, vec3(0.20, 1.24, 0.42), vec3(-0.8, 0.1, 0.5), 0.5, 0.0, 1.0)
+            _ => { p.hips(0.09, -0.12, 0.27)
+                p.home(1, -0.14, 0.02)
+                p.trunk(vec3(0.34, 0.52, -0.10), vec3(0.26, 0.66, -0.10))
+                p.hand(1, vec3(0.20, 1.20, 0.40), vec3(-0.8, 0.1, 0.5), 0.5, 0.0, 1.0)
+                p.hand(0, vec3(0.27, 1.16, -0.02), vec3(0.5, -0.2, -0.8), 1.2, 0.0, 0.8)
                 p.head(vec3(0.05, 0.0, 0.0), 1.0, 0.6) } },
         1 => match i { // one, two
-            1 => { p.hips(0.0, -0.11, 0.04)
-                p.trunk(vec3(0.12, -0.45, 0.0), vec3(0.08, -0.16, 0.0))
-                p.hand(0, vec3(0.16, 1.47, 0.52), vec3(0.6, -0.8, 0.0), 0.3, 0.0, 1.0)
-                p.hand(1, vec3(-0.18, 1.38, 0.12), vec3(-0.5, -0.8, -0.5), 1.3, 0.0, 1.0)
+            1 => { p.hips(0.01, -0.065, 0.10)
+                p.trunk(vec3(0.14, -0.55, 0.0), vec3(0.10, -0.20, 0.0))
+                p.hand(0, vec3(0.16, 1.47, 0.52), vec3(0.5, -0.9, 0.0), 0.3, 0.0, 1.0)
+                p.hand(1, vec3(-0.18, 1.38, 0.12), vec3(-0.4, -0.85, -0.5), 1.3, 0.0, 1.0)
+                p.shrug(0.28, 0.10)
                 p.head(vec3(0.0), 1.0, 0.4) },
-            2 => { p.hips(0.02, -0.12, 0.16)
-                p.trunk(vec3(0.20, 0.10, 0.0), vec3(0.14, 0.36, 0.0))
-                p.hand(1, vec3(-0.10, 1.46, 0.53), vec3(-0.6, -0.8, 0.0), 0.2, 0.0, 1.0)
-                p.hand(0, vec3(0.15, 1.44, 0.20), vec3(0.5, -0.9, -0.2), 1.3, 0.0, 1.0)
+            2 => { p.hips(0.04, -0.085, 0.24)
+                p.home(1, -0.13, -0.05)
+                p.trunk(vec3(0.28, 0.22, 0.0), vec3(0.16, 0.44, 0.0))
+                p.hand(1, vec3(-0.10, 1.47, 0.54), vec3(-0.5, -0.9, 0.0), 0.2, 0.0, 1.0)
+                p.hand(0, vec3(0.15, 1.44, 0.18), vec3(0.4, -0.95, -0.2), 1.3, 0.0, 1.0)
+                p.shrug(0.10, 0.30)
                 p.head(vec3(0.0), 1.0, 0.7) },
-            _ => { p.hips(0.01, -0.11, 0.10)
-                p.trunk(vec3(0.16, -0.06, 0.0), vec3(0.12, 0.20, 0.0)) } },
+            _ => { p.hips(0.02, -0.075, 0.14)
+                p.home(1, -0.13, -0.05)
+                p.trunk(vec3(0.18, 0.02, 0.0), vec3(0.14, 0.24, 0.0)) } },
         2 => match i { // a kick, all sole
             1 => { p.hips(0.02, -0.05, -0.02)
                 p.trunk(vec3(-0.12, -0.10, 0.0), vec3(0.22, 0.05, 0.0))
@@ -281,43 +356,48 @@ pub fn blow_pose(w: Who, i: i32, mut p: Hold) { guard(w, mut p)
                 p.hand(0, vec3(0.34, 1.26, 0.26), vec3(0.6, -0.4, -0.6), 1.0, 0.0, 0.8)
                 p.hand(1, vec3(-0.36, 1.22, 0.14), vec3(-0.6, -0.3, -0.7), 1.0, 0.0, 0.8) } },
         3 => match i { // both fists from over his head
-            1 => { p.hips(0.0, 0.02, 0.02)
-                p.trunk(vec3(-0.14, -0.06, 0.0), vec3(-0.26, 0.04, 0.0))
+            1 => { p.hips(0.0, 0.0, -0.06)
+                p.trunk(vec3(-0.16, -0.06, 0.0), vec3(-0.30, 0.04, 0.0))
                 p.hands(vec3(0.05, 1.93, -0.08), vec3(0.8, 0.2, 0.6), 1.5, 0.0, 1.0)
                 p.shrug(0.5, 0.5)
                 p.head(vec3(-0.1, 0.0, 0.0), 1.0, 0.8) },
-            2 => { p.hips(0.0, -0.17, 0.12)
-                p.trunk(vec3(0.34, -0.04, 0.0), vec3(0.42, 0.02, 0.0))
+            2 => { p.hips(0.0, -0.10, 0.22)
+                p.home(1, -0.13, -0.03)
+                p.trunk(vec3(0.36, -0.04, 0.0), vec3(0.42, 0.02, 0.0))
                 p.hands(vec3(0.05, 1.60, 0.52), vec3(0.9, -0.4, 0.0), 1.5, 0.3, 1.0)
                 p.head(vec3(-0.1, 0.0, 0.0), 1.0, 0.8) },
-            _ => { p.hips(0.0, -0.24, 0.10)
+            _ => { p.hips(0.0, -0.20, 0.20)
+                p.home(1, -0.13, -0.03)
                 p.trunk(vec3(0.46, -0.04, 0.0), vec3(0.52, 0.02, 0.0))
                 p.hands(vec3(0.06, 1.08, 0.40), vec3(0.9, -0.2, -0.2), 1.5, 0.3, 1.0)
                 p.head(vec3(-0.2, 0.0, 0.0), 1.0, 0.5) } },
         6 => match i { // shoulder first
-            1 => { p.hips(0.0, -0.16, -0.02)
+            1 => { p.hips(0.0, -0.12, -0.04)
                 p.trunk(vec3(0.30, 0.50, 0.0), vec3(0.20, 0.30, -0.10))
                 p.hand(1, vec3(0.02, 1.26, 0.20), vec3(-0.7, -0.5, 0.6), 1.0, 0.0, 1.0)
                 p.shrug(0.1, 0.45) },
-            2 => { p.hips(0.0, -0.18, 0.22)
+            2 => { p.hips(0.0, -0.15, 0.30)
+                p.home(1, -0.12, -0.04)
                 p.trunk(vec3(0.42, 0.62, -0.08), vec3(0.16, 0.36, -0.16))
                 p.hand(1, vec3(0.04, 1.28, 0.20), vec3(-0.6, -0.5, 0.7), 1.0, 0.0, 1.0)
                 p.hand(0, vec3(0.34, 1.10, -0.10), vec3(0.4, 0.0, -0.9), 1.0, 0.0, 1.0)
                 p.shrug(0.1, 0.60)
                 p.head(vec3(0.1, 0.0, 0.25), 0.8, 0.7) },
-            _ => { p.hips(0.0, -0.14, 0.06)
+            _ => { p.hips(0.0, -0.10, 0.12)
                 p.trunk(vec3(0.16, 0.30, 0.0), vec3(0.10, 0.20, -0.05)) } },
         7 => match i { // a shove with both hands
-            1 => { p.hips(0.0, -0.17, -0.06)
-                p.trunk(vec3(0.10, -0.05, 0.0), vec3(0.08, 0.02, 0.0))
+            1 => { p.hips(0.0, -0.13, -0.12)
+                p.trunk(vec3(0.06, -0.05, 0.0), vec3(0.08, 0.02, 0.0))
                 p.hands(vec3(0.20, 1.34, 0.20), vec3(0.7, -0.7, -0.4), 0.2, -1.1, 0.0) },
-            2 => { p.hips(0.0, -0.12, 0.24)
-                p.trunk(vec3(0.34, 0.0, 0.0), vec3(0.14, 0.0, 0.0))
+            2 => { p.hips(0.0, -0.10, 0.30)
+                p.home(1, -0.12, -0.10)
+                p.trunk(vec3(0.42, 0.0, 0.0), vec3(0.14, 0.0, 0.0))
                 p.hands(vec3(0.20, 1.48, 0.50), vec3(0.8, -0.6, 0.0), 0.2, -1.2, 0.0)
                 p.shrug(0.2, 0.2)
                 p.head(vec3(0.1, 0.0, 0.0), 1.0, 0.7) },
-            _ => { p.hips(0.0, -0.13, 0.12)
-                p.trunk(vec3(0.22, 0.0, 0.0), vec3(0.12, 0.0, 0.0))
+            _ => { p.hips(0.0, -0.10, 0.18)
+                p.home(1, -0.12, -0.10)
+                p.trunk(vec3(0.26, 0.0, 0.0), vec3(0.12, 0.0, 0.0))
                 p.hands(vec3(0.24, 1.36, 0.36), vec3(0.8, -0.6, 0.0), 0.4, -0.8, 0.1) } },
         5 => { // dives for its legs
             p.hips(0.0, -0.30, 0.10)

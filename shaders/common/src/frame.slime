@@ -24,6 +24,7 @@ pub struct Frame {
     pub deep: vec4,        // how much depth a metre along the sun makes in each of the four shadow maps
     pub full: vec4,        // the finished picture in pixels, and one over it: `size` may be smaller
     pub mist: vec4,        // how much thicker the haze is under the trees, how patchy it is, how much sunlight it throws about, how far it has drifted
+    pub blast: [vec4; 2],  // pressed air that runs outward over the ground: where it came from x z, how far it has got, how strong it still is
 }
 @copy
 pub struct Knobs { pub a: vec4, pub b: vec4, pub c: vec4, pub d: vec4 }

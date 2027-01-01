@@ -230,7 +230,7 @@ pub fn green_north(mut s: Shape) {
     let rail = |x: f32| vec3(x, base + 3.60 + 1.20 * (1.0 - x * x / 8.4) - x * 0.018, 39.5 + 0.055 * 1.0)
     garland(mut s, |t: f32| rail(-2.95 + 2.5 * t), 3.0, 75.0, 0.16, IVY, 0.10, 2500u32)
     garland(mut s, |t: f32| rail(2.95 - 1.5 * t), 1.8, 60.0, 0.13, IVY, 0.095, 2501u32)
-    garland(mut s, |t: f32| vec3(-2.9 + 1.5 * t, base + 4.85 + 0.85 * t, 39.60), 1.8, 45.0, 0.12, IVY, 0.095, 2502u32)
+    garland(mut s, |t: f32| vec3(-2.9 + 1.5 * t, base + 5.15 + 0.75 * t, 39.62), 1.8, 45.0, 0.12, IVY, 0.095, 2502u32)
     for i in 0..17 { let r = |m: i32| hash2(i, m, 2600u32)
         let x = -2.9 + 5.8 * r(1)
         if r(2) > 0.5 { strand(mut s, rail(x) + vec3(0.0, 0.0, (r(3) - 0.5) * 0.16), 0.35 + 0.85 * r(4) * r(4), IVY, 0.085, 2700u32 + i.to_u32()) }

@@ -20,7 +20,7 @@ pub fn lay_props(mut g: Sim, mut s: Stage) { for t in 0..PROPS { let p = prop_st
         g.body[i].axis = axis
         g.body[i].r = thick
         g.body[i].half = max(long - thick, 0.0)
-        g.prop[t.to_usize()] = Lump { form: F_LOOSE, quiet: 0.0, flung: 0, wear: 0.0, rooted: kind == P_LAMP || kind == P_SIGN, thud_t: 0.0, lo: at, hi: at }
+        g.prop[t.to_usize()] = Lump { form: F_LOOSE, quiet: 0.0, flung: 0, wear: 0.0, rooted: kind == P_LAMP || kind == P_SIGN, thud_t: 0.0, lo: at, hi: at, foe: 0 }
         still(mut g, t.to_usize())
         s.prop[t.to_usize()] = Prop { kind: kind, at: at, turn: g.body[i].q, size: 1.0, hurt: 0.0 } } }
 fn still(mut g: Sim, t: usize) { let i = PROP0 + t
@@ -59,7 +59,7 @@ pub fn strike_prop(mut g: Sim, mut s: Stage, t: usize, v: vec3, harm: f32) {
     s.tell(E_KNOCK, at, dir3(v), sat(len3(v) * share / 12.0 + 0.2), kind)
     wear_prop(mut g, mut s, t, harm * frail(kind)) }
 /// How much one good blow does to a thing of this kind.
-fn frail(kind: i32) -> f32 { match kind { P_CRATE => 0.7, P_SIGN => 0.55, P_BENCH => 0.38, P_BIN => 0.3, P_BARREL => 0.14, P_LAMP => 0.10, _ => 0.03 } }
+pub fn frail(kind: i32) -> f32 { match kind { P_CRATE => 0.7, P_SIGN => 0.55, P_BENCH => 0.38, P_BIN => 0.3, P_BARREL => 0.14, P_LAMP => 0.10, _ => 0.03 } }
 pub fn wear_prop(mut g: Sim, mut s: Stage, t: usize, by: f32) {
     g.prop[t].wear += by
     s.prop[t].hurt = sat(g.prop[t].wear)

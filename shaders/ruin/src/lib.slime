@@ -346,9 +346,14 @@ pub fn stand_worn(v: Corner, @binding(0, 0) @uniform f: Frame) -> Worn {
             // every board works loose in its own way
             let r = hash33(vec3(v.mat.w * 97.0, own, 3.0)) - vec3(0.5)
             p = p + (r + cross(r * 3.0, v.p)) * (hurt * 0.075) } }
-    let at = turned(v.c, p) * v.b.w + v.b.xyz
+    let mut at = turned(v.c, p) * v.b.w + v.b.xyz
     let old = vec4(v.d.xyz, sqrt(max(1.0 - dot(v.d.xyz, v.d.xyz), 0.0)))
-    let was = turned(old, p) * v.b.w + v.a.yzw
+    let mut was = turned(old, p) * v.b.w + v.a.yzw
+    // strings of lamps swing in the wind
+    if v.comb.w > 0.01 { let now = gust(at.xz * 0.5, f.wind.w * 1.3, f.wind.xy, 0.0)
+        let then = gust(at.xz * 0.5, (f.wind.w - f.field.z) * 1.3, f.wind.xy, 0.0)
+        at = at + vec3(now.x, dot(now, now) * 0.5, now.y) * (v.comb.w * 0.30)
+        was = was + vec3(then.x, dot(then, then) * 0.5, then.y) * (v.comb.w * 0.30) }
     let ground = ground_height(at.xz)
     Worn { clip: f.view * vec4(at, 1.0), at: at, side: side - lean, ink: vec4(lin(v.ink.xyz), v.ink.w), wear: vec4(v.mat.y, v.mat.z, at.y - ground, hurt), rest: v.p, spot: v.w.xy, comb: v.comb.xyz,
         kind: vec4(class, v.mat.w, own, hurt), turn: v.c, now: screen_of(f.still, at), was: screen_of(f.before, was) }
@@ -368,7 +373,11 @@ pub fn worn(v: Worn, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     m.thin = s.thin
     m.wrap = vec3(0.10, 0.16, 0.05) * s.fuzz
     let sun = sunlit(f, v.at, plain, grain(v.clip.xy, f.jitter.z), shade, tap)
-    let l = lit(f, m, v.at, eye, sun * s.sun, sky, soft)
+    let mut l = lit(f, m, v.at, eye, sun * s.sun, sky, soft)
+    if v.kind.x == WATER { let r = eye * -1.0 + n * (2.0 * dot(eye, n))
+        let w = woods(f, v.at, unit(vec3(r.x, max(r.y, 0.02), r.z)))
+        let clear = sat(1.0 - s.rough * 2.5)
+        l.soft = mix3(l.soft, around(f, n) * s.ink * s.open + w.xyz * (0.025 + 0.975 * pow(1.0 - sat(dot(eye, n)), 5.0)), w.w * clear) }
     paint(l.direct + s.glow, l.soft, n, v.now, v.was)
 }
 

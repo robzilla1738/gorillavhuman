@@ -61,3 +61,5 @@ pub fn rushes(now: vec3, was: vec3, size: vec2) -> bool { let w = way_of(now, wa
 pub fn paint(direct: vec3, soft: vec3, n: vec3, now: vec3, was: vec3) -> Paint {
     let all = direct + soft
     Paint { ink: vec4(all, luma(soft) / max(luma(all), 0.00001)), way: vec4(way_of(now, was), fold(n)) } }
+/// What a pixel gives that has just been thrown away. Put after `discard()`: a card goes on with the rest otherwise.
+pub fn no_paint() -> Paint { Paint { ink: vec4(0.0), way: vec4(0.0) } }

@@ -103,15 +103,15 @@ pub fn calmed(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: 
 }
 
 // ---------------------------------------------------------------- the air
-/// Haze in patches that drift.
-fn drifting(f: Frame, p: vec3) -> f32 { let w = vec3(f.wind.x, 0.06, f.wind.y) * (f.mist.w * 0.55)
-    let q = p * vec3(0.085, 0.16, 0.085) - w * 0.085
-    let a = value3(q) * 0.62 + value3(q * 2.7 - w * 0.05 + vec3(3.1, 7.7, 1.3)) * 0.38
+/// Haze in patches that drift: the noise the ground is made with, read aslant so that height counts too.
+fn drifting(f: Frame, p: vec3, grit: texture2d<f32>, soft: sampler) -> f32 { let w = f.wind.xy * (f.mist.w * 0.0117)
+    let a = grit.sample_level(soft, p.xz * 0.02125 + vec2(0.72, -0.53) * (p.y * 0.04) - w, 1.5).x
     max(1.0 + (a - 0.5) * 2.0 * f.mist.y * 1.8, 0.05) }
 /// Walks from the eye into the picture and gathers what the haze throws toward it: light from all around, and the sun where the trees let it through.
 /// rgb that light, a how much of what lies behind still comes through. Knobs a: size of this picture, steps.
 @gpu(fragment)
-pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 14) far: texture2d<f32>, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler) -> @location(0) vec4 {
+pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 14) far: texture2d<f32>, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler,
+    @binding(0, 5) soft: sampler, @binding(0, 22) grit: texture2d<f32>) -> @location(0) vec4 {
     let z = far.load(cell(v), 0).x
     let uv = v.clip.xy / k.a.xy
     let d = eye_dir(f, uv)
@@ -126,16 +126,20 @@ pub fn marched(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @unif
     let mut sum = vec3(0.0)
     let mut last = 0.0
     let mut thick = 0.0
-    for i in 0..n { let x = (i.to_f32() + 1.0) / k.a.z
+    let mut air = vec3(0.0)
+    for i in 0..n { // how thick the air is changes slowly: one look for two steps
+        if (i & 1) == 0 { let x = (i.to_f32() + 0.5 + spin) / k.a.z
+            let p = f.eye.xyz + d * (reach * x * sqrt(x))
+            thick = haze_at(f, p) * drifting(f, p, grit, soft)
+            air = f.air.xyz * shelter(p) }
+        let x = (i.to_f32() + 1.0) / k.a.z
         let next = reach * x * sqrt(x)
         let t = mix(last, next, spin)
-        let p = f.eye.xyz + d * t
-        thick = haze_at(f, p) * drifting(f, p)
         let c = c0 + dc * t
         // the third map holds the whole clearing with the trees around it
-        let sun = (if c.x > 0.002 && c.x < 0.498 && c.y > 0.502 && c.y < 0.998 { shade.compare(tap, c.xy, c.z - 0.0012) } else { 0.35 }) * (0.12 + 2.1 * ramp(0.44, 0.66, dapple(f, p)))
+        let sun = (if c.x > 0.002 && c.x < 0.498 && c.y > 0.502 && c.y < 0.998 { shade.compare(tap, c.xy, c.z - 0.0012) } else { 0.35 }) * (0.12 + 2.1 * ramp(0.44, 0.66, dapple(f, f.eye.xyz + d * t)))
         let part = 1.0 - exp(0.0 - thick * (next - last) * long)
-        sum = sum + (f.air.xyz * shelter(p) + glow * sun) * (part * left)
+        sum = sum + (air + glow * sun) * (part * left)
         left = left * (1.0 - part)
         last = next }
     if z > reach { let part = 1.0 - exp(0.0 - thick * min(z - reach, 120.0) * 0.5)
@@ -233,7 +237,11 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mut z = 100000.0
     let mut own = 0.0
     let mut at = b
-    for y in -1..2 { for x in -1..2 { let q = clamp(b + vec2(x.to_f32(), y.to_f32()), vec2(0.0), edge)
+    // a weak card looks at the four next to it only
+    let nine = f.field.w > 1.5
+    let count = if nine { 1.0 / 9.0 } else { 0.2 }
+    for y in -1..2 { for x in -1..2 { if !nine && x != 0 && y != 0 { continue }
+            let q = clamp(b + vec2(x.to_f32(), y.to_f32()), vec2(0.0), edge)
             let j = vec2i(q.x.trunc_i32(), q.y.trunc_i32())
             let read = now.load(j, 0)
             let c = to_ycc(tamed(max(read.xyz, vec3(0.0)), e))
@@ -250,8 +258,8 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
             if read.w < z { z = read.w
                 at = q } } }
     mid = mid * (1.0 / all)
-    let mean = wide * (1.0 / 9.0)
-    let dev = sqrt(max(wide2 * (1.0 / 9.0) - mean * mean, vec3(0.0)))
+    let mean = wide * count
+    let dev = sqrt(max(wide2 * count - mean * mean, vec3(0.0)))
     let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
     let goes = smears(f, v.uv, own, way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0).xy)
     let here = v.uv - m
@@ -297,8 +305,9 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
 
 // ---------------------------------------------------------------- what moves
 /// How much of the movement `m` of a pixel `z` away smears. Eyes follow what the camera does, and it follows him: only what moves on the screen
-/// and in the clearing as well is blurred, by the lesser of the two.
-fn smears(f: Frame, uv: vec2, z: f32, m: vec2) -> vec2 { let p = vec4(f.eye.xyz + eye_dir(f, uv) * z, 1.0)
+/// and in the clearing as well is blurred, by the lesser of the two. Only asked where the picture is going to be smeared at all.
+fn smears(f: Frame, uv: vec2, z: f32, m: vec2) -> vec2 { if f.field.w < 1.5 { return m }
+    let p = vec4(f.eye.xyz + eye_dir(f, uv) * z, 1.0)
     let a = f.still * p
     let b = f.before * p
     if b.w < 0.05 { return vec2(0.0) }

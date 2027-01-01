@@ -3,9 +3,11 @@ pub mod names
 pub mod link
 pub mod larder
 pub mod sieve
+pub mod force
 pub mod device
 pub use names.*
 pub use link.*
 pub use larder.*
 pub use sieve.*
+pub use force.*
 pub use device.*

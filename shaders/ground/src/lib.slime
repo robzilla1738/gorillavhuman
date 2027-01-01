@@ -179,7 +179,9 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let w1 = leaves * (1.0 - 0.7 * mossy)
     let w3 = mossy * (1.0 - 0.8 * bare)
     let w2 = max(1.0 - w0 - w1 - w3, 0.0)
-    let turn = ramp(0.38, 0.62, close_.y * 0.5 + broad.x * 0.5)
+    // weaker cards look up both of the two ways a material lies in a narrow stretch between them only
+    let both = if f.field.w > 1.5 { 0.12 } else { 0.05 }
+    let turn = ramp(0.5 - both, 0.5 + both, close_.y * 0.5 + broad.x * 0.5)
     let deep = 0.055 * relief
     let none = Stuff { a: vec4(0.0), b: vec4(0.5, 0.5, 1.0, 1.0) }
     let mut s0 = none

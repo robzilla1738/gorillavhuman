@@ -374,7 +374,7 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
         // ---- the skin under the hair of the head, and its thin edge
         let kind = floor(v.more.z)
         let thick = fract(v.more.z)
-        if x < 84.0 && v.mat.w < 0.5 && thick > 0.01 { let d = into_hair(q, v.rest.z * 1000.0, kind, (big - 0.5) * 1.6 + (own.x - 0.5))
+        if (x < 84.0 || v.rest.z < -0.035) && v.mat.w < 0.5 && thick > 0.01 { let d = into_hair(q, v.rest.z * 1000.0, kind, (big - 0.5) * 1.6 + (own.x - 0.5))
             s.sun = s.sun * mix(1.0, 0.45, ramp(-13.0, -1.0, d))
             s.open = s.open * mix(1.0, 0.60, ramp(-15.0, -1.0, d))
             if d > -6.0 { let n = cloud(grit, soft, vec3(q.x * 0.85, q.y * 0.55, v.rest.z * 500.0 + seed * 9.0)).x

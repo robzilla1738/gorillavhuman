@@ -13,7 +13,8 @@ fn low(p: vec3) -> vec3 { vec3(p.x, ground(p.x, p.z), p.z) }
 pub fn groan(mut g: Bits, mut h: Soft, p: vec3, wide: vec3, power: f32, mut d: Dice) {
     piece(mut g, 1, 2 + (power * 7.0).trunc_i32(), p, wide, vec3(0.0), 1.6 + power, 0.35, 0.9, mut d)
     for i in 0..3 + (power * 5.0).trunc_i32() { let o = vec3(d.span(-1.0, 1.0) * wide.x, d.span(-1.0, 1.0) * wide.y, d.span(-1.0, 1.0) * wide.z)
-        let mut c = puff(p + o, vec3(d.span(-0.3, 0.3), -0.8, d.span(-0.3, 0.3)), 0.10, 0.50, d.span(0.8, 1.6), 0.16 + 0.16 * power, WOODY, mut d)
+        let mut c = puff(p + o, vec3(d.span(-0.3, 0.3), -0.8, d.span(-0.3, 0.3)), 0.10, 0.50, d.span(0.6, 1.1), 0.05 + 0.22 * power, WOODY, mut d)
+        c.pass = 0.5
         c.rise = -0.55
         c.high = 1.5
         h.add_puff(c) } }

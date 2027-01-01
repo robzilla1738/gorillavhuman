@@ -63,6 +63,85 @@ fn stuff(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, p: vec2, cell: v
     let m = ramp(0.35, 0.65, turn + (two.a.w - one.a.w) * 0.5 * (1.0 - abs(turn * 2.0 - 1.0)))
     Stuff { a: mix(one.a, two.a, m), b: mix(one.b, two.b, m) } }
 
+/// Loose stones on bare earth, one in each cell `cell` metres wide at most: x how round one stands here (0 none), yz which way it slopes, w how dark its shadow is. `low`: where the
+/// sun's light runs to along the ground, for each metre of height. It keeps to the sunny half of its cell, so that the shadow still lies in it.
+fn pebble(p: vec2, cell: f32, often: f32, low: vec2) -> vec4 { let c = floor(p * (1.0 / cell))
+    let r = hash22(c + vec2(cell * 311.0, 9.0))
+    let o = hash22(c + vec2(3.0, cell * 173.0))
+    if o.x > often { return vec4(0.0) }
+    let size = cell * (0.045 + 0.10 * o.y * o.y)
+    let to = unit(vec3(low.x, 0.0001, low.y)).xz
+    let d = p - (c + vec2(0.5) + (r - vec2(0.5)) * 0.44 - to * 0.14) * cell
+    let a = r.x * 17.0
+    let e = vec2(d.x * cos(a) + d.y * sin(a), (d.y * cos(a) - d.x * sin(a)) * (1.15 + 0.6 * r.y)) * (1.0 / size)
+    let u = dot(e, e) + 0.35 * e.x * abs(e.y)
+    // the shadow: the same outline drawn out away from the sun
+    let t = clamp(dot(d, to), 0.0, size * 2.6)
+    let g = d - to * t
+    let dark = ramp(1.25, 0.55, sqrt(dot(g, g)) / size + 0.25 * t / size)
+    if u >= 1.0 { return vec4(0.0, 0.0, 0.0, dark) }
+    vec4(sqrt(1.0 - u), d.x / size, d.y / size, 0.0) }
+/// Prints of shoes in soft earth, 0 none .. 1 the sole. Most go to the gate or come from it.
+fn tread(p: vec2) -> f32 { let q = p * 1.55
+    let c = floor(q)
+    let o = hash22(c + vec2(23.0, 71.0))
+    if o.x > 0.62 { return 0.0 }
+    let r = hash22(c + vec2(5.0, 37.0))
+    let d = (q - c - vec2(0.5) - (r - vec2(0.5)) * 0.42) * 0.645
+    let a = (o.y - 0.5) * 2.4 + floor(r.x * 7.0) * 3.14159265
+    let m = vec2((d.x * cos(a) - d.y * sin(a)) / 0.056, (d.y * cos(a) + d.x * sin(a)) / 0.150)
+    let sole = max(blob(m, vec2(0.04, 0.34), vec2(0.95, 0.68)), blob(m, vec2(-0.05, -0.68), vec2(0.70, 0.36)))
+    sat(sole * 3.5) * (0.72 + 0.28 * sin(m.y * 38.0)) * (0.35 + 0.65 * r.y) }
+
+/// What still water at `at` shows along `ray`: the wood around the clearing upside down. Undergrowth and lit mist between two rows of trunks at its foot, leaves above
+/// them, and the sky only where they leave a gap; toward the valley the trees are low and stand apart.
+fn wood_in_water(f: Frame, at: vec3, ray: vec3, grit: texture2d<f32>, sky: texture2d<f32>, soft: sampler) -> vec3 {
+    let flat_ = sqrt(max(1.0 - ray.y * ray.y, 0.01))
+    let way = ray.xz * (1.0 / flat_)
+    let along = dot(at.xz, way)
+    let far_ = sqrt(max(along * along - dot(at.xz, at.xz) + 2500.0, 1.0)) - along
+    let rim = at.xz + way * far_
+    let open = valley(rim, 50.0)
+    let round_ = atan2(rim.x, rim.y)
+    let high = ray.y / flat_ * far_ * (1.0 + 1.5 * open)
+    let crowns = grit.sample_level(soft, vec2(round_ * 1.9, high * 0.031), 0.5)
+    let leaves = grit.sample_level(soft, vec2(round_ * 7.3, high * 0.115), 0.5)
+    // each trunk leans a little and grows thinner
+    let x = round_ * 9.0 + (crowns.x - 0.5) * 0.30
+    let r = hash22(vec2(floor(x), 7.0))
+    // some stand close together, and some are missing
+    let trunk = if r.y < 0.34 { 0.0 } else { ramp(1.0, 0.72, abs(fract(x) - 0.12 - 0.76 * r.x) / ((0.012 + 0.125 * sq(r.y)) * (1.0 - 0.012 * min(high, 40.0)))) * (1.0 - 0.45 * open) }
+    let y = round_ * 23.0 + 3.7 + (crowns.y - 0.5) * 0.4
+    let q = hash22(vec2(floor(y), 19.0))
+    let behind = ramp(1.0, 0.6, abs(fract(y) - 0.2 - 0.6 * q.x) / (0.03 + 0.15 * q.y)) * 0.6
+    let full = ramp(6.0, 1.5, high) * 0.30 + ramp(9.0, 17.0, high) * 0.13 - ramp(26.0, 46.0, high) * 0.42 - 0.035
+    let green = ramp(0.45, 0.58, crowns.x * 0.50 + leaves.w * 0.30 + leaves.x * 0.20 + full)
+    let top = sky.sample_level(soft, sky_uv(ray), 0.5).xyz
+    // however bright the valley is, water gives back less than half of it
+    let mist = haze_ink(f, ray) * ((0.28 + 0.46 * crowns.w) * (1.0 - 0.55 * open))
+    let dark = around(f, vec3(0.0, 1.0, 0.0))
+    let leaf = (dark * vec3(0.045, 0.062, 0.026) + f.sun_ink.xyz * vec3(0.010, 0.012, 0.004) * sat(0.35 - dot(way, unit(vec3(f.sun.x, 0.0, f.sun.z)).xz))) * (0.25 + 1.5 * leaves.y)
+    let between = mix3(mist, top * ((1.0 - 0.45 * open) / (1.0 + 0.22 * luma(top))), ramp(13.0, 30.0, high))
+    let deep = mix3(mix3(between, dark * vec3(0.050, 0.052, 0.044) + mist * 0.28, behind), leaf + mist * 0.10, green)
+    mix3(deep, dark * vec3(0.022, 0.021, 0.017) + mist * 0.05, trunk * (1.0 - 0.6 * green * ramp(12.0, 20.0, high))) }
+/// Single leaves afloat on a puddle: x y which way one is curled, z how much of it is here (below 0 just beside it), w a chance of its own.
+fn afloat(p: vec2, time: f32) -> vec4 { let q = p * 2.3 + vec2(time * 0.004, time * -0.003)
+    let c = floor(q)
+    let r = hash22(c + vec2(17.0, 43.0))
+    let o = hash22(c + vec2(61.0, 5.0))
+    if o.x > 0.34 { return vec4(0.0, 0.0, -1.0, 0.0) }
+    let d = (q - c - vec2(0.28) - r * 0.44) * 0.435
+    let a = o.y * 40.0 + 0.25 * sin(time * 0.35 + r.x * 9.0)
+    let u = (d.x * cos(a) + d.y * sin(a)) / (0.030 + 0.045 * r.y)
+    let w = (d.y * cos(a) - d.x * sin(a)) / ((0.030 + 0.045 * r.y) * (0.34 + 0.22 * r.x) * max(1.0 - 0.45 * u, 0.3)) + (u * u - 0.3) * 0.5
+    vec4(u, w, 1.0 - u * u - w * w, fract(o.x * 91.0)) }
+/// The gorilla in the water: how much of him stands in the way along `ray`.
+fn him_in_water(f: Frame, at: vec3, ray: vec3) -> f32 { let o = f.hero.xyz - at
+    let t = dot(o, ray)
+    if t < 0.2 { return 0.0 }
+    let d = (o - ray * t) * (1.0 / max(f.hero.w * 0.60, 0.1))
+    ramp(1.15, 0.85, dot(d, d)) }
+
 @gpu(fragment)
 pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler,
     @binding(0, 6) sky: texture2d<f32>, @binding(0, 7) map: texture2d<f32>, @binding(0, 8) trod: texture2d<f32>, @binding(0, 16) ta: texture2d<f32>, @binding(0, 17) tb: texture2d<f32>,
@@ -90,14 +169,19 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let crumb = grit.sample(soft, p * 1.37)
     let bare = sat((worn + (crumb.x - 0.5) * 0.70 + (crumb.w - 0.5) * 0.40 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5 + 0.01) * 1.0)
     // leaves lie thick under trees, and the wind has swept a few together in the open
-    let swept = ramp(0.55, 0.72, tuft.w * 0.55 + close_.z * 0.45 + (crumb.y - 0.5) * 0.25) * 0.60 * bare
+    let swept = ramp(0.50, 0.68, tuft.w * 0.55 + close_.z * 0.45 + (crumb.y - 0.5) * 0.30) * 0.72 * bare
     let leaves = max(ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9), swept) * (1.0 - 0.75 * sat(t.z * 2.0))
-    let mossy = ramp(0.52, 0.78, place.z * 0.42 + place.w * 0.55 + (broad.y - 0.5) * 0.9 + (close_.x - 0.5) * 0.35) * (1.0 - sat(t.z * 2.0 + t.x * 0.4))
+    // moss grows in the joints of the old path, where no foot rubs it off
+    let stone = flag(p)
+    let joint = ramp(-0.20, -0.02, stone.x) * ramp(0.40, 0.58, close_.y * 0.45 + tuft.w * 0.35 + crumb.y * 0.20) * 0.95
+    let mossy = max(ramp(0.52, 0.78, place.z * 0.42 + place.w * 0.55 + (broad.y - 0.5) * 0.9 + (close_.x - 0.5) * 0.35), joint) * (1.0 - sat(t.z * 2.0 + t.x * 0.4))
     let w0 = bare * (1.0 - 0.6 * leaves)
     let w1 = leaves * (1.0 - 0.7 * mossy)
     let w3 = mossy * (1.0 - 0.8 * bare)
     let w2 = max(1.0 - w0 - w1 - w3, 0.0)
-    let turn = ramp(0.38, 0.62, close_.y * 0.5 + broad.x * 0.5)
+    // weaker cards look up both of the two ways a material lies in a narrow stretch between them only
+    let both = if f.field.w > 1.5 { 0.12 } else { 0.05 }
+    let turn = ramp(0.5 - both, 0.5 + both, close_.y * 0.5 + broad.x * 0.5)
     let deep = 0.055 * relief
     let none = Stuff { a: vec4(0.0), b: vec4(0.5, 0.5, 1.0, 1.0) }
     let mut s0 = none
@@ -120,7 +204,7 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let mut b = s0.b * w.x + s1.b * w.y + s2.b * w.z + s3.b * w.w
     let mut ink = a.xyz * (0.72 + 0.56 * broad.x)
     // earth dries in patches, and where many feet went it is pale and hard
-    ink = ink * (1.0 + w.x * (0.55 * (close_.x - 0.5) + 0.70 * (tuft.y - 0.5)))
+    ink = ink * (1.0 + w.x * (0.90 * (close_.x - 0.5) + 1.00 * (tuft.y - 0.5)))
     // the grass of the meadow is not one green, and where no tufts are drawn any more the ground takes on their colour
     let green_ = meadow_tint(broad, close_)
     let tint = green_.xyz * (vec3(1.0) + vec3(0.06, 0.08, 0.30) * green_.w) * mix3(vec3(1.0), vec3(1.0, 0.87, 0.92), sat(place.x * 1.3))
@@ -132,7 +216,6 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     ink = mix3(ink, ink * vec3(0.98, 0.88, 0.94), w.z * ramp(0.15, 0.6, bare))
 
     // ---- the flat stones of the old path, each sunk in its own way; soil and moss creep over their edges
-    let stone = flag(p)
     let lap = stone.x + (crumb.x - 0.5) * 0.050 + (tuft.x - 0.5) * 0.13 - 0.01
     let paved = ramp(0.0, 0.020, lap) * (1.0 - sat(t.z * 1.4)) * (1.0 - 0.75 * leaves)
     let mut set = vec2(0.0)
@@ -158,6 +241,39 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
         let clod = grit.sample_grad(soft, p * 1.9, dx * 1.9, dy * 1.9)
         n = n + vec3(clod.x - 0.5, 0.0, clod.y - 0.5) * (2.4 * t.z * (1.0 - t.x * 0.5))
         ink = mix3(ink, ink * (0.25 + 0.62 * clod.x), sat(t.z * 0.8 + t.y * 5.0)) }
+    // ---- near the eye: prints of shoes, loose stones, and what everything that stands up hides from the low sun
+    let mut hid = 1.0
+    let low = f.sun.xz * (-1.0 / max(f.sun.y, 0.12))
+    if f.field.w > 0.5 && away < 13.0 && w.x + w.y > 0.2 {
+        let near = ramp(13.0, 8.0, away)
+        let soil_ = w.x * near * (1.0 - paved)
+        if soil_ > 0.1 { let e = 0.007
+            let h0 = tread(p)
+            let dig = vec2(tread(p + vec2(e, 0.0)) - h0, tread(p + vec2(0.0, e)) - h0) * (soil_ * 0.012 / e)
+            n = n + vec3(dig.x, 0.0, dig.y)
+            ink = ink * (1.0 - 0.22 * h0 * soil_)
+            let heap = ramp(0.38, 0.62, close_.w * 0.5 + tuft.y * 0.5)
+            let big = pebble(p, 0.62, 0.20 + 0.55 * heap, low)
+            let small = pebble(p + vec2(0.31, 0.17), 0.23, 0.15 + 0.65 * heap, low)
+            let one = if big.x > 0.0 { big } else { small }
+            hid = 1.0 - max(big.w, small.w * 0.85) * soil_ * 0.9
+            if one.x > 0.0 { let own = hash21(floor((p + (if big.x > 0.0 { vec2(0.0) } else { vec2(0.31, 0.17) })) * (if big.x > 0.0 { 1.6129032 } else { 4.3478261 })) + vec2(11.0, 2.0))
+                let there = ramp(0.10, 0.35, one.x) * ramp(0.1, 0.5, soil_)
+                ink = mix3(ink, mix3(vec3(0.060, 0.052, 0.043), vec3(0.190, 0.172, 0.145), own) * (0.72 + 0.5 * crumb.w) * (0.55 + 0.45 * one.x), there)
+                n = mix3(n, v.n + vec3(one.y, 0.0, one.z) * 0.95 + vec3(slope.x, 0.0, slope.y) * 0.25, there) } }
+        // every clod, leaf and stone in the pictures of the ground throws a shadow of its own
+        if f.field.w > 1.5 { let cell = if w.y > w.x { vec2(1.0, 0.0) } else { vec2(0.0, 0.0) }
+            let size = if w.y > w.x { 1.7 } else { 1.9 }
+            let q = (p + lean * ((a.w - 0.7) * deep)) * (1.0 / size)
+            let s_ = if turn < 0.5 { vec4(1.0, 0.0, 0.0, 0.0) } else { vec4(0.83 * 0.7986, 0.83 * 0.6018, 0.37 / size, 0.71 / size) }
+            let u0 = vec2(q.x * s_.x + q.y * s_.y, q.y * s_.x - q.x * s_.y) + s_.zw
+            let b_ = low * (-1.0 / size)
+            let step_ = vec2(b_.x * s_.x + b_.y * s_.y, b_.y * s_.x - b_.x * s_.y)
+            let lod = fine - log2(size) - f.mist.w
+            let h0 = ta.sample_level(soft, cell_uv(cell, u0), lod).w
+            let h1 = ta.sample_level(soft, cell_uv(cell, u0 + step_ * 0.006), lod).w
+            let h2 = ta.sample_level(soft, cell_uv(cell, u0 + step_ * 0.018), lod).w
+            hid = hid * (1.0 - 0.80 * near * (w.x + w.y) * sat(max((h1 - h0) * 0.055 - 0.006, (h2 - h0) * 0.055 - 0.018 + 0.006) * 140.0)) } }
     n = unit(n)
 
     // ---- water: mud keeps wet, hollows in it hold puddles
@@ -168,22 +284,25 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let spill = p - vec2(-17.9, -29.5)
     let over = ramp(1.06, 0.84, sqrt(sq(spill.x * 0.6 + spill.y * 0.8) * 0.155 + sq(spill.x * 0.8 - spill.y * 0.6) * 0.088) + (close_.x - 0.5) * 0.55 + (tuft.x - 0.5) * 0.35)
     let level_ = (crumb.x - 0.5) * 0.30 + max(max(ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare), ramp(0.10, 0.62, mire(p + (vec2(close_.x, close_.w) - vec2(0.5)) * 3.2) + (tuft.x - 0.5) * 0.60 + (close_.y - 0.5) * 0.35) * 0.92), over) * (1.0 - sat(t.z * 3.0))
-    let pool = ramp(0.0, 0.10, level_ * 0.95 - a.w - 0.02)
-    // round a puddle the earth is black with water
-    let damp = max(soaked, ramp(-0.42, -0.02, level_ * 0.95 - a.w) * (1.0 - 0.6 * w.z))
+    let depth = level_ * 0.95 - a.w - 0.02
+    let pool = ramp(0.0, 0.07, depth)
+    // round a puddle the earth is black with water, and shines
+    let shore = ramp(-0.17, 0.0, depth)
+    let damp = max(soaked, ramp(-0.50, -0.06, depth) * (1.0 - 0.5 * w.z))
     let open = b.w * (1.0 - place.w * 0.55) * (1.0 - 0.5 * t.w)
-    ink = ink * (1.0 - 0.54 * damp)
+    ink = ink * (1.0 - 0.54 * damp) * (1.0 - 0.30 * shore)
     // between blades of grass nothing shines; far away the bumps are too small to see and make the wet rougher instead
     let wet = 0.46 + 0.26 * ramp(8.0, 32.0, away)
     let mut m = matter(ink, n, mix(mix(b.z, wet, damp * 0.75 * (1.0 - w.z)), 0.95, 0.7 * w.z))
     m.open = open * (1.0 - 0.25 * w.z)
-    m.shine = 0.03 * (1.0 - 0.9 * w.z)
-    let sun = sunlit(f, v.at, v.n, grain(v.clip.xy, f.jitter.z), shade, tap)
+    m.shine = 0.03 * (1.0 - 0.9 * w.z) * (1.0 - 0.55 * damp)
+    let sun = sunlit(f, v.at, v.n, grain(v.clip.xy, f.jitter.z), shade, tap) * hid
     let l = lit(f, m, v.at, eye, sun, sky, soft)
     // crumbled earth does not glare against a low sun, only where it is wet
     let dull = ink * f.sun_ink.xyz * (sat(dot(n, f.sun.xyz)) * 0.318309886 * sun)
-    let mut direct = mix3(dull, l.direct, 0.10 + 0.65 * sq(damp) * (1.0 - w.z))
-    let mut all = l.soft
+    let mut direct = mix3(dull, l.direct, (0.08 + 0.42 * sq(damp) * (1.0 - w.z) * (0.3 + 1.4 * crumb.y)) * (1.0 - 0.9 * shore))
+    // and mud is no mirror: at the rim of a puddle only its own colour is left of the bright sky
+    let mut all = mix3(l.soft, around(f, n) * ink * open, 0.85 * shore)
     let mut face = n
     if pool > 0.0 { let time = f.eye.w
         // the wind comes in breaths: where one passes the water is rough in small broken waves, between them and under the trees it lies still
@@ -199,22 +318,8 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
         let up = unit(vec3(wind.x + ring.x, 1.0, wind.y + ring.y))
         let r = eye * -1.0 + up * (2.0 * dot(eye, up))
         let ray = unit(vec3(r.x, max(r.y, 0.01), r.z))
-        let wood = forest_seen(v.at, ray)
-        // crowns light and dark, trunks below them, as far away as they stand
-        let way_ = unit(vec3(ray.x, 0.0, ray.z)).xz
-        let along = dot(p, way_)
-        let rim = p + way_ * (sqrt(max(along * along - dot(p, p) + 2500.0, 1.0)) - along)
-        let turn_ = atan2(rim.x, rim.y)
-        let crowns = grit.sample_level(soft, vec2(turn_ * 2.3, ray.y * 2.7), 0.5)
-        let trunks = grit.sample_level(soft, vec2(turn_ * 6.1, ray.y * 0.25), 0.5)
-        let bright = 0.10 + 1.6 * ramp(0.42, 0.66, crowns.x * 0.55 + crowns.w * 0.45) * ramp(0.03, 0.30, ray.y) + 0.30 * ramp(0.57, 0.62, trunks.x)
-        let leafy = (around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.055, 0.070, 0.038) + f.sun_ink.xyz * vec3(0.010, 0.011, 0.005) * sat(0.25 - dot(way_, unit(vec3(f.sun.x, 0.0, f.sun.z)).xz))) * bright
-        let high_ = sky.sample_level(soft, sky_uv(ray), 0.5).xyz
-        // between the trunks one sees into the lit mist behind them, and here and there a spot of sky
-        let gap = ramp(0.47, 0.60, trunks.y * 0.55 + crowns.y * 0.45) * 0.65 + 0.05
-        let spot = ramp(0.52, 0.64, crowns.z * 0.6 + trunks.z * 0.4) * ramp(0.02, 0.14, ray.y) * 0.75
-        let back_ = mix3(high_, mix3(mix3(leafy, haze_ink(f, ray) * 1.3, gap), high_, spot), wood)
-        let mut back = back_
+        let him = him_in_water(f, v.at, ray)
+        let mut back = mix3(wood_in_water(f, v.at, ray, grit, sky, soft), around(f, vec3(0.0, 1.0, 0.0)) * (0.012 + 0.030 * crumb.x), him)
         if over > 0.01 && dot(ray.xz, vec2(0.6, 0.8)) < -0.02 {
             // the pond mirrors the mossy rock of the gorilla house and the water that comes down it
             let far_ = dot(vec2(-22.1, -34.1) - p, vec2(0.6, 0.8)) / dot(ray.xz, vec2(0.6, 0.8))
@@ -226,13 +331,22 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
             let veil = grit.sample_level(soft, vec2(right * 0.9 + 0.3, high * 0.07 - time * 0.05), 0.0)
             let fall = ramp(0.95, 0.20, abs(right - 3.45) + (veil.w - 0.5) * 0.9) * ramp(2.8, 2.2, high) * (0.35 + 0.65 * ramp(0.35, 0.65, veil.x))
             back = mix3(back, around(f, vec3(0.4, 0.5, 0.6)) * mix3(vec3(0.050, 0.062, 0.026) * (0.3 + 1.6 * crag.y), vec3(0.75), fall) + f.sun_ink.xyz * (0.018 * sq(crag.x)), max(rock, fall)) }
-        // more than water does: it is the sky in it that makes a puddle
-        let fresnel = 0.05 + 0.95 * pow(1.0 - sat(dot(eye, up)), 3.6)
+        // flat along it, it is a mirror; from above one looks through brown water at the mud and the leaves on the ground of it
+        let fresnel = 0.025 + 0.975 * pow(1.0 - sat(dot(eye, up)), 4.0)
         let half = unit(eye + f.sun.xyz)
-        let glint = pow(sat(dot(half, up)), 1800.0) * 90.0
-        let bed = vec3(0.009, 0.007, 0.004)
-        direct = mix3(direct, f.sun_ink.xyz * (sun * (glint * fresnel + 0.002)), pool)
-        all = mix3(all, back * fresnel + around(f, up) * bed * (1.0 - place.w * 0.5), pool)
+        let glint = pow(sat(dot(half, up)), 1800.0) * 60.0
+        let murk = mix3(vec3(0.66, 0.50, 0.31), vec3(0.085, 0.060, 0.028), ramp(0.0, 0.34, depth)) * (1.0 - fresnel)
+        direct = mix3(direct, direct * murk + f.sun_ink.xyz * (sun * glint * fresnel), pool)
+        all = mix3(all, back * fresnel + (all * murk + around(f, up) * vec3(0.0060, 0.0044, 0.0022)) , pool)
+        if away < 24.0 && depth > 0.05 { let l_ = afloat(p, time)
+            // its shadow lies dark on the water round it
+            let under = ramp(-0.9, 0.0, l_.z) * 0.45
+            direct = direct * (1.0 - under)
+            all = all * (1.0 - under)
+            let here = ramp(0.0, 0.25, l_.z) * ramp(24.0, 15.0, away)
+            let tone = mix3(mix3(vec3(0.050, 0.029, 0.014), vec3(0.155, 0.096, 0.040), l_.w), vec3(0.110, 0.105, 0.026), ramp(0.80, 0.86, l_.w)) * (0.70 + 0.40 * ramp(0.10, 0.0, abs(l_.y)) + 0.25 * l_.y)
+            direct = mix3(direct, tone * f.sun_ink.xyz * (sat(f.sun.y + 0.22 * l_.y) * 0.318309886 * sun), here)
+            all = mix3(all, tone * around(f, up), here) }
         face = unit(mix3(n, up, pool)) }
     paint(direct, all, face, v.now, v.was)
 }

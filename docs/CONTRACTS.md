@@ -6,7 +6,7 @@ Nobody bleeds; people get knocked out.
 
 **Space.** Metres, seconds, y up, +z north. A creature at rest faces +z; its left is +x. A yaw of 0 looks along +z and grows toward +x. Light is linear. The sun stands low a little north of east, over the valley: before whoever faces the gate, on his left.
 
-**The gorilla's size** is one number, `A_SIZE` in `shaders/common/src/lib.slime` (1.22; packages get it with `bones`). He is sculpted and moves in his own measure (`a_joint`), and everything that leaves
+**The gorilla's size** is one number, `A_SIZE` in `shaders/place/src/lib.slime` (1.22; packages get it with `bones`). He is sculpted and moves in his own measure (`a_joint`), and everything that leaves
 his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his in the fight, the camera and the picture are written `0.72 * A_SIZE`.
 
 ## Parts
@@ -27,6 +27,7 @@ his model and his movement is in metres (`a_rest`, `s.ape_at`). Lengths of his i
 | `packages/play` | the loop: input, camera, screens, sound messages |
 | `packages/speaker` | all sounds, as a program of its own in the audio thread |
 | `shaders/common` | frame block, corners, noise, light, sky, air, ground |
+| `shaders/place` | the lie of the land and his size: what models depend on too |
 | `shaders/solid` people and hard things, `fur` gorilla, `ground` `grass` `leaf` land, `ruin` zoo, `sky`, `post`, `fx`, `hud` | |
 
 **The flow of a frame** (`packages/play/src/lib.slime`): wish → `fight` fills the stage → camera → `show` draws → `draw_hud` → `hear_stage`.
@@ -54,7 +55,10 @@ rock is taken down, the line is leapt into. A new one needs a number in `package
 Whoever lies for good stays as long as it looks like a fight and not like a heap: above `MESS` near the gorilla the eldest limp off to the trees, and where nobody looks they are simply gone.
 
 While he roars in full rage the camera looks into his mouth from below (`hero_shot` in `packages/play/src/camera.slime`), then draws back. `Board.alone` is 1 meanwhile: nothing of the board stands in the picture but one small word at its foot, and the great number
-waits until it is seen again. `Mood.hero` tells the picture the same, also for the end. What stands between the camera and him goes: leaves by `veils` and `in_face` in `shaders/leaf`, the bars of the iron cage by `opened` in `shaders/ruin`.
+waits until it is seen again. `Mood.hero` tells the picture the same, also for the end. What stands between the camera and him goes: leaves by `veils` and `in_face` in `shaders/leaf`, the bars of the iron cage by `opened` in `shaders/ruin`. People who would stand before his face then, or whose hand would lie over it, are not drawn (`off_his_face` in `packages/view/src/figures.slime`).
+
+**What the board says.** Over the bar of his strength stands one thing at a time, large, with its key: first whatever is urgent (`wanted` in `packages/hud/src/bout.slime`: whom he has just caught, then those who hang on him, then the roar), else what he
+has not tried yet, when it is just the right thing (`lesson`). Each lesson is told once, the swipe until he swipes, and what he has done is kept between visits. Great words stand below the number, which gives up its small words meanwhile.
 
 ### The old zoo takes part
 `Stage.site` holds six places (`SITE_*` in `packages/stage/src/scene.slime`, where every `step` is explained): the watch tower, the ticket booth, the merry-go-round, the keepers' truck, the arch of the gate
@@ -219,6 +223,11 @@ catch the mouse, fill the screen) is laid down beforehand with `l.at_press`.
 
 **The first picture is a safe one.** `Force` reads the card's name (`packages/glass/src/force.slime`) and sets where the pace begins and how many pixels the canvas may have; while the title stands the pace goes
 to the step that fits, in the fight it only ever moves by one step up. It aims at frames that come evenly, in step with the screen, and leaves the card an eighth of its time.
+Where the browser does not tell how long the card was busy, a late picture is put down to the card: it goes down after less than half a second, and by as many steps as `COST` says it needs. Back up it goes one
+step at a time and with patience, and a step up that proved too much is taken back once. Every change makes the targets anew, so there are four at most in the first ten seconds, whatever card it is.
+
+**Water on the ground** is drawn by the ground itself (`meadow` in `shaders/ground`). It shows the wood upside down, reckoned and not looked up (`wood_in_water`: two rows of trunks, leaves, sky in the gaps, lower toward the valley), and his
+dark shape (`him_in_water`). Looked at from above it is brown and clear, and its rim is black mud. Prints of shoes, pebbles and small shadows lie near the eye only, from quality 1 on.
 
 **Nothing is done for the first time in a fight.** What everything is made of is painted behind the veil, one piece in each frame (`make_ready`), so that the bar moves and no browser takes the card for hung. Then one
 small frame with everything in it is drawn that nobody sees, and `Device.rehearse` draws nothing once with each program and each mesh that was not in it: a browser builds its pipelines only at the first draw.

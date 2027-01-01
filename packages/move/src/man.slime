@@ -13,15 +13,15 @@ use crate.man_keys.*
     pub at: vec3,                                         // the ground under his hips
     pub size: f32, pub seed: f32, pub fear: f32, pub tired: f32,
 }
-/// A foot on the ground, or on its way to where it comes down next. The place is that of the ankle, seen from above.
-@copy struct Step { spot: vec3, face: vec3, yaw: f32, gone: f32, air: f32, t: f32, long: f32, start: f32, free: f32, heel: f32 }
+/// A foot on the ground, or on its way to where it comes down next. The place is that of the ankle, seen from above. `rest`: where it lies while he gets up.
+@copy struct Step { spot: vec3, face: vec3, rest: vec3, yaw: f32, gone: f32, air: f32, t: f32, long: f32, start: f32, free: f32, heel: f32 }
 /// What one man's movement remembers. Zeros at first: `no_man_walk()`.
 @copy pub struct ManWalk {
     pub begun: bool, pub phase: f32, pub yaw: f32, pub lean: vec2,
     going: bool, doing: i32, variant: i32, habit: i32, since: f32, time: f32, fade: f32, moving: f32, run: f32, pace: f32, spin: f32, short: f32, near: f32,
     at: vec3, aside: vec3, vel: vec3, gaze: vec2, sink: vec2, foot: [Step; 2], now: [f32; 50], off: [f32; 50],
 }
-pub fn no_man_walk() -> ManWalk { let f = Step { spot: vec3(0.0), face: vec3(0.0), yaw: 0.0, gone: 0.0, air: 0.0, t: 0.0, long: 0.0, start: 0.0, free: 0.0, heel: 0.0 }
+pub fn no_man_walk() -> ManWalk { let f = Step { spot: vec3(0.0), face: vec3(0.0), rest: vec3(0.0), yaw: 0.0, gone: 0.0, air: 0.0, t: 0.0, long: 0.0, start: 0.0, free: 0.0, heel: 0.0 }
     ManWalk { begun: false, phase: 0.0, yaw: 0.0, lean: vec2(0.0), going: false, doing: 0, variant: 0, habit: 0, since: 0.0, time: 0.0, fade: 0.0, moving: 0.0, run: 0.0, pace: 0.0, spin: 0.0, short: 0.0, near: 0.0,
         at: vec3(0.0), aside: vec3(0.0), vel: vec3(0.0), gaze: vec2(0.0), sink: vec2(0.0), foot: [f; 2], now: [0.0; 50], off: [0.0; 50] } }
 /// How long it takes and when it lands: blows at the gorilla (S_ATTACK: 0 haymaker, 1 one-two, 2 kick, 3 both fists from above, 4 jumps for its back,
@@ -313,7 +313,18 @@ fn leg(mut w: ManWalk, k: i32, a: ManWant, p: Hold, size: f32, facing: vec4, roo
     // it turns over the ball of the foot, or over the heel
     let pivot = if heel > 0.0 { vec3(0.0, 0.0, 0.14) } else { vec3(0.0, 0.0, -0.055) }
     let planted = r.spot + (qrot(turned, pivot) + qrot(stood, vec3(0.0, ankle.y, 0.0) - pivot)) * size
-    let away = hips + qrot(root, p.get3(c + F_AT) - h_rest(0)) * size
+    let mut away = hips + qrot(root, p.get3(c + F_AT) - h_rest(0)) * size
+    // while he gets up, a foot that lies on the ground stays there until it would be more than a hand's breadth off, and he stands up over it
+    if a.doing == S_RISE && free > 0.15 { let low = ramp(0.26, 0.17, (away.y - ground(away.x, away.z)) / size)
+        let off = vec3(away.x - r.rest.x, 0.0, away.z - r.rest.z)
+        let far = sqrt(dot3(off, off)) / size
+        let held = if low <= 0.0 || far > 0.5 { away } else { r.rest + off * (max(far - 0.10, 0.0) / max(far, 0.001)) }
+        w.foot[k.to_usize()].rest = held
+        away = blend3(away, vec3(held.x, away.y, held.z), low)
+        let home = vec3(held.x - r.spot.x, 0.0, held.z - r.spot.z)
+        let wide = sqrt(dot3(home, home)) / size
+        let there = r.spot + home * (low * min(1.0, 0.24 / max(wide, 0.001)))
+        w.foot[k.to_usize()].spot = vec3(there.x, ground(there.x, there.z), there.z) }
     let goal = blend3(planted, away, free)
     let way = vec3(side * (0.16 + p.v[c + F_OUT]), 0.05, 1.0)
     let out = blend3(qrot(facing, way), qrot(root, way), free)

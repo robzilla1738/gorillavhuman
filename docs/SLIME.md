@@ -28,4 +28,4 @@ Newest compiler (`v0.1.0/integration`, 0.0.10). The reference is `docs/` of the 
 
 ## Tests
 
-`slime test packages/NAME --offline --backend jit`: compiled, a few seconds. Without `--backend jit` the test machine gives up after a hundred million steps, and some tests here (plants finding room, whole fights for the camera, sculpting) need more.
+`slime test packages/NAME --offline --backend jit`: compiled, a few seconds. Without `--backend jit` the test machine gives up after a hundred million steps, and some tests here (plants finding room, whole fights for the camera, sculpting) need more. Only `packages/sim` needs the plain machine: the compiled one has too little memory for a whole fight.

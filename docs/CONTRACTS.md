@@ -34,14 +34,18 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfold`), `ink` rgba8 as painted + openness of creases, `mat` u8×4 (material 0..255, fur, gloss, thin or slot),
 `j` four bones u8, `w` their shares u8, `comb` snorm8×3 + sway. Instances are four vectors `a b c d`:
 
-- **With bones** (people, gorilla): `a.x` first line in the bone texture (gorilla 0, man k: 2 + 2k), `a.y` the man's number (-1 gorilla), `a.z` part (0 body, 1 head), `a.w` his seed 0..1;
-  `b`: pattern 0..1, grit (sweat), fear, health; `c`: shoes, extra colour, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float.
+- **People**: `a.x` line of his bones now (2..101 or 102..201, the other hundred is a frame ago), `a.y` how far this level has come in (0 whole, below 0 going out) or which
+  shell of single hairs, `a.z` his size (below 0 for a head), `a.w` his seed; `b`: pattern (whole number the kind, rest chance; for a head how far single hairs stand off), sweat, mouth open 0..1,
+  lids shut 0..1 (below 0 wide open); `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float.
+- **The gorilla**: `a.x` 0, his first line in the bone texture.
   The gorilla: `a.w` which shell 0..1, `b`: metres along the hair, share of the wind, how far hair stands up; `c`: dirt, flash, rage, health.
 - **Without bones**: `a.x = -1`, `b` place and size, `c` turn, `d` and `a.yzw` free.
 
 Slot of a colour in `mat.w` for cloth, denim, leather, rubber (`.sheer(k)`): 0 as painted, 0.4 top, 0.6 bottom, 0.8 shoes, 1.0 extra. Paint such parts near white so the colour can multiply.
 
-The bone texture holds three rows of a matrix for each bone, this frame in the creature's first line, the last frame in the next.
+The bone texture holds three rows of a matrix for each bone: lines 0 and 1 the gorilla now and a frame ago, then twice a hundred people that take turns. Texels 72..95 of a man's line are
+the turns of his bones as quaternions: people bend about a pivot, and `comb` of a body's corner is the way to it (a quarter of a metre for 1). `comb` of a face is how it moves when the mouth opens.
+For hair `mat` gloss is how far single hairs stand off it (20 mm for 1), for cloth how it is sewn (`SEWN_*` in `packages/folk/src/body.slime`).
 
 ## Passes
 

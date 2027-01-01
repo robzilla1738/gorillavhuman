@@ -141,7 +141,7 @@ pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     g.man[k].shove = vec2(0.0)
     // which way the pose lays his head when it faces north
     let size = s.man[k].size
-    let mut w = ManWalk { begun: false, phase: 0.0, yaw: 0.0, lean: vec2(0.0) }
+    let mut w = no_man_walk()
     let mut local = [no_turn(); 24]
     let want = ManWant { doing: S_RISE, since: 0.0, variant: g.man[k].belly, yaw: 0.0, vel: vec3(0.0), look: vec3(0.0, 1.0, 5.0), at: vec3(0.0), size: size, seed: s.man[k].seed, fear: 0.0, tired: 0.0 }
     let at0 = man_move(mut w, want, 0.0166667, mut local)
@@ -151,7 +151,7 @@ pub fn begin_rise(mut g: Sim, mut s: Stage, k: usize) {
     let lies = vec2(at[4].x - at[0].x, at[4].z - at[0].z)
     g.man[k].yaw = if len2(lies) > 0.25 { heading(along) - heading(lies) } else if g.man[k].belly == 1 { heading(along) } else { heading(along) + PI }
     g.man[k].rise = 1.0
-    g.walk[k] = ManWalk { begun: false, phase: 0.0, yaw: g.man[k].yaw, lean: vec2(0.0) }
+    g.walk[k] = no_man_walk()
     weightless(mut g, k)
     g.man[k].form = F_LED }
 

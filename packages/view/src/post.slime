@@ -123,7 +123,6 @@ pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lig
     let old = 1 - g.turn
     g.turn = old
     // ---- smoothed over time
-    d.tap(mut l, 10, TEX_DEPTH)
     d.tap(mut l, 11, TEX_SCENE)
     d.tap(mut l, 12, TEX_WAY)
     d.tap(mut l, 13, TEX_KEPT + old)
@@ -163,6 +162,6 @@ pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lig
     d.tap(mut l, 12, TEX_TILE + 2)
     d.tap(mut l, 13, TEX_GLOW)
     d.tap(mut l, 15, TEX_LENS + now)
-    over(mut l, mut d, 0, 58, vec4(0.075, taps.to_f32(), if blur > 0.0 { 1.0 } else { 0.0 }, 0.16), vec4(0.0))
+    over(mut l, mut d, 0, 58, vec4(0.05, taps.to_f32(), if blur > 0.0 { 1.0 } else { 0.0 }, 0.16), vec4(0.0))
     g.fresh += 1
 }

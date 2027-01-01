@@ -11,3 +11,4 @@ kit = { path = "../kit" }
 sculpt = { path = "../sculpt" }
 bones = { path = "../bones" }
 stage = { path = "../stage" }
+common = { path = "../../shaders/common" }

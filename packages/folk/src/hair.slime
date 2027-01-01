@@ -1,0 +1,243 @@
+//! Hair, beards and what people wear on their heads. Hair is made as solid locks; which way they lie is kept in `comb`, and the card draws a few
+//! shells of single strands over them when somebody is near.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+use crate.mend.*
+
+pub const H_NONE: i32 = 0
+pub const H_CROP: i32 = 1       // short, brushed forward
+pub const H_PART: i32 = 2       // parted at the side
+pub const H_BALD: i32 = 3       // a wreath over the ears
+pub const H_BUZZ: i32 = 4       // shaved to a shadow
+pub const H_AFRO: i32 = 5
+pub const H_TAIL: i32 = 6       // long, tied back
+pub const H_BOB: i32 = 7
+pub const H_CURLS: i32 = 8
+pub const H_BUN: i32 = 9
+pub const H_BEANIE: i32 = 10
+pub const H_CAP: i32 = 11
+pub const H_LONG: i32 = 12
+
+fn e3(x: f32, y: f32, z: f32) -> vec3 { vec3(x * 0.001, y * 0.001, z * 0.001) }
+fn hn(x: f32, y: f32, z: f32, r: f32) -> vec4 { vec4(x * 0.001, EYES + y * 0.001, z * 0.001, r * 0.001) }
+
+/// The skull with `t` millimetres of hair on it, more on top by `up`.
+fn cap_of(mut c: Clay, g: Glaze, t: f32, up: f32) {
+    c.add(egg(mm(0.0, 42.0 + up * 0.5, -7.0), e3(75.0 + t, 70.0 + t + up * 0.5, 94.0 + t)), g)
+    c.add(egg(mm(0.0, 42.0 + up * 0.4, 38.0), e3(61.0 + t * 0.8, 50.0 + t + up * 0.6, 52.0 + t * 0.8)).melt(0.030), g)
+    c.twin = true
+    c.add(egg(mm(52.0, 30.0, -28.0), e3(26.0 + t, 44.0, 48.0)).melt(0.030), g)
+    c.add(egg(mm(40.0, -18.0, -46.0), e3(30.0 + t, 34.0, 34.0 + t)).melt(0.030), g)
+    c.twin = false
+}
+/// Takes away what would lie over the face, the ears and the neck. `high` moves the line over the forehead, `low` is where it ends behind.
+fn line_of(mut c: Clay, high: f32, low: f32, ears: bool) {
+    c.cut(egg(mm(0.0, -22.0 + high, 92.0), e3(63.0, 92.0, 62.0)).melt(0.014))
+    c.twin = true
+    c.cut(egg(mm(52.0, -40.0, 52.0), e3(40.0, 62.0, 34.0)).melt(0.010))
+    if ears { c.cut(egg(mm(80.0, -12.0, -8.0), e3(20.0, 29.0, 20.0)).turned(-0.2, 0.0, 0.0).melt(0.006)) }
+    c.twin = false
+    c.cut(half(mm(0.0, low, -60.0), vec3(0.0, 1.0, 0.25)).melt(0.010))
+}
+/// Which way the hair lies at a place, for each style: along the skin, root to tip.
+fn lie(kind: i32, p: vec3, n: vec3) -> vec3 {
+    let x = p.x * 1000.0
+    let y = (p.y - EYES) * 1000.0
+    let z = p.z * 1000.0
+    let mut t = match kind {
+        2 => { // from the parting over the top to the other side, and down
+            let over = ramp(40.0, 80.0, y)
+            if x > 30.0 { vec3(0.35, -1.0, -0.35) } else { blend3(vec3(-0.25, -1.0, -0.35), vec3(-1.0, 0.25, -0.55), over) } }
+        6 => { let k = vec3(0.0, EYES + 0.030, -0.105) - p       // drawn back to the knot
+            if z < -112.0 { vec3(0.0, -1.0, 0.1) } else { k } }
+        9 => { vec3(0.0, EYES + 0.092, -0.085) - p }
+        7 => { blend3(vec3(x * 0.006, -1.0, 0.05), vec3(x * 0.02, -0.2, 0.25 * z * 0.01), ramp(70.0, 105.0, y)) }
+        12 => { blend3(vec3(x * 0.004, -1.0, -0.25), vec3(x * 0.03, -0.2, -0.3), ramp(70.0, 105.0, y)) }
+        3 => { vec3(0.0, -1.0, -0.55) }
+        _ => { // from the crown outward, forward over the brow
+            let c = p - vec3(0.006, EYES + 0.100, -0.045)
+            vec3(c.x, c.y * 0.8 - 0.02, c.z) * 12.0 + vec3(0.0, -0.3, 0.15) } }
+    if y < -35.0 && kind != 6 && kind != 7 && kind != 12 { t = t + vec3(0.0, -2.0, 0.0) }
+    t = t - n * dot3(t, n)
+    dir3(t) }
+/// Breaks the smooth mass into locks. `size` and `deep` in metres.
+fn locks(w: Web, kind: i32, size: f32, deep: f32, seed: u32, mut out: Vec<f32>) {
+    for i in 0usize..w.at.len() { if w.mat[i] != M_HAIR { out.push(0.0)
+            continue }
+        let p = w.at[i]
+        if kind == H_AFRO || kind == H_CURLS { // curls: round knobs of two sizes
+            let a = noise3(p * (1.0 / size), seed)
+            let b = noise3(p * (2.3 / size), seed + 1u32)
+            out.push((1.0 - abs(a * 2.0 - 1.0) * 1.6 + 0.5 * (1.0 - abs(b * 2.0 - 1.0) * 1.6)) * deep * 0.7)
+            continue }
+        let t = lie(kind, p, w.way[i])
+        let bend = (noise3(p * 14.0, seed + 9u32) - 0.5) * 0.012
+        let q = p - t * (dot3(p, t) * 0.90) + vec3(bend, bend * 0.5, 0.0 - bend)
+        let a = noise3(q * (1.0 / size), seed)
+        let b = noise3(q * (2.6 / size), seed + 1u32)
+        out.push(((1.0 - abs(a * 2.0 - 1.0) * 1.7) * 0.72 + (1.0 - abs(b * 2.0 - 1.0) * 1.7) * 0.28) * deep) }
+}
+/// What grows or sits on a head, still in clay, and how it breaks into locks: their width and depth in metres.
+pub struct Mop { pub clay: Clay, pub kind: i32, pub size: f32, pub deep: f32 }
+/// Hair of one kind and a beard (0 none .. 1 full). `cloth` is the colour of caps.
+pub fn mop(kind: i32, beard: f32, cloth: u32) -> Mop {
+    let mut c = clay(0.0030, H_PAIRS)
+    c.hush = 0.04
+    let g = glaze(0xffffffu32, M_HAIR, H_HEAD).glossy(0.5).furred(0.35)
+    let wool = glaze(cloth, M_CLOTH, H_HEAD).glossy(0.25).sheer(1.0)
+    let mut size = 0.010
+    let mut deep = 0.0019
+    c.open()
+    match kind {
+        1 => { cap_of(mut c, g, 6.0, 9.0)
+            line_of(mut c, 8.0, -58.0, true) },
+        2 => { cap_of(mut c, g.furred(0.5), 7.0, 11.0)
+            c.add(tube([hn(24.0, 92.0, 66.0, 11.0), hn(-8.0, 100.0, 70.0, 16.0), hn(-46.0, 76.0, 50.0, 15.0), hn(-66.0, 40.0, 22.0, 10.0)]).melt(0.012), g.furred(0.5))
+            c.add(tube([hn(26.0, 108.0, 20.0, 9.0), hn(-12.0, 114.0, 22.0, 14.0), hn(-54.0, 84.0, 6.0, 13.0)]).melt(0.016), g.furred(0.5))
+            line_of(mut c, 9.0, -60.0, true)
+            c.cut(tube([hn(29.0, 96.0, 84.0, 1.6), hn(30.0, 122.0, 30.0, 1.8), hn(26.0, 124.0, -14.0, 1.2)]).melt(0.004))
+            size = 0.014
+            deep = 0.0026 },
+        3 => { cap_of(mut c, g.furred(0.25), 4.0, 0.0)
+            line_of(mut c, 20.0, -56.0, true)
+            c.cut(egg(mm(0.0, 92.0, 22.0), e3(62.0, 62.0, 104.0)).melt(0.010))
+            deep = 0.0012 },
+        4 => { cap_of(mut c, g, 1.5, 0.0)
+            line_of(mut c, 8.0, -58.0, true) },
+        5 => { c.add(egg(mm(0.0, 62.0, -14.0), e3(112.0, 100.0, 118.0)), g.furred(0.5))
+            c.add(egg(mm(0.0, 20.0, -40.0), e3(100.0, 80.0, 84.0)).melt(0.04), g.furred(0.5))
+            c.cut(egg(mm(0.0, -34.0, 104.0), e3(70.0, 100.0, 76.0)).melt(0.012))
+            c.cut(half(mm(0.0, -52.0, -40.0), vec3(0.0, 1.0, 0.30)).melt(0.030))
+            size = 0.017
+            deep = 0.0065 },
+        6 => { cap_of(mut c, g, 5.0, 3.0)
+            line_of(mut c, 9.0, -62.0, true)
+            c.add(tube([hn(0.0, 34.0, -98.0, 13.0), hn(0.0, 34.0, -116.0, 13.0), hn(0.0, 10.0, -131.0, 18.0), hn(2.0, -40.0, -128.0, 21.0), hn(-2.0, -100.0, -116.0, 18.0), hn(0.0, -160.0, -112.0, 10.0), hn(0.0, -192.0, -110.0, 3.0)]).melt(0.006), g.furred(0.6))
+            deep = 0.0016 },
+        7 => { cap_of(mut c, g.furred(0.5), 9.0, 7.0)
+            c.twin = true
+            c.add(tube([hn(44.0, 76.0, 46.0, 24.0), hn(70.0, 30.0, 26.0, 17.0), hn(76.0, -24.0, 20.0, 16.0), hn(70.0, -76.0, 24.0, 15.0), hn(62.0, -98.0, 30.0, 7.0)]).melt(0.020), g.furred(0.55))
+            c.add(tube([hn(60.0, 50.0, -40.0, 28.0), hn(70.0, -10.0, -36.0, 24.0), hn(64.0, -70.0, -34.0, 21.0), hn(56.0, -98.0, -30.0, 9.0)]).melt(0.022), g.furred(0.55))
+            c.twin = false
+            c.add(tube([hn(0.0, 40.0, -78.0, 34.0), hn(0.0, -20.0, -84.0, 30.0), hn(0.0, -72.0, -76.0, 26.0), hn(0.0, -100.0, -66.0, 10.0)]).oval(1.7, 1.0, vec3(0.0, 0.0, 1.0)).melt(0.025), g.furred(0.55))
+            c.cut(egg(mm(0.0, -34.0, 96.0), e3(54.0, 98.0, 62.0)).melt(0.008))
+            c.cut(egg(mm(0.0, -96.0, 30.0), e3(56.0, 70.0, 90.0)).melt(0.006))
+            size = 0.016
+            deep = 0.0030 },
+        8 => { cap_of(mut c, g.furred(0.5), 20.0, 10.0)
+            c.add(egg(mm(0.0, -6.0, -54.0), e3(92.0, 74.0, 60.0)).melt(0.04), g.furred(0.5))
+            c.cut(egg(mm(0.0, -28.0, 98.0), e3(62.0, 95.0, 66.0)).melt(0.012))
+            c.twin = true
+            c.cut(egg(mm(58.0, -52.0, 56.0), e3(40.0, 62.0, 44.0)).melt(0.012))
+            c.twin = false
+            c.cut(half(mm(0.0, -82.0, -60.0), vec3(0.0, 1.0, 0.1)).melt(0.025))
+            size = 0.019
+            deep = 0.0085 },
+        9 => { cap_of(mut c, g, 4.5, 3.0)
+            line_of(mut c, 9.0, -60.0, true)
+            c.add(egg(mm(0.0, 104.0, -74.0), e3(36.0, 31.0, 33.0)).turned(-0.6, 0.0, 0.0).melt(0.007), g.furred(0.5))
+            deep = 0.0016 },
+        12 => { cap_of(mut c, g.furred(0.5), 8.0, 7.0)
+            c.twin = true
+            c.add(tube([hn(42.0, 78.0, 44.0, 24.0), hn(70.0, 30.0, 14.0, 18.0), hn(78.0, -30.0, 0.0, 17.0), hn(76.0, -100.0, 2.0, 18.0), hn(72.0, -170.0, 24.0, 16.0), hn(66.0, -232.0, 46.0, 9.0)]).melt(0.022), g.furred(0.6))
+            c.add(tube([hn(56.0, 50.0, -46.0, 30.0), hn(62.0, -20.0, -58.0, 26.0), hn(60.0, -100.0, -70.0, 25.0), hn(56.0, -180.0, -84.0, 22.0), hn(50.0, -236.0, -92.0, 9.0)]).melt(0.025), g.furred(0.6))
+            c.twin = false
+            c.add(tube([hn(0.0, 40.0, -80.0, 34.0), hn(0.0, -30.0, -92.0, 30.0), hn(0.0, -110.0, -98.0, 27.0), hn(0.0, -190.0, -112.0, 22.0), hn(0.0, -246.0, -116.0, 9.0)]).oval(1.8, 1.0, vec3(0.0, 0.0, 1.0)).melt(0.025), g.furred(0.6))
+            c.cut(egg(mm(0.0, -34.0, 96.0), e3(56.0, 98.0, 62.0)).melt(0.008))
+            size = 0.018
+            deep = 0.0034 },
+        10 => { // a knitted cap pulled down to the brows, its edge turned up
+            cap_of(mut c, wool, 8.0, 14.0)
+            c.cut(half(mm(0.0, 34.0, 0.0), vec3(0.0, 1.0, -0.28)))
+            c.add(hoop(mm(0.0, 40.0, -6.0), 0.0815, 0.0070, 0.0210).oval(1.0, 1.23, vec3(0.0)).turned(0.27, 0.0, 0.0).melt(0.004), wool) },
+        11 => { // a cap with a bill
+            cap_of(mut c, wool, 7.0, 15.0)
+            c.cut(half(mm(0.0, 44.0, 0.0), vec3(0.0, 1.0, -0.12)))
+            c.add(plate(mm(0.0, 52.0, 88.0), vec3(0.0, 1.0, 0.30), vec3(0.0, -0.30, 1.0), 0.0062, [vec2(0.066, -0.034), vec2(0.070, 0.006), vec2(0.056, 0.046), vec2(0.026, 0.069), vec2(0.0, 0.074), vec2(-0.026, 0.069), vec2(-0.056, 0.046), vec2(-0.070, 0.006), vec2(-0.066, -0.034), vec2(0.0, 0.0)]).soft_edge().bowed(6.5, 0.0).melt(0.003), wool)
+            c.add(egg(mm(0.0, 128.0, -8.0), e3(8.0, 4.0, 8.0)).melt(0.002), wool) },
+        _ => {} }
+    c.close(0.0)
+    if kind == H_BEANIE || kind == H_CAP { // what shows of the hair below
+        c.open()
+        cap_of(mut c, g.furred(0.3), 4.0, 0.0)
+        line_of(mut c, 9.0, -58.0, true)
+        c.cut(half(mm(0.0, 52.0, 0.0), vec3(0.0, -1.0, 0.15)))
+        c.close(0.0) }
+    if beard > 0.0 { c.open()
+        let t = 2.0 + 5.0 * beard
+        let b = g.furred(0.25 + 0.4 * beard).inked(0xe8e0d8u32)
+        c.twin = true
+        c.add(tube([hn(57.0, -16.0, 10.0, 9.0), hn(53.5, -62.0, 14.0, 15.0 + t * 0.8), hn(42.0, -88.0, 50.0, 15.0 + t), hn(20.0, -101.0, 80.0, 15.0 + t), hn(0.0, -104.0 - t * 0.6, 88.0, 15.0 + t)]).melt(0.012), b)
+        c.add(egg(mm(33.0, -66.0, 72.0), e3(21.0, 20.0, 18.0) + vec3(t * 0.0005)).melt(0.016), b)
+        c.add(tube([hn(0.0, LINE_UP, 105.5, 3.6), hn(12.0, LINE_UP - 1.5, 103.5, 3.8), hn(25.0, LINE_UP - 9.0, 95.0, 4.2), hn(29.0, LINE_UP - 24.0, 91.0, 5.0)]).melt(0.006), b)
+        c.twin = false
+        c.add(egg(mm(0.0, -100.0, 92.0), e3(19.0, 15.0, 15.0) + vec3(t * 0.001)).melt(0.012), b)
+        c.cut(egg(mm(0.0, -79.5, 108.0), e3(22.5, 7.6, 18.0)).melt(0.002))
+        c.twin = true
+        c.cut(egg(mm(30.0, -28.0, 92.0), e3(30.0, 24.0, 30.0)).turned(0.0, 0.5, -0.35).melt(0.010))
+        c.twin = false
+        c.close(0.0) }
+    Mop { clay: c, kind: kind, size: size, deep: deep } }
+impl Mop {
+    /// How much hair grows out of the skin at `p`: the roots reach a little past the edge of the mass.
+    pub fn roots(self, p: vec3) -> f32 { if self.clay.lumps.is_empty() { return 0.0 }
+        ramp(0.0050, -0.0030, self.clay.gauge(p, self.clay.all, 0usize, self.clay.all.len(), false)) * (if self.kind == H_BUZZ { 0.74 } else { 0.60 }) }
+}
+/// Makes it, hangs it on the head it was made for and leaves out what the head hides.
+pub fn hair(mut s: Shape, m: Mop, head: Clay, seed: u32, loose: f32) {
+    if m.clay.lumps.is_empty() || m.kind == H_BUZZ { return }
+    let kind = m.kind
+    let from = s.mark()
+    m.clay.fire(mut s, 60000)
+    let mut w = web(s, from)
+    let mut up: Vec<f32> = Vec.with_capacity(w.at.len())
+    locks(w, kind, m.size, m.deep, seed, mut up)
+    // how far each place stands off the skin
+    let mut off: Vec<f32> = Vec.with_capacity(w.at.len())
+    for i in 0usize..w.at.len() { let d = head.gauge(w.at[i], head.all, 0usize, head.all.len(), false)
+        off.push(d)
+        w.at[i] = w.at[i] + w.way[i] * (up[i] * ramp(0.0, 0.005, d)) }
+    w.settle(mut s)
+    w.shade(mut s, 8, if kind == H_AFRO || kind == H_CURLS { 0.008 } else { 0.0042 })
+    let curly = kind == H_AFRO || kind == H_CURLS
+    let mut i = 0usize
+    for c in from.corner..s.count() { let d = off[w.of[i].to_usize()]
+        i += 1usize
+        let k = (c * 9).to_usize()
+        if (s.corners[k + 5usize] & 255u32).to_i32() != M_HAIR { continue }
+        let p = s.at(c)
+        let y = (p.y - EYES) * 1000.0
+        // thin at the roots and at the ends
+        let ends = match kind { 6 => ramp(-194.0, -120.0, y), 7 => ramp(-103.0, -84.0, y), 12 => ramp(-244.0, -170.0, y), _ => 1.0 }
+        let much = ramp(-0.0005, if curly { 0.0100 } else { 0.0042 }, d) * ends
+        let n = s.way(c)
+        let v = noise3(p * 35.0, seed + 4u32)
+        let t = if curly { dir3(cross3(n, vec3(v - 0.5, noise3(p * 60.0, seed + 5u32) - 0.5, 0.3))) } else { lie(kind, p, n) }
+        s.corners[k + 5usize] = (s.corners[k + 5usize] & 0xffff00ffu32) | (byte(0.12 + 0.88 * much) << 8u32)
+        s.corners[k + 8usize] = pack_comb(t, 0.0)
+        let ink = split4(s.corners[k + 4usize])
+        let tone = 0.80 + 0.35 * v
+        s.corners[k + 4usize] = pack4(ink.x * tone, ink.y * tone, ink.z * tone, ink.w) }
+    // triangles inside the head are never seen
+    let mut kept = from.index.to_usize()
+    let mut k = kept
+    while k < s.indices.len() { let mut deepest = -1.0
+        for e in 0usize..3usize { deepest = max(deepest, off[w.of[(s.indices[k + e].to_i32() - from.corner).to_usize()].to_usize()]) }
+        if deepest > -0.0012 { for e in 0usize..3usize { let v = s.indices[k + e]
+                s.indices[kept + e] = v }
+            kept += 3usize }
+        k += 3usize }
+    s.indices.truncate(kept)
+    let mut all = [0.0f32; 24]
+    for i in from.corner..s.count() { let p = s.at(i)
+        let y = (p.y - EYES) * 1000.0
+        let h = ramp(-135.0, -70.0, y)
+        all[4usize] = h
+        all[3usize] = (1.0 - h) * 0.6
+        all[2usize] = (1.0 - h) * 0.4
+        write_bones(mut s, i, p, all, false) }
+    thin_out(mut s, from, loose, 0.35)
+}
+const LINE_UP: f32 = -62.0

@@ -1,0 +1,33 @@
+//! Who the people are: a face and a head of hair for each of the heads. packages/view/src/figures.slime says who wears which.
+use kit.*
+use sculpt.*
+use crate.head.*
+use crate.hair.*
+
+/// Heads 0 to 6 are men, the rest women.
+pub fn make_head(k: i32, mut s: Shape) {
+    let m = his()
+    let w = hers()
+    let f = match k {
+        0 => m,
+        1 => Face { jaw: 1.04, bone: 0.95, nose: 1.06, wing: 0.95, bridge: 1.2, chin: 1.08, stubble: 0.45, age: 0.35, brow: 1.1, ..m },
+        2 => Face { jaw: 1.06, cheek: 1.12, nose: 1.08, wing: 1.12, tip: 1.12, age: 0.9, lip: 0.8, ear: 1.1, lid: 0.86, brow: 1.15, neck: 1.06, stubble: 0.2, ..m },
+        3 => Face { jaw: 1.05, bone: 1.05, wing: 1.22, tip: 1.12, bridge: 0.7, lip: 1.35, mouth: 1.06, ridge: 1.2, neck: 1.1, stubble: 0.3, ..m },
+        4 => Face { jaw: 0.97, wing: 1.25, tip: 1.10, bridge: 0.65, lip: 1.45, mouth: 1.05, lid: 1.05, neck: 0.95, stubble: 0.15, age: 0.1, ..m },
+        5 => Face { jaw: 0.98, cheek: 0.92, nose: 1.02, bridge: 1.1, stubble: 0.5, age: 0.3, brow: 1.2, ..m },
+        6 => Face { jaw: 1.08, cheek: 1.15, chin: 1.05, nose: 0.96, tip: 1.1, age: 0.5, neck: 1.08, stubble: 0.35, ..m },
+        7 => w,
+        8 => Face { bone: 1.12, nose: 0.88, bridge: 0.6, lid: 0.92, tilt: 1.6, cheek: 1.10, lip: 1.15, ..w },
+        9 => Face { wing: 1.10, tip: 1.02, bridge: 0.62, lip: 1.55, mouth: 1.02, bone: 1.05, ..w },
+        10 => Face { age: 0.8, cheek: 0.96, lip: 0.95, lid: 0.95, nose: 1.0, jaw: 0.94, bridge: 1.0, ..w },
+        _ => Face { jaw: 0.92, nose: 0.96, tip: 0.85, bridge: 1.05, lip: 1.2, age: 0.2, ..w } }
+    let (style, beard) = match k { 0 => (H_CROP, 0.0), 1 => (H_PART, 0.0), 2 => (H_BALD, 0.5), 3 => (H_BUZZ, 0.0), 4 => (H_AFRO, 0.0), 5 => (H_BEANIE, 0.6), 6 => (H_CAP, 0.0), 7 => (H_TAIL, 0.0), 8 => (H_BOB, 0.0), 9 => (H_CURLS, 0.0), 10 => (H_BUN, 0.0), _ => (H_LONG, 0.0) }
+    let seed = k.to_u32() * 7u32 + 3u32
+    let h = mop(style, beard, if k == 6 { 0xffffffu32 } else { 0xe8e4dcu32 })
+    let from = s.mark()
+    let c = head_clay(f)
+    c.fire(mut s, 120000)
+    finish_head(mut s, from, f, h, seed, 0.0010)
+    eyes_and_teeth(mut s)
+    hair(mut s, h, c, seed, 0.0016)
+}

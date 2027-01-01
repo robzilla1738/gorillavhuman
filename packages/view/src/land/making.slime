@@ -5,6 +5,8 @@ use stage.*
 use crate.ids.*
 use crate.frame.{knobs}
 use crate.land.numbers.*
+use crate.land.heap.*
+use crate.land.leaves.*
 
 const CELL: i32 = 1024                  // of a material
 /// How high each material's relief is, in pixels of its picture.
@@ -15,8 +17,14 @@ pub fn open_making(mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_SLOPES, "ground.whole", "ground.slopes", 0)
     d.pipe(mut l, pack, PIPE_MIST, "ground.whole", "ground.mist", 0)
     d.pipe(mut l, pack, PIPE_MAP, "ground.whole", "ground.map", 0)
+    d.pipe(mut l, pack, PIPE_SPRAY, "leaf.lay_leaf", "leaf.spray", P_WRITE)
+    d.pipe(mut l, pack, PIPE_NESTLE, "leaf.whole", "leaf.nestle", P_TIMES)
+    d.pipe(mut l, pack, PIPE_SIT, "leaf.sit", "leaf.sitting", P_WRITE)
 }
-pub fn make_land(mut l: Link, mut d: Device) {
+/// Half the width and the height of the four trees that are painted for the distance: broad, pole, gnarled, young.
+pub const FAR_SIZE: [vec2; 4] = [vec2(7.9, 24.2), vec2(6.3, 28.4), vec2(9.3, 14.2), vec2(4.2, 9.6)]
+/// Paints everything, with `h` as a place to put things together.
+pub fn make_land(mut l: Link, mut d: Device, mut h: Heap) {
     let none = vec4(0.0)
     // ---- materials: colours and heights first, then how the heights slope
     d.texture(mut l, TEX_STUFF_A, F_SRGB8, CELL * 2, CELL * 3, 6, T_LINEAR | T_CRISP)
@@ -65,7 +73,41 @@ pub fn make_land(mut l: Link, mut d: Device) {
     d.texture(mut l, TEX_TROD, F_RGBA16F, 2048, 2048, 1, T_LINEAR)
     d.target(mut l, TARGET_TROD, [TEX_TROD, -1, -1, -1], -1)
     d.pass(mut l, TARGET_TROD, WIPE_COLOR, none)
+    // ---- leaves, and how deep each lies under the others
+    d.texture(mut l, TEX_SPRAY_A, F_SRGB8, 2048, 2048, 6, T_LINEAR | T_CRISP)
+    d.texture(mut l, TEX_SPRAY_B, F_RGBA8, 2048, 2048, 6, T_LINEAR | T_CRISP)
+    d.texture(mut l, TEX_DEEP, F_DEPTH, 2048, 2048, 1, 0)
+    d.target(mut l, TARGET_ONCE + 1, [TEX_SPRAY_A, TEX_SPRAY_B, -1, -1], TEX_DEEP)
+    d.pass(mut l, TARGET_ONCE + 1, WIPE_COLOR | WIPE_DEPTH, none)
+    h.count = 0
+    lay_sheet(mut h)
+    h.send(mut l, mut d, STREAM_ONCE)
+    d.sprites(mut l, PIPE_SPRAY, 6, STREAM_ONCE, 0, h.count)
+    d.target(mut l, TARGET_ONCE + 2, [TEX_SPRAY_B, -1, -1, -1], -1)
+    d.pass(mut l, TARGET_ONCE + 2, WIPE_NOTHING, none)
+    d.tap(mut l, 11, TEX_DEEP)
+    d.sheet(mut l, PIPE_NESTLE)
+    d.mips(mut l, TEX_SPRAY_A)
+    d.mips(mut l, TEX_SPRAY_B)
+    // ---- whole trees from eight sides
+    d.texture(mut l, TEX_FAR_A, F_SRGB8, 2048, 2048, 6, T_LINEAR)
+    d.texture(mut l, TEX_FAR_B, F_RGBA8, 2048, 2048, 6, T_LINEAR)
+    d.target(mut l, TARGET_ONCE + 3, [TEX_FAR_A, TEX_FAR_B, -1, -1], TEX_DEEP)
+    d.pass(mut l, TARGET_ONCE + 3, WIPE_COLOR | WIPE_DEPTH, vec4(0.045, 0.075, 0.02, 0.0))
+    d.tap(mut l, 16, TEX_STUFF_A)
+    d.tap(mut l, 17, TEX_STUFF_B)
+    d.tap(mut l, 18, TEX_SPRAY_A)
+    d.tap(mut l, 19, TEX_SPRAY_B)
+    d.tap(mut l, 22, TEX_GRIT)
+    h.count = 0
+    for k in 0..4 { let size = FAR_SIZE[k.to_usize()]
+        for i in 0..8 { h.add(vec4(i.to_f32() * TAU / 8.0, i.to_f32(), k.to_f32(), 0.0), vec4(size.x, size.y, 0.0, 0.0), none, none) } }
+    h.send(mut l, mut d, STREAM_ONCE)
+    for k in 0..4 { d.draw(mut l, PIPE_SIT, MESH_TREE + k, STREAM_ONCE, k * 8, 8) }
+    d.mips(mut l, TEX_FAR_A)
+    d.mips(mut l, TEX_FAR_B)
     // what only the making needed goes
+    d.texture(mut l, TEX_DEEP, F_DEPTH, 1, 1, 1, 0)
     d.texture(mut l, TEX_ROUGH, F_R8, 1, 1, 1, 0)
 }
 fn cell(mut l: Link, d: Device, i: i32) { d.window(mut l, (i % 2) * CELL, (i / 2) * CELL, CELL, CELL) }

@@ -2,6 +2,7 @@
 use crate.frame.*
 use crate.noise.*
 use crate.sky.*
+use crate.ground.{valley}
 
 // ---------------------------------------------------------------- shadow
 /// Which shadow map to read for `p`: the gorilla's own close to it, else the finest that holds the point, -1 for none. Near the edge of a map the
@@ -15,9 +16,9 @@ fn map_for(f: Frame, p: vec3, spin: f32) -> i32 {
         if max(abs(c.x - x), abs(c.y - y)) < 0.246 - 0.030 * spin && c.z > 0.0 && c.z < 0.998 { return i } }
     -1
 }
-/// The sun where no map reaches: dark under the trees, light on their crowns and on what lies far beyond.
+/// The sun where no map reaches: dark under the trees, light on their crowns, in the valley and on what lies far beyond.
 fn sun_beyond(p: vec3) -> f32 { let r = sqrt(p.x * p.x + p.z * p.z)
-    max(0.10 + 0.90 * ramp(12.0, 27.0, p.y - max(r - 44.0, 0.0) * 0.15), ramp(150.0, 220.0, r)) }
+    max(max(0.10 + 0.90 * ramp(12.0, 27.0, p.y - max(r - 44.0, 0.0) * 0.15), ramp(150.0, 220.0, r)), valley(p.xz, r)) }
 /// How much of the sun reaches `p` on a surface facing `n`, 0..1. `spin` turns the taps: give it `grain(...)` so the noise averages out over time.
 /// Edges are sharp where a thing stands on the ground and soften with the distance from what throws them.
 pub fn sunlit(f: Frame, p: vec3, n: vec3, spin: f32, depth: depth_texture2d, tap: comparison_sampler) -> f32 {
@@ -177,6 +178,6 @@ pub fn haze_to(f: Frame, p: vec3) -> f32 {
 /// How much of the sun's light the haze sends toward the eye from along `d`: a strong glow toward the sun, little to all sides.
 pub fn haze_glow(f: Frame, d: vec3) -> f32 { let c = dot(d, f.sun.xyz)
     let g = 0.74
-    ((1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5) * 0.0620 + 0.0250) * f.mist.z }
+    ((1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5) * 0.0500 + 0.0060) * f.mist.z }
 /// The colour of the haze looking along `d`: bright toward the sun.
 pub fn haze_ink(f: Frame, d: vec3) -> vec3 { f.air.xyz + f.sun_ink.xyz * (haze_glow(f, d) * 0.6) }

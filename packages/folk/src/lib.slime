@@ -7,21 +7,16 @@ mod mend
 mod fold
 mod ends
 mod body
+mod head
+mod hair
+mod cast
 use body.*
+use cast.*
 
-pub const BODIES: i32 = 1
-pub const HEADS: i32 = 1
+pub const BODIES: i32 = 11
+pub const HEADS: i32 = 12
 pub fn folk_many() -> i32 { BODIES + HEADS }
 /// "body0", "body1", ... then "head0", ...
 pub fn folk_name(k: i32) -> String { if k < BODIES { "body{k}" } else { "head{k - BODIES}" } }
-pub fn folk_levels(k: i32) -> [f32; 3] { [0.004, 0.015, 0.0] }
-pub fn folk_make(k: i32, mut s: Shape) {
-    let skin = glaze(0xffffffu32, M_SKIN, H_HEAD).glossy(0.5)
-    let mut c = clay(0.014, H_PAIRS)
-    if k >= BODIES {
-        c.add(egg(vec3(0.0, 1.69, 0.02), vec3(0.078, 0.115, 0.098)).pinched(0.1), skin)
-        c.add(limb(vec3(0.0, 1.47, -0.03), vec3(0.0, 1.62, -0.005), 0.062, 0.055).melt(0.03), skin.on(H_NECK))
-        c.fire(mut s, 3000)
-        return }
-    make_body(k, mut s)
-}
+pub fn folk_levels(k: i32) -> [f32; 3] { if k < BODIES { [0.0075, 0.021, 0.0] } else { [0.0034, 0.011, 0.0] } }
+pub fn folk_make(k: i32, mut s: Shape) { if k < BODIES { make_body(k, mut s) } else { make_head(k - BODIES, mut s) } }

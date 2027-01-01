@@ -1,0 +1,70 @@
+//! What a pixel of the zoo is made of: picks the material by its class and lets weather, moss and blows work on it. All of it in the model's
+//! own space, so a thing that is knocked over keeps its moss where it grew.
+use common.*
+
+// classes, as in packages/zoo/src/lib.slime
+pub const IRON_: f32 = 11.0       // painted iron: `ink` the paint
+pub const ROCK: f32 = 32.0
+pub const WOOD_: f32 = 33.0       // bare wood: `ink` a tint
+pub const BOARD: f32 = 41.0       // painted wood
+pub const SIGN: f32 = 42.0        // painted wood with letters
+pub const PLATE: f32 = 43.0       // enamelled iron with letters
+pub const TIN: f32 = 44.0
+pub const GLASS: f32 = 45.0
+pub const BULB: f32 = 46.0
+pub const WATER: f32 = 47.0
+pub const HOLE: f32 = 48.0        // the dark inside of things
+
+/// A corner on its way to the pixels.
+@copy
+pub struct Worn {
+    @builtin(position) pub clip: vec4,
+    @location(0) pub at: vec3,
+    @location(1) pub side: vec3,      // which way it faces in the model
+    @location(2) pub ink: vec4,       // tint or paint, linear; open 1 .. deep in a crease 0
+    @location(3) pub wear: vec4,      // moss, paint left or wetness, height above the ground, battered
+    @location(4) pub rest: vec3,      // where it is in the model
+    @location(5) pub spot: vec2,      // on the sheet of letters
+    @location(6) @interpolate(flat) pub comb: vec3,       // the grain
+    @location(7) @interpolate(flat) pub kind: vec4,       // class, number of the block or board, number of the thing, battered
+    @location(8) @interpolate(flat) pub turn: vec4,
+    @location(9) pub now: vec3,
+    @location(10) pub was: vec3,
+}
+@copy
+pub struct Surface { pub ink: vec3, pub n: vec3, pub rough: f32, pub shine: f32, pub open: f32, pub fuzz: f32, pub thin: f32, pub sun: f32, pub glow: vec3 }
+
+/// A place in the model with how it changes from pixel to pixel, and how much each of the three sides counts.
+@copy
+pub struct Spot { pub p: vec3, pub dx: vec3, pub dy: vec3, pub k: vec3 }
+/// Two pictures of a material as they lie on a spot.
+@copy
+pub struct Coat { pub ink: vec4, pub lean: vec3, pub z: f32, pub w: f32 }
+
+pub fn steep(c: vec2) -> vec2 { (c - vec2(0.5)) * 4.0 }
+pub fn bent(n: vec3, lean: vec3) -> vec3 { unit(n - (lean - n * dot(lean, n))) }
+pub fn shares(n: vec3) -> vec3 { let a = max(abs(n) - vec3(0.28), vec3(0.0))
+    let k = a * a
+    k * (1.0 / max(k.x + k.y + k.z, 0.00001)) }
+/// Letters over the ground paint: black, red, cream, green.
+pub fn lettered(ground: vec3, w: vec4, left: f32) -> vec3 {
+    let mut c = mix3(ground, vec3(0.030, 0.100, 0.034), w.w * left)
+    c = mix3(c, vec3(0.330, 0.028, 0.014), w.y * left)
+    c = mix3(c, vec3(0.018, 0.016, 0.014), w.x * left)
+    mix3(c, vec3(0.620, 0.560, 0.420), w.z * left) }
+/// The pool under the fall: rings run out from `comb`, duckweed drifts along the edge (`wear.y`).
+pub fn pool(v: Worn, f: Frame, n: vec3) -> Surface {
+    let time = f.eye.w
+    let d = v.rest.xz - v.comb.xz * 4.0
+    let away = sqrt(dot(d, d))
+    let a = hills3(vec3(v.rest.x * 7.0, time * 0.9, v.rest.z * 7.0))
+    let b = hills3(vec3(v.rest.z * 15.0, time * 1.7, v.rest.x * 15.0))
+    let ring = cos(away * 38.0 - time * 11.0) * exp2(0.0 - away * 2.2) * 0.32
+    let lean = vec3(a.y, 0.0, a.w) * 0.035 + vec3(b.w, 0.0, b.y) * 0.022 + vec3(d.x, 0.0, d.y) * (ring / max(away, 0.05))
+    let drift = value2(v.rest.xz * 3.1 + vec2(time * 0.02, 0.0)) * 0.6 + value2(v.rest.xz * 19.0) * 0.4
+    let weed = ramp(0.60, 0.66, drift + v.wear.y * 0.28 - exp2(0.0 - away * 2.0) * 0.5)
+    let dot_ = value2(v.rest.xz * 160.0)
+    let foam = ramp(0.30, 0.0, away + (b.x - 0.5) * 0.35)
+    Surface { ink: mix3(mix3(vec3(0.009, 0.014, 0.007), vec3(0.085, 0.140, 0.022) * (0.5 + dot_), weed), vec3(0.34, 0.37, 0.35), foam * 0.7), n: bent(n, mix3(lean, vec3(dot_ - 0.5, 0.0, 0.5 - dot_) * 0.5, weed)), rough: mix(0.05, 0.6, max(weed, foam)), shine: 0.025,
+        open: v.ink.w, fuzz: weed * 0.4, thin: 0.0, sun: 1.0, glow: vec3(0.0) } }
+

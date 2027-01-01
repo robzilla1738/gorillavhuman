@@ -1,0 +1,196 @@
+//! Masonry: broken walls of big blocks with what fell off them, and the pillars of the gate.
+use kit.*
+use sculpt.*
+use stage.*
+use crate.parts.*
+
+fn up3() -> vec3 { vec3(0.0, 1.0, 0.0) }
+/// The heading that lays a brick's x along `u` on the ground.
+pub fn along(u: vec2) -> f32 { atan2(0.0 - u.y, u.x) }
+
+/// A block of stone. `faces`: 1 top, 2 and 4 its two ends, 8 bottom; those that lie open. The sides along its length always are there.
+@copy
+pub struct Block { pub at: vec3, pub half: vec3, pub lean: vec3, pub own: f32, pub moss: f32, pub seed: u32, pub faces: i32 }
+pub fn block(at: vec3, half_: vec3, lean: vec3, own: f32, moss: f32, seed: u32, faces: i32) -> Block { Block { at: at, half: half_, lean: lean, own: own, moss: moss, seed: seed, faces: faces } }
+
+/// How far `p` is outside the worn block: soft edges, bites out of them, shallow hollows, one corner broken off.
+fn worn_block(b: Block, p: vec3) -> f32 {
+    let r = 0.030
+    let q = abs3(p) - b.half + vec3(r)
+    let out = vec3(max(q.x, 0.0), max(q.y, 0.0), max(q.z, 0.0))
+    let mut d = sqrt(dot3(out, out)) + min(max(q.x, max(q.y, q.z)), 0.0) - r
+    let second = max(min(q.x, q.y), max(min(q.y, q.z), min(q.x, q.z)))
+    let w = p + vec3(b.own * 9.0)
+    d += 0.060 * ramp(0.52, 0.74, noise3(w * 5.1, b.seed)) * ramp(-0.10, 0.01, second)
+    d += 0.030 * (noise3(w * 2.9, b.seed + 1u32) - 0.4) + 0.016 * (noise3(w * 7.7, b.seed + 2u32) - 0.5)
+    // a corner is gone
+    let c = vec3(if hash1(1, b.seed) > 0.5 { 1.0 } else { -1.0 }, if hash1(2, b.seed) > 0.3 { 1.0 } else { -1.0 }, if hash1(3, b.seed) > 0.5 { 1.0 } else { -1.0 })
+    let n = dir3(vec3(c.x * (0.5 + hash1(4, b.seed)), c.y * (0.5 + hash1(5, b.seed)), c.z * (0.5 + hash1(6, b.seed))))
+    let tip = vec3(c.x * b.half.x, c.y * b.half.y, c.z * b.half.z)
+    max(d, dot3(p - tip, n) + 0.02 + 0.16 * hash1(7, b.seed) * hash1(8, b.seed)) }
+fn abs3(p: vec3) -> vec3 { vec3(abs(p.x), abs(p.y), abs(p.z)) }
+fn slope_block(b: Block, p: vec3) -> vec3 { let e = 0.012
+    let d = worn_block(b, p)
+    vec3(worn_block(b, p + vec3(e, 0.0, 0.0)) - d, worn_block(b, p + vec3(0.0, e, 0.0)) - d, worn_block(b, p + vec3(0.0, 0.0, e)) - d) * (1.0 / e) }
+/// How finely the sides of blocks are divided, in metres.
+const GRAIN: f32 = 0.135
+pub fn lay(mut s: Shape, b: Block) {
+    let g = stone(stone_ink(b.own), b.moss, b.own)
+    let m = s.mark()
+    let h = b.half
+    let size = [h.x, h.y, h.z]
+    for a in 0..3 { for e in 0..2 {
+            if a == 1 && b.faces & (if e == 1 { 1 } else { 8 }) == 0 || a == 0 && b.faces & (if e == 1 { 2 } else { 4 }) == 0 { continue }
+            let k = if e == 0 { -1.0 } else { 1.0 }
+            let ua = (a + 1) % 3
+            let va = (a + 2) % 3
+            let hu = size[ua.to_usize()]
+            let hv = size[va.to_usize()]
+            let nu = max((hu * 2.0 / GRAIN + 0.5).trunc_i32(), 1) + 2
+            let nv = max((hv * 2.0 / GRAIN + 0.5).trunc_i32(), 1) + 2
+            let rim = 0.034
+            let step = |i: i32, n: i32, half_: f32| if i == 0 { 0.0 - half_ } else if i == n { half_ } else { (half_ - rim) * (2.0 * (i - 1).to_f32() / (n - 2).to_f32() - 1.0) }
+            let first = s.count()
+            for j in 0..nv + 1 { for i in 0..nu + 1 { let u = step(i, nu, hu)
+                    let v = step(j, nv, hv)
+                    let mut p = if a == 0 { vec3(k * h.x, u, v) } else if a == 1 { vec3(v, k * h.y, u) } else { vec3(u, v, k * h.z) }
+                    for t in 0..3 { let n = slope_block(b, p)
+                        p = p - n * (worn_block(b, p) / max(dot3(n, n), 0.3)) }
+                    // joints are dark, edges that lie open are not
+                    let near_ = |x: f32| ramp(0.075, 0.0, x)
+                    let mut dark = near_(p.y + h.y) * 0.8
+                    if b.faces & 1 == 0 { dark = max(dark, near_(h.y - p.y)) }
+                    if b.faces & 2 == 0 { dark = max(dark, near_(h.x - p.x)) }
+                    if b.faces & 4 == 0 { dark = max(dark, near_(p.x + h.x)) }
+                    s.corner(p, dir3(slope_block(b, p)), g, 1.0 - 0.62 * dark, 0.0) } }
+            for j in 0..nv { for i in 0..nu { let c = first + j * (nu + 1) + i
+                    if e == 1 { s.quad(c, c + 1, c + nu + 2, c + nu + 1) } else { s.quad(c, c + nu + 1, c + nu + 2, c + 1) } } } } }
+    s.place(m, b.at, euler(b.lean.x, b.lean.y, b.lean.z), 1.0) }
+/// The same block for creepers to feel their way over.
+pub fn in_clay(mut c: Clay, b: Block) { c.add(brick(b.at, b.half, 0.03).turned(b.lean.x, b.lean.y, b.lean.z), stone(stone_ink(b.own), b.moss, b.own)) }
+
+/// How high the wall `i` still is at its two ends, as shares of its height.
+fn ends(i: i32) -> vec2 { match i { 10 => vec2(1.0, 0.45), 11 => vec2(0.5, 0.25), 12 => vec2(1.0, 0.35), 13 => vec2(0.35, 0.9), 14 => vec2(0.3, 1.0), 15 => vec2(0.6, 0.35), _ => vec2(0.9, 0.3) } }
+/// The blocks of the wall of `obstacle(i)`: courses, staggered, broken off along a ragged line, and what fell off it lying at its foot.
+pub fn wall_blocks(i: i32) -> Vec<Block> {
+    let mut all: Vec<Block> = Vec.new()
+    let o = obstacle(i)
+    let seed = 400u32 + i.to_u32() * 17u32
+    let d = o.b - o.a
+    let long = len2(d)
+    let u = d * (1.0 / long)
+    let side_ = vec2(0.0 - u.y, u.x)
+    let yaw = along(u)
+    let e = ends(i)
+    let top = |x: f32| { let broken = 0.55 + 0.80 * noise2(x * 0.55 + 3.0, 0.5, seed) - 0.16 * noise2(x * 2.1, 7.0, seed)
+        o.tall * min(min(min(broken, 1.0), blend(e.x, 1.4, sat(x / 2.2))), blend(e.y, 1.4, sat((long - x) / 2.2))) }
+    let place = |x: f32, off: f32| o.a + u * x + side_ * off
+    // where every course has its blocks: course, from, to
+    let mut plan: Vec<vec4> = Vec.new()
+    let mut y = -0.24
+    let mut j = 0
+    while y < o.tall - 0.1 { let tall = min(0.27 + 0.15 * hash2(j, 1, seed), o.tall - y)
+        let mut x = -0.55 * hash2(j, 2, seed)
+        let mut k = 0
+        while x < long { let w = 0.48 + 0.56 * hash2(k, j + 40, seed)
+            let x1 = min(x + w, long + 0.05 * hash2(k, j, seed))
+            let x0 = max(x, -0.06 * hash2(k, j, seed + 1u32))
+            if x1 - x0 > 0.16 && y + tall * 0.55 < top(x + w * 0.5) { plan.push(vec4(j.to_f32(), x0, x1, y)) }
+            x += w
+            k += 1 }
+        y += tall
+        j += 1 }
+    for n in 0usize..plan.len() { let c = plan[n]
+        let j = (c.x + 0.5).trunc_i32()
+        let tall = min(0.27 + 0.15 * hash2(j, 1, seed), o.tall - c.w)
+        // what lies on it and next to it
+        let mut covered = 0.0
+        let mut faces = 6
+        for m in 0usize..plan.len() { let q = plan[m]
+            if abs(q.x - c.x - 1.0) < 0.5 { covered += max(min(q.z, c.z) - max(q.y, c.y), 0.0) }
+            if q.x == c.x && abs(q.y - c.z) < 0.03 { faces &= 5 }
+            if q.x == c.x && abs(q.z - c.y) < 0.03 { faces &= 3 } }
+        let share = 1.0 - covered / (c.z - c.y)
+        if share > 0.03 { faces |= 1 }
+        let r = |m: i32| hash2(n.to_i32(), m, seed + 5u32) - 0.5
+        // those near the break have slipped
+        let free = ramp(0.5, 1.0, share)
+        let q = place((c.y + c.z) * 0.5, r(1) * 0.07)
+        let own = hash1(n.to_i32(), seed + 9u32)
+        all.push(block(vec3(q.x, ground(q.x, q.y) + c.w + tall * 0.5 + 0.012 * r(2), q.y), vec3((c.z - c.y) * 0.5 - 0.004, tall * 0.5 - 0.003, o.r * (1.0 + r(3) * 0.14)), vec3(r(5) * 0.09 * free, yaw + r(6) * (0.05 + 0.20 * free), r(7) * (0.02 + 0.13 * free)),
+            own, 0.58 + 0.30 * share + 0.25 * r(4), seed + 60u32 + n.to_u32(), faces))
+        // the slabs that once covered the wall
+        if c.w + tall > o.tall * 0.86 && share > 0.5 && r(8) > -0.3 { all.push(block(vec3(q.x, ground(q.x, q.y) + c.w + tall + 0.055, q.y), vec3((c.z - c.y) * 0.5 + 0.02, 0.065, o.r + 0.07), vec3(r(5) * 0.10, yaw + r(6) * 0.16, r(7) * 0.06), 1.0 - own, 0.95, seed + 300u32 + n.to_u32(), 15)) } }
+    for k in 0..(long * 1.35).trunc_i32() + 1 { let x = -0.2 + (long + 0.5) * hash1(k, seed + 30u32)
+        let out = if k % 2 == 0 { 1.0 } else { -1.0 }
+        let big = hash1(k, seed + 29u32)
+        let h = vec3(0.12 + 0.22 * hash1(k, seed + 31u32), 0.09 + 0.08 * hash1(k, seed + 32u32), 0.10 + 0.11 * hash1(k, seed + 33u32)) * (0.55 + 0.45 * big)
+        let q = place(x, out * (o.r + 0.06 + h.z * 0.9 + 0.26 * hash1(k, seed + 34u32)))
+        let own = hash1(k, seed + 35u32)
+        all.push(block(vec3(q.x, ground(q.x, q.y) + h.y * 0.35, q.y), h, vec3((own - 0.5) * 0.9, TAU * hash1(k, seed + 36u32), (hash1(k, seed + 37u32) - 0.5) * 0.8), own, 0.85, seed + 500u32 + k.to_u32(), 15)) }
+    all }
+pub fn wall(mut s: Shape, i: i32) {
+    let all = wall_blocks(i)
+    for k in 0usize..all.len() { let b = all[k]
+        lay(mut s, b)
+        // mortar and filling, so that no light comes through the joints
+        if b.faces != 15 { box_(mut s, b.at, vec3(b.half.x + 0.025, b.half.y + (if b.faces & 1 == 0 { 0.03 } else { -0.05 }), b.half.z - 0.045), euler(b.lean.x, b.lean.y, b.lean.z), stone(0x5a5448u32, 0.9, 0.4), 0.30) } }
+}
+
+/// The blocks of one pillar of the gate. `k` 0 stands in the west, 1 in the east.
+pub fn pillar_blocks(k: i32) -> Vec<Block> {
+    let mut all: Vec<Block> = Vec.new()
+    let o = obstacle(8 + k)
+    let seed = 700u32 + k.to_u32() * 53u32
+    let base = ground(o.a.x, o.a.y)
+    let put = |x: f32, y: f32, z: f32, hx: f32, hy: f32, hz: f32, n: i32, moss: f32, faces: i32| { let r = |m: i32| hash2(n, m, seed + 1u32) - 0.5
+        block(vec3(o.a.x + x + r(1) * 0.025, base + y, o.a.y + z + r(2) * 0.025), vec3(hx - 0.003, hy - 0.002, hz - 0.003), vec3(r(3) * 0.012, r(4) * 0.06, r(5) * 0.012), hash1(n, seed), moss, seed + 7u32 + n.to_u32(), faces) }
+    all.push(put(0.0, -0.05, 0.0, 0.60, 0.20, 0.60, 90, 0.85, 7))
+    all.push(put(0.0, 0.27, 0.0, 0.53, 0.12, 0.53, 91, 0.8, 7))
+    for j in 0..8 { let y = 0.39 + 0.40 * j.to_f32() + 0.20
+        let t = 0.455 - 0.004 * j.to_f32()
+        let cut = (hash1(j, seed + 7u32) - 0.5) * 0.3
+        if j % 2 == 0 { all.push(put((cut - t) * 0.5, y, 0.0, (t + cut) * 0.5, 0.20, t, j * 2, 0.45, 6))
+            all.push(put((cut + t) * 0.5, y, 0.0, (t - cut) * 0.5, 0.20, t, j * 2 + 1, 0.45, 6)) } else {
+            all.push(put(0.0, y, (cut - t) * 0.5, t, 0.20, (t + cut) * 0.5, j * 2, 0.45, 6))
+            all.push(put(0.0, y, (cut + t) * 0.5, t, 0.20, (t - cut) * 0.5, j * 2 + 1, 0.45, 6)) } }
+    all.push(put(0.0, 3.66, 0.0, 0.50, 0.07, 0.50, 92, 0.8, 7))
+    all.push(put(0.0, 3.84, 0.0, 0.60, 0.10, 0.60, 93, 0.95, 15))
+    all.push(put(0.0, 4.02, 0.0, 0.48, 0.08, 0.48, 94, 0.95, 7))
+    // a few stones have come loose and lie at the foot
+    for i in 0..4 { let a = 0.7 + i.to_f32() * 1.9 + k.to_f32()
+        all.push(put(sine(a) * 0.80, 0.05, cosine(a) * 0.80, 0.19, 0.12, 0.15, 95 + i, 0.9, 15)) }
+    all }
+pub fn pillar(mut s: Shape, k: i32) {
+    let all = pillar_blocks(k)
+    for i in 0usize..all.len() { lay(mut s, all[i]) }
+    let o = obstacle(8 + k)
+    let base = ground(o.a.x, o.a.y)
+    box_(mut s, vec3(o.a.x, base + 2.0, o.a.y), vec3(0.40, 1.85, 0.40), no_turn(), stone(0x5a5448u32, 0.6, 0.4), 0.3)
+    let mut c = clay(0.019, -1)
+    c.hush = 0.30
+    sitter(mut c, vec3(o.a.x, base + 4.08, o.a.y), k == 0, 700u32 + k.to_u32() * 53u32)
+    c.fire(mut s, 3600) }
+/// A gorilla of stone that sits on the pillar and looks into the zoo. One has lost its head.
+fn sitter(mut c: Clay, at: vec3, whole: bool, seed: u32) {
+    let g = stone(0x8a887eu32, 0.80, 0.37)
+    let p = |x: f32, y: f32, z: f32| at + vec3(x, y, 0.0 - z)
+    c.open()
+    c.add(egg(p(0.0, 0.34, -0.06), vec3(0.30, 0.36, 0.28)), g)
+    c.add(egg(p(0.0, 0.62, 0.04), vec3(0.34, 0.27, 0.25)).melt(0.10), g)
+    for e in 0..2 { let k = if e == 0 { 1.0 } else { -1.0 }
+        c.add(orb(p(k * 0.32, 0.72, 0.06), 0.145).melt(0.10), g)
+        c.add(limb(p(k * 0.38, 0.70, 0.08), p(k * 0.39, 0.36, 0.25), 0.115, 0.085).melt(0.05), g)
+        c.add(limb(p(k * 0.39, 0.36, 0.25), p(k * 0.28, 0.07, 0.35), 0.090, 0.070).melt(0.04), g)
+        c.add(egg(p(k * 0.27, 0.06, 0.38), vec3(0.08, 0.07, 0.10)).melt(0.03), g)
+        c.add(egg(p(k * 0.25, 0.19, 0.12), vec3(0.15, 0.17, 0.27)).melt(0.06), g)
+        c.add(egg(p(k * 0.24, 0.05, 0.27), vec3(0.085, 0.06, 0.16)).melt(0.03), g) }
+    if whole { c.add(egg(p(0.0, 0.94, 0.16), vec3(0.155, 0.18, 0.18)).melt(0.08), g)
+        c.add(egg(p(0.0, 1.09, 0.06), vec3(0.09, 0.15, 0.17)).melt(0.07), g)
+        c.add(egg(p(0.0, 0.87, 0.31), vec3(0.105, 0.085, 0.085)).melt(0.05), g)
+        c.add(limb(p(-0.09, 1.00, 0.30), p(0.09, 1.00, 0.30), 0.036, 0.036).melt(0.025), g)
+        for k in [-1.0, 1.0] { c.cut(orb(p(k * 0.058, 0.958, 0.338), 0.030).melt(0.012))
+            c.cut(orb(p(k * 0.030, 0.885, 0.395), 0.016).melt(0.008)) }
+        c.cut(limb(p(-0.07, 0.835, 0.385), p(0.07, 0.835, 0.385), 0.010, 0.010).melt(0.008)) } else {
+        c.cut(brick(p(0.0, 1.12, 0.0), vec3(0.5, 0.27, 0.5), 0.01).turned(0.22, 0.4, 0.3).chipped(0.13, 0.06, seed)) }
+    c.close(0.02) }

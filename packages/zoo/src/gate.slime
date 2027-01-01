@@ -1,0 +1,110 @@
+//! The gate: an iron arch with the letters ZOO between the two pillars, one wing still hanging from its upper hinge, the other lying in the grass.
+use kit.*
+use sculpt.*
+use stage.*
+use crate.parts.*
+use crate.masonry.*
+
+const Z: f32 = 39.5
+fn low(x: f32) -> f32 { 3.62 + 1.20 * (1.0 - x * x / 8.4) }
+fn high(x: f32) -> f32 { low(x) + 1.02 + 0.30 * (1.0 - x * x / 8.4) }
+
+pub fn make_gate(mut s: Shape) {
+    for k in 0..2 { pillar(mut s, k) }
+    let m = s.mark()
+    arch(mut s)
+    // the arch leans outward and has come down a little in the west
+    let base = ground(0.0, Z)
+    let leaning = |p: vec3| vec3(p.x, base + p.y + p.x * -0.018, Z + p.z + (p.y - 3.6) * 0.055 + sine(p.x * 1.1) * 0.03)
+    move_since(mut s, m, leaning)
+    let w = s.mark()
+    wing(mut s, 61u32)
+    s.place(w, vec3(-2.84, ground(-2.84, Z) + 0.02, Z + 0.20), qmul(turn(vec3(0.0, 1.0, 0.0), -2.10), qmul(turn(vec3(1.0, 0.0, 0.0), 0.09), turn(vec3(0.0, 0.0, 1.0), -0.095))), 1.0)
+    let f = s.mark()
+    wing(mut s, 62u32)
+    s.place(f, vec3(3.1, ground(2.0, 43.0) + 0.09, 41.2), qmul(turn(vec3(0.0, 1.0, 0.0), -2.3), turn(vec3(1.0, 0.0, 0.0), 1.53)), 1.0)
+}
+/// Moves every corner since `m` by a function of its place.
+pub fn move_since(mut s: Shape, m: Mark, f: fn(vec3) -> vec3) { for i in m.corner..s.count() { let k = (i * 9).to_usize()
+        let p = f(s.at(i))
+        s.corners[k] = p.x.to_bits()
+        s.corners[k + 1usize] = p.y.to_bits()
+        s.corners[k + 2usize] = p.z.to_bits() } }
+
+fn arch(mut s: Shape) {
+    let green = iron(0x3f5a49u32, 0.42, 0.25, 0.31)
+    let line = |f: i32, lift: f32, reach: f32| { let mut v: Vec<vec3> = Vec.new()
+        for i in 0..13 { let x = -reach + 2.0 * reach * i.to_f32() / 12.0
+            v.push(vec3(x, (if f == 0 { low(x) } else { high(x) }) + lift, 0.0)) }
+        v }
+    for z in [-0.085, 0.085] { for f in 0..2 { let m = s.mark()
+            bar(mut s, line(f, 0.0, 2.95), vec3(0.0, 0.0, 1.0), 0.055, 0.014, green, 22)
+            s.place(m, vec3(0.0, 0.0, z), no_turn(), 1.0) } }
+    // ties between front and back, and struts from the lower rail to the upper
+    for i in 0..15 { let x = -2.8 + 0.4 * i.to_f32()
+        for f in 0..2 { let y = if f == 0 { low(x) } else { high(x) }
+            rod(mut s, [vec3(x, y, -0.09), vec3(x, y, 0.09)], 0.009, green, 5, 1) } }
+    for x in [-2.90, -2.18, -0.72, 0.72, 2.18, 2.90] { rod(mut s, [vec3(x, low(x), 0.0), vec3(x, high(x), 0.0)], 0.013, green, 6, 1) }
+    for k in [-1.0, 1.0] { scroll(mut s, vec3(k * 2.52, low(2.52) + 0.52, 0.0), 0.30, k, 1.0, green)
+        scroll(mut s, vec3(k * 2.48, low(2.48) - 0.34, 0.0), 0.26, k, -1.0, green)
+        scroll(mut s, vec3(k * 1.78, low(1.78) - 0.20, 0.0), 0.15, 0.0 - k, -1.0, green) }
+    // a spike and two scrolls crown it
+    rod(mut s, [vec3(0.0, high(0.0), 0.0), vec3(0.0, high(0.0) + 0.42, 0.0)], 0.014, green, 6, 1)
+    s.turned(vec3(0.0, high(0.0) + 0.40, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.0, 0.0), vec2(0.045, 0.05), vec2(0.03, 0.10), vec2(0.0, 0.28)], 7, green)
+    for k in [-1.0, 1.0] { scroll(mut s, vec3(k * 0.21, high(0.2) + 0.15, 0.0), 0.15, 0.0 - k, 1.0, green) }
+    // seen from inside the zoo the first letter is on the left, which is +x
+    let m = s.mark()
+    letter_z(mut s)
+    s.place(m, vec3(1.45, (low(1.45) + high(1.45)) * 0.5, 0.0), turn(vec3(0.0, 0.0, 1.0), -0.17), 1.0)
+    let m = s.mark()
+    letter_o(mut s, 2)
+    s.place(m, vec3(0.0, (low(0.0) + high(0.0)) * 0.5, 0.0), turn(vec3(0.0, 0.0, 1.0), 0.03), 1.0)
+    let m = s.mark()
+    letter_o(mut s, 3)
+    // the last one hangs by one bolt
+    s.place(m, vec3(-1.50, (low(1.5) + high(1.5)) * 0.5 - 0.20, -0.03), turn(vec3(0.0, 0.0, 1.0), 0.50), 1.0)
+}
+fn scroll(mut s: Shape, at: vec3, r: f32, k: f32, up: f32, g: Glaze) {
+    let mut v: Vec<vec4> = Vec.new()
+    for i in 0..19 { let t = i.to_f32() / 18.0
+        let a = t * 3.4 * PI
+        let w = r * (1.0 - 0.80 * t)
+        v.push(vec4(at.x + k * (r * 0.35 - cosine(a) * w), at.y + up * (sine(a) * w), at.z, 0.014 - 0.005 * t)) }
+    s.rod(v, g, 5, 26) }
+/// The trough of a letter: deep at the sides, its floor set back, where the lamps sit. Open toward -z.
+fn trough() -> [vec2; 8] { [vec2(-1.0, -0.70), vec2(1.0, -0.70), vec2(1.0, 0.70), vec2(0.84, 0.70), vec2(0.84, -0.15), vec2(-0.84, -0.15), vec2(-0.84, 0.70), vec2(-1.0, 0.70)] }
+fn letter(mut s: Shape, nodes: [vec4], steps: i32, lamps_: i32, seed: i32) {
+    let g = iron(0xd9b65au32, 0.60, 0.15, hash1(seed, 3u32))
+    s.sweep(nodes, vec3(0.0, 0.0, -1.0), trough(), true, 0.0, g, steps)
+    for i in 0..lamps_ { let q = curve(nodes, (i.to_f32() + 0.5) / lamps_.to_f32())
+        let own = hash2(i, seed, 8u32)
+        if own > 0.86 { continue }
+        bulb(mut s, q.xyz + vec3(0.0, 0.0, 0.01), vec3(0.0, 0.1, -1.0), 0.026, own, 0.30) } }
+fn letter_z(mut s: Shape) { let r = 0.098
+    letter(mut s, [vec4(0.43, 0.46, 0.0, r), vec4(-0.43, 0.46, 0.0, r)], 2, 6, 11)
+    letter(mut s, [vec4(-0.36, 0.44, 0.0, r), vec4(0.36, -0.44, 0.0, r)], 2, 8, 12)
+    letter(mut s, [vec4(0.43, -0.46, 0.0, r), vec4(-0.43, -0.46, 0.0, r)], 2, 6, 13) }
+fn letter_o(mut s: Shape, seed: i32) {
+    let mut v: Vec<vec4> = Vec.new()
+    for i in 0..33 { let a = i.to_f32() / 32.0 * TAU
+        let c = cosine(a)
+        let d = sine(a)
+        v.push(vec4(0.37 * (if d < 0.0 { -1.0 } else { 1.0 }) * pow(abs(d), 0.82), 0.46 * (if c < 0.0 { -1.0 } else { 1.0 }) * pow(abs(c), 0.90), 0.0, 0.098)) }
+    letter(mut s, v, 40, 16, seed * 7) }
+/// A wing of the gate, its hinge at the origin, 2.6 m wide along +x and 2.6 high.
+fn wing(mut s: Shape, seed: u32) {
+    let g = iron(0x3f5a49u32, 0.38, 0.35, hash1(1, seed))
+    let top = |x: f32| 2.30 + 0.34 * sine(x / 2.6 * 1.5)
+    let z = vec3(0.0, 0.0, 1.0)
+    for y in [0.16, 1.05, 1.17] { bar(mut s, [vec3(0.0, y, 0.0), vec3(2.58, y, 0.0)], z, 0.045, 0.016, g, 1) }
+    bar(mut s, [vec3(0.0, top(0.0), 0.0), vec3(0.65, top(0.65), 0.0), vec3(1.3, top(1.3), 0.0), vec3(1.95, top(1.95), 0.0), vec3(2.58, top(2.58), 0.0)], z, 0.045, 0.016, g, 8)
+    bar(mut s, [vec3(0.0, 0.05, 0.0), vec3(0.0, top(0.0) + 0.16, 0.0)], z, 0.055, 0.055, g, 1)
+    bar(mut s, [vec3(2.58, 0.05, 0.0), vec3(2.58, top(2.58) + 0.16, 0.0)], z, 0.045, 0.045, g, 1)
+    for i in 1..18 { let x = 2.58 * i.to_f32() / 18.0
+        let bend = if hash1(i, seed) > 0.72 { (hash1(i, seed + 1u32) - 0.5) * 0.34 } else { 0.0 }
+        if hash1(i, seed + 2u32) > 0.92 { continue }
+        rod(mut s, [vec3(x, 0.10, 0.0), vec3(x + bend * 0.5, 0.60, bend), vec3(x, 1.10, 0.0), vec3(x, top(x) + 0.16, 0.0)], 0.0105, g, 6, if bend == 0.0 { 1 } else { 9 })
+        s.turned(vec3(x, top(x) + 0.14, 0.0), vec3(0.0, 1.0, 0.0), [vec2(0.008, 0.0), vec2(0.024, 0.03), vec2(0.0, 0.13)], 5, g) }
+    for i in 0..5 { let x = 0.28 + 0.51 * i.to_f32()
+        s.turned(vec3(x, 1.11, -0.012), z, [vec2(0.055, 0.0), vec2(0.055, 0.02), vec2(0.0, 0.032)], 9, g) }
+}

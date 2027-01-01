@@ -133,7 +133,10 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let hollow = grit.sample(soft, p * 0.094 + vec2(0.13, 0.57))
     let basin = hollow.x * 0.62 + close_.y * 0.26 + broad.y * 0.12
     let damp = sat(ramp(0.45, 0.68, 1.0 - basin) * (0.35 + 0.65 * w.x) + w.x * 0.22 + place.w * 0.25 + t.y * 1.2)
-    let level_ = ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare) * (1.0 - sat(t.z * 3.0))
+    // what runs over from the pool of the gorilla house stands before it
+    let spill = (p - vec2(-17.6, -29.4)) * vec2(0.34, 0.42)
+    let over = ramp(1.0, 0.45, sqrt(dot(spill, spill)) + (close_.x - 0.5) * 0.9 + (tuft.x - 0.5) * 0.5)
+    let level_ = max(ramp(0.585, 0.70, 1.0 - basin) * ramp(0.35, 0.8, bare), over) * (1.0 - sat(t.z * 3.0))
     let pool = ramp(0.0, 0.10, level_ * 0.95 - a.w - 0.02)
     let open = b.w * (1.0 - place.w * 0.55) * (1.0 - 0.5 * t.w)
     ink = ink * (1.0 - 0.42 * damp)

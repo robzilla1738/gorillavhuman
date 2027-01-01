@@ -19,6 +19,8 @@ impl Goods {
         push_word(mut out, count.to_u32())
         for i in 0usize..self.head.len() { push_word(mut out, if i % 8usize == 2usize { self.head[i] + start } else { self.head[i] }) }
         for i in 0usize..self.body.len() { out.push(self.body[i]) }
+        // the game reads whole words, the last one too
+        while out.len() % 4usize != 0usize { out.push(0u8) }
         out
     }
 }

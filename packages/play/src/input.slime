@@ -31,16 +31,13 @@ const MOTOR: i32 = 65
 
 /// Codes of keys (`KeyboardEvent.code`), as their place in `Hands.down`.
 const KEYS: [str; 26] = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight", "ShiftLeft", "ShiftRight", "Space", "KeyE", "KeyF", "KeyR", "KeyQ", "Escape", "KeyP", "KeyM", "Enter", "KeyO", "Tab", "NumpadEnter", "ControlLeft", "Backspace", "KeyC", "KeyX"]
-const K_SPACE: i32 = 10
-const K_ESCAPE: i32 = 15
-const K_ENTER: i32 = 18
 
 /// One finger on the glass.
 @copy struct Finger { id: i32, role: i32, from: vec2, at: vec2, moved: f32, on: bool, seen: bool }      // role: -1 looks about, -2 the stick, -3 chose something in a menu, 0.. a button
 pub struct Hands {
     pub hand: i32,                            // HAND_*
     hash: [u32; 26], down: [bool; 26],
-    left: bool, right: bool, middle: bool,
+    left: bool, strikes: f32,                 // the left button is down; how long something has been held that strikes
     wants: [bool; 8],                         // what was pressed since the last step, by B_*
     look: vec2, edge: vec2,                   // how far to turn, in pixels of the mouse; how hard the free mouse pushes at the rim
     pub locked: bool, lock_asked: f32,
@@ -108,11 +105,9 @@ pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool) {
             let b = l.number(e, 0).trunc_i32()
             if b == 0 { h.left = true
                 h.clicked = true
-                want(mut h, B_SWIPE) } else if b == 2 { h.right = true
-                want(mut h, B_GRAB) } else if b == 1 { want(mut h, B_SLAM) }
+                want(mut h, B_SWIPE) } else if b == 2 { want(mut h, B_GRAB) } else if b == 1 { want(mut h, B_SLAM) }
             if fights { catch_mouse(mut h, mut l) } },
-        104 => { let b = l.number(e, 0).trunc_i32()
-            if b == 0 { h.left = false } else if b == 2 { h.right = false } },
+        104 => { if l.number(e, 0) < 0.5 { h.left = false } },
         106 => { h.lost = true
             let_go(mut h) },
         107 => { if l.number(e, 0) > 0.5 { h.lost = true
@@ -131,7 +126,6 @@ pub fn hand_news(mut h: Hands, mut l: Link, e: News, p: Plan, fights: bool) {
 fn rim(x: f32) -> f32 { if x < 0.5 { 0.0 - ramp(0.16, 0.01, x) } else { ramp(0.84, 0.99, x) } }
 fn let_go(mut h: Hands) { for i in 0usize..26usize { h.down[i] = false }
     h.left = false
-    h.right = false
     h.stick_on = false
     h.pressed = 0
     h.edge = vec2(0.0)
@@ -242,7 +236,11 @@ pub fn hands_step(mut h: Hands, mut l: Link, wide: f32, tall: f32, dt: f32) { h.
     h.tall = tall
     h.lock_asked = max(h.lock_asked - dt, 0.0)
     pad_step(mut h, dt)
-    ask_pad(mut h, mut l) }
+    ask_pad(mut h, mut l)
+    // held down, he strikes again and again
+    h.strikes = if h.left || h.button[2] > 0.45 || h.button[7] > 0.45 || (h.pressed & 1) == 1 { h.strikes + dt } else { 0.0 }
+    if h.strikes > 0.30 { h.strikes = 0.12
+        want(mut h, B_SWIPE) } }
 /// How far the camera shall turn in this frame, in radians: x to the right, y upward.
 pub fn turned(h: Hands, t: Tuning, dt: f32) -> vec2 { let speed = 0.25 + t.look.to_f32() * 0.15
     let s = stick(h.axis[2], h.axis[3], 0.14)

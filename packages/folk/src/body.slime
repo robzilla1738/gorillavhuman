@@ -49,7 +49,9 @@ fn arm(mut c: Clay, b: Build, g: Glaze, under: f32) {
     c.twin = true
     let k = b.arm
     let mut some: Vec<vec4> = Vec.new()
-    for i in 0..8 { some.push(arm_at(b, 0.508 * i.to_f32() / 7.0)) }
+    // it runs out to a point inside the wrist of the hand
+    for i in 0..8 { let a = arm_at(b, 0.520 * i.to_f32() / 7.0)
+        some.push(if i == 7 { a - vec4(0.0, 0.0, 0.0, 0.0035) } else { a }) }
     c.add(egg(vec3(0.188, 1.404, -0.020), vec3(0.050, 0.062, 0.056) * (0.25 + 0.75 * b.shoulder)).turned(0.0, 0.0, 0.50).melt(0.035), g.on(H_ARM))
     c.add(tube(some).melt(0.02), g.on(H_ARM).chained(2, 2))
     // the upper arm has a front and a back, the forearm is broad below the elbow
@@ -553,9 +555,10 @@ pub fn make_body(k: i32, mut s: Shape) {
             trunk(mut c, b, skin, 0.0)
             legs(mut c, b, skin)
             socks(mut c, b, 0.150)
-            trousers(mut c, b, chinos.glossy(SEWN_WARM), Fall { thigh: 0.010, knee: 0.012, hem: 0.016, low: 0.745, high: 1.03 })
+            trousers(mut c, b, chinos.glossy(SEWN_WARM), Fall { thigh: 0.006, knee: 0.012, hem: 0.016, low: 0.745, high: 1.03 })
             c.open()
             trunk(mut c, b, top, 0.006)
+            skirt(mut c, b, top, f.hem, 0.009)
             hem(mut c, f.hem, 0.02)
             c.cut(egg(vec3(0.0, 1.520, 0.060), vec3(0.078, 0.135, 0.090)).melt(0.004))
             c.cut(egg(vec3(0.0, 1.520, -0.100), vec3(0.078, 0.110, 0.080)).melt(0.004))

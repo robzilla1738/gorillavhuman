@@ -41,6 +41,9 @@ const GROWL: [f32; 35] = [0.0, 52.0, 0.0, 0.10, 0.9, 0.5, 0.0, 0.15, 64.0, 0.6, 
 
 pub struct Beast {
     pub on: bool, pub what: i32, pub t: f32, long: f32, pub power: f32, high: f32, pub seat: Seat,
+    /// What makes this cry another than the last: whether its height comes early or late, how it swells on the way, whether he
+    /// nearly closes his mouth halfway and roars out again, and how it is set.
+    bent: f32, waves: f32, phase: f32, swell: f32, dip: f32, half: f32, mouth: f32,
     /// How loud he is just now, 0..1, for all that makes way for him.
     pub heat: f32,
     p: f32, turn: f32, size: f32, chaos: f32, c: f32, c_size: f32, purr: f32, tilt: f32, loud: f32, wind: Sway, tear: f32, z: u32,
@@ -58,6 +61,13 @@ impl Beast {
     pub fn cry(mut self, what: i32, power: f32) {
         let a = white(mut self.z)
         let b = white(mut self.z)
+        self.bent = 0.45 * white(mut self.z)
+        self.waves = 1.7 + 0.9 * white(mut self.z)
+        self.phase = white(mut self.z)
+        self.swell = 0.09 + 0.07 * white(mut self.z)
+        self.dip = 0.9 * max(white(mut self.z), 0.0)
+        self.half = 0.5 + 0.1 * white(mut self.z)
+        self.mouth = 1.0 + 0.07 * white(mut self.z)
         self.on = true
         self.what = what
         self.power = power
@@ -83,19 +93,23 @@ impl Beast {
         if !self.on { self.heat += (0.0 - self.heat) * tick_follow(0.25)
             return }
         self.t += TICK_T
-        let v = self.now(min(self.t / self.long, 1.0))
+        let u = min(self.t / self.long, 1.0)
+        let v = self.now(u + self.bent * u * (1.0 - u))
+        let swell = self.swell * sine(6.2831853 * (self.waves * u + self.phase)) * sat(self.long - 0.4)
+        let h = (u - self.half) * 15.0
+        let open = 1.0 - self.dip * sat(self.long - 1.0) * exp(0.0 - h * h)
         let wander = self.wind.next(5.0, white(mut self.z))
-        let f0 = v[0] * self.high * (1.0 + 0.045 * wander)
-        let loud = v[1]
-        let jaw = v[2]
+        let f0 = v[0] * self.high * (1.0 + swell + 0.045 * wander)
+        let loud = v[1] * open
+        let jaw = clamp(v[2] * (1.0 + 2.0 * swell) * open, 0.0, 1.1)
         let growl = v[3]
         let hiss = v[4]
         let cry = v[5]
         self.heat += (loud * about(self.what).y * self.power - self.heat) * tick_follow(if loud * self.power > self.heat { 0.02 } else { 0.3 })
         let voice = 1.0 - smooth((hiss - 0.6) * 2.5)
         let wide = 1.0 + hiss
-        let n0 = hollow(max(235.0 + 370.0 * jaw, f0 * 1.05), 75.0 * wide)
-        let n1 = hollow(600.0 + 440.0 * jaw, 105.0 * wide)
+        let n0 = hollow(max((235.0 + 370.0 * jaw) * self.mouth, f0 * 1.05), 75.0 * wide)
+        let n1 = hollow((600.0 + 440.0 * jaw) * self.mouth, 105.0 * wide)
         let n2 = hollow(1620.0 + 280.0 * jaw, 150.0 * wide)
         let n3 = hollow(2350.0 + 150.0 * jaw, 240.0)
         let n4 = hollow(3200.0, 320.0)

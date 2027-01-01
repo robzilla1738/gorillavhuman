@@ -163,9 +163,11 @@ pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32]
         w.way = [0.0; 82]
         w.off = [0.0; 82]
         w.off_way = [0.0; 82] } else if changed { for c in 0usize..CHANNELS { w.off[c] = w.now[c] - p.v[c]
-            w.off_way[c] = clamp(w.way[c], -12.0, 12.0) * 0.6 } }
-    let hurry = match a.doing { 1 => 26.0, 6 => 26.0, 8 => 24.0, 10 => 32.0, 2 => 20.0, 9 => 20.0, 11 => 9.0, 4 => 22.0, _ => 12.0 }
-    for c in 0usize..CHANNELS { let o = spring(vec2(w.off[c], w.off_way[c]), 0.0, hurry, dt)
+            w.off_way[c] = clamp(w.way[c], -12.0, 12.0) * 0.45 } }
+    let hurry = match a.doing { 1 => 26.0, 6 => 26.0, 8 => 24.0, 10 => 32.0, 2 => 20.0, 9 => 20.0, 11 => 9.0, 4 => 22.0, _ => 10.0 }
+    for c in 0usize..CHANNELS { // a limb comes down first and only then takes its weight
+        let slow = if c >= C_LIMBS && (c - C_LIMBS) % LIMB == L_FREE && p.v[c] < 0.5 && hurry < 15.0 { 0.6 } else { 1.0 }
+        let o = spring(vec2(w.off[c], w.off_way[c]), 0.0, hurry * slow, dt)
         w.off[c] = o.x
         w.off_way[c] = o.y
         let v = p.v[c] + o.x
@@ -477,8 +479,8 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     // a hand that passes its shoulder goes round it in front, else the elbow would snap from one side to the other
     let straight = blend3(planted, away, free)
     let off = straight - top
-    let near = (0.50 - sqrt(dot3(off, off))) * (1.0 - on_chest)
-    let goal = if near > 0.0 { straight + qrot(facing, vec3(side * 0.35, -0.25, 1.0)) * near } else { straight }
+    let near = ramp(0.68, 0.0, sqrt(dot3(off, off))) * 0.55 * (1.0 - on_chest)
+    let goal = straight + qrot(facing, vec3(side * 0.35, -0.25, 1.0)) * near
     let axes = qmix(facing, t[A_CHEST.to_usize()], 0.5 * free)
     let b = a_joint(wrist) - a_joint(elbow)
     let u = a_joint(elbow) - a_joint(shoulder)

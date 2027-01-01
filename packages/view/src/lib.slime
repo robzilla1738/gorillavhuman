@@ -112,6 +112,7 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     if v.far_shade <= 0 { v.far_shade = if v.quality > 2 { 4 } else { 6 } }
     v.frame.due = [1, if first || (if v.quality > 2 { v.far_shade != 4 } else { v.far_shade % 2 == 1 }) { 1 } else { 0 }, if first || v.far_shade == 6 || v.quality > 2 && v.far_shade == 4 { 1 } else { 0 }, 1]
     aim(mut v.frame, v.lights, e, w, h, hero, dt, vec2(1.0))
+    v.frame.alone = m.hero > 0.95 && e.focus < 3.7
     if cut { v.frame.before = v.frame.still
         forget_post(mut v.post) }
     size_post(mut v.post, mut l, mut d, v.frame)

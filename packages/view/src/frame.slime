@@ -35,6 +35,7 @@ pub struct Frame {
     pub wind: f32, pub blew: f32, pub time: f32,
     pub blast: [vec4; 2],     // pressed air running over the ground, from fx.slime
     pub shutter: f32,         // for what share of a frame it is open
+    pub alone: bool,          // the picture is of his face alone: in a roar
 }
 
 /// How much is left of something near that stands between the eye and what the picture is about: its middle, half its width, how high its top lies.

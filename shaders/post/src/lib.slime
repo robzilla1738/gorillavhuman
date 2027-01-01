@@ -253,7 +253,10 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mean = wide * (1.0 / 9.0)
     let dev = sqrt(max(wide2 * (1.0 / 9.0) - mean * mean, vec3(0.0)))
     let m = way.load(vec2i(at.x.trunc_i32(), at.y.trunc_i32()), 0).xy
-    let goes = smears(f, v.uv, own, way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0).xy)
+    let mine = way.load(vec2i(clamp(b.x, 0.0, edge.x).trunc_i32(), clamp(b.y, 0.0, edge.y).trunc_i32()), 0)
+    // dust hides this pixel (`Veil` in shaders/fx): nothing of the last frame is to be carried along in it, or its flow would comb it into streaks
+    let dust = ramp(1.2, 3.0, mine.z)
+    let goes = smears(f, v.uv, own, mine.xy) * (1.0 - dust)
     let here = v.uv - m
     let fast = sqrt(dot(m * f.full.xy, m * f.full.xy))
     let p = past.sample_level(near, here, 0.0).xy
@@ -290,7 +293,7 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     // new light counts as much as the frames that were mixed before it, later about a fifteenth; where little of this pixel was drawn in this frame, less
     let age = min(p.y * (if far > 1.0 { clamp(1.4 / far, 0.35, 1.0) } else { 1.0 }), 14.0 / zoom)
     let share = clamp(max(sure, 0.12) / (age + 1.0), 0.02, 1.0)
-    let share2 = max(share, 0.035 + 0.12 * sat(fast * 0.05))
+    let share2 = max(share, max(0.035 + 0.12 * sat(fast * 0.05), dust * 0.85))
     let c = from_ycc(held + (mid - held) * share2)
     Kept { ink: vec4(untamed(max(c, vec3(0.0)), e), 1.0), past: vec4(own, age + max(sure, 0.12), goes) }
 }

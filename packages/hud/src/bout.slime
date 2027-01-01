@@ -155,20 +155,20 @@ fn trouble(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
         let at = s.man_at[(i * H_BONES).to_usize()]
         let d = at - s.ape.at
         let far = len2(vec2(d.x, d.z))
-        if far > 11.0 { continue }
+        if far > 8.0 { continue }
         let e = at - b.at
         if abs(wrap_angle(atan2(e.x, e.z) - b.yaw)) < b.side { continue }
         let q = ((b.yaw - atan2(d.x, d.z)) / TAU + 4.0) * 12.0 + 0.5
         let part = (q.trunc_i32() % 12).to_usize()
-        close[part] = max(close[part], ramp(11.0, 3.5, far)) }
+        close[part] = max(close[part], ramp(8.0, 3.0, far)) }
     for i in 0..12 { let j = i.to_usize()
         o.near[j] += (close[j] - o.near[j]) * chase(6.0, b.dt)
         let v = o.near[j]
-        if v < 0.03 { continue }
+        if v < 0.2 { continue }
         let a = i.to_f32() / 12.0 * TAU
         let rx = min(p.w * 0.5 - p.edge - 20.0 * p.u, p.h * 0.80)
         let ry = p.h * 0.5 - 96.0 * p.u
-        k.sign(SG_MARK, p.w * 0.5 + sine(a) * rx, p.h * 0.5 - cosine(a) * ry, (13.0 + 9.0 * v) * p.u, a, blend3(bone(), ember(), v * v), 0.22 + 0.55 * v, 5.0 * p.u) }
+        k.sign(SG_MARK, p.w * 0.5 + sine(a) * rx, p.h * 0.5 - cosine(a) * ry, (20.0 + 12.0 * v) * p.u, a, blend3(bone(), ember(), v), 0.9 * ramp(0.2, 0.6, v), 6.0 * p.u) }
 }
 
 // ---------------------------------------------------------------- words

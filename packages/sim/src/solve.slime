@@ -1,0 +1,287 @@
+//! How loose bodies move: joints, grips and touches as soft constraints, solved by impulses in small steps. First every push that is asked for
+//! with a little extra to mend what is out of place, then the move, then the same pushes without the extra, so that mending adds no speed.
+use kit.*
+use bones.*
+use crate.state.*
+
+const FALL: f32 = 9.81
+const DRAG: f32 = 0.012            // of the air, for each metre a second
+const FASTEST: f32 = 38.0
+const WILDEST: f32 = 32.0          // radians a second
+
+// ---------------------------------------------------------------- springs as constraints
+/// How firmly a constraint is held in a step of `h`: x pull back for each unit out of place, y share of the full push, z share of the old push taken back.
+fn soft(hertz: f32, damp: f32, h: f32) -> vec3 {
+    let o = TAU * hertz
+    let a1 = 2.0 * damp + h * o
+    let a2 = h * o * a1
+    let a3 = 1.0 / (1.0 + a2)
+    vec3(o / a1, a2 * a3, a3) }
+
+fn spun(b: Body, t: vec3) -> vec3 { t * b.it + b.a * (b.id * dot3(b.a, t)) }
+/// How easily `b` turns about the unit axis `n`.
+fn ease_about(b: Body, n: vec3) -> f32 { b.it + b.id * sq(dot3(b.a, n)) }
+/// A push `p` at `r` from the middle of body `i`, one way or the other.
+fn push(mut g: Sim, i: usize, r: vec3, p: vec3, sign: f32) {
+    let t = spun(g.body[i], cross3(r, p))
+    g.body[i].v = g.body[i].v + p * (g.body[i].im * sign)
+    g.body[i].w = g.body[i].w + t * sign }
+fn wring(mut g: Sim, i: usize, t: vec3, sign: f32) { let u = spun(g.body[i], t)
+    g.body[i].w = g.body[i].w + u * sign }
+fn speed_at(b: Body, r: vec3) -> vec3 { b.v + cross3(b.w, r) }
+
+/// How the point `r` of a body gives to a push: a symmetric matrix, its diagonal and then xy, xz, yz.
+struct Give { d: vec3, o: vec3 }
+fn give(b: Body, r: vec3) -> Give {
+    let c = cross3(r, b.a)
+    let rr = dot3(r, r)
+    Give { d: vec3(b.im + b.it * (rr - r.x * r.x) + b.id * c.x * c.x, b.im + b.it * (rr - r.y * r.y) + b.id * c.y * c.y, b.im + b.it * (rr - r.z * r.z) + b.id * c.z * c.z),
+        o: vec3(b.id * c.x * c.y - b.it * r.x * r.y, b.id * c.x * c.z - b.it * r.x * r.z, b.id * c.y * c.z - b.it * r.y * r.z) } }
+fn inverse(d: vec3, o: vec3) -> Give {
+    let c0 = d.y * d.z - o.z * o.z
+    let c1 = o.y * o.z - o.x * d.z
+    let c2 = o.x * o.z - o.y * d.y
+    let det = d.x * c0 + o.x * c1 + o.y * c2
+    let k = if det > 0.0000000001 { 1.0 / det } else { 0.0 }
+    Give { d: vec3(c0 * k, (d.x * d.z - o.y * o.y) * k, (d.x * d.y - o.x * o.x) * k), o: vec3(c1 * k, c2 * k, (o.x * o.y - d.x * o.z) * k) } }
+fn through(d: vec3, o: vec3, v: vec3) -> vec3 { vec3(d.x * v.x + o.x * v.y + o.y * v.z, o.x * v.x + d.y * v.y + o.z * v.z, o.y * v.x + o.z * v.y + d.z * v.z) }
+
+// ---------------------------------------------------------------- joints
+/// The turn of `q` as an axis times an angle.
+fn turned_by(q: vec4) -> vec3 { let p = if q.w < 0.0 { q * -1.0 } else { q }
+    let s = sqrt(p.x * p.x + p.y * p.y + p.z * p.z)
+    if s < 0.0001 { return vec3(p.x, p.y, p.z) * 2.0 }
+    vec3(p.x, p.y, p.z) * (2.0 * atan2(s, p.w) / s) }
+pub fn prepare_joints(mut g: Sim, k: usize, size: f32, h: f32) {
+    let first = k * PARTS
+    let tone = g.man[k].tone
+    for j in 0usize..HINGES { let i = k * HINGES + j
+        let a = first + g.link[j].a
+        let b = first + g.link[j].b
+        let qa = g.body[a].q
+        let qb = g.body[b].q
+        let ra = qrot(qa, g.link[j].la * size)
+        let rb = qrot(qb, g.link[j].lb * size)
+        g.hinge[i].ra = ra
+        g.hinge[i].rb = rb
+        let ga = give(g.body[a], ra)
+        let gb = give(g.body[b], rb)
+        let m = inverse(ga.d + gb.d, ga.o + gb.o)
+        g.hinge[i].kd = m.d
+        g.hinge[i].ko = m.o
+        // muscles: from where the pose wants the far part to where it is
+        g.hinge[i].te = turned_by(qmul(qb, qinv(qmul(qa, g.hinge[i].goal))))
+        g.hinge[i].tm = 1.0 / (g.body[a].it + g.body[a].id + g.body[b].it + g.body[b].id)
+        g.hinge[i].most = g.link[j].force * size * (0.035 + tone) * h
+        limits(mut g, i, j, a, b, qa, qb) } }
+/// How far each joint is from where it may not go: three rows, each an axis about which the far part has turned too much by `e` (less than nothing: room left).
+fn limits(mut g: Sim, i: usize, j: usize, a: usize, b: usize, qa: vec4, qb: vec4) {
+    let l = g.link[j]
+    let f = qrot(qb, l.dir)
+    let m = qrot(qa, l.mid)
+    if l.hinge {
+        let n = qrot(qa, l.side)
+        let s = cross3(n, m)
+        let mut angle = atan2(dot3(f, s), dot3(f, m))
+        if angle < l.lo - 1.8 { angle += TAU }
+        if angle - l.hi > l.lo - angle { row(mut g, i, 0, n, angle - l.hi, a, b) } else { row(mut g, i, 0, n * -1.0, l.lo - angle, a, b) }
+        let off = dot3(f, n)
+        row(mut g, i, 1, dir3(cross3(f, n)) * (if off > 0.0 { 1.0 } else { -1.0 }), abs(off) - 0.06, a, b) } else {
+        let c = cross3(m, f)
+        let s = sqrt(dot3(c, c))
+        row(mut g, i, 0, if s < 0.001 { vec3(1.0, 0.0, 0.0) } else { c * (1.0 / s) }, atan2(s, dot3(m, f)) - l.hi, a, b)
+        g.hinge[i].e1 = -9.0 }
+    let q = qmul(qinv(qa), qb)
+    let t = wrap_angle(2.0 * atan2(q.x * l.dir.x + q.y * l.dir.y + q.z * l.dir.z, q.w))
+    row(mut g, i, 2, f * (if t > 0.0 { 1.0 } else { -1.0 }), abs(t) - l.twist, a, b) }
+fn row(mut g: Sim, i: usize, r: i32, n: vec3, e: f32, a: usize, b: usize) {
+    let m = if e > -0.5 { 1.0 / (ease_about(g.body[a], n) + ease_about(g.body[b], n)) } else { 0.0 }
+    let kept = |was: vec3, acc: f32| if dot3(was, n) > 0.8 { acc } else { 0.0 }
+    match r {
+        0 => { g.hinge[i].acc0 = kept(g.hinge[i].n0, g.hinge[i].acc0)
+            g.hinge[i].n0 = n
+            g.hinge[i].e0 = e
+            g.hinge[i].m0 = m },
+        1 => { g.hinge[i].acc1 = kept(g.hinge[i].n1, g.hinge[i].acc1)
+            g.hinge[i].n1 = n
+            g.hinge[i].e1 = e
+            g.hinge[i].m1 = m },
+        _ => { g.hinge[i].acc2 = kept(g.hinge[i].n2, g.hinge[i].acc2)
+            g.hinge[i].n2 = n
+            g.hinge[i].e2 = e
+            g.hinge[i].m2 = m },
+    } }
+fn warm_joints(mut g: Sim, k: usize) { let first = k * PARTS
+    for j in 0usize..HINGES { let i = k * HINGES + j
+        let a = first + g.link[j].a
+        let b = first + g.link[j].b
+        let t = g.hinge[i].tj - g.hinge[i].n0 * g.hinge[i].acc0 - g.hinge[i].n1 * g.hinge[i].acc1 - g.hinge[i].n2 * g.hinge[i].acc2
+        let p = g.hinge[i].j
+        let ra = g.hinge[i].ra
+        let rb = g.hinge[i].rb
+        push(mut g, a, ra, p, -1.0)
+        push(mut g, b, rb, p, 1.0)
+        wring(mut g, a, t, -1.0)
+        wring(mut g, b, t, 1.0) } }
+/// One push against turning too far. Gives back the sum of pushes so far.
+fn hold_back(mut g: Sim, a: usize, b: usize, n: vec3, e: f32, m: f32, acc: f32, s: vec3, h: f32, mend: bool) -> f32 {
+    if m == 0.0 { return 0.0 }
+    let now = e + dot3(n, g.body[b].dr - g.body[a].dr)
+    let w = dot3(n, g.body[b].w - g.body[a].w)
+    let more = if now < 0.0 { m * (w + now / h) } else if mend { m * s.y * (w + min(now * s.x, 8.0)) - s.z * acc } else { m * w }
+    let sum = max(acc + more, 0.0)
+    let t = n * (sum - acc)
+    wring(mut g, a, t, 1.0)
+    wring(mut g, b, t, -1.0)
+    sum }
+fn solve_joints(mut g: Sim, k: usize, size: f32, h: f32, bone: vec3, muscle: vec3, mend: bool) { let first = k * PARTS
+    for j in 0usize..HINGES { let i = k * HINGES + j
+        let a = first + g.link[j].a
+        let b = first + g.link[j].b
+        if mend {
+            // muscles pull toward the pose, but only so hard
+            let e = g.hinge[i].te + g.body[b].dr - g.body[a].dr
+            let w = g.body[b].w - g.body[a].w
+            let old = g.hinge[i].tj
+            let mut sum = old - (w + e * muscle.x) * (g.hinge[i].tm * muscle.y) - old * muscle.z
+            let l = sqrt(dot3(sum, sum))
+            if l > g.hinge[i].most { sum = sum * (g.hinge[i].most / l) }
+            g.hinge[i].tj = sum
+            wring(mut g, a, sum - old, -1.0)
+            wring(mut g, b, sum - old, 1.0) }
+        let (n0, e0, m0, c0) = (g.hinge[i].n0, g.hinge[i].e0, g.hinge[i].m0, g.hinge[i].acc0)
+        g.hinge[i].acc0 = hold_back(mut g, a, b, n0, e0, m0, c0, bone, h, mend)
+        if g.link[j].hinge { let (n1, e1, m1, c1) = (g.hinge[i].n1, g.hinge[i].e1, g.hinge[i].m1, g.hinge[i].acc1)
+            g.hinge[i].acc1 = hold_back(mut g, a, b, n1, e1, m1, c1, bone, h, mend) }
+        let (n2, e2, m2, c2) = (g.hinge[i].n2, g.hinge[i].e2, g.hinge[i].m2, g.hinge[i].acc2)
+        g.hinge[i].acc2 = hold_back(mut g, a, b, n2, e2, m2, c2, bone, h, mend)
+        // the joint itself
+        let ra = g.hinge[i].ra
+        let rb = g.hinge[i].rb
+        let v = speed_at(g.body[b], rb) - speed_at(g.body[a], ra)
+        let old = g.hinge[i].j
+        let p = if mend {
+            let out = g.body[b].x + qrot(g.body[b].q, g.link[j].lb * size) - g.body[a].x - qrot(g.body[a].q, g.link[j].la * size)
+            through(g.hinge[i].kd, g.hinge[i].ko, v + out * bone.x) * (0.0 - bone.y) - old * bone.z } else { through(g.hinge[i].kd, g.hinge[i].ko, v) * -1.0 }
+        g.hinge[i].j = old + p
+        push(mut g, a, ra, p, -1.0)
+        push(mut g, b, rb, p, 1.0) } }
+
+// ---------------------------------------------------------------- grips
+pub fn prepare_ties(mut g: Sim) { for i in 0usize..TIES { if !g.tie[i].live { continue }
+        let t = g.tie[i]
+        let ra = qrot(g.body[t.a].q, t.la)
+        let rb = qrot(g.body[t.b].q, t.lb)
+        let ga = give(g.body[t.a], ra)
+        let gb = give(g.body[t.b], rb)
+        let m = inverse(ga.d + gb.d, ga.o + gb.o)
+        g.tie[i].ra = ra
+        g.tie[i].rb = rb
+        g.tie[i].kd = m.d
+        g.tie[i].ko = m.o } }
+fn solve_ties(mut g: Sim, h: f32, s: vec3, mend: bool) { for i in 0usize..TIES { if !g.tie[i].live { continue }
+        let t = g.tie[i]
+        let v = speed_at(g.body[t.b], t.rb) - speed_at(g.body[t.a], t.ra)
+        let mut sum = if mend {
+            let mut out = g.body[t.b].x + g.body[t.b].dr * 0.0 + qrot(g.body[t.b].q, t.lb) - g.body[t.a].x - qrot(g.body[t.a].q, t.la)
+            let far_ = sqrt(dot3(out, out))
+            // a hand closes at a hand's speed, however far it still is
+            if far_ * s.x > 5.0 { out = out * (5.0 / (far_ * s.x)) }
+            t.j - through(t.kd, t.ko, v + out * s.x) * s.y - t.j * s.z } else { t.j - through(t.kd, t.ko, v) }
+        let l = sqrt(dot3(sum, sum))
+        let most = t.most * h * 1.6
+        if l > most { sum = sum * (most / l) }
+        g.tie[i].strain = if l > t.most * h { g.tie[i].strain + h } else { max(g.tie[i].strain - h * 2.0, 0.0) }
+        let p = sum - t.j
+        g.tie[i].j = sum
+        push(mut g, t.a, t.ra, p, -1.0)
+        push(mut g, t.b, t.rb, p, 1.0) } }
+fn warm_ties(mut g: Sim) { for i in 0usize..TIES { if !g.tie[i].live { continue }
+        let t = g.tie[i]
+        push(mut g, t.a, t.ra, t.j, -1.0)
+        push(mut g, t.b, t.rb, t.j, 1.0) } }
+
+// ---------------------------------------------------------------- touches
+fn warm_touches(mut g: Sim) { for i in 0usize..g.touches {
+        let p = g.touch[i].n * g.touch[i].jn + g.touch[i].jt
+        let (a, b, ra, rb) = (g.touch[i].a, g.touch[i].b, g.touch[i].ra, g.touch[i].rb)
+        push(mut g, a, ra, p, -1.0)
+        push(mut g, b, rb, p, 1.0) } }
+fn solve_touches(mut g: Sim, h: f32, s: vec3, mend: bool) { for i in 0usize..g.touches {
+        let (a, b, n, ra, rb) = (g.touch[i].a, g.touch[i].b, g.touch[i].n, g.touch[i].ra, g.touch[i].rb)
+        let gap = g.touch[i].gap + dot3(n, g.body[b].dx + cross3(g.body[b].dr, rb) - g.body[a].dx - cross3(g.body[a].dr, ra))
+        let v = speed_at(g.body[b], rb) - speed_at(g.body[a], ra)
+        let vn = dot3(n, v)
+        let old = g.touch[i].jn
+        let mn = g.touch[i].mn
+        let sum = clamp(if gap > 0.0 { old - mn * (vn + gap / h) } else if mend { old - mn * s.y * (vn + max((gap + 0.008) * s.x, -3.5) * flag(gap < -0.008)) - s.z * old } else { old - mn * vn }, 0.0, g.touch[i].most)
+        g.touch[i].jn = sum
+        if sum > g.touch[i].peak { g.touch[i].peak = sum }
+        // friction holds what slides, up to a share of what presses
+        let slip = v - n * vn
+        let was = g.touch[i].jt
+        let mut grip = was - slip * g.touch[i].mt
+        let most = sum * g.touch[i].mu
+        let l2 = dot3(grip, grip)
+        if l2 > most * most { grip = grip * (most / sqrt(l2)) }
+        g.touch[i].jt = grip
+        let p = n * (sum - old) + grip - was
+        push(mut g, a, ra, p, -1.0)
+        push(mut g, b, rb, p, 1.0) } }
+/// A little bounce for what came in fast.
+fn bounce(mut g: Sim) { for i in 0usize..g.touches { if g.touch[i].came > -2.0 || g.touch[i].peak <= 0.0 { continue }
+        let t = g.touch[i]
+        let vn = dot3(t.n, speed_at(g.body[t.b], t.rb) - speed_at(g.body[t.a], t.ra))
+        let p = t.n * max(0.0 - t.mn * (vn + t.came * 0.16), 0.0)
+        push(mut g, t.a, t.ra, p, -1.0)
+        push(mut g, t.b, t.rb, p, 1.0) } }
+
+// ---------------------------------------------------------------- one slice of time
+fn fall(mut g: Sim, i: usize, h: f32) { let v = g.body[i].v
+    let w = g.body[i].w
+    let speed = sqrt(dot3(v, v))
+    let spin = sqrt(dot3(w, w))
+    let mut k = 1.0 / (1.0 + h * DRAG * speed)
+    if speed > FASTEST { k = FASTEST / speed }
+    g.body[i].v = vec3(v.x * k, v.y * k - FALL * h, v.z * k)
+    g.body[i].w = w * (if spin > WILDEST { WILDEST / spin } else { 1.0 / (1.0 + h * 0.35) }) }
+fn drift(mut g: Sim, i: usize, h: f32, turns: bool) { let v = g.body[i].v * h
+    let w = g.body[i].w * h
+    g.body[i].x = g.body[i].x + v
+    g.body[i].dx = g.body[i].dx + v
+    g.body[i].dr = g.body[i].dr + w
+    if turns { let q = g.body[i].q
+        g.body[i].q = qnorm(q + qmul(vec4(w.x, w.y, w.z, 0.0), q) * 0.5) } }
+
+/// Lets `dt` pass in `parts` steps for everything that is loose.
+pub fn solve(mut g: Sim, dt: f32, parts: i32) {
+    let h = dt / parts.to_f32()
+    let bone = soft(min(60.0, 0.25 / h), 1.5, h)
+    let rub = soft(min(30.0, 0.22 / h), 8.0, h)
+    let grip = soft(min(25.0, 0.2 / h), 1.2, h)
+    for i in 0usize..BODIES { g.body[i].dx = vec3(0.0)
+        g.body[i].dr = vec3(0.0) }
+    for k in 0usize..MEN { if g.man[k].form == F_LOOSE { let z = g.man[k].size
+            prepare_joints(mut g, k, z, h) } }
+    prepare_ties(mut g)
+    for _ in 0..parts {
+        for k in 0usize..MEN { if g.man[k].form == F_LOOSE { for i in k * PARTS..(k + 1usize) * PARTS { fall(mut g, i, h) } } }
+        for k in 0usize..THINGS { if g.prop[k].form == F_LOOSE { fall(mut g, PROP0 + k, h) } }
+        for k in 0usize..MEN { if g.man[k].form == F_LOOSE { warm_joints(mut g, k) } }
+        warm_ties(mut g)
+        warm_touches(mut g)
+        for k in 0usize..MEN { if g.man[k].form == F_LOOSE { let z = g.man[k].size
+                let muscle = soft(1.6 + 4.2 * g.man[k].tone, 0.9, h)
+                solve_joints(mut g, k, z, h, bone, muscle, true) } }
+        solve_ties(mut g, h, grip, true)
+        solve_touches(mut g, h, rub, true)
+        for k in 0usize..MEN { if g.man[k].form == F_ASLEEP { continue }
+            let loose = g.man[k].form == F_LOOSE
+            for i in k * PARTS..(k + 1usize) * PARTS { drift(mut g, i, h, loose) } }
+        for k in 0usize..THINGS { if g.prop[k].form == F_LOOSE { drift(mut g, PROP0 + k, h, true) } }
+        for i in APE0..APE0 + LIMBS { drift(mut g, i, h, true) }
+        for k in 0usize..MEN { if g.man[k].form == F_LOOSE { let z = g.man[k].size
+                solve_joints(mut g, k, z, h, bone, bone, false) } }
+        solve_ties(mut g, h, grip, false)
+        solve_touches(mut g, h, rub, false) }
+    bounce(mut g) }

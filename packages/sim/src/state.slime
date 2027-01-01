@@ -1,0 +1,110 @@
+//! Everything the fight remembers that is not to be seen: bodies, joints, touches, and what goes on in everybody's head.
+use kit.*
+use bones.*
+use stage.*
+use move.*
+
+// ---------------------------------------------------------------- bodies: eleven for each man, one for each prop, sixteen for the gorilla, one for the ground
+pub const MEN: usize = 100
+pub const PARTS: usize = 11
+pub const HINGES: usize = 10
+pub const PROP0: usize = 1100
+pub const THINGS: usize = 24
+pub const APE0: usize = 1124
+pub const LIMBS: usize = 16
+pub const EARTH: usize = 1140
+pub const BODIES: usize = 1141
+pub const TOUCHES: usize = 6000
+pub const SHELF: usize = 8192      // where touches of the last slice are found again
+pub const TIES: usize = 96
+pub const PLOT: usize = 129        // the ground as a grid, PLOT by PLOT heights
+pub const PLOT_STEP: f32 = 0.78
+pub const PLOT_FROM: f32 = -50.0
+
+pub const Q_HIPS: usize = 0
+pub const Q_CHEST: usize = 1
+pub const Q_HEAD: usize = 2
+pub const Q_ARM: usize = 3
+pub const Q_FORE: usize = 5
+pub const Q_THIGH: usize = 7
+pub const Q_SHIN: usize = 9
+
+/// A capsule that moves. `a` is its long way in the world, `axis` the same at rest. 1/mass is `im`; 1/inertia across the long way `it`, about it `it + id`; all three are 0 for what is led.
+@copy pub struct Body { pub x: vec3, pub im: f32, pub v: vec3, pub it: f32, pub w: vec3, pub id: f32, pub a: vec3, pub half: f32, pub dx: vec3, pub r: f32, pub dr: vec3, pub q: vec4, pub axis: vec3 }
+/// What one of the eleven parts of a man of 1.80 m is.
+@copy pub struct Part { pub bone: i32, pub mid: vec3, pub axis: vec3, pub half: f32, pub r: f32, pub im: f32, pub it: f32, pub id: f32 }
+/// How two parts hang together: where, which way the far one points at rest, how far it may turn.
+@copy pub struct Link2 { pub a: usize, pub b: usize, pub la: vec3, pub lb: vec3, pub dir: vec3, pub hinge: bool, pub mid: vec3, pub side: vec3, pub lo: f32, pub hi: f32, pub twist: f32, pub force: f32 }
+/// The same joint of one man in this slice. `j`, `tj` and `acc` are the pushes it gave, kept for the next.
+@copy pub struct Hinge { pub ra: vec3, pub rb: vec3, pub kd: vec3, pub ko: vec3, pub j: vec3, pub goal: vec4, pub tj: vec3, pub te: vec3, pub tm: f32, pub most: f32,
+    pub n0: vec3, pub e0: f32, pub m0: f32, pub acc0: f32, pub n1: vec3, pub e1: f32, pub m1: f32, pub acc1: f32, pub n2: vec3, pub e2: f32, pub m2: f32, pub acc2: f32 }
+/// Two bodies at one place. `n` points from `a` to `b`.
+@copy pub struct Touch { pub a: usize, pub b: usize, pub n: vec3, pub ra: vec3, pub rb: vec3, pub gap: f32, pub mu: f32, pub mn: f32, pub mt: f32, pub jn: f32, pub jt: vec3, pub most: f32, pub came: f32, pub peak: f32, pub key: u32 }
+@copy pub struct Kept { pub key: u32, pub when: i32, pub jn: f32, pub jt: vec3 }
+/// A hand that holds on: point `la` of a led body and point `lb` of a loose one. It gives up when it has to pull harder than `most` newtons for a while.
+@copy pub struct Tie { pub live: bool, pub man: i32, pub a: usize, pub b: usize, pub la: vec3, pub lb: vec3, pub most: f32, pub j: vec3, pub ra: vec3, pub rb: vec3, pub kd: vec3, pub ko: vec3, pub strain: f32, pub reach: f32 }
+/// An obstacle, ready for quick questions.
+@copy pub struct Wall { pub kind: i32, pub a: vec2, pub way: vec2, pub long: f32, pub r: f32, pub top: f32, pub low: f32 }
+
+// ---------------------------------------------------------------- people
+pub const F_LED: i32 = 0           // walks: the pose leads his body
+pub const F_LOOSE: i32 = 1         // a rag doll
+pub const F_ASLEEP: i32 = 2        // a rag doll that lies still
+
+pub const R_MOB: i32 = 0           // what somebody is good at
+pub const R_BRAWLER: i32 = 1
+pub const R_TACKLER: i32 = 2
+pub const R_JUMPER: i32 = 3
+pub const R_LEADER: i32 = 4
+pub const R_COWARD: i32 = 5
+
+pub const A_WATCH: i32 = 0         // plans: looks on from a distance
+pub const A_CIRCLE: i32 = 1
+pub const A_TAUNT: i32 = 2
+pub const A_RUSH: i32 = 3
+pub const A_STRIKE: i32 = 4
+pub const A_BACK: i32 = 5          // gives way after a blow
+pub const A_FLEE: i32 = 6
+pub const A_SPRING: i32 = 7        // jumps at the gorilla
+pub const A_FEINT: i32 = 8
+
+@copy pub struct Soul {
+    pub form: i32, pub pos: vec2, pub vel: vec2, pub shove: vec2, pub yaw: f32,
+    pub role: i32, pub nerve: f32, pub force: f32, pub pace: f32, pub bulk: f32, pub size: f32,
+    pub plan: i32, pub plan_t: f32, pub wait: f32, pub slot: f32, pub ring: f32, pub goal: vec2, pub variant: i32, pub done: bool, pub shout_t: f32, pub wave: i32,
+    pub seat: i32, pub grip: f32,
+    pub tone: f32, pub quiet: f32, pub air: f32, pub stun: f32, pub belly: i32, pub rise: f32, pub thud_t: f32, pub struck: i32, pub flung: i32, pub walls: i32, pub way: f32,
+    pub lo: vec3, pub hi: vec3, pub away: f32, pub fear: f32, pub gone: bool, pub last_hit: f32, pub state_t: f32, pub side: f32, pub push: vec2,
+}
+
+pub struct Sim {
+    pub seed: u32, pub dice: Dice, pub begun: bool, pub tick: i32,
+    pub body: [Body; 1141], pub part: [Part; 11], pub link: [Link2; 10], pub hinge: [Hinge; 1000],
+    pub touch: [Touch; 6000], pub touches: usize, pub kept: [Kept; 8192], pub tie: [Tie; 96],
+    pub wall: [Wall; 31], pub plot: [f32; 16641],
+    pub man: [Soul; 100], pub walk: [ManWalk; 100], pub ends: [vec4; 800], pub lay_turn: [vec4; 2400], pub lay_at: [vec3; 100],
+    pub gait: ApeWalk, pub king: King, pub rule: Rule, pub log: Log,
+    pub prop: [Lump; 24],
+    pub seat: [i32; 26],               // who hangs on each place of the gorilla, -1 nobody
+}
+/// A prop as a body. `rooted`: stands in the ground until something hits it hard.
+@copy pub struct Lump { pub form: i32, pub quiet: f32, pub flung: i32, pub wear: f32, pub rooted: bool, pub thud_t: f32, pub lo: vec3, pub hi: vec3 }
+
+/// The gorilla's own mind: what it is at, and what the player pressed a moment ago.
+@copy pub struct King {
+    pub act: i32, pub since: f32, pub variant: i32, pub serial: i32, pub struck: i32, pub told: bool, pub done: bool,
+    pub pos: vec2, pub vel: vec2, pub yaw: f32, pub turning: f32, pub up: f32, pub up_vel: f32, pub air: f32, pub leap_to: vec2, pub jolt: vec3,
+    pub aim: vec3, pub look: vec3, pub target: i32, pub chain: i32, pub chain_t: f32, pub want: i32, pub want_t: f32, pub swept: f32,
+    pub hold: i32, pub throw_yaw: f32, pub throw_pitch: f32, pub winded: f32, pub rampage: f32, pub hoarse: f32, pub health: f32, pub rage: f32, pub weight: f32, pub clinging: i32,
+    pub freeze: f32, pub slow: f32, pub slow_t: f32, pub sore: f32, pub flash: f32, pub dirt: f32, pub mouth: f32, pub alone: f32,
+}
+/// The state of the whole fight: waves, combos, score.
+@copy pub struct Rule {
+    pub phase: i32, pub phase_t: f32, pub wave: i32, pub wave_t: f32, pub heat: f32, pub last_rush: bool, pub shouted: f32,
+    pub combo: i32, pub combo_t: f32, pub score: i32, pub kinds: u32, pub over: i32, pub over_t: f32, pub standing: i32,
+}
+/// What tests want to know afterwards.
+@copy pub struct Log {
+    pub beats: i32, pub near_sum: f32, pub rushing_sum: f32, pub clung_sum: f32, pub most_clung: i32, pub blows: i32, pub throws: i32, pub punches: i32, pub rushes: i32, pub slams: i32, pub bowled: i32, pub walls: i32, pub broken: i32,
+    pub worst_speed: f32, pub worst_sink: f32, pub mended: i32, pub most_touches: i32, pub most_loose: i32, pub best_combo: i32, pub harm_blows: f32, pub harm_cling: f32, pub healed: f32, pub longest_quiet: f32, pub quiet: f32, pub stuck: i32,
+}

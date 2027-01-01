@@ -1,21 +1,168 @@
-//! From light to picture: the main pass has left TEX_LIT, TEX_WAY and TEX_DEPTH.
+//! From light to picture: the main pass has left TEX_LIT, TEX_WAY and TEX_DEPTH. The shaders and what each does: shaders/post/src/lib.slime.
+//! Pictures at the size of the main pass: TEX_SCENE, the same light with dark corners and the air in front of it. At half and a quarter of it: distances,
+//! corners, air. At the size of the canvas: the smoothed picture and how far its surfaces are, twice, one to read and one to write.
 use kit.*
 use glass.*
 use stage.*
 use crate.ids.*
 use crate.frame.{Frame, Lights, knobs}
 
-pub struct PostLook { wide: i32, tall: i32 }
-pub fn open_post(mut g: PostLook, mut l: Link, mut d: Device, pack: [u32]) { d.pipe(mut l, pack, 42, "post.screen", "post.picture", 0) }
-/// Makes its own textures and targets when the picture has a new size. The main target is made by lib.slime.
-pub fn size_post(mut g: PostLook, mut l: Link, mut d: Device, f: Frame) { g.wide = f.wide
-    g.tall = f.tall }
+const TEX_HALF: i32 = 42
+const TEX_CORNERS: i32 = 43
+const TEX_CALM: i32 = 44
+const TEX_QUARTER: i32 = 45
+const TEX_HAZE: i32 = 46
+const TEX_HAZE2: i32 = 48
+const TEX_KEPT: i32 = 49         // and the next: the smoothed picture of this frame and the last, by turns
+const TEX_PAST: i32 = 51         // and the next: distance and age of its pixels
+const TEX_TILE: i32 = 53         // and the next two: the fastest movement in ever larger squares
+const TEX_GLOW: i32 = 56         // and the next five, each half as large
+const TEX_LENS: i32 = 62         // and the next: one pixel, how far the lens is open
+const TEX_BLUR: i32 = 64
+const GLOWS: i32 = 6
+const AT_HALF: i32 = 28
+const AT_CORNERS: i32 = 29
+const AT_CALM: i32 = 30
+const AT_QUARTER: i32 = 31
+const AT_HAZE: i32 = 32
+const AT_HAZE2: i32 = 33
+const AT_KEPT: i32 = 34
+const AT_TILE: i32 = 36
+const AT_GLOW: i32 = 39
+const AT_LENS: i32 = 45
+const AT_BLUR: i32 = 47
+
+/// `turn` is which of two pictures is written in this frame; `fresh` how many frames since the canvas changed its size.
+pub struct PostLook { wide: i32, tall: i32, full_wide: i32, full_tall: i32, turn: i32, fresh: i32 }
+pub fn open_post(mut g: PostLook, mut l: Link, mut d: Device, pack: [u32]) {
+    d.pipe(mut l, pack, 44, "post.screen", "post.halved", 0)
+    d.pipe(mut l, pack, 45, "post.screen", "post.halved_again", 0)
+    d.pipe(mut l, pack, 46, "post.screen", "post.hidden", 0)
+    d.pipe(mut l, pack, 47, "post.screen", "post.calmed", 0)
+    d.pipe(mut l, pack, 48, "post.screen", "post.marched", 0)
+    d.pipe(mut l, pack, 49, "post.screen", "post.stilled", 0)
+    d.pipe(mut l, pack, 50, "post.screen", "post.joined", 0)
+    d.pipe(mut l, pack, 51, "post.screen", "post.steadied", 0)
+    d.pipe(mut l, pack, 52, "post.screen", "post.fastest", 0)
+    d.pipe(mut l, pack, 53, "post.screen", "post.fastest_near", 0)
+    d.pipe(mut l, pack, 54, "post.screen", "post.sunk", 0)
+    d.pipe(mut l, pack, 55, "post.screen", "post.risen", P_OVER)
+    d.pipe(mut l, pack, 56, "post.screen", "post.measured", 0)
+    d.pipe(mut l, pack, 57, "post.screen", "post.blurred", 0)
+    d.pipe(mut l, pack, 58, "post.screen", "post.picture", 0)
+    for k in 0..2 { d.texture(mut l, TEX_LENS + k, F_RGBA16F, 1, 1, 1, 0)
+        d.target(mut l, AT_LENS + k, [TEX_LENS + k, -1, -1, -1], -1) }
+}
+fn part(x: i32, n: i32) -> i32 { max((x + n - 1) / n, 1) }
+fn room(mut l: Link, mut d: Device, target: i32, tex: i32, format: i32, w: i32, h: i32, traits: i32) { d.texture(mut l, tex, format, w, h, 1, traits)
+    d.target(mut l, target, [tex, -1, -1, -1], -1) }
+/// Makes its textures and targets where the picture or the canvas has a new size. The main target is made by lib.slime.
+pub fn size_post(mut g: PostLook, mut l: Link, mut d: Device, f: Frame) {
+    if g.wide != f.wide || g.tall != f.tall { g.wide = f.wide
+        g.tall = f.tall
+        let w = f.wide
+        let h = f.tall
+        room(mut l, mut d, TARGET_AIR, TEX_SCENE, F_RGBA16F, w, h, T_LINEAR)
+        room(mut l, mut d, AT_HALF, TEX_HALF, F_R32F, part(w, 2), part(h, 2), 0)
+        room(mut l, mut d, AT_CORNERS, TEX_CORNERS, F_RGBA16F, part(w, 2), part(h, 2), 0)
+        room(mut l, mut d, AT_CALM, TEX_CALM, F_RGBA16F, part(w, 2), part(h, 2), 0)
+        room(mut l, mut d, AT_QUARTER, TEX_QUARTER, F_R32F, part(w, 4), part(h, 4), 0)
+        room(mut l, mut d, AT_TILE, TEX_TILE, F_RG16F, part(w, 4), part(h, 4), 0)
+        room(mut l, mut d, AT_TILE + 1, TEX_TILE + 1, F_RG16F, part(w, 16), part(h, 16), 0)
+        room(mut l, mut d, AT_TILE + 2, TEX_TILE + 2, F_RG16F, part(w, 16), part(h, 16), 0) }
+    if g.full_wide != f.full_wide || g.full_tall != f.full_tall { g.full_wide = f.full_wide
+        g.full_tall = f.full_tall
+        g.fresh = 0
+        for k in 0..2 { d.texture(mut l, TEX_KEPT + k, F_RGBA16F, f.full_wide, f.full_tall, 1, T_LINEAR)
+            d.texture(mut l, TEX_PAST + k, F_RG16F, f.full_wide, f.full_tall, 1, 0)
+            d.target(mut l, AT_KEPT + k, [TEX_KEPT + k, TEX_PAST + k, -1, -1], -1) }
+        for k in 0..GLOWS { room(mut l, mut d, AT_GLOW + k, TEX_GLOW + k, F_RGBA16F, part(f.full_wide, 2 << k.to_u32()), part(f.full_tall, 2 << k.to_u32()), T_LINEAR) }
+        room(mut l, mut d, AT_BLUR, TEX_BLUR, F_RGBA16F, part(f.full_wide, 2), part(f.full_tall, 2), T_LINEAR) }
+}
+/// One pass over all of a target. `a` and `b` are its knobs.
+fn over(mut l: Link, mut d: Device, target: i32, pipe: i32, a: vec4, b: vec4) {
+    knobs(mut l, mut d, a, b, vec4(0.0), vec4(0.0))
+    d.pass(mut l, target, WIPE_FORGET, vec4(0.0))
+    d.sheet(mut l, pipe) }
+fn size_of(d: Device, tex: i32) -> vec2 { let t = d.textures[tex.to_usize()]
+    vec2(t.w.to_f32(), t.h.to_f32()) }
+
 /// Right after the main pass: hidden corners get darker, haze comes in. Afterwards TARGET_AIR is the picture so far; effects are drawn over it.
-pub fn post_light(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lights) {}
-/// The rest, onto the canvas.
-pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lights) {
+pub fn post_light(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lights, quality: i32) {
     d.tap(mut l, 10, TEX_DEPTH)
+    d.tap(mut l, 12, TEX_WAY)
+    over(mut l, mut d, AT_HALF, 44, vec4(0.0), vec4(0.0))
+    d.tap(mut l, 14, TEX_HALF)
+    let half_ = size_of(d, TEX_HALF)
+    if quality > 0 { over(mut l, mut d, AT_CORNERS, 46, vec4(half_, quality.to_f32(), if quality > 1 { quality.to_f32() * 2.0 + 2.0 } else { 0.0 }), vec4(0.0))
+        d.tap(mut l, 11, TEX_CORNERS)
+        over(mut l, mut d, AT_CALM, 47, vec4(half_, 0.0, 0.0), vec4(0.0)) }
+    // the air at half the size if the card is strong, else at a quarter
+    let fine = quality > 2
+    let far = if fine { TEX_HALF } else { TEX_QUARTER }
+    let air = size_of(d, far)
+    if !fine { over(mut l, mut d, AT_QUARTER, 45, vec4(0.0), vec4(0.0)) }
+    room(mut l, mut d, AT_HAZE, TEX_HAZE, F_RGBA16F, air.x.trunc_i32(), air.y.trunc_i32(), 0)
+    room(mut l, mut d, AT_HAZE2, TEX_HAZE2, F_RGBA16F, air.x.trunc_i32(), air.y.trunc_i32(), 0)
+    d.tap(mut l, 14, far)
+    over(mut l, mut d, AT_HAZE, 48, vec4(air, 10.0 + quality.to_f32() * 5.0, 0.0), vec4(0.0))
+    d.tap(mut l, 11, TEX_HAZE)
+    over(mut l, mut d, AT_HAZE2, 49, vec4(air, 1.0, 0.0), vec4(0.0))
+    d.tap(mut l, 11, TEX_HAZE2)
+    over(mut l, mut d, AT_HAZE, 49, vec4(air, 0.0, 1.0), vec4(0.0))
+    // put together
     d.tap(mut l, 11, TEX_LIT)
-    d.pass(mut l, 0, WIPE_FORGET, vec4(0.0))
-    d.sheet(mut l, 42)
+    d.tap(mut l, 12, TEX_CALM)
+    d.tap(mut l, 13, TEX_HAZE)
+    over(mut l, mut d, TARGET_AIR, 50, vec4(half_, if quality > 0 { 1.0 } else { 0.0 }, 0.0), vec4(air, 0.0, 0.0))
+    d.pass(mut l, TARGET_AIR, WIPE_NOTHING, vec4(0.0))
+}
+/// The rest, onto the canvas. `blur` is how strong things out of focus are to be blurred, `dt` how long the last frame took.
+pub fn post_finish(mut g: PostLook, mut l: Link, mut d: Device, f: Frame, w: Lights, quality: i32, blur: f32, dt: f32) {
+    let now = g.turn
+    let old = 1 - g.turn
+    g.turn = old
+    // ---- smoothed over time
+    d.tap(mut l, 10, TEX_DEPTH)
+    d.tap(mut l, 11, TEX_SCENE)
+    d.tap(mut l, 12, TEX_WAY)
+    d.tap(mut l, 13, TEX_KEPT + old)
+    d.tap(mut l, 14, TEX_PAST + old)
+    over(mut l, mut d, AT_KEPT + now, 51, vec4(if g.fresh < 1 { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0), vec4(0.0))
+    // ---- glow: down and up again
+    for k in 0..GLOWS { let from = if k == 0 { TEX_KEPT + now } else { TEX_GLOW + k - 1 }
+        let s = size_of(d, from)
+        d.tap(mut l, 11, from)
+        over(mut l, mut d, AT_GLOW + k, 54, vec4(1.0 / s.x, 1.0 / s.y, 0.0, 0.0), vec4(if k == 0 { 0.5 } else { 0.0 }, 0.0, 0.0, 0.0)) }
+    // ---- the lens opens in the dark
+    d.tap(mut l, 11, TEX_GLOW + 4)
+    d.tap(mut l, 12, TEX_LENS + old)
+    over(mut l, mut d, AT_LENS + now, 56, vec4(if g.fresh < 4 { 1.0 } else { chase(1.3, dt) }, 0.0, 0.0, 0.0), vec4(0.0))
+    for j in 1..GLOWS { let k = GLOWS - j
+        let s = size_of(d, TEX_GLOW + k)
+        d.tap(mut l, 11, TEX_GLOW + k)
+        knobs(mut l, mut d, vec4(1.0 / s.x, 1.0 / s.y, 0.66, 0.0), vec4(0.0), vec4(0.0), vec4(0.0))
+        d.pass(mut l, AT_GLOW + k - 1, WIPE_NOTHING, vec4(0.0))
+        d.sheet(mut l, 55) }
+    // ---- what is out of focus
+    d.tap(mut l, 14, TEX_PAST + now)
+    if blur > 0.0 { d.tap(mut l, 11, TEX_KEPT + now)
+        over(mut l, mut d, AT_BLUR, 57, vec4(0.0), vec4(0.0)) }
+    // ---- what moves
+    let taps = if quality > 1 { quality * 4 } else { 0 }
+    if taps > 0 { for k in 0..2 { let from = if k == 0 { TEX_WAY } else { TEX_TILE }
+            let s = size_of(d, from)
+            d.tap(mut l, 12, from)
+            over(mut l, mut d, AT_TILE + k, 52, vec4(s, s.x * s.x / (s.y * s.y), 0.0), vec4(0.0)) }
+        let s = size_of(d, TEX_TILE + 1)
+        d.tap(mut l, 12, TEX_TILE + 1)
+        over(mut l, mut d, AT_TILE + 2, 53, vec4(s, s.x * s.x / (s.y * s.y), 0.0), vec4(0.0)) }
+    // ---- onto the canvas
+    d.tap(mut l, 10, TEX_BLUR)
+    d.tap(mut l, 11, TEX_KEPT + now)
+    d.tap(mut l, 12, TEX_TILE + 2)
+    d.tap(mut l, 13, TEX_GLOW)
+    d.tap(mut l, 15, TEX_LENS + now)
+    over(mut l, mut d, 0, 58, vec4(0.075, taps.to_f32(), if blur > 0.0 { 1.0 } else { 0.0 }, 0.16), vec4(0.0))
+    g.fresh += 1
 }

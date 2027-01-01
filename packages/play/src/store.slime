@@ -1,0 +1,65 @@
+//! What is kept between visits: the settings and the best fight, as one line of whole numbers in the browser's own store.
+//! A page that may not keep anything (a frame of another site, say) plays without.
+use kit.*
+use glass.*
+use hud.*
+
+// kinds of news this part asks for: 80..99; objects of the page it makes: 80..89
+pub const NEWS_STORE: i32 = 80
+const STORE: i32 = 80
+const LINE: i32 = 81
+const NAME: str = "gorilla-v-100"
+const FIELDS: usize = 14
+const MARK: i32 = 1             // the first number: how the others are to be read
+
+pub struct Store { there: bool, pub read: bool }
+pub fn open_store(mut l: Link) { l.get(WINDOW, N_LOCAL_STORAGE, STORE)
+    l.ask(STORE, NEWS_STORE) }
+/// News of kind 80 and 81. Returns true once the line has come.
+pub fn store_news(mut t: Store, mut l: Link, e: News, mut b: Board) {
+    if e.kind == NEWS_STORE { t.there = l.number(e, 0) > 0.5
+        if !t.there { t.read = true
+            return }
+        l.call_to(STORE, N_GET_ITEM, LINE, 1)
+        l.text(NAME)
+        l.ask_text(LINE, NEWS_STORE + 1)
+        return }
+    t.read = true
+    let mut v = [0; 14]
+    let mut n = 0usize
+    let mut less = false
+    for i in 0..e.count { let c = l.number(e, i).trunc_i32()
+        if c == 44 { if less { v[n] = 0 - v[n] }
+            less = false
+            n = min(n + 1usize, FIELDS - 1usize) } else if c == 45 { less = true } else if c >= 48 && c < 58 && v[n] < 10000000 { v[n] = v[n] * 10 + c - 48 } }
+    if less { v[n] = 0 - v[n] }
+    if v[0] != MARK || n != FIELDS - 1usize { return }
+    b.tuning = Tuning { look: clamp(v[1], 1, 10), invert: v[2] == 1, shake: clamp(v[3], 0, 2), loud: clamp(v[4], 0, 10), picture: clamp(v[5], -1, 3), words: v[6] == 1 }
+    b.best = Tally { time: v[7].to_f32() * 0.1, out: clamp(v[8], 0, 100), throw_: v[9].to_f32() * 0.1, combo: v[10], hit: v[11], won: v[12] == 1, health: v[13].to_f32() * 0.01 } }
+fn tenths(x: f32) -> i32 { (sane(x) * 10.0).trunc_i32() }
+pub fn keep(t: Store, mut l: Link, b: Board) { if !t.there { return }
+    let s = b.tuning
+    let q = b.best
+    let v = [MARK, s.look, if s.invert { 1 } else { 0 }, s.shake, s.loud, s.picture, if s.words { 1 } else { 0 }, tenths(q.time), q.out, tenths(q.throw_), q.combo, q.hit, if q.won { 1 } else { 0 }, (sat(q.health) * 100.0).trunc_i32()]
+    // letter by letter, so that no memory is asked for
+    let mut a = [0u32; 160]
+    let mut n = 0usize
+    for i in 0usize..FIELDS { if i > 0usize { a[n] = 44u32
+            n += 1usize }
+        if v[i] < 0 { a[n] = 45u32
+            n += 1usize }
+        let x = abs(v[i])
+        let mut big = 1
+        while big <= x / 10 { big *= 10 }
+        while big > 0 { a[n] = 48u32 + (x / big % 10).to_u32()
+            n += 1usize
+            big /= 10 } }
+    l.call(STORE, N_SET_ITEM, 2)
+    l.text(NAME)
+    l.put(7u32)
+    l.put(n.to_u32())
+    let mut w = 0u32
+    for i in 0usize..n { let part = (i & 3usize).to_u32() * 8u32
+        w = w | (a[i] << part)
+        if (i & 3usize) == 3usize || i + 1usize == n { l.put(w)
+            w = 0u32 } } }

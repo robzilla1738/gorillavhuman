@@ -1,0 +1,42 @@
+//! Trunk, arms and legs. Hair hides small forms, so these are large and plain: a barrel of ribs, a round belly, a hill of muscle from the crest
+//! of the skull into the shoulders, arms like pillars.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+
+pub fn body(mut c: Clay, fur: Glaze, skin: Glaze) {
+    c.twin = false
+    // ---- ribs, loins and pelvis in one
+    c.add(tube([vec4(0.0, 0.925, -0.585, 0.145), vec4(0.0, 0.945, -0.470, 0.222), vec4(0.0, 0.975, -0.240, 0.335), vec4(0.0, 1.050, 0.010, 0.392), vec4(0.0, 1.190, 0.220, 0.355), vec4(0.0, 1.330, 0.370, 0.250)])
+        .oval(1.12, 1.0, vec3(0.0, 1.0, 0.0)).melt(0.1), fur.on(A_PELVIS).chained(3, 1))
+    c.add(egg(vec3(0.0, 0.825, -0.100), vec3(0.385, 0.285, 0.350)).melt(0.16).grip(0.3), fur.on(A_WAIST))
+    c.twin = true
+    // broad of the back, then the slab of the shoulder blade
+    c.add(egg(vec3(0.270, 1.150, 0.000), vec3(0.170, 0.270, 0.320)).turned(0.5, 0.0, 0.0).melt(0.14), fur.on(A_CHEST))
+    c.add(egg(vec3(0.190, 1.395, 0.080), vec3(0.185, 0.135, 0.260)).turned(0.45, 0.25, -0.35).melt(0.11).grip(0.22), fur.on(A_CLAV))
+    // bare breast, heavy and square
+    c.add(egg(vec3(0.165, 1.110, 0.405), vec3(0.185, 0.175, 0.130)).turned(0.35, 0.35, 0.0).melt(0.08), skin.on(A_CHEST))
+    c.twin = false
+    // ---- neck: no more than a slope from the back of the skull
+    c.add(tube([vec4(0.0, 1.290, 0.020, 0.250), vec4(0.0, 1.470, 0.230, 0.235), vec4(0.0, 1.610, 0.400, 0.190)]).melt(0.12).grip(0.25), fur.on(A_CHEST).chained(3, 1))
+    c.twin = true
+    c.add(tube([vec4(0.050, 1.700, 0.420, 0.120), vec4(0.150, 1.560, 0.310, 0.130), vec4(0.290, 1.420, 0.210, 0.135)]).melt(0.10).grip(0.25), fur.on(A_NECK))
+    // ---- arms
+    c.add(egg(vec3(0.395, 1.235, 0.245), vec3(0.160, 0.215, 0.185)).turned(0.1, 0.0, 0.22).melt(0.12).grip(0.26), fur.on(A_ARM))
+    c.add(tube([vec4(0.370, 1.220, 0.245, 0.150), vec4(0.410, 1.020, 0.200, 0.140), vec4(0.425, 0.840, 0.165, 0.122), vec4(0.422, 0.740, 0.155, 0.108)]).melt(0.09).grip(0.2), fur.on(A_ARM))
+    c.add(egg(vec3(0.435, 0.985, 0.095), vec3(0.100, 0.200, 0.098)).turned(0.1, 0.0, 0.0).melt(0.08), fur.on(A_ARM))
+    c.add(egg(vec3(0.395, 0.980, 0.280), vec3(0.092, 0.180, 0.080)).turned(0.18, 0.0, 0.0).melt(0.08), fur.on(A_ARM))
+    c.add(tube([vec4(0.422, 0.755, 0.150, 0.108), vec4(0.430, 0.620, 0.200, 0.122), vec4(0.412, 0.460, 0.265, 0.100), vec4(0.387, 0.315, 0.325, 0.072)]).melt(0.07).grip(0.17), fur.on(A_FOREARM))
+    c.add(egg(vec3(0.470, 0.635, 0.215), vec3(0.070, 0.165, 0.090)).turned(-0.35, 0.0, 0.08).melt(0.06), fur.on(A_FOREARM))
+    c.add(egg(vec3(0.385, 0.620, 0.185), vec3(0.065, 0.150, 0.085)).turned(-0.35, 0.0, 0.0).melt(0.06), fur.on(A_FOREARM))
+    c.add(orb(vec3(0.428, 0.742, 0.108), 0.070).melt(0.06), fur.on(A_FOREARM))
+    // ---- legs
+    c.add(egg(vec3(0.130, 0.885, -0.505), vec3(0.150, 0.185, 0.160)).turned(0.5, 0.0, 0.0).melt(0.12).grip(0.24), fur.on(A_PELVIS))
+    c.add(tube([vec4(0.165, 0.850, -0.455, 0.165), vec4(0.245, 0.690, -0.315, 0.162), vec4(0.300, 0.540, -0.160, 0.122)]).melt(0.12).grip(0.26), fur.on(A_THIGH))
+    c.add(egg(vec3(0.235, 0.700, -0.410), vec3(0.110, 0.190, 0.120)).turned(-0.75, 0.0, 0.2).melt(0.09), fur.on(A_THIGH))
+    c.add(orb(vec3(0.305, 0.530, -0.130), 0.100).melt(0.07).grip(0.14), fur.on(A_SHIN))
+    c.add(tube([vec4(0.300, 0.520, -0.150, 0.108), vec4(0.292, 0.380, -0.250, 0.095), vec4(0.262, 0.230, -0.340, 0.070), vec4(0.250, 0.150, -0.375, 0.062)]).melt(0.07).grip(0.16), fur.on(A_SHIN))
+    c.add(egg(vec3(0.290, 0.370, -0.300), vec3(0.080, 0.140, 0.075)).turned(0.6, 0.0, 0.0).melt(0.06), fur.on(A_SHIN))
+    c.twin = false
+}

@@ -13,6 +13,7 @@ const CLOTH: f32 = 9866361.0            // 0x968c79
 const STEAM: f32 = 14540250.0           // 0xddddda
 const STONE: f32 = 9209464.0            // 0x8c8678
 const WOODY: f32 = 10782838.0           // 0xa48876
+const WOODY_DUST: f32 = 8089181.0      // 0x7b6e5d
 
 /// What lies at a place: how bare the earth is, how many fallen leaves, how high the grass, how readily it turns to dust, and the colour of that.
 @copy pub struct Soil { pub bare: f32, pub leaves: f32, pub lush: f32, pub dry: f32, pub dust: f32 }
@@ -264,6 +265,41 @@ fn cloud(mut h: Soft, p: vec3, half: vec3, n: i32, ink: f32, cover: f32, mut d: 
         if d.luck(0.4) { c.cell = TORN + d.below(2)
             c.high = 1.5 }
         h.add_puff(c) } }
+/// Old wood gives a little: dust, chaff and crumbs fall out of its joints.
+pub fn dribble(mut g: Bits, mut h: Soft, p: vec3, power: f32, mut d: Dice) {
+    let o = d.unit()
+    h.add_spray(3, p, vec3(0.0, 0.4, 0.0), 1.6, 0.9, 0.006, 2.2, WOODY, 0.45 + 0.4 * power, o)
+    piece(mut g, 1, 2 + (power * 7.0).trunc_i32(), p, vec3(0.8, 0.3, 0.8), vec3(0.0), 1.2, 0.3, 0.8, mut d)
+    for i in 0..1 + (power * 3.0).trunc_i32() { let q = vec3(d.span(-0.8, 0.8), d.span(-0.3, 0.3), d.span(-0.8, 0.8))
+        let mut c = puff(p + q, vec3(0.0, -0.9, 0.0), 0.12, 0.40, d.span(0.9, 1.5), 0.22 + 0.16 * power, WOODY_DUST, mut d)
+        c.cell = TORN + d.below(2)
+        c.rise = -0.5
+        c.high = 1.6
+        h.add_puff(c) } }
+/// Something long and heavy comes down and lies from `long` metres before `p` to `long` behind it, along `way`: a wall of dust to either side of it.
+pub fn crush(mut g: Bits, mut h: Soft, p: vec3, way: vec3, long: f32, mut d: Dice) {
+    let side = vec3(way.z, 0.0, 0.0 - way.x)
+    for i in 0..18 { let t = (i.to_f32() + d.unit()) / 18.0 * 2.0 - 1.0
+        let o = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let q = p + way * (t * long) + side * (o * 0.7)
+        let s = soil_at(q)
+        let far_ = 0.5 + 0.5 * (t * 0.5 + 0.5)
+        let ink = toned(s.dust, d.span(0.9, 1.15))
+        let mut c = puff(vec3(q.x, ground(q.x, q.z) + 0.3, q.z), side * (o * d.span(3.0, 8.0) * far_) + way * d.span(-0.5, 2.5) + vec3(0.0, d.span(0.8, 2.2), 0.0), 0.45, 1.25 * far_, d.span(1.7, 3.2), 0.80, ink, mut d)
+        c.cell = ROUND + d.below(4)
+        c.high = d.span(0.8, 1.05)
+        c.grain = 0.5
+        h.add_puff(c) }
+    for i in 0..5 { let t = i.to_f32() * 0.5 - 1.0
+        let q = p + way * (t * long)
+        let s = soil_at(q)
+        let low = vec3(q.x, ground(q.x, q.z), q.z)
+        piece(mut g, 0, 5, low + vec3(0.0, 0.5, 0.0), vec3(0.8, 0.5, 0.8), vec3(0.0), 5.5, 0.6, 1.5, mut d)
+        piece(mut g, 1, 9, low + vec3(0.0, 0.4, 0.0), vec3(0.8, 0.4, 0.8), vec3(0.0), 6.0, 0.4, 1.2, mut d)
+        crumble(mut g, low, 9, 0.9, 0.015, 0.09, vec3(0.0), 4.6, mut d)
+        tear(mut g, low, s, 26, 1.3, vec3(0.0), 4.5, mut d)
+        let o = d.unit()
+        h.add_spray(3, low + vec3(0.0, 0.5, 0.0), vec3(0.0, 4.0, 0.0), 1.3, 0.9, 0.006, 3.0, WOODY, 0.8, o) } }
 /// Leaves come down from above `p`, out of crowns or bushes, from `low` to `high`.
 pub fn shake_down(mut g: Bits, p: vec3, wide: f32, low: f32, high: f32, n: i32, mut d: Dice) {
     for i in 0..n { let o = round_(mut d)

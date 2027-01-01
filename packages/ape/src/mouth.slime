@@ -54,7 +54,7 @@ pub fn mouth(mut s: Shape) {
         glaze(0x9a5555u32, M_MOUTH, A_JAW).glossy(0.7), 12)
     s.brush(t, |d| Dab { shade: 0.9, ..d })
 }
-/// Two eyes. `thin` tells the shader how far from the middle of the iris a corner looks: 1 in front, 0 at the side.
+/// Two eyes. The shader finds the iris by where a place on the ball faces at rest: straight ahead is its middle.
 pub fn eyes(mut s: Shape) {
     let m = s.mark()
     ball(mut s, EYE, vec3(EYE_R), glaze(0x2b1a12u32, M_EYE, A_EYE).glossy(1.0), 24, 16)

@@ -81,7 +81,10 @@ Every mesh has corners of 36 bytes: `p` f32×3, `n` octahedral snorm16×2 (`unfo
   how far single hairs stand off; on the other parts of a man how far his hair stands off as a whole, which is more from afar), sweat, 1 for who has his phone in the hand (`holds_phone` in `stage`); `c`: shoes, extra colour or hat, dirt, flash; `d`: skin, hair, top, bottom. Colours are one number, `0xrrggbb` as a float. A head or a beard instead: `b`: hairline
   (whole number the kind, rest how thick the hair is), sweat, mouth open 0..1, lids shut 0..1 (below 0 wide open); `c.x`, `d.z`, `d.w` three numbers 0..1 each: inner and outer brows raised, frown;
   upper lip drawn up, smile, mouth wide; where he looks (x, y), lower lids up; `c.y` how long the beard is. What a mood is made of: `packages/view/src/faces.slime`.
-  What people are made of is as dark as in the street: the fairest skin gives back 0.41 of the red light, the whitest cloth 0.55, blond hair a third. Not one in ten is dressed in white. Whoever thinks they are too dark changes the exposure.
+  What people are made of is as dark as in the street: the fairest skin gives back 0.37 of the red light, the whitest cloth 0.55, blond hair a third. Not one in ten is dressed in white. Whoever thinks they are too dark changes the exposure.
+  Each mesh has four levels on the same corners (`LEVELS` in `packages/view/src/figures.slime`): the next one comes at 3.4, 5.4 and 9.5 m, a third nearer at quality 2 (`NEARER`). From the third level on people share a few heads and cuts of
+  hair, in shadows from the second. A shadow is thrown by the coarsest level, except in the finest map by somebody who is seen himself, and by nobody whose shadow is out of sight. Short hair stops at the third level:
+  it is made of strips, and too few of them would leave a bald head. Under the hair the skin of the head has its colour, so gaps do not show.
 - **The gorilla**: `a.x` 0, his first line in the bone texture.
   The gorilla: `a.w` which shell 0..1, `b`: metres along the hair, share of the wind, how far hair stands up; `c`: dirt, flash, rage, health. For his bare skin `b.x` is how far the nostrils stand open. In his mouth `mat` gloss is 0 for the lining of the nose, and thin is 1 for the tongue and for spit. How dark it is there goes by how far behind the lips a place lies (`hollow` in `shaders/fur`).
   Near the eye a strand of hair falls into up to five finer ones, each with a point (`many` and `near_by` in `hair`); from about 3 m on nothing of that is left.
@@ -159,7 +162,9 @@ before it, a slam or a landing 12 to 22, a full roar 3 to 10 dB out of the secon
 Counted, not timed. A browser that counts sums (one addition, multiplication or the like on one number) and looks into textures drew one frame in the thick of a fight, the gorilla large in the
 picture; the counts are turned into 1920x1080 at full scale. Each cell: millions of sums / millions of looks / millions of pixels worked on, those of leaves that are then cut out included. Quality 1 and 2
 were counted in the middle of the third round and then corrected by reckoning for what changed after it (far trees cut to their shape, a few programs longer or shorter); quality 3 was counted at its start.
-Quality 0 was never counted at full size.
+Quality 0 was first counted in the fifth round, in another view: in high grass beside a wall, the gorilla filling a fifth of the height. There quality 0 to 3 cost 12 900, 15 700, 17 600 and 22 100 million sums and 168, 203, 242 and 288
+million looks, at full scale. What is drawn at the size of the canvas (smoothing, last pass, board, glow) is 3 200 of that at quality 0 and stays when the picture is drawn smaller: at step 0 it is half of everything. So whoever wants
+to help the weakest cards must look there first, or make the canvas smaller (`Pace.poor`).
 
 | Pass | Quality 1 | 2 | 3 |
 |---|---|---|---|
@@ -182,6 +187,8 @@ Quality 0 was never counted at full size.
 | all | 12346 / 187 / 36.9 | 14285 / 227 / 49.8 | 19187 / 304 / 87.3 |
 
 210, 240 and 290 draws; 0.7, 1.0 and 1.8 million triangles; 330 to 380 KB go to the card in each frame.
+In the fifth round, everything of a whole frame, the mean and the dearest of twelve: quality 0 to 3 in the opening 197 to 218, 196 to 214, 172 to 175 and 153 to 159 draws, 0.81, 0.92, 0.92 and 1.01 million triangles at most; in the
+thick of a fight 249 to 271, 283 to 302, 299 to 320 and 390 to 393 draws, 0.96, 1.13, 1.31 and 2.03 million at most.
 
 Memory for each pixel of the scene: light 8 bytes, way 8, depth 4, the picture after `post_light` 8, and 5 more in pictures of half and quarter size. For each pixel of the canvas: 32 in the two pairs that are
 carried from frame to frame, 5 for glow and smear. The sheet of shadows: 2 bytes a place, 8 MB, and 32 MB from quality 2 on.
@@ -196,7 +203,7 @@ What that would take, in milliseconds of the card for each step of the pace, if 
 | a card of its own, middling: 9 million million, 300 GB/s | 2.07 | 4 | 4 | 5 | 5 | 6 | 7 | 9 | 10 |
 | the same | 3.69 (1440p) | 6 | 7 | 9 | 9 | 11 | 13 | 15 | 17 |
 
-`COST` in `packages/view/src/pace.slime` is the third row against its last step (steps 0 and 1 are guessed from it). Whoever makes a pass much dearer should put a new number there. The dearest views are those through
+`COST` in `packages/view/src/pace.slime` is the third row against its last step (steps 0 and 1 are guessed from it; the count of the fifth round says 0.27 and 0.33). Whoever makes a pass much dearer should put a new number there. The dearest views are those through
 leaves close to the eye: near trees then take several times what they take above.
 
 Textures in a fight, counted from what the page asks for: 90 MB on a phone, 150 on a card nobody knows, 155 to 200 on one built in today, 370 on a card of its own.

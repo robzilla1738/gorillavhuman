@@ -46,9 +46,11 @@ pub fn stones(p: vec2, per: vec2, seed: f32) -> vec3 {
 /// Damp crumbling earth with pebbles and a few twigs, 2.4 m.
 fn soil(uv: vec2) -> Bit {
     let big = hills(uv, vec2(5.0), 6, 1.0)
-    let crumb = stones(uv * 70.0 + vec2(big * 2.0), vec2(70.0), 2.0)
     let fine = hills(uv, vec2(90.0), 3, 5.0)
-    let mut h = 0.20 + big * 0.34 + (1.0 - crumb.x) * 0.13 * hill(uv * 9.0, vec2(9.0), 8.0) + fine * 0.08
+    // crumbs of many sizes, gathered here and there
+    let crumb = stones(uv * 70.0 + vec2(big * 5.0, fine * 1.5), vec2(70.0), 2.0)
+    let heap = ramp(0.45, 0.75, hill(uv * 9.0, vec2(9.0), 8.0))
+    let mut h = 0.20 + big * 0.36 + max(0.75 - crumb.x, 0.0) * 0.26 * crumb.z * crumb.z * heap + fine * 0.11
     let mut ink = mix3(vec3(0.022, 0.014, 0.008), vec3(0.085, 0.056, 0.033), sat(big * 0.9 + fine * 0.5 - 0.25))
     let mut rough = 0.86
     for k in 0..3 { let n = if k == 0 { 16.0 } else if k == 1 { 31.0 } else { 54.0 }

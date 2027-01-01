@@ -94,10 +94,10 @@ pub fn dressing(mut s: Shape) {
 pub fn boulder(k: i32, mut s: Shape) {
     let mut c = clay(0.05, -1)
     let g = glaze(0xb0aca0u32, M_ROCK, 0)
-    c.add(rock(vec3(0.0, 0.25, 0.0), if k == 0 { vec3(1.0, 0.72, 0.9) } else { vec3(0.95, 0.85, 1.0) }, 9 + k * 2, 0.025, 31u32 + k.to_u32()).cracked(0.55, 0.05, 0.06, 5u32), g)
+    c.add(rock(vec3(0.0, 0.25, 0.0), if k == 0 { vec3(1.0, 0.72, 0.9) } else { vec3(0.95, 0.85, 1.0) }, 13 + k * 2, 0.03, 31u32 + k.to_u32()).lumpy(0.40, 0.045, 5u32), g)
     // pieces that have split off it
-    c.add(if k == 0 { rock(vec3(-0.66, 0.02, 0.50), vec3(0.50, 0.34, 0.40), 8, 0.02, 78u32) } else { rock(vec3(0.75, 0.05, 0.5), vec3(0.45, 0.35, 0.4), 9, 0.02, 77u32) }, g)
-    c.add(rock(vec3(0.30, 0.0, -0.85), vec3(0.30, 0.20, 0.24), 8, 0.02, 79u32 + k.to_u32()), g)
+    c.add(if k == 0 { rock(vec3(-0.66, 0.02, 0.50), vec3(0.50, 0.34, 0.40), 11, 0.02, 78u32) } else { rock(vec3(0.75, 0.05, 0.5), vec3(0.45, 0.35, 0.4), 11, 0.02, 77u32) }, g)
+    c.add(rock(vec3(0.30, 0.0, -0.85), vec3(0.30, 0.20, 0.24), 11, 0.02, 79u32 + k.to_u32()), g)
     c.fire(mut s, 3200)
 }
 /// A fallen trunk along x, 6 m long and 1 m thick, broken at one end, rotting and mossy.
@@ -110,8 +110,9 @@ pub fn fallen_trunk(mut s: Shape) {
     // burls, and hollows where the wood has rotted away
     for i in 0..9 { let x = -2.8 + i.to_f32() * 0.66 + d.span(-0.2, 0.2)
         let a = d.span(0.8, 1.9) * (if i % 2 == 0 { 1.0 } else { -1.0 })
-        let r = d.span(0.08, 0.17)
-        c.add(rock(vec3(x, 0.43 + cosine(a) * 0.43, sine(a) * 0.45), vec3(r * 2.2, r, r), 9, 0.03, 50u32 + i.to_u32()).melt(0.12), g) }
+        let r = d.span(0.09, 0.17)
+        let at = vec3(x, 0.43 + cosine(a) * 0.42, sine(a) * 0.44)
+        c.add(limb(at, at + vec3(d.span(0.15, 0.45), 0.0, 0.0), r, r * 0.6).lumpy(0.16, 0.03, 50u32 + i.to_u32()).melt(0.16), g) }
     for i in 0..4 { let a = d.span(-1.7, 1.7)
         c.carve(rock(vec3(-2.2 + i.to_f32() * 1.35, 0.43 + cosine(a) * 0.54, sine(a) * 0.56), vec3(d.span(0.2, 0.5), 0.13, 0.15), 9, 0.02, 70u32 + i.to_u32()).melt(0.05), heart_) }
     c.carve(tube([vec4(3.6, 0.45, 0.0, 0.33), vec4(2.4, 0.45, 0.03, 0.29), vec4(1.5, 0.44, 0.0, 0.12)]), heart_)

@@ -54,9 +54,12 @@ pub fn screen_of(m: mat4, p: vec3) -> vec3 { let c = m * vec4(p, 1.0)
     c.xyw }
 /// How far a point moved on the screen in one frame, in uv.
 pub fn way_of(now: vec3, was: vec3) -> vec2 { (now.xy / now.z - was.xy / was.z) * 0.5 }
+/// Does it move over the screen too fast for chance that changes from frame to frame to average out? `size` of the picture in pixels.
+pub fn rushes(now: vec3, was: vec3, size: vec2) -> bool { let w = way_of(now, was) * size
+    dot(w, w) > 0.35 }
 /// What a surface leaves behind, from its light straight from the sun and from all around.
 pub fn paint(direct: vec3, soft: vec3, n: vec3, now: vec3, was: vec3) -> Paint {
     let all = direct + soft
     Paint { ink: vec4(all, luma(soft) / max(luma(all), 0.00001)), way: vec4(way_of(now, was), fold(n)) } }
-/// What a pixel gives that has just been thrown away. Put after `discard()`: a card goes on with the rest otherwise.
+/// What a pixel gives that is thrown away. Return it in an `if` of its own after `discard()`: some cards go on with the rest otherwise.
 pub fn no_paint() -> Paint { Paint { ink: vec4(0.0), way: vec4(0.0) } }

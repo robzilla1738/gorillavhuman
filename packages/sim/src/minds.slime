@@ -11,6 +11,7 @@ use crate.rules.*
 use crate.king.*
 use crate.cling.*
 use crate.wild.*
+use crate.last.*
 
 const P_ONE: i32 = 0               // the waves of a round; after the storm a small one
 const P_TWO: i32 = 1
@@ -20,22 +21,35 @@ const WAVE_SIZE: f32 = 7.5
 const WAVE_TIME: f32 = 9.0
 const ELBOW: f32 = 0.62            // how near two of them stand
 
+const COMING: f32 = 13.5           // so far off stand the first of them when it begins,
+const WAITING: f32 = 8.2           // and so near while it goes on
+const HORNS: f32 = 1.95            // how far round it the crowd reaches to each side
+
+/// Where the `i`-th of `n` waits: how far round from the middle of the crowd, and how far behind the first row. They stand thick in the middle, in up
+/// to four rows, and thin out toward the horns; who is next in number is next in place, so that nobody has to cross the others when some are gone.
+fn horseshoe(i: i32, n: i32) -> vec2 {
+    let rows = clamp((n + 16) / 24, 1, 4)
+    let row = i % rows
+    let u = ((i / rows).to_f32() + 0.5 * (row & 1).to_f32() + 0.25 + 0.35 * (hash1(i, 31u32) - 0.5)) / (n.to_f32() / rows.to_f32()) * 2.0 - 1.0
+    vec2(HORNS * u * (0.45 + 0.55 * u * u), row.to_f32() * 1.10 + 0.9 * hash1(i, 32u32)) }
+
 pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_mul(31u32) + 5u32)
     for i in 0usize..SEATS { g.seat[i] = -1 }
     for i in 0usize..TIES { g.tie[i].live = false }
     for k in 0usize..MEN { let r = d.unit()
         let role = if k % 12usize == 3usize { R_LEADER } else if r < 0.24 { R_BRAWLER } else if r < 0.44 { R_TACKLER } else if r < 0.68 { R_JUMPER } else if r < 0.92 { R_MOB } else { R_COWARD }
         let bulk = d.span(0.86, 1.18)
-        // most stay down after one good blow or two, a few get up again and again
+        // half of them stay down after one great blow, a few get up again and again
         let u = d.unit()
-        let hard = if u < 0.50 { d.span(1.05, 1.65) } else if u < 0.85 { d.span(2.3, 3.2) } else { d.span(3.9, 4.9) }
+        let hard = if u < 0.50 { d.span(1.05, 1.60) } else if u < 0.85 { d.span(2.5, 3.5) } else { d.span(4.4, 5.6) }
         s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: kin(k.to_i32()).size, seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
-        // they begin as a loose ring that closes from all sides
-        let a = k.to_f32() * 2.399963 + d.span(-0.15, 0.15)
-        let far_ = 9.5 + sqrt(k.to_f32()) * 1.35 + d.span(-0.7, 0.7)
-        let spot = from_heading(a) * far_
+        // they begin as one great horseshoe before it
+        let place = horseshoe(k.to_i32(), FOLK)
+        let a = g.rule.front + place.x
+        let far_ = COMING + place.y + d.span(-0.3, 0.3)
+        let spot = g.king.pos + from_heading(a) * far_
         g.man[k] = Soul { form: F_LED, pos: spot, vel: vec2(0.0), shove: vec2(0.0), yaw: a + PI, role: role, nerve: (match role { R_LEADER => 1.15, R_BRAWLER => 0.95, R_COWARD => 0.45, _ => 0.75 }) + d.span(-0.15, 0.15), force: bulk * d.span(0.85, 1.15), tough: hard, pace: d.span(5.2, 6.7), bulk: bulk, size: s.man[k].size,
-            plan: A_WATCH, plan_t: 0.0, wait: d.span(0.0, 3.0), ring: far_, variant: d.below(4), done: false, shout_t: d.span(2.0, 9.0), wave: 0, seat: -1, grip: 0.0,
+            plan: A_WATCH, plan_t: 0.0, wait: d.span(0.0, 3.0), ring: far_, slot: place.x, variant: d.below(4), done: false, shout_t: d.span(2.0, 9.0), wave: 0, seat: -1, grip: 0.0,
             tone: 0.3, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: if d.luck(0.5) { 1.0 } else { -1.0 }, lo: vec3(0.0), hi: vec3(0.0), away: far_, fear: 0.0, gone: false, state_t: 0.0, side: 0.0, push: vec2(0.0), crew: -1, post: 0, lift: 0.0, load: -1 }
         g.walk[k] = no_man_walk()
         embody(mut g, s, k) } }
@@ -46,6 +60,7 @@ fn fit(g: Sim, s: Stage, k: usize) -> bool { !g.man[k].gone && g.man[k].form == 
 /// Lessons first, then wave after wave, each a little greater, and in between what they do together.
 pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
     if g.rule.over != 0 { return }
+    g.rule.since += dt
     g.rule.wave_t -= dt
     let left = g.rule.standing
     if left <= 10 && !g.rule.last_rush { g.rule.last_rush = true
@@ -53,7 +68,7 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
         for k in 0usize..MEN { if g.man[k].gone { continue }
             // the ten who have stood it until now are not the weakest
             s.man[k].health = 1.0
-            g.man[k].tough = clamp(g.man[k].tough, 1.0, 2.4) + 0.5
+            g.man[k].tough = clamp(g.man[k].tough, 1.0, 2.2)
             g.man[k].force = g.man[k].force * 1.55
             g.man[k].fear = 0.0 }
         gather(mut g, 3.2) }
@@ -65,6 +80,8 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
     g.log.near_sum += near_.to_f32()
     g.log.clung_sum += g.king.clinging.to_f32()
     g.log.beats += 1
+    if left == 1 { for k in 0usize..MEN { if !g.man[k].gone { let _ = last_man(mut g, mut s, k, dt) } }
+        return }
     if g.rule.last_rush { last_stand(mut g, mut s, dt)
         return }
     if g.rule.lesson < LESSONS { lessons(mut g, mut s, busy)
@@ -73,19 +90,19 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
     waves(mut g, mut s, busy, near_) }
 
 const LESSONS: i32 = 5
-/// The first quarter of a minute: a few from the front, a ring all round it, a handful side by side.
+/// The first quarter of a minute: a few break out of the wall, then a whole piece of it, then some come from behind as well.
 fn lessons(mut g: Sim, mut s: Stage, busy: i32) {
-    let front = g.king.eye
+    let front = g.rule.front
     let n = g.rule.lesson
     // whoever is done with one gets the next at once
-    let due = match n { 0 => 0.6, 1 => 5.0, 2 => 9.5, 3 => 15.0, _ => 19.0 }
-    if s.time < due && !(s.time > due - 2.5 && busy == 0 && n > 0) { return }
+    let due = match n { 0 => 0.9, 1 => 2.6, 2 => 7.5, 3 => 12.0, _ => 17.0 }
+    if g.rule.since < due && !(g.rule.since > due - 2.5 && busy == 0 && n > 1) { return }
     g.rule.lesson = n + 1
     match n { 0 => { send_from(mut g, mut s, 3, front)
             // the first of them go down at the first good blow
-            for k in 0usize..MEN { if g.man[k].plan == A_RUSH { g.man[k].tough = 0.5 } } }, 1 => { for i in 0..8 { send_from(mut g, mut s, 1, front + i.to_f32() * TAU / 8.0) } },
-        2 => plot_pins(mut g, 8), 3 => { send_from(mut g, mut s, 4, front + 0.4)
-            send_from(mut g, mut s, 3, front + PI) }, _ => { g.rule.wave_t = 0.5
+            for k in 0usize..MEN { if g.man[k].plan == A_RUSH { g.man[k].tough = 0.4 } } }, 1 => { for i in 0..4 { send_from(mut g, mut s, 2, front - 0.9 + i.to_f32() * 0.6) } },
+        2 => { send_from(mut g, mut s, 4, front + 0.4)
+            send_from(mut g, mut s, 4, front + PI) }, 3 => { for i in 0..8 { send_from(mut g, mut s, 1, front + i.to_f32() * TAU / 8.0) } }, _ => { g.rule.wave_t = 0.5
             g.rule.plot_t = 2.5 } } }
 /// Wave after wave. Four of them make a round: from one side, from two, from everywhere, and a small one to breathe.
 fn waves(mut g: Sim, mut s: Stage, busy: i32, near_: i32) {
@@ -137,7 +154,7 @@ fn last_stand(mut g: Sim, mut s: Stage, dt: f32) {
     for k in 0usize..MEN { if g.man[k].gone { continue }
         let doing = s.man[k].doing
         if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE || g.man[k].plan == A_SPRING || doing == S_CLING || doing == S_HELD || doing == S_FLY { return } }
-    let long = if g.rule.standing > 4 { 1.8 } else { 0.6 }
+    let long = if g.rule.standing > 4 { 1.0 } else { 0.3 }
     gather(mut g, long) }
 /// Where they meet: on the side of the gorilla where most of them are.
 fn gather(mut g: Sim, long: f32) {
@@ -200,6 +217,7 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     let calm = if g.rule.last_rush { 0.5 } else { 0.10 + 0.06 * me.nerve }
     g.man[k].fear = max(me.fear - dt * calm, 0.0)
     if me.gone { return limp(g, k) }
+    if g.rule.last > L_NOBODY { return last_way(g, k) }
     if me.crew >= 0 && me.plan == A_CREW { return drill(mut g, mut s, k, dt) }
     if g.rule.last_rush && me.plan != A_RUSH && me.plan != A_STRIKE { if g.rule.muster > 0.0 { return line_up(g, k) }
         if me.plan != A_BACK || me.plan_t > 0.5 { let wave = g.rule.wave
@@ -246,19 +264,17 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
             if g.dice.luck(0.5) { cry(mut g, mut s, k, 0.15, 0.6) } } else if r < 0.5 { plan(mut g, k, A_TAUNT)
             if me.shout_t < 0.0 { cry(mut g, mut s, k, 0.1, 0.55) } } else { plan(mut g, k, A_CIRCLE)
             g.man[k].way = if g.dice.luck(0.5) { 1.0 } else { -1.0 } } }
-    let mut want = me.ring
-    if me.plan == A_TAUNT { want = min(want, l + 0.5) }
     let out = vec2(0.0) - n
     let a = heading(out)
-    // behind its back they come nearer
-    want += 1.0 * cosine(a - g.king.yaw)
-    // drift around with the others, a little each his own way
-    let step = if me.plan == A_CIRCLE { me.way * 0.30 } else { 0.0 }
-    let goal = g.king.pos + from_heading(a + step) * want
+    let round_ = wrap_angle(g.rule.front + me.slot + (if me.plan == A_CIRCLE { me.way * 0.05 } else { 0.0 }) - a)
+    // he comes round the gorilla to where he belongs, never past it; who taunts it steps out of the row
+    let far_off = abs(round_) > 0.45
+    let want = if far_off { clamp(l, me.ring, me.ring + 3.0) } else { me.ring - (if me.plan == A_TAUNT { 0.8 } else { 0.0 }) }
+    let goal = g.king.pos + from_heading(a + clamp(round_, -0.45, 0.45)) * want
     let d = goal - me.pos
     let far_ = len2(d)
-    if far_ < 0.7 { return vec2(0.0) }
-    dir2(d) * min(far_ * 1.2, if far_ > 4.0 { me.pace * 0.95 } else if far_ > 2.0 { 4.0 } else { 1.8 }) }
+    if far_ < 0.55 { return vec2(0.0) }
+    dir2(d) * min(far_ * 1.2, if far_off || far_ > 4.0 { me.pace * 0.95 } else if far_ > 2.0 { 4.0 } else { 1.8 }) }
 
 /// Goes in. What he does when he is there depends on what he is good at.
 fn rush(mut g: Sim, mut s: Stage, k: usize, to: vec2, l: f32, n: vec2) -> vec2 {
@@ -305,17 +321,28 @@ fn hit_it(mut g: Sim, mut s: Stage, k: usize, to: vec2, l: f32, n: vec2) -> vec2
     let along = g.king.vel * 0.85
     if l > 1.7 { n * 4.2 + along } else if l < 1.38 { n * -1.5 + along } else { along } }
 
-/// Who stands how near: the boldest in front, and always enough of them.
-pub fn place_rings(mut g: Sim, s: Stage) {
-    let left = max(g.rule.standing, 1).to_f32()
+/// Who waits where. The crowd stands where the player looks, so that he always sees how many are left, and comes round after him when he turns away.
+pub fn place_rings(mut g: Sim, s: Stage, dt: f32) {
+    if g.rule.since > 2.5 { let goal = open_side(g)
+        let off = wrap_angle(goal - g.rule.front)
+        if abs(off) > 0.75 { g.rule.swings = true }
+        if abs(off) < 0.20 { g.rule.swings = false }
+        if g.rule.swings { g.rule.front = turn_to(g.rule.front, goal, dt * 1.1) } }
+    let first = blend(COMING, WAITING, ease(g.rule.since / 7.0))
     let mut rank = 0
-    // the order of numbers is as good as any; nerve shifts it
     for k in 0usize..MEN { if g.man[k].gone { continue }
-        let r = (rank.to_f32() + 0.5) / left
+        let at = horseshoe(rank, max(g.rule.standing, 1))
         rank += 1
-        let i = r * left
-        let base = if i < 26.0 { 6.9 + i * 0.05 } else { 8.3 + sqrt((i - 26.0) * 0.8) * 0.95 }
-        g.man[k].ring = max(base + (0.8 - g.man[k].nerve) * 2.0, 6.4) + hash1(k.to_i32(), 3u32) * 1.0 } }
+        g.man[k].slot = at.x
+        g.man[k].ring = max(first + at.y + (0.8 - g.man[k].nerve) * 1.2, 6.4) } }
+/// The heading nearest to where the player looks that leaves room for a crowd.
+fn open_side(g: Sim) -> f32 { let mut best = g.king.eye
+    let mut worth = 99.0
+    for i in 0..11 { let a = g.king.eye + ((i + 1) / 2).to_f32() * 0.32 * (if (i & 1) == 0 { 1.0 } else { -1.0 })
+        let bad = ((i + 1) / 2).to_f32() * 0.5 + max(len2(g.king.pos + from_heading(a) * 11.0) - MEADOW + 8.0, 0.0)
+        if bad < worth { worth = bad
+            best = a } }
+    best }
 
 // ---------------------------------------------------------------- legs
 pub fn walk_all(mut g: Sim, mut s: Stage, dt: f32) {
@@ -384,7 +411,7 @@ fn steer(mut g: Sim, s: Stage, dt: f32) {
                 if speed > 1.0 && l < 1.3 { let front = 0.0 - dot2(n, v) / speed
                     if front > 0.5 { let t = vec2(n.y, 0.0 - n.x) * (if cross2(v, n) > 0.0 { -1.0 } else { 1.0 })
                         aside = aside + t * ((1.3 - l) * 2.4) } } } else if s.man[o].doing == S_DOWN || s.man[o].doing == S_OUT { if l < 0.75 { aside = aside + n * ((0.75 - l) * 2.2) } } }
-        for i in 0usize..31usize { let o = g.wall[i]
+        for i in 0usize..WALLS { let o = g.wall[i]
             let c = on_wall(o, p)
             let d = p - c
             let l = len2(d)
@@ -429,7 +456,7 @@ fn step(mut g: Sim, mut s: Stage, k: usize, dt: f32) {
             let l2 = dot2(e, e)
             if l2 < 0.2304 && l2 > 0.000001 { let m = sqrt(l2)
                 p = p + e * ((0.48 - m) * 0.5 / m) } }
-        for i in 0usize..31usize { if high { break }
+        for i in 0usize..WALLS { if high { break }
             let o = g.wall[i]
             let c = on_wall(o, p)
             let e = p - c
@@ -454,8 +481,10 @@ fn step(mut g: Sim, mut s: Stage, k: usize, dt: f32) {
         g.man[k].yaw = turn_to(g.man[k].yaw, face, dt * (if speed > 2.9 { 9.0 } else { 6.0 })) }
     let y = lie(g, g.man[k].pos.x, g.man[k].pos.y).x + g.man[k].lift
     let mood = if g.rule.over == 2 { -1.0 } else if g.man[k].crew >= 0 && g.man[k].plan == A_CREW { bearing(g, k).y } else { sat(g.man[k].fear) }
+    let eyes = if g.rule.last > L_NOBODY && !g.man[k].gone { last_look(g, k, s.ape_at[A_HEAD.to_usize()]) } else { let e = s.ape_at[A_HEAD.to_usize()]
+        vec4(e.x, e.y, e.z, mood) }
     let doing = s.man[k].doing
     let variant = if doing == S_RISE { g.man[k].belly } else if doing == S_ATTACK { g.man[k].variant } else { k.to_i32() }
-    let want = ManWant { doing: doing, since: s.man[k].since, variant: variant, yaw: g.man[k].yaw, vel: vec3(v.x, 0.0, v.y), look: s.ape_at[A_HEAD.to_usize()],
-        at: vec3(g.man[k].pos.x, y, g.man[k].pos.y), size: g.man[k].size, seed: s.man[k].seed, fear: mood, tired: sat(1.0 - s.man[k].health) }
+    let want = ManWant { doing: doing, since: s.man[k].since, variant: variant, yaw: g.man[k].yaw, vel: vec3(v.x, 0.0, v.y), look: eyes.xyz,
+        at: vec3(g.man[k].pos.x, y, g.man[k].pos.y), size: g.man[k].size, seed: s.man[k].seed, fear: eyes.w, tired: sat(1.0 - s.man[k].health) }
     lead(mut g, mut s, k, want, dt) }

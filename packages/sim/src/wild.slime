@@ -29,7 +29,7 @@ pub fn plot_all(mut g: Sim, mut s: Stage, dt: f32) {
             roll_call(mut g, p)
             match g.plot[p].kind { W_RAM => ram(mut g, mut s, p, dt), W_TOWER => tower(mut g, mut s, p, dt), W_THROW => throwers(mut g, mut s, p), W_CALLER => caller(mut g, mut s, p), _ => line(mut g, mut s, p, dt) } }
         let q = g.plot[p]
-        s.deed[p] = Deed { kind: if q.loud { q.kind } else { W_NONE }, step: q.step, at: vec3(q.at.x, lie(g, q.at.x, q.at.y).x + q.high, q.at.y), since: q.age } }
+        s.deed[p] = Deed { kind: q.kind, step: q.step, at: vec3(q.at.x, lie(g, q.at.x, q.at.y).x + q.high, q.at.y), since: q.age } }
     missiles(mut g, mut s) }
 
 /// Begins it, if there are people and things for it. False if not.
@@ -38,15 +38,9 @@ pub fn plot(mut g: Sim, mut s: Stage, kind: i32) -> bool {
     for q in 0usize..2usize { if g.plot[q].kind == kind { return false } }
     g.plot[p] = no_plot()
     g.plot[p].step = GATHER
-    g.plot[p].loud = true
     let goes = match kind { W_RAM => begin_ram(mut g, s, p), W_TOWER => begin_line(mut g, p, 6, 12.0), W_THROW => begin_throw(mut g, s, p), W_CALLER => begin_call(mut g, s, p), _ => begin_line(mut g, p, 22, 13.5) }
     if goes { g.plot[p].kind = kind } else { send_home(mut g, p, A_BACK) }
     goes }
-/// A few who stand together and dare it: pins to throw somebody at, or to leap into.
-pub fn plot_pins(mut g: Sim, many: i32) { if g.plot[0].kind != W_NONE { return }
-    g.plot[0] = no_plot()
-    g.plot[0].step = GATHER
-    if begin_line(mut g, 0usize, many, 9.0) { g.plot[0].kind = W_LINE } else { send_home(mut g, 0usize, A_BACK) } }
 /// Nobody does anything together any more.
 pub fn end_plots(mut g: Sim) { for p in 0usize..2usize { if g.plot[p].kind != W_NONE { send_home(mut g, p, A_BACK) } } }
 
@@ -86,7 +80,7 @@ fn roll_call(mut g: Sim, p: usize) { let mut n = 0
         if g.man[k].form != F_LED || g.man[k].gone { leave(mut g, k)
             let post = g.man[k].post
             let at = g.plot[p].at
-            let next = if g.plot[p].step == GATHER && g.plot[p].loud && g.plot[p].kind != W_THROW { idler(g, at, 16.0) } else { -1 }
+            let next = if g.plot[p].step == GATHER && g.plot[p].kind != W_THROW { idler(g, at, 16.0) } else { -1 }
             if next >= 0 { enlist(mut g, p, next.to_usize(), post)
                 n += 1 } else { g.plot[p].lost += 1 } } else { n += 1 } }
     g.plot[p].many = n }
@@ -102,7 +96,7 @@ fn send_home(mut g: Sim, p: usize, next: i32) {
     if t >= 0 && g.prop[t.to_usize()].form == F_LED && g.king.hold != FOLK + t { free_prop(mut g, t.to_usize()) }
     g.plot[p].kind = W_NONE
     // what nobody has seen does not count
-    if g.plot[p].step == GATHER && g.plot[p].loud { g.rule.plot_n = max(g.rule.plot_n - 1, 0)
+    if g.plot[p].step == GATHER { g.rule.plot_n = max(g.rule.plot_n - 1, 0)
         g.rule.plot_t = 0.5 } else { g.rule.plot_t = max(g.rule.plot_t, 4.0) } }
 /// It has come to nothing, and everybody sees it. Who still stands loses heart.
 fn foil(mut g: Sim, mut s: Stage, p: usize) { let q = g.plot[p]
@@ -110,8 +104,8 @@ fn foil(mut g: Sim, mut s: Stage, p: usize) { let q = g.plot[p]
     send_home(mut g, p, A_BACK)
     let at = vec3(q.at.x, lie(g, q.at.x, q.at.y).x + 1.2, q.at.y)
     let f = from_heading(q.yaw)
-    if q.loud { s.tell(E_FOILED, at, vec3(f.x, 0.0, f.y), down, q.kind)
-        linger(mut g, 0.66, 0.55) }
+    s.tell(E_FOILED, at, vec3(f.x, 0.0, f.y), down, q.kind)
+    linger(mut g, 0.66, 0.55)
     for k in 0usize..MEN { if g.man[k].form == F_LED && dist_sq(g.man[k].pos, q.at) < 90.0 { g.man[k].fear = min(g.man[k].fear + 0.45, 1.2) } } }
 /// Everybody in it flies.
 fn burst(mut g: Sim, mut s: Stage, p: usize, hard: f32, harm: f32) { let c = g.plot[p].at - from_heading(g.plot[p].yaw) * -1.2
@@ -131,7 +125,7 @@ fn open_place(g: Sim, far_: f32, room: f32) -> vec2 {
     for i in 0..13 { let a = g.king.eye + ((i + 1) / 2).to_f32() * 0.30 * (if (i & 1) == 0 { 1.0 } else { -1.0 })
         let q = g.king.pos + from_heading(a) * far_
         let mut bad = i.to_f32() * 0.25 + max(len2(q) - MEADOW + 7.0, 0.0) * 2.0
-        for w in 0usize..31usize { let o = g.wall[w]
+        for w in 0usize..WALLS { let o = g.wall[w]
             for j in 1..5 { let c = g.king.pos + (q - g.king.pos) * (j.to_f32() * 0.25)
                 if dist(on_wall(o, c), c) < o.r + room { bad += 3.0 } } }
         if bad < worth { worth = bad
@@ -256,7 +250,7 @@ fn ram(mut g: Sim, mut s: Stage, p: usize, dt: f32) {
         g.plot[p].high = near(q.high, if l < 6.0 { 1.55 } else { OVERHEAD }, dt * 1.2)
         let tip = at + f * 2.1
         let mut blocked = len2(tip) > MEADOW - 3.0
-        for w in 0usize..31usize { let o = g.wall[w]
+        for w in 0usize..WALLS { let o = g.wall[w]
             if o.kind != O_LOG && dist(on_wall(o, tip), tip) < o.r + 0.3 { blocked = true } }
         if g.king.up < 0.9 && seg_dist(g.king.pos, at, tip) < BODY + 0.35 { rammed(mut g, mut s, p)
             return }
@@ -333,7 +327,6 @@ fn begin_line(mut g: Sim, p: usize, many: i32, far_: f32) -> bool {
     let at = open_place(g, far_, 1.2)
     g.plot[p].at = at
     g.plot[p].yaw = heading(g.king.pos - at)
-    g.plot[p].loud = many > 10 || many == 6
     let n = recruit(mut g, p, many, at, 17.0)
     // `wave`: how many stand in the first row
     g.plot[p].wave = (n + 1) / 2
@@ -344,20 +337,20 @@ fn line(mut g: Sim, mut s: Stage, p: usize, dt: f32) {
     let l = len2(to)
     if q.step == GATHER { g.plot[p].yaw = turn_to(q.yaw, heading(to), dt * 0.8)
         // it comes at them too early: the whole line gives ground
-        if q.loud && l < 11.0 { let back = q.at - to * (min(12.0 - l, 3.0) * dt / max(l, 0.1))
+        if l < 11.0 { let back = q.at - to * (min(12.0 - l, 3.0) * dt / max(l, 0.1))
             if len2(back) < MEADOW - 4.0 { g.plot[p].at = back } }
         let n = in_place(g, p, 99, 0.7)
-        if l < 6.0 && !q.loud || l < 4.5 { send_home(mut g, p, A_RUSH)
+        if l < 4.5 { send_home(mut g, p, A_RUSH)
             return }
         if n * 10 >= q.many * 8 || q.t > 6.0 { g.plot[p].step = READY
             g.plot[p].t = 0.0
             g.plot[p].lost = 0
             let at = vec3(q.at.x, lie(g, q.at.x, q.at.y).x + 1.0, q.at.y)
-            if q.loud { s.tell(E_DEED, at, vec3(to.x / l, 0.0, to.y / l), 1.0, W_LINE) }
+            s.tell(E_DEED, at, vec3(to.x / l, 0.0, to.y / l), 1.0, W_LINE)
             shout_all(mut g, mut s, p, 0.4) }
         return }
     g.plot[p].yaw = turn_to(q.yaw, heading(to), dt * (if q.step == READY { 0.8 } else { 0.35 }))
-    if q.step == READY { if q.t > (if q.loud { 1.5 } else { 3.2 }) || l < 5.5 { g.plot[p].step = COME
+    if q.step == READY { if q.t > 1.5 || l < 5.5 { g.plot[p].step = COME
             g.plot[p].t = 0.0
             shout_all(mut g, mut s, p, 0.6) }
         return }
@@ -366,7 +359,7 @@ fn line(mut g: Sim, mut s: Stage, p: usize, dt: f32) {
         // who is near enough goes for it on his own, and still belongs to it
         for k in 0usize..MEN { if g.man[k].crew == p.to_i32() && g.man[k].plan == A_CREW && (g.man[k].away < 5.0 || q.t > 4.0) { let wave = g.rule.wave
                 call(mut g, k, wave) } }
-        if q.loud && q.lost >= 8 { foil(mut g, mut s, p)
+        if q.lost >= 8 { foil(mut g, mut s, p)
             return }
         if q.t > 6.0 || (q.lost > 0 && q.many == 0) { send_home(mut g, p, A_RUSH) } } }
 

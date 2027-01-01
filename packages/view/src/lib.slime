@@ -32,13 +32,13 @@ pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: A
     pub pace: f32,                          // how long the last frame really took, in seconds: whoever calls `show` sets it. While it is 0 nothing is adapted to it
     pub calm: bool,                         // nobody is playing: now the picture may change for the better
     pub asked: vec2,                        // a quality plus 1 and a scale to keep to; 0 leaves them to the time frames take
-    steps: Pace, far_shade: i32 }
+    steps: Pace, far_shade: i32, turn: i32 }
 
 /// Before the first picture: how finely to begin on a card that seems to be this strong (FORCE_). `small`: a phone.
 pub fn begin_with(mut v: View, force: i32, small: bool) { v.steps.begin(force, small) }
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
-    light_up(mut v.lights, 0.42, 2.46, 0.25)
+    light_up(mut v.lights, 0.42, 2.46, 0.33)
     open_figures(mut v.figures, mut l, mut d, pack)
     open_ape(mut v.ape, mut l, mut d, pack)
     open_land(mut v.land, mut l, mut d, pack)
@@ -49,6 +49,24 @@ pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
 }
 /// The air goes on by `dt` without a picture: for a fight that is run ahead.
 pub fn let_by(mut v: View, s: Stage, dt: f32) { live_fx(mut v.fx, s, dt) }
+/// How many turns `make_ready` takes.
+pub const MAKING: i32 = LAND_TURNS + ZOO_TURNS + 1
+/// How many of them are done.
+pub fn made_so_far(v: View) -> i32 { v.turn }
+/// Whether the next picture is the one nobody is to see.
+pub fn rehearsing(v: View) -> bool { v.turn == MAKING }
+/// Before the first picture, one piece a frame so that the page stays alive meanwhile: paints what everything here is made of. True when all is there.
+pub fn make_ready(mut v: View, mut l: Link, mut d: Device) -> bool {
+    let k = v.turn
+    if k >= MAKING { return true }
+    v.turn += 1
+    d.frame()
+    if k == 0 { // the far trees are painted by shaders that want to know of an eye
+        aim(mut v.frame, v.lights, Eye { at: vec3(0.0, 1.6, 0.0), yaw: 0.0, pitch: 0.0, roll: 0.0, fov: 0.8, focus: 8.0, blur: 0.0 }, 64, 64, vec3(0.0), 0.0, vec2(1.0))
+        send(v.frame, v.lights, mut l, mut d, Eye { at: vec3(0.0, 1.6, 0.0), yaw: 0.0, pitch: 0.0, roll: 0.0, fov: 0.8, focus: 8.0, blur: 0.0 }, Mood { rage: 0.0, slow: 1.0, hurt: 0.0, flash: 0.0 }, vec4(0.0, 0.0, 0.0, 1.0), 2)
+        v.frame.count = 0 }
+    if k < LAND_TURNS { ready_land(mut v.land, mut l, mut d, k) } else if k < LAND_TURNS + ZOO_TURNS { ready_zoo(mut v.zoo, mut l, mut d, k - LAND_TURNS) } else { gather_sky(mut v.sky, mut l, mut d, v.frame, v.lights) }
+    false }
 /// Draws one frame into the canvas, which is `wide` by `tall` pixels. `dt` is how much time of the fight went by.
 pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, wide: i32, tall: i32, dt: f32) {
     d.frame()
@@ -56,10 +74,16 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     d.clock_on(mut l)
     live_fx(mut v.fx, s, dt)
     v.frame.blast = blasts(v.fx)
-    let choice = v.steps.choose(v.pace, d.took, v.calm, v.asked, wide, tall)
+    // as long as a hundred and fiftieth of a second, however many frames there are
+    v.frame.shutter = if v.pace > 0.0 { clamp(0.0066 / v.pace, 0.12, 0.5) } else { 0.4 }
+    let mut choice = v.steps.choose(v.pace, d.took, v.calm, v.asked, wide, tall)
+    // the very first one nobody sees: small, with all there is, and everything that is not in it draws nothing once
+    let rehearsal = v.turn == MAKING
+    if rehearsal { v.turn += 1
+        choice = vec2(3.0, 0.4) }
     v.quality = choice.x.trunc_i32()
     v.scale = choice.y
-    let sheet = if v.quality > 1 { 4096 } else { 2048 }
+    let sheet = if v.quality > 1 && !rehearsal { 4096 } else { 2048 }
     if v.frame.sheet != sheet { v.frame.sheet = sheet
         v.far_shade = 0
         d.texture(mut l, TEX_SHADE, F_SHALLOW, sheet, sheet, 1, T_LINEAR | T_COMPARE)
@@ -102,6 +126,7 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
         draw_zoo(v.zoo, mut l, mut d, v.frame, i)
         draw_land(v.land, mut l, mut d, v.frame, i)
         draw_bits(v.fx, mut l, mut d, i) }
+    if rehearsal { d.rehearse(mut l, P_NO_COLOR, 0, PIPE_SHADOW, STREAM_NOTHING) }
     // ---- the picture, near things first
     d.tap(mut l, SLOT_SHADE, TEX_SHADE)
     d.tap(mut l, SLOT_SKY, TEX_SKY)
@@ -112,7 +137,12 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     draw_zoo(v.zoo, mut l, mut d, v.frame, PASS_MAIN)
     draw_land(v.land, mut l, mut d, v.frame, PASS_MAIN)
     draw_sky(v.sky, mut l, mut d)
+    if rehearsal { d.rehearse(mut l, P_WRITE, P_NO_COLOR, -1, STREAM_NOTHING) }
     post_light(mut v.post, mut l, mut d, v.frame, v.lights, v.quality)
     draw_fx(v.fx, mut l, mut d, v.quality)
-    post_finish(mut v.post, mut l, mut d, v.frame, v.lights, v.quality, e.blur, if v.pace > 0.0 { v.pace } else { 0.0166667 })
+    if rehearsal { d.rehearse(mut l, P_MIX, 0, -1, STREAM_NOTHING) }
+    post_finish(mut v.post, mut l, mut d, v.frame, v.lights, v.quality, if rehearsal { 1.0 } else { e.blur }, if v.pace > 0.0 { v.pace } else { 0.0166667 })
+    if rehearsal { v.frame.count = 0
+        v.frame.sheet = 0
+        forget_post(mut v.post) }
 }

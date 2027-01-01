@@ -1,5 +1,5 @@
-//! Trees, rocks and plants. Made once, when the game is built. packages/view/src/land draws them: model `k` is mesh 150 + k.
-//! cards: leaves cut out of the sheet of leaves. trees: crowns and the forest's kinds. giants: trunks, stones, logs. plants: what is smaller. ridge: mountains.
+//! Trees, rocks and plants. Made once, when the game is built. packages/view/src/land draws them: model `k` is mesh 150 + k, the last ones see numbers.slime there.
+//! cards: leaves cut out of the sheet of leaves. trees: crowns and the forest's kinds. giants: trunks, stones, logs. plants: what is smaller. ridge: mountains. litter: what visitors dropped.
 use kit.*
 use sculpt.*
 use bones.*
@@ -9,16 +9,18 @@ mod trees
 mod giants
 mod plants
 mod ridge
+mod litter
 use trees.*
 use giants.*
 use plants.*
 use ridge.*
+use litter.*
 
-const NAMES: [str; 44] = ["plain", "turf0", "turf1", "turf2", "ridge", "giant0", "giant1", "dressing", "crown0", "crown1", "dome",
+const NAMES: [str; 47] = ["plain", "turf0", "turf1", "turf2", "ridge", "giant0", "giant1", "dressing", "crown0", "crown1", "dome",
     "broad", "pole", "gnarled", "young", "treefern", "broad_far", "pole_far", "gnarled_far", "young_far",
     "fern", "ginger", "elephant", "banana", "bush", "sapling", "tussock", "bamboo", "fern_far", "ginger_far", "elephant_far", "banana_far", "bush_far", "bamboo_far",
-    "balsam", "stars", "daisies", "spires", "leaves", "mushrooms", "boulder0", "boulder1", "trunk", "hulk"]
-pub fn land_many() -> i32 { 44 }
+    "balsam", "stars", "daisies", "spires", "leaves", "mushrooms", "boulder0", "boulder1", "trunk", "hulk", "turf3", "litter0", "litter1"]
+pub fn land_many() -> i32 { 47 }
 pub fn land_name(k: i32) -> str { NAMES[k.to_usize()] }
 /// Only what is made of clay has coarser levels of its own.
 pub fn land_levels(k: i32) -> [f32; 3] { match k { 5 | 6 => [0.04, 0.16, 0.0], 40 | 41 => [0.03, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
@@ -40,7 +42,9 @@ pub fn land_make(k: i32, mut s: Shape) { match k {
     39 => mushrooms(mut s),
     40 | 41 => boulder(k - 40, mut s),
     42 => fallen_trunk(mut s),
-    _ => hulk(mut s) } }
+    43 => hulk(mut s),
+    44 => turf(3, mut s),
+    _ => dropped(k - 45, mut s) } }
 fn plant(k: i32, fine: bool, mut s: Shape) { match k {
     0 => fern(fine, mut s),
     1 => ginger(fine, mut s),

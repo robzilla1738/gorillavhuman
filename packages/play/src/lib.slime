@@ -132,8 +132,13 @@ pub fn step(mut g: Game, mut l: Link, mut pack: [u32], now: f64) {
         progress(mut g, mut l)
         return }
     if g.card.device.broken * 3 > g.card.device.asked { g.card.device.opened = -2 }
+    if !make_ready(mut g.card.view, mut l, mut g.card.device) { progress(mut g, mut l)
+        return }
     if !g.lifted { lift(mut g) } else if g.card.drawn == 0 { again_there(mut g) }
-    // the first picture takes long, for the card paints all its materials in it: the veil stays until it is done
+    // one picture that nobody sees, in which everything that can be drawn is drawn once
+    if rehearsing(g.card.view) { frame(mut g, mut l, 0.0)
+        return }
+    // the first picture takes long: the veil stays until it is done
     if g.card.drawn == 1 && g.asked.hold == 0 { l.call_to(GL, N_GET_SYNC_PARAMETER, SCRATCH, 2)
         l.h(FENCE)
         l.i(37140)
@@ -174,7 +179,7 @@ fn hear_page(mut g: Game, mut l: Link, pack: [u32]) {
     l.clear_news()
 }
 /// How far the card is with its programs, on the veil of the page: the second half of the hundred comes up (46 units of the drawing for each two).
-fn progress(mut g: Game, mut l: Link) { let n = 25 + (g.card.device.ready + g.card.device.broken) * 25 / max(g.card.device.asked, 1)
+fn progress(mut g: Game, mut l: Link) { let n = 25 + (g.card.device.ready + g.card.device.broken + made_so_far(g.card.view) * 2) * 25 / max(g.card.device.asked + MAKING * 2, 1)
     if n == g.card.bars { return }
     g.card.bars = n
     l.call(BAR, N_SET_ATTRIBUTE, 2)

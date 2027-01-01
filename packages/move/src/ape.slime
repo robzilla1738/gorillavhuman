@@ -10,7 +10,7 @@ use crate.ape_keys.*
 /// (1 left hand, 2 right hand, 4 left foot, 8 right foot, 16 head and shoulders) and lets the player begin something else from `free` on.
 @copy pub struct Act { pub long: f32, pub hit_from: f32, pub hit_to: f32, pub free: f32, pub limbs: i32 }
 pub fn ape_act(doing: i32, variant: i32) -> Act { match doing {
-    1 => Act { long: 0.62, hit_from: 0.18, hit_to: 0.34, free: 0.38, limbs: if (variant & 1) == 0 { 2 } else { 1 } },   // swipe: 0 right, 1 left, 2 both arms wide, 3 backhand
+    1 => Act { long: 0.68, hit_from: 0.20, hit_to: 0.37, free: 0.40, limbs: if (variant & 1) == 0 { 2 } else { 1 } },   // swipe: 0 right, 1 left, 2 both arms wide, 3 backhand
     2 => Act { long: 1.05, hit_from: 0.50, hit_to: 0.60, free: 0.80, limbs: 3 },       // slam
     3 => Act { long: 99.0, hit_from: 0.0, hit_to: 99.0, free: 0.0, limbs: 16 },        // charge, while it runs
     4 => Act { long: 99.0, hit_from: 0.0, hit_to: 99.0, free: 0.0, limbs: 15 },        // leap, until it lands
@@ -236,11 +236,11 @@ pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32]
     let trot = ramp(1.4, 3.0, w.pace)
     let half = share * 0.5
     let size = ramp(0.0, 1.6, w.pace) * 0.6 + 0.4
-    let hip_up = walk * size * blend(0.022, -0.035, trot) * wave(f * 2.0, half * 2.0) + run * 0.13 * wave(f, 0.5 + half - 0.5)
-    let dip = walk * size * blend(0.030, -0.045, trot) * wave(f * 2.0, (0.08 + half) * 2.0) + run * 0.20 * wave(f, 0.62)
+    let hip_up = walk * size * blend(0.022, -0.035, trot) * wave(f * 2.0, half * 2.0) + run * 0.14 * wave(f, 0.5 + half - 0.5)
+    let dip = walk * size * blend(0.030, -0.045, trot) * wave(f * 2.0, (0.08 + half) * 2.0) + run * 0.21 * wave(f, 0.62)
     let sway = vec3(walk * size * 0.045 * wave(f, half), hip_up, 0.0)
-    let bend = run * 0.33 * wave(f, 0.52)
-    let pelvis = vec3(run * (0.16 * wave(f, 0.24)) - bend * 0.6, walk * size * -0.11 * wave(f, 0.0) + run * 0.05 * wave(f, 0.5), walk * size * 0.075 * wave(f, half) + run * 0.05 * wave(f, 0.3))
+    let bend = run * 0.40 * wave(f, 0.52)
+    let pelvis = vec3(run * (0.24 * wave(f, 0.24)) - bend * 0.6, walk * size * -0.11 * wave(f, 0.0) + run * 0.05 * wave(f, 0.5), walk * size * 0.075 * wave(f, half) + run * 0.05 * wave(f, 0.3))
     let waist = vec3(bend * 0.7, walk * size * 0.10 * wave(f, 0.08), walk * size * -0.05 * wave(f, 0.08 + half))
     let chest = vec3(bend * 0.6 - dip * 0.55, walk * size * 0.14 * wave(f, 0.08) - run * 0.06 * wave(f, 0.1), walk * size * -0.15 * wave(f, 0.08 + half) - run * 0.05 * wave(f, 0.1))
 
@@ -299,10 +299,10 @@ fn stand(w: ApeWalk, a: ApeWant, mut p: Pose) { let still = 1.0 - w.moving
     let over = sine(t * 0.53) + 0.5 * sine(t * 0.91 + 1.3)
     p.v[C_HIPS] += lazy * 0.045 * over
     // hips low on bent legs, the trunk rising steeply to the shoulders, fists planted far apart
-    p.v[C_HIPS + 1usize] -= 0.11 + 0.03 * a.rage + 0.03 * a.breath
-    p.v[C_PELVIS] -= 0.20
+    p.v[C_HIPS + 1usize] -= 0.25 - 0.08 * w.moving + 0.04 * w.bound + 0.03 * a.rage + 0.03 * a.breath
+    p.v[C_PELVIS] -= 0.16 - 0.10 * w.bound
     for k in 0usize..4usize { let side = if k % 2usize == 0usize { 1.0 } else { -1.0 }
-        p.v[C_LIMBS + k * LIMB + L_HOME] += side * (if k < 2usize { 0.12 - 0.07 * w.moving - 0.05 * w.bound } else { 0.05 - 0.03 * w.moving }) }
+        p.v[C_LIMBS + k * LIMB + L_HOME] += side * (if k < 2usize { 0.12 - 0.09 * w.moving - 0.03 * w.bound } else { 0.09 - 0.05 * w.moving }) }
     p.v[C_HIPS + 2usize] += lazy * 0.03 * sine(t * 0.37 + 2.0)
     p.v[C_PELVIS + 2usize] += lazy * 0.05 * over
     p.v[C_CHEST + 2usize] -= lazy * 0.05 * sine(t * 0.53 - 0.5)
@@ -437,7 +437,10 @@ fn watch(mut w: ApeWalk, a: ApeWant, p: Pose, shaking: vec3, dt: f32, mut t: [ve
     // what is right behind it, it looks at over the shoulder it already looks over
     let yaw = if abs(aside) > 2.3 && w.gaze_yaw.x * aside < 0.0 { clamp(0.0 - aside, -1.25, 1.25) } else { clamp(aside, -1.25, 1.25) }
     let pitch = clamp(atan2(0.0 - sane(to.y), max(flat, 0.6)), -0.75, 0.85)
-    w.gaze_yaw = spring(w.gaze_yaw, yaw, 13.0, dt)
+    // standing, it does not stare at one: every second or two its head goes round to another of them
+    let turn_ = floor(w.time * 0.62).trunc_i32()
+    let glance = if hash1(turn_, 8u32) < 0.62 { (if hash1(turn_, 9u32) < 0.5 { -0.45 } else { 0.45 }) * (1.0 + hash1(turn_, 10u32)) * (1.0 - w.moving) * flag(a.doing == G_MOVE) } else { 0.0 }
+    w.gaze_yaw = spring(w.gaze_yaw, clamp(yaw + glance, -1.25, 1.25), 11.0, dt)
     w.gaze_pitch = spring(w.gaze_pitch, pitch, 13.0, dt)
     let add = p.get3(C_HEAD)
     let goal = euler(w.gaze_pitch.x + add.x, a.yaw + w.gaze_yaw.x + add.y, add.z)
@@ -463,7 +466,7 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     // the shoulder blade: up under load, forward with the arm
     let hang = carried(A_CHEST, a_joint(shoulder), t, at)
     let ahead = dot3(r.spot - hang, qrot(facing, vec3(0.0, 0.0, 1.0))) - 0.14
-    let up = p.v[C_SHRUG + k.to_usize()] + (1.0 - free) * (r.load * 0.24 - 0.10) + breath * (0.04 + 0.04 * a.breath)
+    let up = p.v[C_SHRUG + k.to_usize()] + (1.0 - free) * (r.load * 0.24 - 0.10) + breath * (0.07 + 0.05 * a.breath)
     let fore = p.v[C_REACH + k.to_usize()] + (1.0 - free) * clamp(ahead * 0.9, -0.45, 0.55)
     join(A_CLAV + k, joint(vec3(0.0, 0.0 - side * fore, side * up)), mut t, mut at)
     let top = carried(A_CLAV + k, a_joint(shoulder), t, at)

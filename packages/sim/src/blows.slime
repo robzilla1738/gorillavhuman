@@ -242,7 +242,7 @@ pub fn place2(g: Sim, k: usize) -> vec2 { let m = middle(g, k)
     vec2(m.x, m.z) }
 
 // ---------------------------------------------------------------- hands
-fn grip_spot() -> vec3 { vec3(-0.37, 0.10, 0.43) * A_SIZE }
+fn grip_spot() -> vec3 { vec3(-0.49, 0.10, 0.43) * A_SIZE }
 fn seize(mut g: Sim, mut s: Stage) {
     let mut best = -1
     let mut worth = 3.6

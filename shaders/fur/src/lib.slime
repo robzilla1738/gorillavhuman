@@ -88,15 +88,22 @@ fn lock_at(q: vec2, c: vec2, cell: f32) -> Lock {
     Lock { along: uv.x * cell, across: uv.y * cell, own: own, inner: sat((sqrt(next) - sqrt(best)) * 1.5) }
 }
 
-/// Old fights: long scars over the shoulder, on the breast and across the left eye. How near one is, 1 on it, for a place at rest.
+/// Old fights: three claws went over his right shoulder blade, one over the breast, one over the left eye. How near a scar is, 1 on it, for a place at rest.
 fn scarred(p: vec3) -> f32 {
     if p.y < 1.03 || p.y > 1.69 { return 0.0 }
-    let q = p + vec3(0.0, (value3(p * 31.0) - 0.5) * 0.022, 0.0)
-    let a = gash(q, vec3(0.330, 1.440, 0.060), vec3(0.155, 1.215, -0.170), 0.0150)
-    let b = gash(q, vec3(0.395, 1.400, 0.045), vec3(0.245, 1.190, -0.135), 0.0110)
+    let rough = (value3(p * 31.0) - 0.5) * 0.022
+    let q = p + vec3(0.0, rough, 0.0)
     let c = gash(q, vec3(-0.060, 1.175, 0.560), vec3(-0.250, 1.040, 0.500), 0.0060)
     let d = gash(q, vec3(0.088, 1.680, 0.800), vec3(0.068, 1.535, 0.800), 0.0042)
-    max(max(a, d), max(b, c)) }
+    max(clawed(p, rough), max(c, d)) }
+/// The three side by side, as they lie when one looks down on him.
+fn clawed(p: vec3, rough: f32) -> f32 {
+    if p.x > -0.15 || p.y < 1.25 || p.z > 0.14 { return 0.0 }
+    let v = p.x * 0.852 + p.z * 0.524 + 0.395 + rough
+    let k = clamp(floor(v / 0.058 + 0.5), 0.0, 2.0)
+    let t = (p.x * 0.524 - p.z * 0.852 + 0.313 - k * 0.035) / (0.30 - 0.05 * k)
+    if t < 0.0 || t > 1.0 { return 0.0 }
+    sat(1.7 - abs(v - k * 0.058) / (0.0075 * (0.25 + 3.0 * t * (1.0 - t)))) }
 fn gash(p: vec3, from: vec3, to: vec3, wide: f32) -> f32 {
     let way = to - from
     let t = sat(dot(p - from, way) / dot(way, way))
@@ -111,14 +118,14 @@ fn muddy(p: vec3, dirt: f32) -> f32 { dirt * ramp(0.15, 1.0, value3(p * 6.0) * 0
 /// Light with a share of its colour taken out. Black hair and hide are mirrors of the sky, and under trees would be navy blue.
 fn paled(c: vec3, share: f32) -> vec3 { mix3(c, vec3(luma(c)), share) }
 
-/// How much of the sun reaches a hair: two hard taps (one on weak cards) in chance places within a few centimetres, which the smoothing over time
-/// turns into a soft edge.
+/// How much of the sun reaches a hair: two hard taps (one on weak cards) in chance places within a hand's breadth, which the smoothing over time
+/// turns into a soft edge: shadows end in fur as in mist, not as on a wall.
 fn sun_on(f: Frame, p: vec3, side: vec3, xy: vec2, shade: depth_texture2d, tap: comparison_sampler) -> f32 {
     let a = grain(xy, f.jitter.z) * 6.2831853
-    let u = (side * cos(a) + cross(side, f.sun.xyz) * sin(a)) * 0.016
+    let u = (side * cos(a) + cross(side, f.sun.xyz) * sin(a)) * 0.055
     let one = sunlit_once(f, p + u, shade, tap)
     if f.field.w < 1.5 { return one }
-    0.5 * (one + sunlit_once(f, p - u * 0.5, shade, tap))
+    0.5 * (one + sunlit_once(f, p - u * 0.45, shade, tap))
 }
 /// Light on a hair that runs along `t`, after Marschner in the plain form of Scheuermann: body, a white glint shifted to the root, a coloured one
 /// shifted to the tip, and what shines through from behind.
@@ -157,7 +164,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // a few single hairs stand out over all others
     if fract(r.x * 37.3 + r.y * 11.9) > 0.95 { top = mix(top, 1.0, 0.75) }
     let scar = scarred(v.root)
-    if part > top || r.y > v.how.z + 0.02 - scar * 1.1 { discard() }
+    if part > top || r.y > v.how.z + 0.02 - ramp(0.70, 1.0, scar) * 0.8 { discard() }
     // ---- a strand is thick at the root and runs to a point; seen from afar it is a share of the pixel
     let z = part / top
     let half_ = 0.52 * sqrt(1.0 - z * z)
@@ -167,17 +174,21 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     if there < grain(v.clip.xy, f.jitter.z + floor(v.how.x * 2000.0)) { discard() }
     // ---- its own colour
     let fine = ramp(0.5, 1.6, pixel)
-    let share = sat(v.how.w * 1.15 - 0.08 + ((k.own - 0.5) * 0.50 + (g.own - 0.5) * 0.45) * sat(v.how.w * 3.0)) * 0.90
+    // on old scars hair grows back white, if at all
+    let share = max(0.60 * ramp(0.20, 0.70, scar), sat(v.how.w * 1.15 - 0.08 + ((k.own - 0.5) * 0.50 + (g.own - 0.5) * 0.45) * sat(v.how.w * 3.0)) * 0.78)
     let gray = if fract(r.x * 13.7 + r.y * 5.1) < share { 1.0 } else { 0.0 }
     let white = mix(gray, share, fine * 0.8)
     let mut ink = v.ink.xyz * (0.40 + 0.72 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
-    ink = mix3(ink, vec3(0.150, 0.151, 0.154) * (0.35 + 1.25 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
+    ink = mix3(ink, vec3(0.096, 0.101, 0.112) * (0.30 + 1.30 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     if v.state.x > 0.0 { let soil = muddy(v.root, v.state.x) * (0.55 + 0.45 * r.y) * mix(0.6, 1.0, k.own)
         ink = mix3(ink, MUD * (0.6 + 0.8 * r.x), soil)
         // leaves and straw that stuck to him
         let leaf = sq(g.along * 42.0) + sq((g.across + g.along * 0.25) * 105.0)
         if leaf < 1.0 && fract(g.own * 17.3) < v.state.x * 0.16 && part > top * 0.35 {
             ink = mix3(vec3(0.20, 0.085, 0.020), vec3(0.16, 0.135, 0.022), fract(g.own * 41.7)) * (0.75 + 0.5 * sat(leaf)) } }
+    // wet round the mouth
+    let wet = ramp(0.60, 0.72, v.root.z) * ramp(1.54, 1.44, v.root.y)
+    ink = ink * (1.0 - 0.45 * wet)
     // ---- light
     let skin = unit(v.n)
     let eye = unit(f.eye.xyz - v.at)
@@ -191,21 +202,23 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let th = dot(t, h)
     let nl = dot(n, l)
     let slip = (g.own - 0.5) * 0.16 + (k.own - 0.5) * 0.10
-    let glint = pow(sqrt(max(1.0 - sq(th + 0.10 + slip), 0.0)), 90.0) * 0.0075
+    let glint = pow(sqrt(max(1.0 - sq(th + 0.10 + slip), 0.0)), 90.0) * (0.0100 + 0.020 * wet)
     let glow = pow(sqrt(max(1.0 - sq(th - 0.16 + slip), 0.0)), 16.0)
     let front = ramp(-0.35, 0.65, nl)
     let edge = 1.0 - sat(dot(skin, eye))
     let through = pow(sat(0.0 - dot(eye, l)), 4.0) * edge
     // the deeper between hairs, the less light comes down; lower where the sun stands low over the skin
     let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.30, 1.0, tuft)
-    let sunny = sun_on(f, v.at + l * (0.010 + v.how.y * 0.50) + skin * (0.008 + v.how.y * 0.16), side, v.clip.xy, shade, tap)
-    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * 0.24 * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0030)) * glow * 0.27) * (front * deep)
-        + (ink * 1.6 + vec3(0.020, 0.014, 0.009)) * (through * 4.0 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
+    // what shades it is what stands off it, not the swellings of the back itself: those shade by how they face
+    let sunny = sun_on(f, v.at + l * (0.060 + v.how.y * 0.80) + skin * (0.030 + v.how.y * 0.20), side, v.clip.xy, shade, tap)
+    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * 0.13 * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0024)) * glow * 0.18) * (front * deep)
+        + (ink * 1.6 + vec3(0.020, 0.014, 0.009)) * (through * 3.0 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
     // from all around: what goes into the hair, and the cool sheen of the sky on its back
     let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.40, 1.0, tuft)
     let up = unit(n + t * 0.30)
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
-    let soft = (paled(around(f, up), 0.85) * (ink * (open * 1.45)) + paled(around(f, toward), 0.85) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
+    // the picture's grade turns shade blue: here that is taken back, or black would be navy
+    let soft = vec3(1.04, 1.0, 0.90) * (paled(around(f, up), 0.90) * (ink * (open * 1.45)) + paled(around(f, toward), 0.90) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
     paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }
@@ -219,9 +232,12 @@ pub fn cast(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform
 @gpu(vertex)
 pub fn bare(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: texture2d<f32>) -> Skin {
     let rest = unfold(v.n)
-    let s = stand(v.p, rest, v.comb.xyz, v.j, v.w, v.a, v.b, v.c, bones)
-    // below hair it gives way a little: the pelt is coarser and would let it through in a fold
-    let at = s.at - unit(s.n) * (clamp(v.mat.y * LONG * 0.40 - 0.005, 0.0, 0.022) * v.mat.z)
+    // the wings of the nose open when he roars or pants: `b.x`
+    let own = v.p * OWN - vec3(0.0, 1.514, 0.838)
+    let wing = sat(1.0 - sq((abs(own.x) - 0.052) / 0.036) - sq(own.y / 0.040) - sq(own.z / 0.050)) * v.b.x
+    let s = stand(v.p + vec3(if own.x < 0.0 { -0.013 } else { 0.013 }, 0.007, 0.004) * wing, rest, v.comb.xyz, v.j, v.w, v.a, v.b, v.c, bones)
+    // below hair it gives way: the pelt is coarser and bends a little differently, and where a flank folds bare hide would come through in patches
+    let at = s.at - unit(s.n) * (clamp(v.mat.y * LONG * 0.75 - 0.008, 0.0, 0.050) * v.mat.z)
     Skin { clip: f.view * vec4(at, 1.0), at: at, n: s.n, ink: vec4(lin(v.ink.xyz), v.ink.w), mat: vec4(floor(v.mat.x * 255.0 + 0.5), v.mat.y, v.mat.z, v.mat.w), rest: v.p * OWN, side: rest, comb: s.comb,
         now: screen_of(f.still, s.at), was: screen_of(f.before, s.was), own: v.a, look: v.c }
 }

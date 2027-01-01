@@ -12,12 +12,13 @@ use crate.king.*
 use crate.cling.*
 use crate.wild.*
 use crate.last.*
+use crate.places.*
 
 const P_ONE: i32 = 0               // the waves of a round; after the storm a small one
 const P_TWO: i32 = 1
 const P_STORM: i32 = 2
-const WAVE_ROOM: i32 = 15          // so many may be at it at once in the beginning
-const WAVE_SIZE: f32 = 7.5
+const WAVE_ROOM: i32 = 11          // so many may be at it at once in the beginning
+const WAVE_SIZE: f32 = 5.5
 const WAVE_TIME: f32 = 9.0
 const ELBOW: f32 = 0.62            // how near two of them stand
 
@@ -41,7 +42,7 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
         let bulk = d.span(0.86, 1.18)
         // half of them stay down after one great blow, a few get up again and again
         let u = d.unit()
-        let hard = if u < 0.50 { d.span(1.05, 1.60) } else if u < 0.85 { d.span(2.5, 3.5) } else { d.span(4.4, 5.6) }
+        let hard = if u < 0.52 { d.span(1.00, 1.45) } else if u < 0.82 { d.span(2.4, 3.2) } else { d.span(4.8, 6.4) }
         s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: kin(k.to_i32()).size, seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
         // they begin as one great horseshoe before it
         let place = horseshoe(k.to_i32(), FOLK)
@@ -107,9 +108,9 @@ fn lessons(mut g: Sim, mut s: Stage, busy: i32) {
 /// Wave after wave. Four of them make a round: from one side, from two, from everywhere, and a small one to breathe.
 fn waves(mut g: Sim, mut s: Stage, busy: i32, near_: i32) {
     let gone = 1.0 - g.rule.standing.to_f32() * 0.01
-    let room = WAVE_ROOM + (gone * 10.0).trunc_i32() + (if g.rule.phase == P_STORM { 7 } else { 0 })
+    let room = WAVE_ROOM + (gone * 15.0).trunc_i32() + (if g.rule.phase == P_STORM { 6 } else { 0 })
     // it never stands about alone
-    if busy < 2 { g.rule.wave_t = min(g.rule.wave_t, 1.8) }
+    if busy < 2 + (gone * 4.0).trunc_i32() { g.rule.wave_t = min(g.rule.wave_t, 1.6 - gone) }
     // and whoever only stands there is buried
     if g.king.idle > 2.2 { g.king.idle = 0.0
         g.rule.phase = P_STORM
@@ -117,7 +118,7 @@ fn waves(mut g: Sim, mut s: Stage, busy: i32, near_: i32) {
     if g.rule.wave_t > 0.0 || busy >= room { return }
     let p = (g.rule.phase + 1) % 4
     g.rule.phase = p
-    let size = WAVE_SIZE + gone * 5.0
+    let size = WAVE_SIZE + gone * 7.5
     let side = g.dice.span(-1.6, 1.6)
     let long = match p { P_ONE => { send(mut g, mut s, (size * 1.3).trunc_i32(), side)
             WAVE_TIME }, P_TWO => { send(mut g, mut s, (size * 0.8).trunc_i32(), side)
@@ -151,9 +152,12 @@ fn last_stand(mut g: Sim, mut s: Stage, dt: f32) {
         for k in 0usize..MEN { if fit(g, s, k) { call(mut g, k, wave)
                 cry(mut g, mut s, k, 0.0, 1.0) } }
         return }
+    let mut busy = 0
     for k in 0usize..MEN { if g.man[k].gone { continue }
         let doing = s.man[k].doing
-        if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE || g.man[k].plan == A_SPRING || doing == S_CLING || doing == S_HELD || doing == S_FLY { return } }
+        if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE || g.man[k].plan == A_SPRING || doing == S_CLING || doing == S_HELD { busy += 1 } }
+    // as soon as most of them have had it, the next go begins; nobody waits for who still lies there
+    if busy * 4 > g.rule.standing { return }
     let long = if g.rule.standing > 4 { 1.0 } else { 0.3 }
     gather(mut g, long) }
 /// Where they meet: on the side of the gorilla where most of them are.
@@ -218,6 +222,8 @@ fn think(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 {
     g.man[k].fear = max(me.fear - dt * calm, 0.0)
     if me.gone { return limp(g, k) }
     if g.rule.last > L_NOBODY { return last_way(g, k) }
+    let part = taken(mut g, mut s, k, dt)
+    if part.z > 0.0 { return part.xy }
     if me.crew >= 0 && me.plan == A_CREW { return drill(mut g, mut s, k, dt) }
     if g.rule.last_rush && me.plan != A_RUSH && me.plan != A_STRIKE { if g.rule.muster > 0.0 { return line_up(g, k) }
         if me.plan != A_BACK || me.plan_t > 0.5 { let wave = g.rule.wave
@@ -304,7 +310,7 @@ fn hit_it(mut g: Sim, mut s: Stage, k: usize, to: vec2, l: f32, n: vec2) -> vec2
     let t = man_act(S_ATTACK, me.variant)
     let now = s.man[k].since
     if !me.done && now >= t.hit { g.man[k].done = true
-        if l < 2.5 && g.king.up < 0.8 { let at = g.body[k * PARTS + Q_FORE].x
+        if l < 2.5 && aloft(g) < 0.8 { let at = g.body[k * PARTS + Q_FORE].x
             let harm = HARM_PUNCH * me.force * (if g.king.rampage > 0.0 { 0.35 } else { 1.0 }) * (if g.king.act == G_ROAR { 1.3 } else { 1.0 })
             g.log.punches += 1
             s.tell(E_PUNCH, at, vec3(n.x, 0.1, n.y), 0.35 + 0.3 * me.force, k.to_i32())
@@ -377,6 +383,7 @@ fn limp(g: Sim, k: usize) -> vec2 { let p = g.man[k].pos
 /// The men have won.
 fn cheer(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> vec2 { if s.man[k].doing == S_ATTACK { set_doing(mut g, mut s, k, S_STAND) }
     g.man[k].plan = A_TAUNT
+    g.man[k].lift = 0.0
     g.man[k].shout_t -= dt
     if g.man[k].shout_t < 0.0 { cry(mut g, mut s, k, 0.0, 0.9) }
     // not on top of the one that lies there

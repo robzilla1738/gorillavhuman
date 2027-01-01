@@ -140,7 +140,7 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     if rehearsal { d.rehearse(mut l, P_WRITE, P_NO_COLOR, -1, STREAM_NOTHING) }
     post_light(mut v.post, mut l, mut d, v.frame, v.lights, v.quality)
     draw_fx(v.fx, mut l, mut d, v.quality)
-    if rehearsal { d.rehearse(mut l, P_MIX, 0, -1, STREAM_NOTHING) }
+    if rehearsal { rehearse_fx(mut l, mut d) }
     post_finish(mut v.post, mut l, mut d, v.frame, v.lights, v.quality, if rehearsal { 1.0 } else { e.blur }, if v.pace > 0.0 { v.pace } else { 0.0166667 })
     if rehearsal { v.frame.count = 0
         v.frame.sheet = 0

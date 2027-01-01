@@ -99,8 +99,7 @@ impl Forest {
         self.leaves(mut bus)
         self.insects(e, mut bus)
         self.trickle(e, mut bus)
-        for i in 0usize..8usize { if self.bird[i].on { warble(mut self.bird[i], mut self.x, mut self.z)
-                place(mut self.bird[i].seat, self.x, e, mut bus) } } }
+        for i in 0usize..8usize { if self.bird[i].on && warble(mut self.bird[i], mut self.x, mut self.z) { place(mut self.bird[i].seat, self.x, e, mut bus) } } }
     /// Now and then something: a song, a drip, a frog, thunder.
     @no_alloc
     fn happen(mut self, e: Ears, mut b: Bank) {
@@ -177,8 +176,7 @@ impl Forest {
             let r = mid(mut self.cicada[1], u * q * q, n1) * 0.046 * c * hush
             bus.l[i] += l + r * 0.3
             bus.r[i] += r + l * 0.25 }
-        for k in 0usize..4usize { chirp(mut self.cricket[k], mut self.x, mut self.z, hush)
-            place(mut self.cricket[k].seat, self.x, e, mut bus) } }
+        for k in 0usize..4usize { if chirp(mut self.cricket[k], mut self.x, mut self.z, hush) { place(mut self.cricket[k].seat, self.x, e, mut bus) } } }
     /// The trickle in the grotto: many small drops, each ringing in the hollow it makes.
     @no_alloc
     fn trickle(mut self, e: Ears, mut bus: Bus) {
@@ -202,17 +200,15 @@ impl Forest {
             self.drops[k].b = tidy(self.drops[k].b) }
         place(mut self.water, self.x, e, mut bus) }
 }
-/// The next tick of a bird.
+/// The next tick of a bird; says whether there is anything to hear.
 @no_alloc
-fn warble(mut v: Bird, mut x: [f32; 64], mut z: u32) {
+fn warble(mut v: Bird, mut x: [f32; 64], mut z: u32) -> bool {
     if v.wait > 0.0 { v.wait -= TICK_T
-        for i in 0usize..TICK { x[i] = 0.0 }
-        return }
+        return false }
     v.t -= TICK_T
     if v.t <= 0.0 { v.i += 1
         if v.i >= v.n { v.on = false
-            for i in 0usize..TICK { x[i] = 0.0 }
-            return }
+            return false }
         v.note = note_of(v.kind, v.i, v.n, v.r, v.seed)
         v.t = v.note.long + v.note.gap }
     let n = v.note
@@ -221,6 +217,7 @@ fn warble(mut v: Bird, mut x: [f32; 64], mut z: u32) {
     let f = (n.a * (1.0 - u) * (1.0 - u) + (2.0 * n.b - 0.5 * (n.a + n.c)) * 2.0 * u * (1.0 - u) + n.c * u * u) * v.high
     let want = if u >= 1.0 { 0.0 } else { let s = sine(u * PI)
         min(s * 1.6, 1.0) * n.loud * v.loud }
+    if want == 0.0 && v.now == 0.0 { return false }
     let dg = (want - v.now) * PART
     let mut g = v.now
     for i in 0usize..TICK { g += dg
@@ -230,10 +227,11 @@ fn warble(mut v: Bird, mut x: [f32; 64], mut z: u32) {
         v.p += f * (1.0 + n.deep * wave(v.trill) + n.hoarse * 0.5 * v.rough) * PERIOD
         if v.p >= 1.0 { v.p -= 1.0 }
         x[i] = wave(v.p + n.reed * 0.28 * wave(v.p)) * g * (1.0 + n.hoarse * 1.6 * v.rough) }
-    v.now = want }
+    v.now = want
+    true }
 /// The next tick of a cricket: a few beats of its wings, a rest.
 @no_alloc
-fn chirp(mut c: Cricket, mut x: [f32; 64], mut z: u32, loud: f32) {
+fn chirp(mut c: Cricket, mut x: [f32; 64], mut z: u32, loud: f32) -> bool {
     c.t += TICK_T
     // now longer, now shorter, and sometimes he loses heart for a few seconds
     if c.t > c.now_every { c.t = 0.0
@@ -246,12 +244,14 @@ fn chirp(mut c: Cricket, mut x: [f32; 64], mut z: u32, loud: f32) {
     let n = b.trunc_i32()
     let u = b - n.to_f32()
     let want = if n < c.beats && u < 0.62 { sine(u / 0.62 * PI) * 0.042 * loud } else { 0.0 }
+    if want == 0.0 && c.now == 0.0 { return false }
     let dg = (want - c.now) * PART
     for i in 0usize..TICK { c.now += dg
         c.p += c.f * c.high * PERIOD
         if c.p >= 1.0 { c.p -= 1.0 }
         x[i] = wave(c.p) * c.now }
-    c.now = want }
+    c.now = want
+    true }
 /// A dozen birds leave a tree at once.
 @no_alloc
 pub fn flock(mut b: Bank, at: vec3, t: f32) { b.brush(at, 24.0, 0.8, 0.5)

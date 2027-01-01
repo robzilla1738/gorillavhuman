@@ -82,25 +82,36 @@ pub fn place(mut s: Seat, x: [f32; 64], e: Ears, mut b: Bus) {
     let mut a = s.shade_l
     let mut c = s.shade_r
     let mut u = 0.0
-    for i in 0usize..TICK { l += dl
-        r += dr
-        out += dout
-        u += PART
-        let xl = line[l_was + i] + (line[l_now + i] - line[l_was + i]) * u
-        let xr = line[r_was + i] + (line[r_now + i] - line[r_was + i]) * u
-        a += (xl - a) * kl
-        c += (xr - c) * kr
-        b.l[i] += a * l
-        b.r[i] += c * r
-        b.out_l[i] += a * out
-        b.out_r[i] += c * out }
+    if l_was == l_now && r_was == r_now { // whoever stands still: first each ear, then how loud, which goes four at a time
+        let mut xl = [0.0f32; 64]
+        let mut xr = [0.0f32; 64]
+        for i in 0usize..TICK { a += (line[l_now + i] - a) * kl
+            xl[i] = a
+            c += (line[r_now + i] - c) * kr
+            xr[i] = c }
+        for i in 0usize..TICK { let n = (i + 1usize).to_f32()
+            b.l[i] += xl[i] * (l + dl * n)
+            b.r[i] += xr[i] * (r + dr * n)
+            b.out_l[i] += xl[i] * (out + dout * n)
+            b.out_r[i] += xr[i] * (out + dout * n) } } else { for i in 0usize..TICK { l += dl
+            r += dr
+            out += dout
+            u += PART
+            let xl = line[l_was + i] + (line[l_now + i] - line[l_was + i]) * u
+            let xr = line[r_was + i] + (line[r_now + i] - line[r_was + i]) * u
+            a += (xl - a) * kl
+            c += (xr - c) * kr
+            b.l[i] += a * l
+            b.r[i] += c * r
+            b.out_l[i] += a * out
+            b.out_r[i] += c * out } }
     s.l = l1
     s.r = r1
     s.out = out1
     s.late_l = late_l
     s.late_r = late_r
-    s.shade_l = a
-    s.shade_r = c
+    s.shade_l = tidy(a)
+    s.shade_r = tidy(c)
 }
 test "what stands to the right is louder there and later to the left" {
     let e = ears(vec3(0.0), 0.0)

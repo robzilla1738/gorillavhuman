@@ -45,6 +45,8 @@ const C_DREAM: i32 = 50
 /// So long people only gather round him behind the title, in seconds of the fight; then it breaks out.
 const GATHERING: f32 = 16.0
 const DREAM: f32 = 95.0
+/// So long the picture stays with the last one, in seconds of the clock.
+const LAST_FLIGHT: f32 = 1.9
 /// The fight goes on in pieces no longer than this.
 const PIECE: f32 = 0.0166668
 
@@ -58,7 +60,7 @@ pub struct Game {
     card: Card, sim: Sim, stage: Stage, board: Board, hands: Hands, camera: Camera, ear: Ear, store: Store,
     eye: Eye, poses: ApeWalk, men: [ManWalk; 100],
     news: [Event; 96],
-    pending: i32, curtain: f32, back: i32, over_for: f32, seed: u32, stir: f32,
+    pending: i32, curtain: f32, back: i32, over_for: f32, heaped: bool, seed: u32, stir: f32,
 }
 
 /// Only for the build, which has to know how large a `Link` is.
@@ -203,6 +205,8 @@ fn lift(mut g: Game) { let q = g.asked
     g.lifted = true
     g.seed = q.seed
     fresh(mut g)
+    let title = q.screen == SCREEN_TITLE || q.screen < 0 && !q.fight && q.hold == 0
+    if title { turn_its_back(mut g.sim, mut g.stage) }
     g.board.screen = if q.screen >= 0 { q.screen } else if q.fight || q.hold > 0 { SCREEN_FIGHT } else { SCREEN_TITLE }
     g.board.since = q.since
     g.board.chosen = menu_line(g.board.screen, 0, g.board.full)
@@ -211,18 +215,20 @@ fn lift(mut g: Game) { let q = g.asked
         watch(mut g.board.count, g.stage, 0.0166667)
         let_by(mut g.card.view, g.stage, g.stage.dt)
         look(mut g, w, 0.0166667) }
-    if q.screen >= 0 { if q.screen == SCREEN_END && g.stage.over == 0 { cut(mut g.camera) }
+    if q.screen >= 0 { if q.screen == SCREEN_END { if g.stage.over == 1 { heap_up(mut g.sim, mut g.stage) }
+            cut(mut g.camera) }
         set_trial(q, mut g.stage, mut g.board)
         settled_hud(mut g.card.hud, g.stage, g.board) } }
 
 /// A new fight, from the beginning.
 fn fresh(mut g: Game) { begin_fight(mut g.sim, mut g.stage, g.seed)
+    g.heaped = false
     cut(mut g.camera)
     from_here(mut g) }
 /// The fight counts from now on.
 fn from_here(mut g: Game) { new_count(mut g.board.count)
     fresh_hud(mut g.card.hud)
-    behind_him(mut g.camera, g.stage)
+    behind_him(mut g.camera, front_of(g.sim))
     g.over_for = 0.0 }
 fn go_to(mut g: Game, screen: i32) { g.board.screen = screen
     g.board.since = 0.0
@@ -246,6 +252,7 @@ fn choose(mut g: Game, mut l: Link, what: i32) {
         C_BEGIN => { // as long as nobody has touched him behind the title, this is the fight, and the camera just goes down to him
             if g.pending == C_NONE && g.stage.time < GATHERING && g.stage.standing == FOLK {
                 from_here(mut g)
+                turn_to_them(mut g.sim)
                 go_to(mut g, SCREEN_FIGHT) } else { g.pending = what } },
         C_AGAIN => { g.pending = what },
         C_LEAVE => { g.pending = what },
@@ -300,10 +307,12 @@ fn change(mut g: Game) { let what = g.pending
     if what == C_DREAM { g.pending = C_NONE
         g.seed = g.seed.wrapping_add(1u32)
         fresh(mut g)
+        turn_its_back(mut g.sim, mut g.stage)
         return }
     g.pending = C_NONE
     g.seed = g.seed.wrapping_add(1u32)
     fresh(mut g)
+    if what == C_LEAVE { turn_its_back(mut g.sim, mut g.stage) }
     go_to(mut g, if what == C_LEAVE { SCREEN_TITLE } else { SCREEN_FIGHT }) }
 
 // ---------------------------------------------------------------- a frame
@@ -311,7 +320,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     let q = g.asked
     // the canvas
     // the finished picture is never larger than the card can well fill: a weak one leaves the last step to the browser, which costs nothing
-    let most = if g.card.device.room == 0 { 1250000.0 } else { match g.card.device.force { FORCE_GOOD => 3686400.0, FORCE_FAIR => 2100000.0, _ => 1000000.0 } }
+    let most = if g.card.device.room == 0 { 1000000.0 } else { match g.card.device.force { FORCE_GOOD => 3686400.0, FORCE_FAIR => 2100000.0, FORCE_WEAK => 850000.0, _ => 1000000.0 } } * (if g.card.view.steps.poor { 0.5 } else { 1.0 })
     let dense = min(min(max(g.dense, 1.0), 2.0), sqrt(most / max(g.wide.to_f32() * g.tall.to_f32(), 1.0)))
     let wide = max(if q.wide > 0 { q.wide } else { (g.wide.to_f32() * dense).trunc_i32() }, 16)
     let tall = max(if q.tall > 0 { q.tall } else { (g.tall.to_f32() * dense).trunc_i32() }, 16)
@@ -334,9 +343,12 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     play_on(mut g, w, dt)
     if q.hold > 0 || g.board.screen == q.screen { hold_trial(q, mut g.stage) }
     pose(q, mut g.stage, mut g.poses, mut g.men)
-    // the end comes a little after the last blow
+    // the last of them flies as long as he likes; then the picture jumps to where it stands among all who lie there, and the card comes a little later
     if g.stage.over != 0 && g.board.screen == SCREEN_FIGHT { g.over_for += dt
-        if g.over_for > 2.4 { finish(mut g, mut l) } }
+        if g.stage.over == 1 && g.over_for > LAST_FLIGHT && !g.heaped { g.heaped = true
+            heap_up(mut g.sim, mut g.stage)
+            cut(mut g.camera) }
+        if g.over_for > (if g.stage.over == 1 { 5.6 } else { 3.2 }) { finish(mut g, mut l) } }
     // the camera
     let turned_ = if g.board.screen == SCREEN_FIGHT { turned(g.hands, g.board.tuning, dt) } else { vec2(0.0) }
     if q.any { g.eye = watched(q, g.stage)
@@ -358,12 +370,11 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     g.card.device.clock_off(mut l)
     hands_done(mut g.hands)
 }
-/// What goes on behind the title: he stands in the mist while a hundred people come nearer, beats his chest, and then all of it breaks loose.
+/// What goes on behind the title: he stands there, and behind his back a hundred people come nearer; he beats his chest, and then all of it breaks loose.
 fn dream(mut g: Game) -> Wish { let t = g.stage.time
     if (g.stage.over != 0 || t > DREAM) && g.pending == C_NONE && g.board.screen == SCREEN_TITLE { g.pending = C_DREAM }
     if t > GATHERING { return play_itself(g.sim, g.stage) }
-    // nobody is sent in yet
-    g.sim.rule.wave_t = 1.0
+    only_gather(mut g.sim)
     let mut w = no_wish()
     w.roar = t > GATHERING - 6.0 && t - g.stage.dt <= GATHERING - 6.0
     w }
@@ -422,7 +433,7 @@ fn finish(mut g: Game, mut l: Link) { let t = g.board.count.tally
 fn shake_pad(mut g: Game, mut l: Link, dt: f32) { g.stir -= dt
     let mut hard = 0.0
     for i in 0..g.stage.event_count { let e = g.stage.events[i.to_usize()]
-        hard = max(hard, match e.kind { E_SLAM => 1.0, E_LAND => 1.0, E_ROAR => 0.7, E_HIT => 0.25 + 0.4 * e.power, E_PUNCH => 0.3, E_BREAK => 0.5, E_BEAT => 0.35, E_MADE => 0.95, E_FOILED => 0.6, _ => 0.0 }) }
+        hard = max(hard, match e.kind { E_SLAM => 1.0, E_LAND => 1.0, E_ROAR => 0.7, E_HIT => 0.25 + 0.4 * e.power, E_PUNCH => 0.3, E_BREAK => 0.5, E_BEAT => 0.35, E_MADE => 0.95, E_FOILED => 0.6, E_BOMB => 1.0, E_CRUSH => 1.0, E_RUNDOWN => 1.0, E_BURST => 0.8, E_ROLL => 0.7 * e.power, E_TOPPLE => 0.4, E_CREAK => 0.25, E_CLIMB => 0.25, E_TOP => 0.5, E_SPIN => 0.4, E_TEAR => 0.5, _ => 0.0 }) }
     if hard > 0.0 && (g.stir <= 0.0 || hard > 0.9) && g.board.tuning.shake > 0 { rumble(g.hands, mut l, hard)
         g.stir = 0.09 } }
 /// What the score board has to know.

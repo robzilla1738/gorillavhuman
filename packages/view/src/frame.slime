@@ -34,12 +34,13 @@ pub struct Frame {
 }
 
 /// How much is left of something near that stands between the eye and what the picture is about: its middle, half its width, how high its top lies.
-/// What is half there is drawn with holes, so that state is left quickly.
+/// What is half there is drawn with holes, so that state is left quickly. Closer by it has to keep farther from the middle of the picture.
 pub fn in_the_way(f: Frame, p: vec3, wide: f32, top: f32) -> f32 { let d = p - f.eye
     let deep = dot3(d, f.front)
     let to = min(f.focus - 1.8, 3.2)
     if deep > to || deep < -0.4 - wide || top < f.eye.y + f.front.y * deep - 0.5 { return 1.0 }
-    max(ramp(0.25, 0.60, abs(dot3(d, f.right)) - wide), ramp(to - 0.5, to, deep)) }
+    let by = 0.35 * ramp(2.4, 0.9, deep)
+    max(ramp(0.25 + by, 0.60 + by, abs(dot3(d, f.right)) - wide), ramp(to - 0.5, to, deep)) }
 
 fn halton(i: i32, base: i32) -> f32 { let mut f = 1.0
     let mut r = 0.0
@@ -209,7 +210,7 @@ pub fn send(f: Frame, w: Lights, mut l: Link, mut d: Device, e: Eye, m: Mood, he
     four(mut l, vec3(e.focus, e.blur, f.shutter), NEAR)
     four(mut l, f.deep.xyz, f.deep.w)
     four(mut l, vec3(f.full_wide.to_f32(), f.full_tall.to_f32(), 1.0 / f.full_wide.to_f32()), 1.0 / f.full_tall.to_f32())
-    four(mut l, w.mist, f.time)
+    four(mut l, w.mist, (2 - d.room).to_f32())
     for i in 0usize..2usize { four(mut l, f.blast[i].xyz, f.blast[i].w) }
     // the patches of sun wander with the crowns that make them
     let right = dir3(vec3(w.sun.z, 0.0, 0.0 - w.sun.x))

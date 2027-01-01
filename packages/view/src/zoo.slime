@@ -26,7 +26,11 @@ const TARGET_PAIR: i32 = 17
 const STREAM: i32 = 5
 const MESH_STILL: i32 = 200      // two each: near and far
 const MESH_GREEN: i32 = 216
-const MESH_PROP: i32 = 220       // kind P_BENCH and on, less one
+const MESH_PROP: i32 = 220       // kind P_BENCH and on, less one, to P_LOG
+const MESH_LATE: i32 = 256       // kind P_ROOF and on, two each
+const MESH_PLACE: i32 = 274      // what takes part: two each, see `place_name`
+const PLACES: i32 = 5
+fn place_name(k: i32) -> str { match k { 0 => "zoo_tower", 1 => "zoo_rail", 2 => "zoo_wheel", 3 => "zoo_rest", _ => "zoo_truck_wheel" } }
 
 /// What stands still: where its middle is and how far it reaches.
 const STILLS: [vec4; 8] = [vec4(0.0, 2.6, 40.0, 6.5), vec4(3.0, 1.0, 37.5, 20.0), vec4(-31.5, 0.8, -2.5, 13.5), vec4(28.5, 2.4, -12.5, 7.5), vec4(12.6, 1.6, 32.0, 3.6), vec4(-21.5, 1.6, -33.5, 9.0), vec4(0.0, 3.0, 0.0, 70.0), vec4(8.0, 4.0, 32.0, 18.0)]
@@ -37,10 +41,11 @@ const GREENS: [vec4; 4] = [vec4(3.0, 2.0, 37.5, 20.0), vec4(-31.5, 0.8, -2.5, 13
 const LINES: [vec4; 8] = [vec4(-3.4, 39.5, 3.4, 39.5), vec4(-17.0, 36.4, 22.0, 33.6), vec4(-36.0, 9.0, -26.0, -14.0), vec4(25.0, -12.5, 32.0, -12.5), vec4(11.5, 32.0, 13.7, 32.0), vec4(-24.0, -32.0, -18.5, -35.5), vec4(200.0, 200.0, 200.0, 200.0), vec4(0.0, 32.0, 20.0, 28.0)]
 const GREEN_LINES: [i32; 4] = [1, 2, 3, 5]
 fn green_name(k: i32) -> str { match k { 0 => "zoo_green_north", 1 => "zoo_green_west", 2 => "zoo_green_cage", _ => "zoo_green_grotto" } }
-fn prop_name(kind: i32) -> str { match kind { 1 => "zoo_bench", 2 => "zoo_sign", 3 => "zoo_lamp", 4 => "zoo_barrel", 5 => "zoo_crate", 6 => "zoo_boulder", 7 => "zoo_bin", _ => "zoo_log" } }
+fn prop_name(kind: i32) -> str { match kind { 1 => "zoo_bench", 2 => "zoo_sign", 3 => "zoo_lamp", 4 => "zoo_barrel", 5 => "zoo_crate", 6 => "zoo_boulder", 7 => "zoo_bin", 8 => "zoo_log", 9 => "zoo_roof", 10 => "zoo_tin", 11 => "zoo_tickets", 12 => "zoo_panel", 13 => "zoo_beam", 14 => "zoo_arch", 15 => "zoo_door", 16 => "zoo_truck", _ => "zoo_floor" } }
+fn prop_mesh(kind: i32) -> i32 { if kind <= P_LOG { MESH_PROP + kind - 1 } else { MESH_LATE + (kind - P_ROOF) * 2 } }
 
 @copy struct Run { pass: i32, pipe: i32, mesh: i32, first: i32, count: i32, share: f32 }
-pub struct ZooLook { pen: Pen, things: [f32; 4096], count: i32, runs: [Run; 128], run_count: i32, was_at: [vec3; 24], was_turn: [vec4; 24], warm: bool }
+pub struct ZooLook { painted: i32, pen: Pen, things: [f32; 4096], count: i32, runs: [Run; 224], run_count: i32, was_at: [vec3; 40], was_turn: [vec4; 40], was_site: [Site; 6], rolled: f32, was_rolled: f32, warm: bool }
 
 pub fn open_zoo(mut g: ZooLook, mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_SHAPE, "ruin.screen", "ruin.shape", 0)
@@ -52,7 +57,10 @@ pub fn open_zoo(mut g: ZooLook, mut l: Link, mut d: Device, pack: [u32]) {
     for k in 0..8 { let id = MESH_STILL + k * 2
         if d.mesh(mut l, pack, id, name_hash(still_name(k))) { d.level(mut l, pack, id + 1, name_hash("{still_name(k)}_1"), id) } }
     for k in 0..4 { d.mesh(mut l, pack, MESH_GREEN + k, name_hash(green_name(k))) }
-    for k in 1..KINDS { d.mesh(mut l, pack, MESH_PROP + k - 1, name_hash(prop_name(k))) }
+    for k in 1..KINDS { let id = prop_mesh(k)
+        if d.mesh(mut l, pack, id, name_hash(prop_name(k))) && k > P_LOG { d.level(mut l, pack, id + 1, name_hash("{prop_name(k)}_1"), id) } }
+    for k in 0..PLACES { let id = MESH_PLACE + k * 2
+        if d.mesh(mut l, pack, id, name_hash(place_name(k))) { d.level(mut l, pack, id + 1, name_hash("{place_name(k)}_1"), id) } }
 }
 /// Draws the materials and the letters.
 /// In so many turns: four materials, then the letters.
@@ -99,18 +107,23 @@ pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame
     thing(mut g, vec3(0.0), vec3(0.0), no_turn(), no_turn(), 1.0, 0.0)
     for pass in 0..PASS_MAIN + 1 { let main = pass == PASS_MAIN
         for k in 0..8 { let b = STILLS[k.to_usize()]
+            if k == 4 && s.site[1].step > 0 { continue }
             if if main { !in_sight(f, b.xyz, b.w) } else { !throws(f, w, pass, k) } { continue }
             run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, level_at(d, MESH_STILL + k * 2, away(f, LINES[k.to_usize()]) * f.tan_y, pass), 0, 1, 1.0) }
         for kind in 1..KINDS { let first = g.count
+            let mut near_ = 99.0
             for i in 0..PROPS { let p = s.prop[i.to_usize()]
                 if p.kind != kind { continue }
                 let r = len3(prop_half(kind)) * p.size
                 if if main { !in_sight(f, p.at, r) } else { !in_shade_once(f, w, pass, p.at, r) } { continue }
                 let was = g.was_at[i.to_usize()]
                 let was_turn = g.was_turn[i.to_usize()]
-                thing(mut g, p.at, was, p.turn, was_turn, p.size, i.to_f32() + clamp(p.hurt, 0.0, 0.99)) }
+                thing(mut g, p.at, was, p.turn, was_turn, p.size, i.to_f32() + clamp(p.hurt, 0.0, 0.99))
+                near_ = min(near_, len3(p.at - f.eye)) }
             let many = g.count - first
-            run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, MESH_PROP + kind - 1, first, many, 1.0) }
+            let mesh = prop_mesh(kind)
+            run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, if kind > P_LOG { level_at(d, mesh, near_ * f.tan_y, pass) } else { mesh }, first, many, 1.0) }
+        places(mut g, d, s, f, w, pass)
         // creepers hug their walls: in the wide maps the wall's own shadow is enough
         if pass == 2 || pass == 3 { continue }
         for k in 0..4 { let b = GREENS[k.to_usize()]
@@ -123,6 +136,51 @@ pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame
     for i in 0usize..(g.count * 16).to_usize() { l.put(g.things[i].to_bits()) }
     d.streamed(mut l)
 }
+/// One of the things that take part, at `at`, turned by `q`; a little of what it was a frame ago goes along.
+fn place_it(mut g: ZooLook, d: Device, f: Frame, w: Lights, pass: i32, mesh: i32, mid: vec3, r: f32, at: vec3, q: vec4, was: vec3, was_q: vec4, own: f32) { let main = pass == PASS_MAIN
+    if if main { !in_sight(f, mid, r) } else { !in_shade_once(f, w, pass, mid, r) } { return }
+    let first = g.count
+    thing(mut g, at, was, q, was_q, 1.0, own)
+    run(mut g, pass, if main { PIPE_WORN } else { PIPE_SHADOW }, level_at(d, mesh, max(len3(mid - f.eye) - r, 0.0) * f.tan_y, pass), first, 1, 1.0) }
+/// The watch tower with its platform, rail and roof as long as it has them, the merry-go-round, the arch of the gate, the door of the cage, the wheels
+/// of the truck and what is left of the booth.
+fn places(mut g: ZooLook, d: Device, s: Stage, f: Frame, w: Lights, pass: i32) {
+    let t = s.site[SITE_TOWER.to_usize()]
+    let o = g.was_site[SITE_TOWER.to_usize()]
+    let face = turn(vec3(0.0, 1.0, 0.0), TOWER_YAW)
+    let q = qmul(t.turn, face)
+    let was_q = qmul(o.turn, face)
+    // from 200 on the boards of a thing are far apart: it is a wreck
+    let own = (if t.step == 3 { 200.0 } else { 50.0 }) + clamp(t.hurt * (if t.step == 3 { 1.0 } else { 0.25 }), 0.0, 0.99)
+    place_it(mut g, d, f, w, pass, MESH_PLACE, t.at + qrot(q, vec3(0.0, 4.5, 0.0)), 6.2, t.at, q, o.at, was_q, own)
+    if t.step < 3 { let up = vec3(0.0, DECK + prop_half(P_FLOOR).y, 0.0)
+        place_it(mut g, d, f, w, pass, prop_mesh(P_FLOOR), t.at + qrot(q, up), 3.1, t.at + qrot(q, up), q, o.at + qrot(was_q, up), was_q, own) }
+    if t.step == 0 && t.hurt < 0.25 { let up = vec3(0.0, DECK + 2.75 + prop_half(P_ROOF).y, 0.0)
+        place_it(mut g, d, f, w, pass, MESH_PLACE + 2, t.at + qrot(q, up), 3.4, t.at, q, o.at, was_q, own)
+        place_it(mut g, d, f, w, pass, prop_mesh(P_ROOF), t.at + qrot(q, up), 3.1, t.at + qrot(q, up), q, o.at + qrot(was_q, up), was_q, own) }
+    let t = s.site[SITE_WHEEL.to_usize()]
+    let o = g.was_site[SITE_WHEEL.to_usize()]
+    // the faster it turns, the brighter its lamps
+    place_it(mut g, d, f, w, pass, MESH_PLACE + 4, t.at + vec3(0.0, 2.2, 0.0), 5.2, t.at, t.turn, o.at, o.turn, 60.0 + floor(clamp(t.speed - 0.6, 0.0, 5.0) * 2.0))
+    if s.site[SITE_BOOTH.to_usize()].step > 0 { place_it(mut g, d, f, w, pass, MESH_PLACE + 6, vec3(12.6, 1.0, 32.0), 2.6, vec3(0.0), no_turn(), vec3(0.0), no_turn(), 0.0) }
+    let t = s.site[SITE_GATE.to_usize()]
+    if t.step == 0 { let at = vec3(0.0, t.at.y + ARCH_AT, 39.53)
+        place_it(mut g, d, f, w, pass, prop_mesh(P_ARCH), at, 3.7, at, no_turn(), at, no_turn(), 52.0 + 0.4 * clamp(t.hurt, 0.0, 0.99)) }
+    let t = s.site[SITE_CAGE.to_usize()]
+    if t.step == 0 { let at = vec3(24.55, t.at.y + 0.20 + prop_half(P_DOOR).y, -13.60)
+        let turned = qmul(turn(vec3(0.0, 1.0, 0.0), 0.72), turn(vec3(0.0, 0.0, 1.0), 0.05))
+        place_it(mut g, d, f, w, pass, prop_mesh(P_DOOR), at, 1.5, at, turned, at, turned, 53.0) }
+    // four wheels under the truck
+    let p = s.prop[36]
+    if p.kind != P_TRUCK { return }
+    for k in 0..4 { let side = if k % 2 == 0 { 1.0 } else { -1.0 }
+        let c = vec3(side * WHEEL_X, WHEEL_TALL - prop_half(P_TRUCK).y, if k < 2 { WHEEL_Z[0] } else { WHEEL_Z[1] })
+        let round_ = if side > 0.0 { no_turn() } else { turn(vec3(0.0, 1.0, 0.0), PI) }
+        let q = qmul(p.turn, qmul(turn(vec3(1.0, 0.0, 0.0), g.rolled), round_))
+        let was_q = qmul(g.was_turn[36], qmul(turn(vec3(1.0, 0.0, 0.0), g.was_rolled), round_))
+        let at = p.at + qrot(p.turn, c)
+        let was = g.was_at[36] + qrot(g.was_turn[36], c)
+        place_it(mut g, d, f, w, pass, MESH_PLACE + 8, at, 0.5, at, q, was, was_q, 54.0) } }
 /// Does this one of STILLS throw a shadow into map `pass`? What lies out in the forest never stands in the sun, and lamps on their strings are too thin to show far away.
 fn throws(f: Frame, w: Lights, pass: i32, k: i32) -> bool { if k == 6 || k == 7 && pass > 1 { return false }
     let b = STILLS[k.to_usize()]
@@ -139,7 +197,10 @@ fn level_at(d: Device, mesh: i32, far: f32, pass: i32) -> i32 { if (far > 6.0 ||
 /// Remembers where the loose things are, for the next frame.
 fn keep(mut g: ZooLook, s: Stage) { g.warm = true
     for i in 0usize..PROPS.to_usize() { g.was_at[i] = s.prop[i].at
-        g.was_turn[i] = s.prop[i].turn } }
+        g.was_turn[i] = s.prop[i].turn }
+    for i in 0usize..SITES.to_usize() { g.was_site[i] = s.site[i] }
+    g.was_rolled = g.rolled
+    g.rolled = wrap_angle(g.rolled + s.site[SITE_TRUCK.to_usize()].speed * s.dt / WHEEL_TALL) }
 fn thing(mut g: ZooLook, at: vec3, was: vec3, turn: vec4, was_turn: vec4, size: f32, own: f32) {
     if g.count >= 250 { return }
     let i = (g.count * 16).to_usize()
@@ -149,7 +210,7 @@ fn thing(mut g: ZooLook, at: vec3, was: vec3, turn: vec4, was_turn: vec4, size: 
     for k in 0usize..16usize { g.things[i + k] = v[k] }
     g.count += 1 }
 fn run(mut g: ZooLook, pass: i32, pipe: i32, mesh: i32, first: i32, count: i32, share: f32) {
-    if count <= 0 || g.run_count >= 128 { return }
+    if count <= 0 || g.run_count >= 224 { return }
     g.runs[g.run_count.to_usize()] = Run { pass: pass, pipe: pipe, mesh: mesh, first: first, count: count, share: share }
     g.run_count += 1 }
 

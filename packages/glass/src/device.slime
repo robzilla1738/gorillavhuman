@@ -32,7 +32,7 @@ const NEWS_LINKED: i32 = 5000
 const NEWS_FACT: i32 = 6000
 
 pub const MAX_PIPES: i32 = 128
-pub const MAX_MESHES: i32 = 256
+pub const MAX_MESHES: i32 = 288
 
 // ---------------------------------------------------------------- texture formats and traits
 pub const F_RGBA8: i32 = 0
@@ -86,7 +86,7 @@ pub struct Device {
     clock: i32,               // 0 none, 1 ready, 2 running, 3 a time is under way, 4 it has come
     pub opened: i32,          // 0 not yet, 1 waiting for facts, 2 open, -1 this browser cannot, -2 this card cannot
     pub crisp: i32, pub parallel: i32, pub floats: i32, pub half_floats: i32,
-    pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 256],
+    pub pipes: [Pipe; 128], pub textures: [Tex; 128], pub targets: [Target; 80], pub meshes: [Mesh; 288],
     pub asked: i32, pub ready: i32, pub broken: i32,
     now_pipe: i32, now_how: i32, now_arrays: i32, taps: [i32; 32],
     made: [bool; 32],
@@ -440,9 +440,10 @@ impl Device {
                 h = self.textures[depth.to_usize()].h } }
         l.call(GL, N_DRAW_BUFFERS, 1)
         match n { 0 => l.list([0]), 1 => l.list([36064]), 2 => l.list([36064, 36065]), 3 => l.list([36064, 36065, 36066]), _ => l.list([36064, 36065, 36066, 36067]) }
+        let first = !self.targets[id.to_usize()].made
         self.targets[id.to_usize()] = Target { w: w, h: h, colors: n, depth: depth >= 0, made: true }
-        // the most demanding ones tell whether this card can draw the game at all
-        if n > 1 && depth >= 0 { l.call_to(GL, N_CHECK_FRAMEBUFFER_STATUS, SCRATCH, 1)
+        // the most demanding ones tell whether this card can draw the game at all. Asked once: page and card have to wait for each other
+        if first && n > 1 && depth >= 0 { l.call_to(GL, N_CHECK_FRAMEBUFFER_STATUS, SCRATCH, 1)
             l.i(FRAMEBUFFER)
             l.ask(SCRATCH, NEWS_FACT + 5) }
     }
@@ -660,13 +661,14 @@ impl Device {
         self.stream(mut l, stream, 16)
         for _ in 0..16 { l.put(0u32) }
         self.streamed(mut l)
-        let mut any = -1
-        for i in 0usize..self.meshes.len() { if self.meshes[i].made { any = i.to_i32()
-                break } }
-        if any < 0 { return }
         for i in 0usize..self.pipes.len() { let p = self.pipes[i]
-            if p.state == 3 && !p.used && (p.how & these) != 0 && (p.how & those) == 0 { self.nothing(mut l, i.to_i32(), any, stream) } }
-        if pipe >= 0 { for i in 0usize..self.meshes.len() { if self.meshes[i].made && !self.meshes[i].used { self.nothing(mut l, pipe, i.to_i32(), stream) } } } }
+            if (p.how & these) != 0 && (p.how & those) == 0 { self.rehearse_one(mut l, i.to_i32(), stream) } }
+        if pipe >= 0 { for i in 0usize..self.meshes.len() { let m = self.meshes[i]
+                if m.made && !m.used && m.indices > 2 { self.nothing(mut l, pipe, i.to_i32(), stream) } } } }
+    /// The same for one pipe, if it has drawn nothing so far. `stream` is the one that `rehearse` has filled.
+    pub fn rehearse_one(mut self, mut l: Link, pipe: i32, stream: i32) { if self.pipes[pipe.to_usize()].used { return }
+        for i in 0usize..self.meshes.len() { if self.meshes[i].made && self.meshes[i].indices > 2 { self.nothing(mut l, pipe, i.to_i32(), stream)
+                return } } }
     fn nothing(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32) { if !self.put_on(mut l, pipe) { return }
         self.meshes[mesh.to_usize()].used = true
         self.arrays(mut l, ARRAYS + mesh)

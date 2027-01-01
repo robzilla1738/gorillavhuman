@@ -28,7 +28,6 @@ fn begin(mut g: Sim, act: i32, variant: i32) { g.king.act = act
     g.king.since = 0.0
     g.king.variant = variant
     g.king.serial += 1
-    g.log.acts[act.to_usize()] += 1
     g.king.struck = 0
     g.king.swept = 0.0
     g.king.told = false
@@ -66,7 +65,6 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     g.king.hoarse = max(g.king.hoarse - dt, 0.0)
     g.king.steady = max(g.king.steady - dt, 0.0)
     g.king.jolt = g.king.jolt * (1.0 - chase(9.0, dt))
-    g.king.flash = max(g.king.flash - dt * 4.0, 0.0)
     g.king.dirt = max(g.king.dirt - dt * 0.002, 0.0)
     g.king.sore = max(g.king.sore - dt * 0.025, 0.0)
     if g.king.rampage > 0.0 { g.king.rampage -= dt

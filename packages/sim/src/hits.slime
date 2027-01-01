@@ -1,0 +1,38 @@
+//! One blow to one man, with all that belongs to it: he lets go of what he held, flies, is hurt, and the moment hangs in the air.
+use kit.*
+use bones.*
+use stage.*
+use crate.state.*
+use crate.touch.*
+use crate.doll.*
+use crate.rules.*
+
+/// Opens his hands.
+pub fn let_go(mut g: Sim, mut s: Stage, k: usize) {
+    for t in 0usize..TIES { if g.tie[t].live && g.tie[t].man == k.to_i32() { g.tie[t].live = false } }
+    if g.man[k].seat >= 0 { g.seat[g.man[k].seat.to_usize()] = -1 }
+    g.man[k].seat = -1
+    g.man[k].plan = A_BACK
+    g.man[k].plan_t = 0.0
+    g.man[k].tone = 0.3
+    if s.man[k].doing == S_CLING || s.man[k].doing == S_ATTACK { set_doing(mut g, mut s, k, S_FLY) } }
+pub fn blow(mut g: Sim, mut s: Stage, k: usize, at: vec3, dv: vec3, harm: f32, cause: i32) {
+    let first = g.man[k].struck != g.king.serial
+    g.man[k].struck = g.king.serial
+    if s.man[k].doing == S_CLING { let_go(mut g, mut s, k) }
+    fling(mut g, s, k, at, dv, 1.8)
+    let speed = len3(dv)
+    let axis = dir3(vec3(dv.z, g.dice.span(-6.0, 6.0), 0.0 - dv.x))
+    let spin = g.dice.span(0.5, 3.6) * (speed / 10.0)
+    whirl(mut g, k, axis * spin)
+    g.man[k].flung = g.king.serial
+    g.man[k].walls = 0
+    g.man[k].tone = 0.25
+    hurt(mut g, mut s, k, harm, at, dv * (1.0 / max(speed, 0.1)), speed / 15.0, cause)
+    if !first { return }
+    g.king.struck += 1
+    let n = g.king.struck
+    if cause == C_FIST || cause == C_CLUB { g.king.freeze = max(g.king.freeze, 0.045 + 0.012 * min(n, 4).to_f32()) } else if cause == C_RUN { g.king.freeze = max(g.king.freeze, 0.02) }
+    if n == 5 { slow_down(mut g, 0.62, 0.42) }
+    if n == 10 { slow_down(mut g, 0.74, 0.65) } }
+

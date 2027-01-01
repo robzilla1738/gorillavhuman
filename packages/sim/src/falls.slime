@@ -1,0 +1,168 @@
+//! What happens to people in the air and on the ground: whom a flying body takes with it, how hard it comes down, when he lies still and when he gets up.
+use kit.*
+use bones.*
+use stage.*
+use move.*
+use crate.state.*
+use crate.touch.*
+use crate.doll.*
+use crate.rules.*
+use crate.cling.*
+
+/// Flying men and things knock over those who stand in their way.
+pub fn bowl(mut g: Sim, mut s: Stage) {
+    for k in 0usize..MEN { if g.man[k].form != F_LOOSE || s.man[k].doing == S_CLING { continue }
+        if s.man[k].doing == S_ATTACK { continue }
+        let v = pace_of(g, k)
+        let l = len3(v)
+        // who is swung like a club counts as flying
+        if l < 3.6 { continue }
+        let m = middle(g, k)
+        for o in 0usize..MEN { if g.man[o].form != F_LED || o == k || s.man[o].doing == S_RISE && l < 6.0 { continue }
+            let d = vec2(m.x, m.z) - g.man[o].pos
+            if dot2(d, d) > 1.7 || (g.man[k].struck == g.man[o].struck && g.man[k].state_t < 0.12) { continue }
+            let low = lie(g, g.man[o].pos.x, g.man[o].pos.y).x
+            let mut hit = EARTH
+            for p in 0usize..PARTS { let b = g.body[k * PARTS + p]
+                let e = vec2(b.x.x, b.x.z) - g.man[o].pos
+                if dot2(e, e) < sq(0.24 + b.r) && b.x.y - low < 1.85 { hit = k * PARTS + p
+                    break } }
+            if hit == EARTH { continue }
+            let at = g.body[hit].x
+            let way = v * (1.0 / l)
+            let give_ = way * (l * 0.58) + vec3(0.0, g.dice.span(1.0, 2.4), 0.0)
+            let cause = if g.man[k].flung > 0 { C_BOWL } else { C_FALL }
+            knock(mut g, mut s, o, at, give_, 0.05 + 0.022 * l, cause, l)
+            g.man[o].flung = g.man[k].flung
+            g.log.bowled += 1
+            for p in 0usize..PARTS { g.body[k * PARTS + p].v = g.body[k * PARTS + p].v * 0.80 } } }
+    for t in 0usize..THINGS { let held = g.king.hold == (MEN + t).to_i32()
+        if s.prop[t].kind == P_NONE || g.prop[t].form == F_ASLEEP || held { continue }
+        let b = g.body[PROP0 + t]
+        let l = len3(b.v)
+        if l < 2.4 { continue }
+        for o in 0usize..MEN { if g.man[o].form != F_LED { continue }
+            let low = lie(g, g.man[o].pos.x, g.man[o].pos.y).x
+            // the nearest place on its long middle line
+            let p = vec3(g.man[o].pos.x, low + 0.9, g.man[o].pos.y)
+            let along = clamp(dot3(p - b.x, b.a), 0.0 - b.half, b.half)
+            let c = b.x + b.a * along
+            let d = vec2(c.x, c.z) - g.man[o].pos
+            if dot2(d, d) > sq(b.r + 0.27) || c.y - low > 2.0 { continue }
+            let m = prop_mass(s.prop[t].kind)
+            let way = b.v * (1.0 / l)
+            knock(mut g, mut s, o, c, way * (l * min(0.45 + m / 130.0, 1.15)) + vec3(0.0, 1.8, 0.0), 0.10 + 0.028 * l, C_PROP, l)
+            g.man[o].flung = g.prop[t].flung
+            g.log.bowled += 1
+            g.body[PROP0 + t].v = b.v * (m / (m + 26.0)) } } }
+fn knock(mut g: Sim, mut s: Stage, o: usize, at: vec3, dv: vec3, harm: f32, cause: i32, l: f32) {
+    fling(mut g, s, o, at, dv, 1.6)
+    g.man[o].tone = 0.3
+    g.man[o].walls = 0
+    s.tell(E_CRASH, at, dv * (1.0 / max(len3(dv), 0.1)), sat(l / 12.0), o.to_i32())
+    hurt(mut g, mut s, o, harm, at, dv * (1.0 / max(len3(dv), 0.1)), l / 14.0, cause) }
+
+/// After a slice: how hard did trunks and heads come against something?
+pub fn feel_touches(mut g: Sim, mut s: Stage) { for i in 0usize..g.touches { let t = g.touch[i]
+        if t.peak <= 0.0 || t.came > -3.2 { continue }
+        let speed = 0.0 - t.came
+        if t.b < PROP0 { let k = t.b / PARTS
+            let p = t.b - k * PARTS
+            if p <= Q_HEAD || p >= Q_THIGH { strike_ground(mut g, mut s, k, p, t, speed) } } else if t.b < APE0 { let q = t.b - PROP0
+            if g.prop[q].thud_t <= 0.0 { g.prop[q].thud_t = 0.16
+                let at = g.body[t.b].x + t.rb
+                let kind = s.prop[q].kind
+                s.tell(E_KNOCK, at, t.n, sat(speed / 10.0), kind) } }
+        if t.a < PROP0 && t.b < PROP0 && g.man[t.a / PARTS].thud_t <= 0.0 && speed > 4.5 { g.man[t.a / PARTS].thud_t = 0.12
+            let at = g.body[t.b].x + t.rb
+            s.tell(E_CRASH, at, t.n, sat(speed / 12.0), (t.b / PARTS).to_i32()) } } }
+fn strike_ground(mut g: Sim, mut s: Stage, k: usize, p: usize, t: Touch, speed: f32) {
+    if t.a != EARTH && !(t.a >= PROP0 && t.a < APE0) { return }
+    let at = g.body[t.b].x + t.rb
+    let wall = abs(t.n.y) < 0.45
+    if g.man[k].thud_t <= 0.0 { g.man[k].thud_t = 0.14
+        s.tell(E_THUD, at, t.n, sat(speed / 11.0), k.to_i32())
+        s.man[k].dirt = min(s.man[k].dirt + speed * 0.012, 1.0) }
+    if p > Q_HEAD || s.man[k].doing == S_HELD { return }
+    let over = speed - (if wall { 4.0 } else { 6.0 })
+    if over <= 0.0 || g.man[k].stun < 0.0 { return }
+    // each flight is paid for once by the ground and once by a wall
+    if wall { if g.man[k].walls > 0 { return }
+        g.man[k].walls = 1
+        g.log.walls += 1
+        let cause = if g.man[k].flung > 0 { C_WALL } else { C_FALL }
+        hurt(mut g, mut s, k, 0.16 + over * 0.055, at, t.n, speed / 12.0, cause) } else if !g.man[k].gone { let harm = over * 0.032
+        s.man[k].health -= harm * 0.6
+        if s.man[k].health <= 0.0 { hurt(mut g, mut s, k, 0.05, at, t.n, speed / 14.0, C_FALL) } } }
+
+/// Each beat for everybody who is not on his feet.
+pub fn lie_about(mut g: Sim, mut s: Stage, dt: f32) { for k in 0usize..MEN {
+        g.man[k].thud_t -= dt
+        if g.man[k].form == F_LED { continue }
+        g.man[k].state_t += dt
+        s.man[k].since += dt
+        g.man[k].stun -= dt
+        if s.man[k].doing == S_CLING || s.man[k].doing == S_HELD || (s.man[k].doing == S_ATTACK && g.man[k].seat >= 0) { continue }
+        let m = middle(g, k)
+        g.man[k].pos = vec2(m.x, m.z)
+        g.man[k].away = dist(g.man[k].pos, g.king.pos)
+        if g.man[k].form == F_ASLEEP { if !g.man[k].gone { try_rise(mut g, mut s, k, dt) }
+            continue }
+        let v = pace_of(g, k)
+        let l = len3(v)
+        let low = lie(g, m.x, m.z).x
+        let high = m.y - low
+        g.log.worst_speed = max(g.log.worst_speed, l)
+        g.log.worst_sink = max(g.log.worst_sink, 0.0 - high)
+        let wild = l + len3(g.body[k * PARTS + Q_CHEST].w) * 0.12 + len3(g.body[k * PARTS + Q_SHIN].v - v) * 0.15
+        g.man[k].quiet = if wild < 0.42 { g.man[k].quiet + dt } else { max(g.man[k].quiet - dt * 2.0, 0.0) }
+        if s.man[k].doing == S_FLY || s.man[k].doing == S_ATTACK { g.man[k].air += dt
+            // from flailing to a heap
+            let end = if g.man[k].gone { S_OUT } else { S_DOWN }
+            if (high < 0.55 && l < 2.0) || (g.man[k].air > 3.0 && l < 1.0) { set_doing(mut g, mut s, k, end) } } else if high > 1.0 && l > 3.0 { set_doing(mut g, mut s, k, S_FLY) }
+        if s.man[k].doing == S_DOWN { g.man[k].tone = near(g.man[k].tone, 0.10, dt)
+            try_rise(mut g, mut s, k, dt) }
+        if g.man[k].gone { g.man[k].tone = 0.0 }
+        if g.man[k].form == F_LOOSE && g.man[k].quiet > (if g.man[k].gone { 0.45 } else { 0.7 }) { sleep(mut g, k) } } }
+fn try_rise(mut g: Sim, mut s: Stage, k: usize, dt: f32) {
+    if g.man[k].stun > 0.0 || g.man[k].quiet < 0.10 || s.man[k].doing != S_DOWN { return }
+    // not under the gorilla, and not while it stands over him
+    if g.man[k].away < 2.4 && g.dice.luck(0.97) { return }
+    begin_rise(mut g, mut s, k)
+    set_doing(mut g, mut s, k, S_RISE)
+    wake_near(mut g, s, k) }
+/// Who lay on top of somebody that moves must move too.
+pub fn wake_near(mut g: Sim, s: Stage, k: usize) { for o in 0usize..MEN { if g.man[o].form != F_ASLEEP || o == k { continue }
+        let d = g.body[o * PARTS].x - g.body[k * PARTS].x
+        if dot3(d, d) < 1.5 { loosen(mut g, s, o) } } }
+/// What strikes a sleeper wakes him.
+pub fn wake_struck(mut g: Sim, mut s: Stage) { for i in 0usize..g.touches { let (a, b, came) = (g.touch[i].a, g.touch[i].b, g.touch[i].came)
+        if came > -0.9 { continue }
+        if a < PROP0 && g.man[a / PARTS].form == F_ASLEEP { loosen(mut g, s, a / PARTS) }
+        if b < PROP0 && g.man[b / PARTS].form == F_ASLEEP { loosen(mut g, s, b / PARTS) } }
+    // the gorilla's limbs push whoever lies in their way
+    for k in 0usize..MEN { if g.man[k].form != F_ASLEEP { continue }
+        let d = g.man[k].pos - g.king.pos
+        if dot2(d, d) > 4.5 || g.king.up > 0.8 { continue }
+        'parts: for p in 0usize..PARTS { for l in 8usize..LIMBS { let e = g.body[APE0 + l].x - g.body[k * PARTS + p].x
+                if dot3(e, e) < sq(g.body[APE0 + l].r + g.body[k * PARTS + p].r + g.body[k * PARTS + p].half * 0.6) && dot3(g.body[APE0 + l].v, g.body[APE0 + l].v) > 0.16 { loosen(mut g, s, k)
+                    break 'parts } } } } }
+
+/// What a falling man tries to do with his limbs.
+pub fn brace(mut g: Sim, s: Stage, k: usize, dt: f32) {
+    let doing = s.man[k].doing
+    if g.man[k].gone && g.man[k].air > 0.25 { return }
+    let v = pace_of(g, k)
+    let front = qrot(g.body[k * PARTS + Q_CHEST].q, vec3(0.0, 0.0, 1.0))
+    if doing == S_DOWN { g.man[k].belly = if front.y < 0.0 { 1 } else { 0 } }
+    let m = middle(g, k)
+    let want = ManWant { doing: doing, since: s.man[k].since, variant: if doing == S_DOWN { g.man[k].belly } else if doing == S_ATTACK { g.man[k].variant } else { k.to_i32() }, yaw: heading(vec2(front.x, front.z)), vel: v,
+        look: s.ape_at[2], at: vec3(m.x, lie(g, m.x, m.z).x, m.z), size: g.man[k].size, seed: s.man[k].seed, fear: s.man[k].fear, tired: 1.0 - s.man[k].health }
+    let mut local = [no_turn(); 24]
+    let mut w = g.walk[k]
+    man_move(mut w, want, dt, mut local)
+    g.walk[k] = w
+    let mut turn = [no_turn(); 24]
+    for b in 0..H_BONES { let p = h_parent(b)
+        turn[b.to_usize()] = if p < 0 { local[0] } else { qmul(turn[p.to_usize()], local[b.to_usize()]) } }
+    aim_muscles(mut g, k, turn, local) }

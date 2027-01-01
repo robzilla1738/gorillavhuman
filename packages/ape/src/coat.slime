@@ -25,7 +25,7 @@ fn grown(bone: i32, p: vec3, n: vec3) -> f32 {
     if bone == A_JAW { return 0.040 * ramp(0.76, 0.62, p.z) + 0.006 }
     if is_of(bone, A_ARM) { return (0.066 + 0.026 * ramp(1.10, 0.78, p.y)) * (0.62 + 0.45 * back + 0.25 * out) }
     if is_of(bone, A_FOREARM) { return blend(0.034, 0.108, ramp(0.33, 0.66, p.y)) * (0.45 + 0.60 * back + 0.25 * out) }
-    if is_of(bone, A_HAND) { return 0.026 * ramp(0.12, 0.30, p.y) * ramp(-0.3, 0.3, n.z + n.x * 0.4) }
+    if is_of(bone, A_HAND) { return 0.036 * ramp(0.07, 0.26, p.y) * ramp(-0.3, 0.3, n.z + n.x * 0.4) }
     if is_of(bone, A_THIGH) { return 0.066 * (0.60 + 0.45 * out) }
     if is_of(bone, A_SHIN) { return blend(0.034, 0.066, ramp(0.16, 0.44, p.y)) * (0.75 + 0.45 * back) }
     if is_of(bone, A_FOOT) { return 0.030 * ramp(0.07, 0.15, p.y) * ramp(-0.24, -0.34, p.z) }
@@ -103,7 +103,7 @@ pub fn coat(mut s: Shape, n: Net) {
         let blot = noise3(p * 9.0, 41u32) * 0.6 + noise3(p * 31.0, 42u32) * 0.4
         if mat == M_PELT { let crown = ramp(1.70, 1.80, p.y + blot * 0.06 - 0.03) * ramp(0.30, 0.44, p.z)
             let nape = ramp(1.30, 1.55, p.y) * (1.0 - crown)
-            let ink = blend3(blend3(ink3(0x221e1cu32), ink3(0x2d231cu32), nape * 0.8), ink3(0x6b3c22u32), crown) * (0.80 + 0.40 * blot)
+            let ink = blend3(blend3(ink3(0x221e1cu32), ink3(0x2d231cu32), nape * 0.8), ink3(0x4f3222u32), crown) * (0.80 + 0.40 * blot)
             s.corners[k + 4usize] = pack4(ink.x, ink.y, ink.z, c.w)
             s.corners[k + 5usize] = M_PELT.to_u32() | (byte(v[at]) << 8u32) | (byte(v[at + 1usize]) << 16u32) | (byte(v[at + 2usize]) << 24u32) }
         else { let ink = c.xyz * (0.82 + 0.36 * blot)

@@ -287,8 +287,8 @@ impl Device {
         self.textures[id.to_usize()] = Tex { format: format, w: w, h: h, levels: n, traits: traits }
         l.call_to(GL, N_CREATE_TEXTURE, TEX + id, 0)
         self.hold(mut l, id)
-        // a card that draws only half floats: distances then are a little coarser
-        let f = format_of(if format == F_R32F && self.floats == 0 { F_R16F } else { format })
+        // a card that draws only half floats: distances then are a little coarser, and light takes twice the room
+        let f = format_of(if self.floats != 0 { format } else { match format { F_R32F => F_R16F, F_RGB11F => F_RGBA16F, _ => format } })
         l.call(GL, N_TEX_STORAGE2_D, 5)
         l.i(TEXTURE_2D)
         l.i(n)

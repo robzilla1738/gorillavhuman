@@ -54,13 +54,13 @@ fn trail(mut g: ApeLook, s: Stage) {
         let push = (v - g.speed[i]) * (1.0 / dt)
         g.speed[i] = v
         // in shares of the hair's length: a pull of 60 m/s2 turns it aside by about a third
-        let pull = push * -1.0 - v * 2.4 - g.lag[i] * 190.0 - g.swing[i] * 10.0
+        let pull = push * -1.2 - v * 2.4 - g.lag[i] * 170.0 - g.swing[i] * 7.5
         let mut swing = g.swing[i] + pull * dt
         let fast = sqrt(dot3(swing, swing))
         if fast > 12.0 { swing = swing * (12.0 / fast) }
         let mut lag = g.lag[i] + swing * dt
         let far_ = sqrt(dot3(lag, lag))
-        if far_ > 0.55 { lag = lag * (0.55 / far_) }
+        if far_ > 0.75 { lag = lag * (0.75 / far_) }
         g.swing[i] = swing
         g.lag[i] = lag }
     g.warm = true }

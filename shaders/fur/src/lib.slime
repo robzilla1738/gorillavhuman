@@ -66,7 +66,7 @@ pub fn grow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: t
 @copy
 struct Lock { along: f32, across: f32, own: f32, inner: f32 }
 const SMALL: f32 = 0.027
-const LARGE: f32 = 0.066
+const LARGE: f32 = 0.074
 fn lock_at(q: vec2, c: vec2, cell: f32) -> Lock {
     let g = q * (1.0 / cell)
     let i = floor(g)
@@ -87,6 +87,19 @@ fn lock_at(q: vec2, c: vec2, cell: f32) -> Lock {
                 own = fract(r.x * 7.31 + r.y * 3.17) } else if m < next { next = m } } }
     Lock { along: uv.x * cell, across: uv.y * cell, own: own, inner: sat((sqrt(next) - sqrt(best)) * 1.5) }
 }
+
+/// Old fights: three long scars, over the shoulder, across the back and on the breast. How near one is, 1 on it, for a place at rest.
+fn scarred(p: vec3) -> f32 {
+    let a = gash(p, vec3(0.330, 1.440, 0.060), vec3(0.155, 1.215, -0.170), 0.0085)
+    let b = gash(p, vec3(0.395, 1.400, 0.045), vec3(0.245, 1.190, -0.135), 0.0060)
+    let c = gash(p, vec3(-0.060, 1.175, 0.560), vec3(-0.250, 1.040, 0.500), 0.0060)
+    max(a, max(b, c)) }
+fn gash(p: vec3, from: vec3, to: vec3, wide: f32) -> f32 {
+    let way = to - from
+    let t = sat(dot(p - from, way) / dot(way, way))
+    let off = p - from - way * t + vec3(0.0, (value3(p * 31.0) - 0.5) * 0.022, 0.0)
+    // it thins out to both ends; measured along the skin, for the line may run below it
+    sat(1.6 - sqrt(off.x * off.x + off.y * off.y + off.z * off.z * 0.12) / (wide * (0.35 + 2.6 * t * (1.0 - t)))) }
 
 const MUD: vec3 = vec3(0.040, 0.027, 0.016)
 /// How much mud clings to a place, for so much `dirt` over all: it splashes up from below.
@@ -114,17 +127,19 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let a = abs(v.side) + vec3(0.28, 0.0, 0.0) * (value3(v.root * 48.0) - 0.5) - vec3(0.0, 0.0, 0.28) * (value3(v.root * 48.0 + vec3(7.0)) - 0.5)
     let mut q = vec2(v.root.x, v.root.y)
     let mut c = vec2(v.comb.x, v.comb.y)
+    let mut hand = v.side.z
     if a.x > a.y && a.x > a.z { q = vec2(v.root.z, v.root.y) + vec2(3.7, 1.1)
-        c = vec2(v.comb.z, v.comb.y) } else if a.y > a.z { q = vec2(v.root.x, v.root.z) + vec2(7.3, 5.9)
-        c = vec2(v.comb.x, v.comb.z) }
+        c = vec2(v.comb.z, v.comb.y)
+        hand = 0.0 - v.side.x } else if a.y > a.z { q = vec2(v.root.x, v.root.z) + vec2(7.3, 5.9)
+        c = vec2(v.comb.x, v.comb.z)
+        hand = 0.0 - v.side.y }
+    hand = if hand < 0.0 { -1.0 } else { 1.0 }
     c = c * (1.0 / sqrt(max(dot(c, c), 0.00001)))
     let k = lock_at(q, c, SMALL)
     // long hair hangs together in larger tufts as well
-    let shaggy = ramp(0.045, 0.085, v.how.y)
-    let mut tuft = 1.0
-    if shaggy > 0.0 { let g = lock_at(q + vec2(31.0, 17.0), c, LARGE)
-        tuft = 1.0 - shaggy * (0.50 - 0.20 * g.own) * (1.0 - g.inner) }
-    if part > tuft { discard() }
+    let shaggy = ramp(0.024, 0.070, v.how.y)
+    let g = lock_at(q + vec2(31.0, 17.0), c, LARGE)
+    let tuft = 1.0 - shaggy * (0.66 - 0.26 * g.own) * (1.0 - g.inner)
     // ---- locks close up toward their tips, more so where hair is long
     let clump = ramp(0.03, 0.09, v.how.y)
     let close = 1.0 - (0.15 + 0.50 * clump) * part
@@ -134,8 +149,11 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let piece = floor(k.along * 19.0 + hash21(vec2(own, k.own * 57.0)) * 9.0)
     let r = hash22(vec2(own + piece * 17.0, k.own * 311.0 + piece))
     let inner = sat(k.inner + (r.y - 0.45) * 0.8)
-    let top = (0.90 + 0.10 * k.own) * (1.0 - (0.12 + 0.44 * clump) * (1.0 - inner)) * (0.50 + 0.50 * sqrt(r.x)) * tuft
-    if part > top || r.y > v.how.z + 0.02 { discard() }
+    let mut top = (0.74 + 0.10 * k.own) * (1.0 - (0.12 + 0.44 * clump) * (1.0 - inner)) * (0.50 + 0.50 * sqrt(r.x)) * tuft
+    // a few single hairs stand out over all others
+    if fract(r.x * 37.3 + r.y * 11.9) > 0.95 { top = mix(top, 1.0, 0.75) }
+    let scar = scarred(v.root)
+    if part > top || r.y > v.how.z + 0.02 - scar * 1.1 { discard() }
     // ---- a strand is thick at the root and runs to a point; seen from afar it is a share of the pixel
     let z = part / top
     let half_ = 0.52 * sqrt(1.0 - z * z)
@@ -145,40 +163,47 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     if there < grain(v.clip.xy, f.jitter.z + floor(v.how.x * 2000.0)) { discard() }
     // ---- its own colour
     let fine = ramp(0.5, 1.6, pixel)
-    let share = sat(v.how.w * 1.15 - 0.08 + (k.own - 0.5) * 0.50 * sat(v.how.w * 3.0)) * 0.90
+    let share = sat(v.how.w * 1.15 - 0.08 + ((k.own - 0.5) * 0.50 + (g.own - 0.5) * 0.45) * sat(v.how.w * 3.0)) * 0.90
     let gray = if fract(r.x * 13.7 + r.y * 5.1) < share { 1.0 } else { 0.0 }
     let white = mix(gray, share, fine * 0.8)
     let mut ink = v.ink.xyz * (0.40 + 0.72 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
     ink = mix3(ink, vec3(0.150, 0.151, 0.154) * (0.35 + 1.25 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     if v.state.x > 0.0 { let soil = muddy(v.root, v.state.x) * (0.55 + 0.45 * r.y) * mix(0.6, 1.0, k.own)
-        ink = mix3(ink, MUD * (0.6 + 0.8 * r.x), soil) }
+        ink = mix3(ink, MUD * (0.6 + 0.8 * r.x), soil)
+        // leaves and straw that stuck to him
+        let leaf = sq(g.along * 42.0) + sq((g.across + g.along * 0.25) * 105.0)
+        if leaf < 1.0 && fract(g.own * 17.3) < v.state.x * 0.16 && part > top * 0.35 {
+            ink = mix3(vec3(0.20, 0.085, 0.020), vec3(0.16, 0.135, 0.022), fract(g.own * 41.7)) * (0.75 + 0.5 * sat(leaf)) } }
     // ---- light
-    let n = unit(v.n)
+    let skin = unit(v.n)
     let eye = unit(f.eye.xyz - v.at)
     let l = f.sun.xyz
-    let side = cross(n, unit(v.way))
-    let t = unit(v.way + side * ((k.own - 0.5) * 0.28 + (r.x - 0.5) * 0.45 - k.across * 16.0 * part) + n * ((r.y - 0.5) * 0.25))
+    let side = cross(skin, unit(v.way))
+    // every tuft and every lock is round: light falls on its one side, and it throws the other into shade
+    let n = unit(skin + side * (hand * (k.across * (18.0 + 10.0 * clump) + g.across * (17.0 * shaggy))) - v.way * (g.along * (5.0 * shaggy)))
+    let t = unit(v.way + side * ((k.own - 0.5) * 0.28 + (r.x - 0.5) * 0.45 - k.across * hand * 16.0 * part) + n * ((r.y - 0.5) * 0.25))
     let h = unit(l + eye)
     let tl = dot(t, l)
     let th = dot(t, h)
     let nl = dot(n, l)
-    let glint = pow(sqrt(max(1.0 - sq(th + 0.10), 0.0)), 90.0) * 0.0035
-    let glow = pow(sqrt(max(1.0 - sq(th - 0.16), 0.0)), 16.0)
+    let slip = (g.own - 0.5) * 0.16 + (k.own - 0.5) * 0.10
+    let glint = pow(sqrt(max(1.0 - sq(th + 0.10 + slip), 0.0)), 90.0) * 0.0075
+    let glow = pow(sqrt(max(1.0 - sq(th - 0.16 + slip), 0.0)), 16.0)
     let front = ramp(-0.35, 0.65, nl)
-    let edge = 1.0 - sat(dot(n, eye))
+    let edge = 1.0 - sat(dot(skin, eye))
     let through = pow(sat(0.0 - dot(eye, l)), 4.0) * edge
     // the deeper between hairs, the less light comes down; lower where the sun stands low over the skin
-    let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.55, 1.0, tuft)
-    let sunny = sun_on(f, v.at + l * (0.010 + v.how.y * 0.50) + n * (0.008 + v.how.y * 0.16), side, v.clip.xy, shade, tap)
-    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * 0.24 * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0022)) * glow * 0.17) * (front * deep)
+    let deep = mix(0.10, 1.0, pow(z, 0.9)) * mix(0.60, 1.0, inner) * mix(0.30, 1.0, tuft)
+    let sunny = sun_on(f, v.at + l * (0.010 + v.how.y * 0.50) + skin * (0.008 + v.how.y * 0.16), side, v.clip.xy, shade, tap)
+    let direct = (ink * (sqrt(max(1.0 - tl * tl, 0.0)) * front * 0.24 * deep) + (vec3(glint) + (ink * 0.8 + vec3(0.0030)) * glow * 0.27) * (front * deep)
         + (ink * 1.6 + vec3(0.020, 0.014, 0.009)) * (through * 5.5 * ramp(0.1, 0.9, part))) * f.sun_ink.xyz * sunny
     // from all around: what goes into the hair, and the cool sheen of the sky on its back
-    let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.55, 1.0, tuft)
+    let open = v.ink.w * mix(0.16, 1.0, z) * mix(0.62, 1.0, inner) * mix(0.40, 1.0, tuft)
     let up = unit(n + t * 0.30)
     let toward = unit(n * 1.2 + eye * 0.5 - t * (dot(t, eye) * 0.9) + vec3(0.0, 0.25, 0.0))
     let soft = (paled(around(f, up), 0.85) * (ink * (open * 1.45)) + paled(around(f, toward), 0.85) * ((0.021 + 0.065 * edge * edge) * open * open * (0.6 + 0.8 * r.x))) * shelter(v.at)
     let struck = v.state.y * vec3(1.0, 0.82, 0.62)
-    paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), n, v.now, v.was)
+    paint(direct, soft + struck * (part * (0.03 + 0.30 * edge * edge)), skin, v.now, v.was)
 }
 
 /// For the shadow maps: the skin, swollen to about where the hair ends.
@@ -228,6 +253,8 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
         n = unit(n - (b.xyz - n * dot(b.xyz, n)) * 0.55)
         m.n = n
         m.ink = v.ink.xyz * (mix(0.70, 1.10, b.w) * mix(1.0, 0.40, under))
+        let scar = scarred(v.rest)
+        m.ink = mix3(m.ink, vec3(0.105, 0.062, 0.055), scar * 0.8)
         if v.look.x > 0.0 { m.ink = mix3(m.ink, MUD, muddy(v.rest, v.look.x) * mix(1.0, 0.6, b.w)) }
         m.rough = mix(0.68, 0.55, b.w) + 0.3 * under
         m.shine = 0.024

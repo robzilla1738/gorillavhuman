@@ -95,7 +95,7 @@ impl People {
         h.pace = h.pace * self.d.span(0.88, 1.15)
         h.rough = h.rough * self.d.span(0.5, 1.5)
         let reach = match what { U_OOF | U_EFFORT | U_GROAN => 6.0, _ => 9.0 }
-        let loud = match what { U_GROAN => 0.30, U_OOF => 0.5 + 0.3 * power, U_EFFORT => 0.42, U_FLY => 0.85, U_PANIC => 0.75, _ => 0.66 } * self.d.span(0.75, 1.15)
+        let loud = match what { U_GROAN => 0.30, U_OOF => 0.5 + 0.3 * power, U_EFFORT => 0.42, U_FLY => 0.85, U_PANIC => 0.75, _ => 0.66 } * self.d.span(0.45, 0.72)
         self.m[free].begin(who, o, h, loud, w, seat(at, reach, 0.6))
         self.m[free].vel = vel
         self.m[free].loose = what == U_FLY
@@ -210,8 +210,8 @@ impl People {
             let v = white(mut self.z)
             let ml = (mid(mut self.mass[0], u, n0) * 4.0 + mid(mut self.mass[1], u, n1) * 2.2) * gl
             let mr = (mid(mut self.mass[2], v, n0) * 4.0 + mid(mut self.mass[3], v, n1) * 2.2) * gr
-            let yl = self.dark_l * g + ml
-            let yr = self.dark_r * g + mr
+            let yl = (self.dark_l * g + ml) * 0.42
+            let yr = (self.dark_r * g + mr) * 0.42
             bus.l[i] += yl
             bus.r[i] += yr
             bus.out_l[i] += yl * 0.5
@@ -227,8 +227,8 @@ impl People {
         let rate = c.running * 2.9 * PERIOD
         let n0 = knob(118.0, 1.4)
         let n1 = knob(3100.0, 0.6)
-        let hush = 0.011 * sqrt(c.running) * near_
-        let blow = 1.9 * near_
+        let hush = 0.007 * sqrt(c.running) * near_
+        let blow = 1.1 * near_
         for i in 0usize..TICK { let u = white(mut self.z)
             let v = white(mut self.z)
             let mut il = 0.0

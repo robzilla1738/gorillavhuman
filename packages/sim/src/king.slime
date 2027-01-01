@@ -28,7 +28,6 @@ fn begin(mut g: Sim, act: i32, variant: i32) { g.king.act = act
     g.king.since = 0.0
     g.king.variant = variant
     g.king.serial += 1
-    g.log.acts[act.to_usize()] += 1
     g.king.struck = 0
     g.king.swept = 0.0
     g.king.told = false

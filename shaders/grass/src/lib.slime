@@ -71,7 +71,7 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let here = sat((many * 1.15 - v.mat.y) * 7.0) * sat((room * 1.2 - v.ink.y * 1.05) * 6.0) * (1.0 - ramp(0.15, 0.5, trod_.z))
     let culm = v.ink.x > 0.965 && place.z > 0.3
     let down = sat(trod_.x)
-    let tall = grows_to(place, close_, tuft) * (0.50 + 0.60 * v.mat.z + 0.55 * sq(v.mat.w)) * v.c.z * here * (0.45 + 0.55 * room) * (1.0 - 0.80 * down) * (if culm { 1.6 } else { 1.0 })
+    let tall = grows_to(place, close_, tuft) * (0.50 + 0.60 * v.mat.z + 0.55 * sq(v.mat.w)) * v.c.z * here * (0.45 + 0.55 * room) * (0.85 + 0.75 * rank(broad, close_)) * (1.0 - 0.80 * down) * (if culm { 1.6 } else { 1.0 })
     let angle = v.ink.z * 6.2831853
     let way = vec2(sin(angle), cos(angle))
     let lean = way * (0.25 + 0.95 * v.mat.w * v.mat.w + 1.3 * down) * (if culm { 0.35 } else { 1.0 })
@@ -92,14 +92,16 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let facing = front * (if dot(front.xz, to) < 0.0 { -1.0 } else { 1.0 })
     let n = unit(facing + vec3(side.x, 0.0, side.y) * (u * 0.55) + vec3(0.0, 0.45 + 0.9 * t * sat(sqrt(dot(s.lean, s.lean))), 0.0))
     let green_ = meadow_tint(broad, close_)
-    let tint = vec4(green_.xyz * (vec3(1.0) + vec3(0.24, 0.12, 0.06) * green_.w) * mix3(vec3(1.0), vec3(1.02, 0.78, 0.80), sat(place.x * 1.3)), sat(green_.w * 1.3 + 0.08 + place.x * 0.3))
+    let tint = vec4(green_.xyz * (vec3(1.0) + vec3(0.06, 0.08, 0.30) * green_.w) * mix3(vec3(1.0), vec3(1.0, 0.87, 0.92), sat(place.x * 1.3)), sat(green_.w * 1.3 + 0.08 + place.x * 0.3))
     let mut ink = mix3(vec3(0.022, 0.042, 0.010), vec3(0.066, 0.100, 0.023), v.ink.y * 0.75 + 0.25 * tuft.y)
     let dead = ramp(0.76, 0.84, v.ink.x + tint.w * 0.12 + (1.0 - room) * 0.20)
     ink = mix3(ink, mix3(vec3(0.110, 0.080, 0.040), vec3(0.225, 0.180, 0.100), fract(v.ink.y * 7.0)), dead * (if culm { 0.9 } else { 0.8 }))
-    ink = mix3(ink * 0.75, ink * vec3(1.18, 1.08, 0.92), t) * tint.xyz
+    ink = mix3(ink * 0.75, ink * vec3(1.18, 1.08, 0.92), t) * mix3(tint.xyz, vec3(tint.y * 0.9), dead)
     let deep = sat(tall * 3.2)
     Blade { clip: f.view * vec4(at, 1.0), at: at, n: n, ink: ink, light: vec3(mix(mix(0.55, 0.16, deep), 1.0, sat(t * 1.15)) * (1.0 - 0.45 * place.w), 0.9 - 0.5 * dead, u),
         now: screen_of(f.still, at), was: screen_of(f.before, was) } }
+/// Here and there nobody has set foot for long, and it stands to the knee.
+fn rank(broad: vec4, close_: vec4) -> f32 { ramp(0.50, 0.66, close_.w * 0.6 + broad.w * 0.4) }
 /// Light on grass: `ink` its colour, `low` how much sky it sees, `thin` how much light comes through, `shine` how much it gleams.
 fn on_grass(f: Frame, at: vec3, n: vec3, ink: vec3, low: f32, thin: f32, shine: f32, away: f32, eye: vec3, shade: depth_texture2d, tap: comparison_sampler) -> Lit {
     let sun = sunlit_once(f, at + f.sun.xyz * 0.06, shade, tap)
@@ -142,7 +144,7 @@ pub fn tuft(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: samp
     let thick = grit.sample_level(soft, p * 0.47, 0.0)
     let trod_ = pressed(trod, soft, p, f.field.y)
     let green_ = meadow_tint(broad, close_)
-    let tint = vec4(green_.xyz * (vec3(1.0) + vec3(0.24, 0.12, 0.06) * green_.w) * mix3(vec3(1.0), vec3(1.02, 0.78, 0.80), sat(place.x * 1.3)), sat(green_.w * 1.3 + 0.08 + place.x * 0.3))
+    let tint = vec4(green_.xyz * (vec3(1.0) + vec3(0.06, 0.08, 0.30) * green_.w) * mix3(vec3(1.0), vec3(1.0, 0.87, 0.92), sat(place.x * 1.3)), sat(green_.w * 1.3 + 0.08 + place.x * 0.3))
     let worn = worn_down(place, close_, thick)
     let room = 1.0 - ramp(0.02, 1.05, worn)
     let litter = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9)
@@ -167,7 +169,7 @@ pub fn tuft(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: samp
     else if high > 0.17 && pick > 0.55 { cell = vec2(1.0, 4.0)
         size = vec2(1.1, 1.25) }
     let down = sat(trod_.x)
-    let tall = (high * 1.15 + 0.03) * size.y * (0.70 + 0.65 * v.mat.z) * v.c.z * here * (0.55 + 0.45 * room) * (1.0 - 0.78 * down)
+    let tall = (high * 1.15 + 0.03) * size.y * (0.70 + 0.65 * v.mat.z) * v.c.z * here * (0.55 + 0.45 * room) * (0.85 + 0.75 * rank(broad, close_)) * (1.0 - 0.78 * down)
     let angle = v.ink.z * 6.2831853
     let way = vec2(sin(angle), cos(angle))
     let side = across(way, to, away, 0.6)
@@ -201,5 +203,7 @@ pub fn sward(v: Tuft, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let away = sqrt(dot(to, to))
     let n = unit(v.n)
     // a whole tuft never gleams at once, only its lightest blades
-    let l = on_grass(f, v.at, n, c.xyz * v.ink, v.low, 0.85, 0.004 + 0.10 * c.y, away, to * (1.0 / away), shade, tap)
+    // straw stays straw, however dry the green round it has become
+    let straw = ramp(0.92, 1.15, c.x / max(c.y, 0.004))
+    let l = on_grass(f, v.at, n, c.xyz * mix3(v.ink, vec3(v.ink.y * 0.9), straw), v.low, 0.85, 0.004 + 0.10 * c.y, away, to * (1.0 / away), shade, tap)
     paint(l.direct, l.soft, n, v.now, v.was) }

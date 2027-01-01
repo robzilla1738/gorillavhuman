@@ -90,9 +90,15 @@ as 50 m, and single blades within 7 m. The sheet of leaves is 2048 wide and 4096
 - **Specks** are never sent one by one: an instance is a burst of 96, and the card works out where each is from the time that has gone by. Pollen needs no stream at all.
 - Together clouds cover the picture at most 1.5, 2.5, 4 or 6 times over, by quality; the farthest are left out first.
 
+## How loud things are to each other
+
+The crowd, the wood and the music are the bed, and the bed makes way: `world_tick` and `tune` in `packages/speaker/src/lib.slime` turn it down while he roars, for an instant at each heavy blow, and the more the
+hotter the fight is. Measured over a minute of a real fight: a strong hit stands 9 dB out of the quarter second before it, with its weight below 120 Hz and a click above 2 kHz; a full roar 8 to 10 dB out of
+the second and a half before it, and 12 to 19 dB over the bed. The middle of a fight lies near -17 LUFS, its quiet tenth near -23. Whoever adds a sound should keep those distances, rather than turn things up.
+
 ## Budgets (a middling laptop, 1080p, 60 frames)
 
-- Triangles in a frame, shadow maps and all: under 2.2 million at quality 3, 1.3 million at quality 2; draws under 300. No shader over 25 KB. Gorilla 40 000 and its shells. A man near (to about 8 m): body 9 000, head 5 400, hair 2 000 to 5 000; then 2 600, 1 150 and about 1 000; far 900, 350 and about 250. At most 65 535 corners a mesh.
+- Triangles in a frame, shadow maps and all: under 2.2 million at quality 3, 1.3 million at quality 2; draws under 300. No shader over 25 KB. Gorilla 40 000 and his hair: at most 44 shells, 360 000 near at quality 3, 75 000 from 4.5 m on at quality 1 and 2, 12 000 from far away. A man near (to about 8 m): body 9 000, head 5 400, hair 2 000 to 5 000; then 2 600, 1 150 and about 1 000; far 900, 350 and about 250. At most 65 535 corners a mesh.
 - The step of the fight under 4 ms, all else on the processor under 3 ms. No memory is ever asked for while playing: fixed arrays only.
 - The page under 12 MB, ready in under five seconds. Shaders that no package asks for stay out of it.
 

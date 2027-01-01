@@ -152,7 +152,7 @@ pub fn log(mut s: Shape) {
     for i in 0..14 { let a = i.to_f32() / 14.0 * TAU
         let r = 0.93 + 0.07 * hash1(i, 21u32)
         ring.push(vec2(cosine(a) * r, sine(a) * r)) }
-    s.sweep([vec4(0.005, -0.008, -2.07, 0.166), vec4(-0.010, 0.0, -1.1, 0.160), vec4(0.0, 0.010, 0.0, 0.150), vec4(0.012, 0.0, 1.1, 0.140), vec4(0.0, -0.004, 2.07, 0.128)], vec3(0.0, 1.0, 0.0), ring, false, 0.3, bark, 9)
+    s.sweep([vec4(0.005, -0.008, -1.97, 0.166), vec4(-0.010, 0.0, -1.1, 0.160), vec4(0.0, 0.010, 0.0, 0.150), vec4(0.012, 0.0, 1.1, 0.140), vec4(0.0, -0.004, 1.97, 0.128)], vec3(0.0, 1.0, 0.0), ring, false, 0.3, bark, 9)
     for k in [-1.0, 1.0] { let r = if k < 0.0 { 0.158 } else { 0.121 }
         s.turned(vec3(0.0, -0.006, k * 2.065), vec3(0.0, 0.0, k), [vec2(r + 0.006, 0.0), vec2(r, 0.016), vec2(r * 0.5, 0.022), vec2(0.0, 0.026)], 14, bare) }
     // what is left of its branches

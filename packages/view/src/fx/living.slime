@@ -99,7 +99,7 @@ pub fn live_on(mut g: Living, mut bits: Bits, mut h: Soft, s: Stage, king: vec3,
         g.bird[i] = a }
     // ---- leaves that let go by themselves
     g.leaf_t -= dt
-    if g.leaf_t <= 0.0 { g.leaf_t = d.span(0.35, 1.3)
+    if g.leaf_t <= 0.0 { g.leaf_t = d.span(1.8, 5.0)
         shake_down(mut bits, king, 13.0, 5.0, 9.0, 1, mut d) }
     // ---- mist: everything that moves pushes it aside
     for i in 0usize..MISTS.to_usize() { let mut m = g.mist[i]

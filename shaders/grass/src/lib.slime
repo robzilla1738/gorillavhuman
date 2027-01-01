@@ -242,7 +242,7 @@ pub fn stalk(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let trod_ = pressed(trod, soft, p, f.field.y)
     let worn = worn_down(place, close_, thick)
     let down = sat(trod_.x)
-    let here = sat((many * (1.0 - ramp(v.b.z, v.b.w, away)) - v.mat.y) * 20.0) * ramp(0.75, 0.35, worn + place.y * 0.3) * (1.0 - ramp(0.12, 0.45, trod_.z))
+    let here = sat((many * (1.0 - ramp(v.b.z, v.b.w, away)) - v.mat.y) * 20.0) * ramp(0.75, 0.35, worn + place.y * 0.3) * (1.0 - ramp(0.12, 0.45, trod_.z)) * ramp(0.50, 0.15, mire(p))
     let angle = v.ink.z * 6.2831853
     let way = vec2(sin(angle), cos(angle))
     let tall = (0.30 + 0.70 * grows_to(place, close_, thick) + 0.42 * v.mat.z) * here * (1.0 - 0.72 * down)
@@ -253,11 +253,11 @@ pub fn stalk(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let was_ = up_to(f, s, t, f.wind.w - f.field.z)
     let top = at_ - up_to(f, s, 0.5, f.wind.w)
     let past = was_ - up_to(f, s, 0.5, f.wind.w - f.field.z)
-    let long = (0.17 + 0.13 * v.ink.y) * sat(tall * 4.0)
+    let long = (0.11 + 0.11 * v.ink.y) * sat(tall * 4.0)
     let pixel = max(away, 1.0) * f.up.w * 2.0 * f.size.w
     let head = row > 2.5
     let side = across(way, to, away, 0.8)
-    let off = vec3(side.x, 0.0, side.y) * (u * (if head { max(long * 0.31, pixel * 2.0) } else { max(0.0011, pixel * (0.31 - 0.19 * ramp(7.0, 18.0, away))) * sat(tall * 60.0) }))
+    let off = vec3(side.x, 0.0, side.y) * (u * (if head { max(long * 0.28, pixel * 1.6) } else { max(0.0012, pixel * (0.44 - 0.28 * ramp(9.0, 22.0, away))) * sat(tall * 60.0) }))
     let up_ = top * (long * high / max(sqrt(dot(top, top)), 0.001))
     let at = at_ + off + up_
     let front = vec3(0.0 - side.y, 0.0, side.x)
@@ -266,7 +266,7 @@ pub fn stalk(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     let column = kind - floor(kind * 0.25) * 4.0
     let flip = if v.ink.z * 8.0 - floor(v.ink.z * 8.0) > 0.5 { u } else { 0.0 - u }
     let spot = if head { vec2(0.5 + flip * 0.46, 0.004 + high * 0.488) } else { vec2(0.5, 0.004) }
-    let sere = 0.62 + 0.46 * own
+    let sere = (0.56 + 0.40 * own) * (1.0 - 0.25 * ramp(6.0, 16.0, away))
     // green at the foot, straw at the top
     let young = vec3(0.50, 0.78, 0.42) + vec3(0.50, 0.22, 0.58) * sat(t * 1.1 - 0.35 + 0.6 * own)
     Tuft { clip: f.view * vec4(at, 1.0), at: at, n: unit(facing * 0.5 + vec3(0.0, 0.6, 0.0) + vec3(side.x, 0.0, side.y) * (u * 0.3)), ink: vec3(sere, sere * (0.94 + 0.10 * v.ink.y), sere * 0.95) * young * (0.45 + 0.55 * max(t, high)), low: 0.45 + 0.55 * t,

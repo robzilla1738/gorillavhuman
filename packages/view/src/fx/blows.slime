@@ -27,9 +27,9 @@ fn toned(ink: f32, k: f32) -> f32 { let r = floor(ink / 65536.0)
 pub fn shade3(c: vec3) -> f32 { floor(sat(c.x) * 255.0) * 65536.0 + floor(sat(c.y) * 255.0) * 256.0 + floor(sat(c.z) * 255.0) }
 fn earth_ink(mut d: Dice) -> f32 { if d.luck(0.4) { EARTH2 } else { EARTH } }
 fn leaf_ink(mut d: Dice) -> f32 { let t = d.unit()
-    shade3(if t < 0.42 { vec3(0.42, 0.28, 0.16) } else if t < 0.66 { vec3(0.55, 0.40, 0.24) } else if t < 0.80 { vec3(0.57, 0.33, 0.10) } else if t < 0.90 { vec3(0.50, 0.49, 0.16) } else { vec3(0.27, 0.36, 0.11) }) }
+    shade3(if t < 0.50 { vec3(0.33, 0.23, 0.14) } else if t < 0.72 { vec3(0.42, 0.31, 0.19) } else if t < 0.80 { vec3(0.43, 0.26, 0.10) } else if t < 0.88 { vec3(0.37, 0.36, 0.13) } else { vec3(0.22, 0.31, 0.10) }) }
 fn grass_ink(mut d: Dice) -> f32 { let t = d.unit()
-    shade3(if t < 0.72 { vec3(0.24 + 0.10 * t, 0.36 + 0.08 * t, 0.11) } else if t < 0.9 { vec3(0.43, 0.46, 0.17) } else { vec3(0.57, 0.49, 0.29) }) }
+    shade3(if t < 0.72 { vec3(0.24 + 0.10 * t, 0.36 + 0.08 * t, 0.11) } else if t < 0.93 { vec3(0.36, 0.40, 0.15) } else { vec3(0.45, 0.39, 0.24) }) }
 fn round_(mut d: Dice) -> vec3 { let a = d.span(0.0, TAU)
     vec3(sine(a), 0.0, cosine(a)) }
 
@@ -39,7 +39,8 @@ pub fn blade_of(at: vec3, v: vec3, mut d: Dice) -> Bit { let ink = grass_ink(mut
     b.curl = d.span(-0.9, 0.9)
     b }
 pub fn leaf_of(at: vec3, v: vec3, mut d: Dice) -> Bit { let ink = leaf_ink(mut d)
-    let mut b = bit(at, v, d.span(0.05, 0.13), ink, d.span(6.0, 12.0), mut d)
+    let long = d.unit()
+    let mut b = bit(at, v, 0.030 + 0.070 * long * long, ink, d.span(6.0, 12.0), mut d)
     b.wide = b.size * d.span(0.20, 0.36)
     b.leaf = 1.0
     b.curl = d.span(-0.8, 0.8)

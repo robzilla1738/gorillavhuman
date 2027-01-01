@@ -196,10 +196,12 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     ink = mix3(ink, vec3(0.118, 0.121, 0.128) * (0.30 + 1.30 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     if v.state.x > 0.0 { let soil = muddy(v.root, v.state.x) * (0.55 + 0.45 * r.y) * mix(0.6, 1.0, k.own)
         ink = mix3(ink, MUD * (0.6 + 0.8 * r.x), soil)
-        // leaves and straw that stuck to him
-        let leaf = sq(g.along * 42.0) + sq((g.across + g.along * 0.25) * 105.0)
-        if leaf < 1.0 && fract(g.own * 17.3) < v.state.x * 0.16 && part > top * 0.35 {
-            ink = mix3(vec3(0.105, 0.055, 0.022), vec3(0.085, 0.078, 0.022), fract(g.own * 41.7)) * (0.75 + 0.5 * sat(leaf)) } }
+        // now and then a wet leaf or a straw that stuck to him, each lying its own way
+        let lies = g.own * 43.0
+        let long = g.along * cos(lies) + g.across * sin(lies)
+        let leaf = sq(long * 46.0) + sq((g.across * cos(lies) - g.along * sin(lies)) * (95.0 + 260.0 * fract(g.own * 71.3)))
+        if leaf < 1.0 && fract(g.own * 17.3) < v.state.x * 0.045 && part > top * 0.35 {
+            ink = mix3(vec3(0.040, 0.024, 0.012), vec3(0.036, 0.034, 0.013), fract(g.own * 41.7)) * (0.7 + 0.5 * leaf) } }
     // wet round the mouth
     let wet = ramp(0.60, 0.72, v.root.z) * ramp(1.54, 1.44, v.root.y)
     ink = ink * (1.0 - 0.45 * wet)

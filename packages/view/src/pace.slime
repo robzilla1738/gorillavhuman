@@ -1,5 +1,6 @@
 //! Keeps the picture flowing: from how long frames really take it chooses how finely and with how much of everything they are drawn. Ten steps, from a
-//! small plain picture to all there is.
+//! small plain picture to all there is. It learns how fast the screen itself is: one of 30 pictures a second is no reason for a plain picture, and one
+//! of 120 gets them all if that costs no more than a few steps.
 use kit.*
 
 const STEPS: i32 = 10
@@ -7,6 +8,10 @@ const STEPS: i32 = 10
 fn step_of(k: i32) -> vec2 { match k { 0 => vec2(0.0, 0.45), 1 => vec2(0.0, 0.55), 2 => vec2(1.0, 0.55), 3 => vec2(1.0, 0.66), 4 => vec2(2.0, 0.66), 5 => vec2(2.0, 0.75), 6 => vec2(2.0, 0.85), 7 => vec2(2.0, 1.0), 8 => vec2(3.0, 0.9), _ => vec2(3.0, 1.0) } }
 /// More pixels than this are never drawn, however large the canvas; the steps count from there.
 const ENOUGH: f32 = 2300000.0
+/// Nobody is asked to look at less than this only because the screen could show more frames than sixty.
+const FINE: i32 = 6
+/// Phones get no further: what they gain in the first minute they lose when they are hot.
+const ROOF: i32 = 5
 
 pub struct Pace {
     step: i32, begun: bool,
@@ -17,6 +22,10 @@ pub struct Pace {
     vain: i32,             // steps down in a row that did not help
     raised: bool,          // the last change was a step up
     stuck: i32,            // frames in a row of more than a tenth of a second
+    roof: i32,             // the highest step allowed
+    beat: f32,             // the time between two frames that no plainer picture makes shorter, a sixtieth or more
+    quick: f32,            // the same on a screen of more than sixty a second, 0 until it is seen or when it cannot be kept
+    gave_up: bool,
 }
 impl Pace {
     /// Once a frame. `dt` is how long the last one took in seconds, 0 to change nothing; `asked` a quality plus 1 and a scale that somebody insists on, or zeros.
@@ -24,6 +33,8 @@ impl Pace {
     pub fn choose(mut self, dt: f32, asked: vec2, wide: i32, tall: i32) -> vec2 {
         if !self.begun { self.begun = true
             self.step = if dt > 0.0 { 6 } else { STEPS - 1 }
+            self.roof = STEPS - 1
+            self.beat = 0.0166667
             self.patience = 2.0
             self.mean = 0.0166667 }
         if dt > 0.0 { self.weigh(dt) }
@@ -32,9 +43,11 @@ impl Pace {
         if asked.y > 0.0 { return vec2(want.x, asked.y) }
         vec2(want.x, want.y * min(1.0, sqrt(ENOUGH / max(wide.to_f32() * tall.to_f32(), 1.0))))
     }
-    /// Begins with a small plain picture.
+    /// Begins with a small plain picture, and never gets to the finest: for phones.
     pub fn low(mut self) { self.begun = true
         self.step = 2
+        self.roof = ROOF
+        self.beat = 0.0166667
         self.patience = 2.0
         self.mean = 0.0166667 }
     fn weigh(mut self, dt: f32) {
@@ -49,31 +62,41 @@ impl Pace {
         if self.since < 0.35 { self.mean = self.mean + (0.0166667 - self.mean) * 0.1
             return }
         self.mean = self.mean + (dt - self.mean) * chase(3.0, dt)
-        if self.mean > 0.0200 && self.since > 0.9 && self.step > 0 && self.vain < 3 {
-            // a step up that failed is not tried again soon
-            if self.raised && self.since < 6.0 { self.patience = min(self.patience * 2.5, 120.0) }
+        if self.mean < 0.0125 && self.since > 0.8 && !self.gave_up { self.quick = if self.quick > 0.0 { min(self.quick, self.mean) } else { self.mean } }
+        if self.mean < self.beat * 0.8 { self.beat = max(self.mean, 0.0166667) }
+        // a fast screen: up to three steps are worth its many frames. If they are not enough, sixty it is, and everything back
+        if self.quick > 0.0 && self.mean > self.quick * 1.25 && self.mean < self.beat * 1.07 && self.since > 1.5 && self.step >= FINE { if self.step > FINE {
+                if self.raised { self.patience = min(self.patience * 2.5, 120.0) }
+                self.change(-1) } else { self.gave_up = true
+                self.quick = 0.0
+                self.change(2) }
+            self.raised = false
+            return }
+        if self.mean > self.beat * 1.2 && self.since > 0.9 && self.step > 0 && self.vain < 3 {
+            // a step up that failed is not tried again soon; one that went well until the thing got hot, a little later each time
+            if self.raised { self.patience = min(self.patience * (if self.since < 6.0 { 2.5 } else { 1.6 }), 120.0) }
             if !self.raised && self.mean > self.before * 0.94 { self.vain += 1 } else { self.vain = 0 }
             self.before = self.mean
-            let down = if self.mean > 0.033 { -2 } else { -1 }
+            let down = if self.mean > self.beat * 2.0 { -2 } else { -1 }
             self.change(down)
             self.raised = false
             return }
-        // it is not the picture that takes the time, or the screen itself is slow: back to where it was good
+        // it is not the picture that takes the time, or the screen itself is slow: that is its beat, then, and back to where it was good
         if self.vain >= 3 { self.vain = 0
             self.before = 0.0
+            self.beat = min(self.mean, 0.045)
             self.change(4)
             self.raised = false
-            self.since = -20.0
             return }
-        if self.mean < 0.0178 && self.since > self.patience && self.step < STEPS - 1 { self.change(1)
+        if self.mean < self.beat * 1.07 && self.since > self.patience && self.step < self.roof { self.change(1)
             self.before = 0.0
             self.raised = true }
     }
-    fn change(mut self, by: i32) { self.step = min(max(self.step + by, 0), STEPS - 1)
+    fn change(mut self, by: i32) { self.step = min(max(self.step + by, 0), self.roof)
         self.since = 0.0 }
 }
 /// Filled with zeros, as in the game.
-fn still() -> Pace { Pace { step: 0, begun: false, mean: 0.0, since: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false, stuck: 0 } }
+fn still() -> Pace { Pace { step: 0, begun: false, mean: 0.0, since: 0.0, patience: 0.0, before: 0.0, vain: 0, raised: false, stuck: 0, roof: 0, beat: 0.0, quick: 0.0, gave_up: false } }
 test "a weak card gets a smaller picture, a strong one everything" {
     let mut p = still()
     // a card that needs four times as long for the whole picture as it has
@@ -88,7 +111,7 @@ test "a weak card gets a smaller picture, a strong one everything" {
     let mut sum = 0.0
     for _ in 0..3000 { v = r.choose(0.0333, vec2(0.0), 1920, 1080)
         sum += v.x }
-    assert sum / 3000.0 > 1.0
+    assert sum / 3000.0 > 1.8 && v.x > 1.0
     // somebody left and came back; then it really gets slow
     let mut u = still()
     for i in 0..600 { v = u.choose(if i == 300 { 4.0 } else { 0.0083 }, vec2(0.0), 1920, 1080) }
@@ -98,4 +121,35 @@ test "a weak card gets a smaller picture, a strong one everything" {
     let mut s = still()
     v = s.choose(0.0, vec2(0.0), 1920, 1080)
     assert v.x == 3.0 && v.y == 1.0
+}
+/// What a screen of `hertz` shows of a card that needs `work` seconds: a picture waits for the next beat.
+fn shown(work: f32, hertz: f32) -> f32 { ceil(work * hertz - 0.02) / hertz }
+/// How long a picture takes on a card that needs `all` seconds for everything.
+fn work(all: f32, v: vec2) -> f32 { all * (0.25 + 0.75 * v.y * v.y) * (0.34 + 0.22 * v.x) }
+test "a fast screen gets its frames for a few steps, and everything if it cannot have them" {
+    // 9 ms for everything: one step less is enough for 120 a second
+    let mut p = still()
+    let mut v = vec2(0.0)
+    let mut quick = 0
+    for i in 0..6000 { let dt = max(shown(work(0.0090, v), 120.0), 0.0083333)
+        if i > 3000 && dt < 0.009 { quick += 1 }
+        v = p.choose(dt, vec2(0.0), 1920, 1080) }
+    assert quick > 2800 && v.x > 1.5
+    // 15 ms: 120 are out of reach, sixty are not
+    let mut q = still()
+    for _ in 0..6000 { v = q.choose(max(shown(work(0.0150, v), 120.0), 0.0083333), vec2(0.0), 1920, 1080) }
+    assert v.x == 3.0 && v.y == 1.0
+}
+test "a phone that gets hot sinks a little and does not swing to and fro" {
+    let mut p = still()
+    p.low()
+    let mut v = vec2(0.0)
+    let mut turns = 0
+    let mut at = 0
+    for i in 0..36000 { let hot = 1.0 + 0.8 * ramp(4000.0, 16000.0, i.to_f32())
+        v = p.choose(shown(work(0.030 * hot, v), 60.0), vec2(0.0), 2400, 1080)
+        if i > 20000 && p.step != at { turns += 1 }
+        at = p.step }
+    println("{turns} turns, ends at step {p.step}")
+    assert turns < 14 && p.step <= ROOF && p.step > 0
 }

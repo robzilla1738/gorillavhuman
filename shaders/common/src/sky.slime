@@ -69,11 +69,11 @@ pub fn rim_top(d: vec3) -> f32 { let a = atan2(d.x, d.z)
 pub fn surround(d: vec3, sky: vec3, sun: vec3, ink: vec3, down: vec3) -> vec3 {
     let flat = max(sqrt(d.x * d.x + d.z * d.z), 0.0001)
     let top = rim_top(d)
-    let floor_ = (down + ink * (max(sun.y, 0.0) * 0.22)) * vec3(0.085, 0.095, 0.040)
+    let floor_ = (down + ink * (max(sun.y, 0.0) * 0.22)) * vec3(0.080, 0.084, 0.046)
     // leaves that face the sun, leaves it shines through, and shade between the trunks
     let face = max(0.0 - (d.x * sun.x + d.z * sun.z) / flat, 0.0)
     let high = sat(d.y / top)
-    let wall = (down * (0.30 + 0.55 * high) + ink * (0.16 * face * (0.35 + 0.65 * high))) * vec3(0.060, 0.085, 0.028)
+    let wall = (down * (0.30 + 0.55 * high) + ink * (0.16 * face * (0.35 + 0.65 * high))) * vec3(0.056, 0.072, 0.036)
         + ink * vec3(0.0075, 0.0105, 0.0022) * (sq(sq(max(dot(d, sun), 0.0))) * (0.2 + high))
     let up = mix3(wall, sky, ramp(top - 0.05, top + 0.05, d.y))
     mix3(floor_, up, ramp(-0.06, 0.03, d.y)) }

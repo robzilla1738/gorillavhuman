@@ -300,9 +300,9 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let l = lit(f, m, v.at, eye, sun, sky, soft)
     // crumbled earth does not glare against a low sun, only where it is wet
     let dull = ink * f.sun_ink.xyz * (sat(dot(n, f.sun.xyz)) * 0.318309886 * sun)
-    let mut direct = mix3(dull, l.direct, (0.08 + 0.42 * sq(damp) * (1.0 - w.z) * (0.3 + 1.4 * crumb.y)) * (1.0 - 0.9 * shore))
-    // and mud is no mirror: at the rim of a puddle only its own colour is left of the bright sky
-    let mut all = mix3(l.soft, around(f, n) * ink * open, 0.85 * shore)
+    let mut direct = mix3(dull, l.direct, (0.08 + 0.26 * sq(damp) * (1.0 - w.z) * (0.3 + 1.4 * crumb.y)) * (1.0 - 0.9 * shore))
+    // and mud is no mirror: of the bright sky little is left on it, and nothing but its own colour at the rim of a puddle
+    let mut all = mix3(l.soft, around(f, n) * ink * open, max(0.85 * shore, 0.5 * damp))
     let mut face = n
     if pool > 0.0 { let time = f.eye.w
         // the wind comes in breaths: where one passes the water is rough in small broken waves, between them and under the trees it lies still

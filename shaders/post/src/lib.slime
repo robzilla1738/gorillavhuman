@@ -96,7 +96,7 @@ pub fn calmed(v: Screen, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) img: 
     let mut all = 1.0
     for y in -1..2 { for x in -1..2 { if x == 0 && y == 0 { continue }
             let c = img.load(vec2i(clamp(at.x + x, 0, edge.x), clamp(at.y + y, 0, edge.y)), 0)
-            let w = exp2(0.0 - abs(c.z - mid.z) / (mid.z * 0.012 + 0.01))
+            let w = exp2(0.0 - abs(c.z - mid.z) / (mid.z * 0.028 + 0.02))
             sum = sum + c.xy * w
             all = all + w } }
     vec4(sum * (1.0 / all), mid.z, 1.0)
@@ -238,7 +238,7 @@ fn recalled(f: Frame, old: texture2d<f32>, soft: sampler, t: vec2, e: f32) -> ve
     let hw = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y
     max(h * (1.0 / hw), vec3(0.0)) }
 /// Mixes the new picture, shifted a little each frame, into all those before it, which move along with what they show. `size` may be smaller than `full`: then
-/// the finished picture gains the fine lines that no single frame holds. What the last frame hid, or what has changed, starts afresh.
+/// the finished picture gains the fine lines that no single frame holds. What the last frame hid, or what has changed, starts afresh. Knobs a.x: 1 if nothing was there before.
 @gpu(fragment)
 pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uniform k: Knobs, @binding(0, 11) now: texture2d<f32>, @binding(0, 12) way: texture2d<f32>,
     @binding(0, 13) old: texture2d<f32>, @binding(0, 14) past: texture2d<f32>, @binding(0, 5) soft: sampler, @binding(0, 24) near: sampler) -> Kept {
@@ -299,7 +299,7 @@ pub fn steadied(v: Screen, @binding(0, 0) @uniform f: Frame, @binding(0, 1) @uni
     let mean = wide - dim * top_w.y
     let dev = sqrt(max(wide2 - dim * (top * 2.0 - dim) * top_w.y - mean * mean, vec3(0.0)))
     // a picture without a past is a little soft rather than full of grain and steps, the more the coarser it was drawn
-    let calm = mix(0.80, 0.40, sat(zoom * 2.0 - 1.0))
+    let calm = max(mix(0.80, 0.40, sat(zoom * 2.0 - 1.0)), k.a.x * 0.75)
     let plain = mix3(mid, mean, calm)
     if here.x < 0.0 || here.x > 1.0 || here.y < 0.0 || here.y > 1.0 || k.a.x > 0.5 {
         return Kept { ink: vec4(untamed(max(from_ycc(plain), vec3(0.0)), e), 1.0), past: vec4(own, 1.0, goes) } }

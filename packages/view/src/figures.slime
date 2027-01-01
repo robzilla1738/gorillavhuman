@@ -18,11 +18,13 @@ const TARGET_GRIT: i32 = 70
 const TARGET_CREASES: i32 = 71
 const SLOT_GRIT: i32 = 17
 const SLOT_CREASES: i32 = 18
-const MESH_BODY: i32 = 10       // three numbers each: the finest, then its levels
+const MESH_BODY: i32 = 10       // three numbers each: the finest, then two levels
 const MESH_HAIR: i32 = 60       // and so for hair and heads
 const MESH_HEAD: i32 = 108
 // The last two of the hair meshes: between bodies and hair there are two numbers left, and the coarsest level of these heads is never drawn (FAR_HEADS).
 const MESH_MORE: [i32; 6] = [58, 59, MESH_HEAD + 14, MESH_HEAD + 17, MESH_HEAD + 23, MESH_HEAD + 29]
+const MESH_LAST: i32 = 288      // the coarsest level of all: sixteen bodies, fourteen heads, eighteen cuts of hair
+const LEVELS: i32 = 4
 const ROW: i32 = 384            // numbers in a line of the bone texture
 // Lines of the bone texture: the gorilla and where it was a frame ago, then twice a hundred men. Which hundred is now and which was a frame ago
 // changes every frame, so only what is new goes to the card.
@@ -192,9 +194,13 @@ pub fn open_figures(mut g: Figures, mut l: Link, mut d: Device, pack: [u32]) {
     while g.heads < 14 && levels(mut l, mut d, pack, MESH_HEAD + g.heads * 3, "head{g.heads}", if FAR_HEADS[g.heads.to_usize()] == g.heads { 3 } else { 2 }) { g.heads += 1 }
     g.hairs = 0
     while g.hairs < 16 && three_of(mut l, mut d, pack, MESH_HAIR + g.hairs * 3, "hair{g.hairs}") { g.hairs += 1 }
+    for k in 0..16 { d.level(mut l, pack, MESH_LAST + k, name_hash("body{k}_3"), MESH_BODY + k * 3) }
+    for k in 0..14 { if FAR_HEADS[k.to_usize()] == k { d.level(mut l, pack, MESH_LAST + 16 + k, name_hash("head{k}_3"), MESH_HEAD + k * 3) } }
     for k in 0..6 { let id = MESH_MORE[k.to_usize()]
         let name = "hair{16 + k / 3}"
         if k % 3 == 0 { if d.mesh(mut l, pack, id, name_hash(name)) { g.hairs += 1 } } else { let _ = d.level(mut l, pack, id, name_hash("{name}_{k % 3}"), MESH_MORE[(k / 3 * 3).to_usize()]) } }
+    // short hair is all strips, and too few of them would leave a bald head: those cuts stay as they are one level nearer
+    for k in 3..18 { if k != C_PIXIE && k != BEARD { d.level(mut l, pack, MESH_LAST + 30 + k, name_hash("hair{k}_3"), if k < 16 { MESH_HAIR + k * 3 } else { MESH_MORE[((k - 16) * 3).to_usize()] }) } }
     dress_all(mut g.who)
     for k in 0usize..100usize { g.who[k].body = g.who[k].body % max(g.bodies, 1)
         g.who[k].head = g.who[k].head % max(g.heads, 1) }
@@ -216,12 +222,12 @@ pub fn level(d: Device, id: i32, want: i32) -> i32 { let mut k = want
     id + k }
 
 /// How finely a man is drawn whose middle is so far away, seen through a lens of 45 degrees: a level, and the next coarser one that comes in.
-const NEARER: [f32; 2] = [3.4, 10.5]
+const NEARER: [f32; 3] = [3.4, 5.4, 9.5]
 @copy struct Detail { level: i32, next: f32, far: f32 }
 fn detail(far_: f32, k: f32) -> Detail {
-    for i in 0..2 { let edge = NEARER[i.to_usize()] * k
-        if far_ < edge { return Detail { level: i, next: ramp(edge * 0.86, edge, far_), far: far_ } } }
-    Detail { level: 2, next: 0.0, far: far_ } }
+    for i in 0..LEVELS - 1 { let edge = NEARER[i.to_usize()] * k
+        if far_ < edge { return Detail { level: i, next: ramp(edge * 0.92, edge, far_), far: far_ } } }
+    Detail { level: LEVELS - 1, next: 0.0, far: far_ } }
 
 // Far away a parting, a wing of a nose or a belt is less than a pixel, and a shadow shows even less: there several people share a mesh, which saves draws.
 const FAR_HEADS: [i32; 14] = [0, 1, 2, 3, 3, 0, 6, 0, 8, 8, 10, 8, 8, 13]
@@ -229,17 +235,23 @@ const SHADE_HEADS: [i32; 14] = [0, 0, 2, 0, 0, 0, 2, 0, 8, 8, 8, 8, 8, 2]
 const FAR_HAIRS: [i32; 18] = [0, 0, 2, 3, 4, 5, 2, 7, 8, 9, 10, 11, 12, 13, 0, 15, 16, 17]
 const SHADE_HAIRS: [i32; 18] = [0, 0, 0, 3, 4, 5, 0, 0, 8, 9, 10, 11, 11, 13, 0, 15, 16, 0]
 const SHADE_BODIES: [i32; 16] = [0, 1, 2, 0, 0, 0, 6, 7, 8, 9, 7, 0, 12, 13, 14, 7]
-/// The mesh for one part of a man, counted in threes: a body (0), a head (1), his hair (2) or his beard (3), at a level; -1 where there is none.
+// And in the shadow of the coarsest level one tells trousers, shorts, a dress and a skirt, short hair, round, long and a hat.
+const LAST_BODIES: [i32; 16] = [0, 0, 0, 0, 0, 0, 6, 7, 7, 7, 7, 0, 12, 13, 14, 7]
+const LAST_HAIRS: [i32; 18] = [0, 0, 0, 4, 4, 0, 0, 0, 0, 9, 11, 11, 11, 0, 0, 15, 16, 0]
+/// The mesh for one part of a man, counted in fours: a body (0), a head (1), his hair (2) or his beard (3), at a level; -1 where there is none.
 fn mesh_of(o: Dress, part: i32, level: i32, main_: bool) -> i32 {
-    let k = match part { 0 => if level < 2 || main_ { o.body } else { SHADE_BODIES[o.body.to_usize()] },
-        1 => if level < 2 { o.head } else if main_ { FAR_HEADS[o.head.to_usize()] } else { SHADE_HEADS[o.head.to_usize()] },
+    let k = match part { 0 => if level < 2 || main_ { o.body } else if level < LEVELS - 1 { SHADE_BODIES[o.body.to_usize()] } else { LAST_BODIES[o.body.to_usize()] },
+        1 => if level < 2 { o.head } else if main_ { FAR_HEADS[o.head.to_usize()] } else if level < LEVELS - 1 { SHADE_HEADS[o.head.to_usize()] } else if o.head > 7 { 8 } else { 0 },
         3 => if o.beard < 0.6 || level > 1 || !main_ || o.head == 2 || o.head == 6 { return -1 } else { BEARD },
         _ => { let c = if o.cut >= C_BRIM { o.cut - 2 } else { o.cut }
-            if c >= BEARD && o.cut < C_BRIM { return -1 } else if !main_ { SHADE_HAIRS[c.to_usize()] } else if level < 2 { c } else { FAR_HAIRS[c.to_usize()] } } }
-    k * 3 + level }
-fn mesh_at(d: Device, part: i32, m: i32) -> i32 { match part { 0 => level(d, MESH_BODY + m / 3 * 3, m % 3), 1 => level(d, MESH_HEAD + m / 3 * 3, m % 3), _ => if m < 48 { level(d, MESH_HAIR + m / 3 * 3, m % 3) } else { let mut k = m - 48
-            while k % 3 > 0 && !d.meshes[MESH_MORE[k.to_usize()].to_usize()].made { k -= 1 }
-            MESH_MORE[k.to_usize()] } } }
+            if c >= BEARD && o.cut < C_BRIM { return -1 } else if !main_ { if level < LEVELS - 1 { SHADE_HAIRS[c.to_usize()] } else { LAST_HAIRS[c.to_usize()] } } else if level < 2 { c } else { FAR_HAIRS[c.to_usize()] } } }
+    k * LEVELS + level }
+fn mesh_at(d: Device, part: i32, m: i32) -> i32 { let k = m / LEVELS
+    let mut want = m % LEVELS
+    if want == LEVELS - 1 { let id = MESH_LAST + k + (if part == 0 { 0 } else if part == 1 { 16 } else { 30 })
+        if d.meshes[id.to_usize()].made { return id }
+        want -= 1 }
+    match part { 0 => level(d, MESH_BODY + k * 3, want), 1 => level(d, MESH_HEAD + k * 3, want), _ => if k < 16 { level(d, MESH_HAIR + k * 3, want) } else { MESH_MORE[((k - 16) * 3 + want).to_usize()] } } }
 
 /// How much is left of man `k` while the picture is of the gorilla's face alone: nobody stands before it then, and no hand of those who hang on him lies over it.
 fn off_his_face(s: Stage, f: Frame, k: i32) -> f32 { if !f.alone { return 1.0 }
@@ -253,6 +265,10 @@ fn off_his_face(s: Stage, f: Frame, k: i32) -> f32 { if !f.alone { return 1.0 }
         left = min(left, ramp(room, room + 0.12, sqrt(dot3(side, side)))) }
     left }
 
+/// Could his shadow be seen? It lies somewhere between him and the ground, along the light. `r` is wider for maps that are not drawn in every frame.
+fn shades_sight(f: Frame, w: Lights, at: vec3, r: f32) -> bool { let long = clamp((at.y + 1.5) / max(w.sun.y, 0.1), 2.0, 16.0)
+    for i in 0..5 { if in_sight(f, at - w.sun * (long * i.to_f32() * 0.25), r) { return true } }
+    false }
 /// Everything before the first pass: bones to the card, instances into stream 0.
 pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights, quality: i32) {
     // ---- bones: the gorilla's two lines, then the hundred lines whose turn it is
@@ -300,7 +316,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
     // ---- who is drawn where
     g.count = 0
     g.batch_count = 0
-    let fine_ = match quality { 0 => 0.45, 1 => 0.60, 2 => 0.75, _ => 1.0 }
+    let fine_ = match quality { 0 => 0.45, 1 => 0.60, 2 => 0.68, _ => 1.0 }
     let mut want = [Detail { level: 0, next: 0.0, far: 0.0 }; 100]
     for k in 0..FOLK { let at = s.man_at[(k * H_BONES + H_WAIST).to_usize()]
         let away = at - f.eye
@@ -313,7 +329,7 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
         let mut n = 0usize
         for k in 0..FOLK { let i = k.to_usize()
             let at = s.man_at[(k * H_BONES + H_WAIST).to_usize()]
-            if !(if main_ { in_sight(f, at, 1.2) } else { in_shade_once(f, w, pass, at, 1.2) }) { continue }
+            if !(if main_ { in_sight(f, at, 1.2) } else { in_shade_once(f, w, pass, at, 1.2) && shades_sight(f, w, at, if pass == 2 { 5.0 } else { 2.0 }) }) { continue }
             let e = want[i]
             who[n] = k
             let left = if main_ { min(in_the_way(f, at, 0.25, at.y + 0.85), off_his_face(s, f, k)) } else { 1.0 }
@@ -323,8 +339,8 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
                 n += 1usize
                 continue }
             share[n] = if main_ && e.next > 0.0 { 0.0 - e.next } else { 0.0 }
-            // close to where somebody looks the shadows need the same folds as the cloth they fall on
-            lod[n] = if main_ { e.level } else if (pass == 0 || pass == 3) && e.level < 1 { 1 } else { 2 }
+            // on those one sees near by the shadows need the same folds as the cloth they fall on
+            lod[n] = if main_ { e.level } else if (pass == 0 || pass == 3) && e.level < 2 && in_sight(f, at, 1.2) { e.level + (if quality > 2 { 1 } else { 2 }) } else { LEVELS - 1 }
             n += 1usize
             if share[n - 1usize] < 0.0 { who[n] = k
                 share[n] = e.next
@@ -334,13 +350,13 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
             if pass == 2 && part == 2 { continue }
             let kinds = if part == 0 { g.bodies } else if part == 1 { g.heads } else { g.hairs }
             // sorted by mesh: counted first, then put in their places
-            let mut many = [0; 64]
+            let mut many = [0; 72]
             for i in 0usize..n { let o = g.who[who[i].to_usize()]
                 let m = mesh_of(o, part, lod[i], main_)
                 if m >= 0 { many[m.to_usize()] += 1 } }
-            let mut next = [0; 64]
+            let mut next = [0; 72]
             let mut sum = g.count
-            for m in 0..kinds * 3 { let c = many[m.to_usize()]
+            for m in 0..kinds * LEVELS { let c = many[m.to_usize()]
                 next[m.to_usize()] = sum
                 if c > 0 { batch(mut g, pass, if main_ { PIPE_MAN } else { PIPE_MAN_SHADOW }, mesh_at(d, part, m), sum, c) }
                 sum += c }

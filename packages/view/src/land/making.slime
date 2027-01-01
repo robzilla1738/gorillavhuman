@@ -10,7 +10,7 @@ use crate.land.leaves.*
 
 const CELL: i32 = 1024                  // of a material
 /// How high each material's relief is, in pixels of its picture.
-const RELIEF: [f32; 6] = [19.0, 22.0, 25.0, 30.0, 30.0, 24.0]
+const RELIEF: [f32; 6] = [17.0, 24.0, 25.0, 30.0, 44.0, 26.0]
 
 pub fn open_making(mut l: Link, mut d: Device, pack: [u32]) {
     d.pipe(mut l, pack, PIPE_RAW, "ground.whole", "ground.raw", 0)

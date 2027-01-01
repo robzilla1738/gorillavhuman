@@ -82,7 +82,7 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let worn = worn_down(place, close_, tuft)
     // a fine grain in the edge: the sward ends blade by blade
     let crumb = grit.sample(soft, p * 1.37)
-    let bare = ramp(0.24, 0.74, worn + (crumb.x - 0.5) * 0.45 + (crumb.w - 0.5) * 0.35 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5)
+    let bare = sat((worn + (crumb.x - 0.5) * 0.70 + (crumb.w - 0.5) * 0.40 + t.x * 0.10 + t.z * 1.1 + t.w * 0.5 - 0.02) * 1.15)
     let leaves = ramp(0.25, 0.75, place.y + (close_.y - 0.5) * 0.9) * (1.0 - 0.75 * sat(t.z * 2.0))
     let mossy = ramp(0.52, 0.78, place.z * 0.42 + place.w * 0.55 + (broad.y - 0.5) * 0.9 + (close_.x - 0.5) * 0.35) * (1.0 - sat(t.z * 2.0 + t.x * 0.4))
     let w0 = bare * (1.0 - 0.6 * leaves)
@@ -101,8 +101,8 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     if w2 > 0.02 { s2 = stuff(ta, tb, soft, p, vec2(0.0, 1.0), 1.6, turn, dx, dy, lean, deep * 0.8) }
     if w3 > 0.02 { s3 = stuff(ta, tb, soft, p, vec2(1.0, 1.0), 1.1, turn, dx, dy, lean, deep * 0.8) }
     // what stands higher covers what lies deeper
-    let h = vec4(w0 + s0.a.w * 0.5 * min(w0 * 8.0, 1.0), w1 + s1.a.w * 0.7 * min(w1 * 8.0, 1.0), w2 + s2.a.w * 0.5 * min(w2 * 8.0, 1.0), w3 + s3.a.w * 0.6 * min(w3 * 8.0, 1.0))
-    let top = max(max(h.x, h.y), max(h.z, h.w)) - 0.20
+    let h = vec4(w0 * 0.75 + s0.a.w * 0.55 * min(w0 * 5.0, 1.0), w1 * 0.9 + s1.a.w * 0.7 * min(w1 * 6.0, 1.0), w2 * 0.75 + s2.a.w * 0.75 * min(w2 * 5.0, 1.0), w3 * 0.9 + s3.a.w * 0.6 * min(w3 * 6.0, 1.0))
+    let top = max(max(h.x, h.y), max(h.z, h.w)) - 0.28
     let k = max(h - vec4(top), vec4(0.0))
     let w = k * (1.0 / (k.x + k.y + k.z + k.w))
     let a = s0.a * w.x + s1.a * w.y + s2.a * w.z + s3.a * w.w
@@ -112,6 +112,8 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let tint = meadow_tint(broad, close_)
     ink = mix3(ink, mix3(ink * tint.xyz, vec3(0.040, 0.057, 0.017) * tint.xyz * (0.6 + 0.8 * tuft.x), ramp(16.0, 46.0, away) * 0.9), w.z)
     ink = ink * (1.0 - 0.35 * t.x * w.z)
+    // thin sward has more straw and earth in it than green
+    ink = mix3(ink, ink * vec3(1.02, 0.80, 0.90), w.z * ramp(0.15, 0.6, bare))
 
     // ---- shape
     let slope = (b.xy - vec2(0.5)) * (2.0 * ramp(60.0, 20.0, away) + 0.5)
@@ -154,9 +156,9 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
         let wood = forest_seen(v.at, ray)
         // crowns light and dark, trunks below them
         let turn_ = atan2(ray.x, ray.z)
-        let crowns = grit.sample_level(soft, vec2(turn_ * 0.9, ray.y * 1.1) + p * 0.004, 1.5)
-        let trunks = grit.sample_level(soft, vec2(turn_ * 3.1, 0.37), 1.0)
-        let bright = 0.25 + 1.5 * ramp(0.35, 0.70, crowns.x * 0.6 + crowns.y * 0.4) * ramp(0.02, 0.25, ray.y) + 0.35 * ramp(0.58, 0.66, trunks.x)
+        let crowns = grit.sample_level(soft, vec2(turn_ * 2.3, ray.y * 2.7) + p * 0.05, 0.5)
+        let trunks = grit.sample_level(soft, vec2(turn_ * 5.1 + p.x * 0.07, ray.y * 0.4), 0.5)
+        let bright = 0.10 + 1.6 * ramp(0.42, 0.66, crowns.x * 0.55 + crowns.w * 0.45) * ramp(0.03, 0.30, ray.y) + 0.45 * ramp(0.57, 0.62, trunks.x)
         let leafy = (around(f, vec3(0.0, 1.0, 0.0)) * vec3(0.085, 0.110, 0.055) + f.sun_ink.xyz * vec3(0.034, 0.040, 0.016) * sat(0.25 - dot(unit(vec3(ray.x, 0.0, ray.z)), f.sun.xyz))) * bright
         let back = mix3(sky.sample_level(soft, sky_uv(ray), 0.5).xyz, leafy, wood)
         let fresnel = 0.02 + 0.98 * pow(1.0 - sat(dot(eye, up)), 5.0)

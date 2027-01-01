@@ -106,7 +106,7 @@ pub fn send_soft(g: Soft, mut l: Link, f: Frame) {
         let t = p.age / p.life
         let wide = wide_now(p)
         // it comes at once and goes slowly
-        let here = sat(p.age * 22.0 + 0.15) * (1.0 - t) * (1.0 - t * 0.35)
+        let here = sat(p.age * 22.0 + 0.15) * (1.0 - ramp(0.35, 1.0, t))
         let tongue = p.cell >= TONGUE
         let mut at = p.at
         let mut high = p.high
@@ -118,7 +118,7 @@ pub fn send_soft(g: Soft, mut l: Link, f: Frame) {
         // what flies fast is drawn out along its way
         let fast = sqrt(dot3(p.v, p.v))
         let drawn = vec4(p.v * g.dt, if tongue { 0.0 } else { sqrt(clamp((fast - 1.0) * 0.03, 0.0, 0.20)) })
-        send_four(mut l, vec4(at, wide), vec4(p.ink, p.cover * here, (if tongue { 0.1 + 0.75 * t } else { t * 0.85 }), p.cell.to_f32()), vec4(turn_, high, p.grain, p.pass), drawn) }
+        send_four(mut l, vec4(at, wide), vec4(p.ink, p.cover * here, (if tongue { 0.1 + 0.75 * t } else { t * 0.72 }), p.cell.to_f32()), vec4(turn_, high, p.grain, p.pass), drawn) }
     for i in 0usize..SPRAYS.to_usize() { let s = g.spray[i]
         if s.age > 0.0 { send_four(mut l, vec4(s.at, s.age), vec4(s.v, s.wild), vec4(s.kind, s.size, s.own, s.life), vec4(s.ink, s.wide, ground(s.at.x, s.at.z), s.cover)) } }
     for i in 0usize..LENSES.to_usize() { let s = g.lens[i]

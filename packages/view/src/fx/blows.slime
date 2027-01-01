@@ -92,12 +92,12 @@ pub fn skirt(mut g: Soft, p: vec3, s: Soil, n: i32, from: f32, speed: f32, size:
         let k = d.span(0.75, 1.3)
         let ink = toned(s.dust, d.span(0.88, 1.14))
         let mut c = puff(vec3(q.x, ground(q.x, q.z) + size * 0.35, q.z), v, size * k, grow * d.span(0.7, 1.25), life * d.span(0.7, 1.2), cover * d.span(0.7, 1.15), ink, mut d)
-        c.high = d.span(0.70, 0.98)
+        c.high = if cover > 0.55 { d.span(0.82, 1.12) } else { d.span(0.70, 0.98) }
         c.drag = d.span(2.6, 3.6)
         c.rise = d.span(0.10, 0.38)
         c.grain = 0.35 + 0.25 * s.bare
         // only a great blow raises dust so thick that it billows
-        if cover > 0.55 { c.cell = ROUND + d.below(4) }
+        if cover > 0.55 { c.cell = ROUND + max(d.below(6) - 2, 0) }
         g.add_puff(c) } }
 fn tongues(mut g: Soft, p: vec3, n: i32, wide: f32, size: f32, lean: f32, mut d: Dice) {
     for i in 0..n { let a = (i.to_f32() + d.unit()) / n.to_f32() * TAU
@@ -132,8 +132,8 @@ pub fn slam(mut g: Bits, mut h: Soft, p: vec3, power: f32, mut d: Dice) {
             g.clod[i].v = o * (0.9 / max(r, 0.3)) + vec3(0.0, d.span(0.8, 2.6) * (3.6 - r) * 0.5, 0.0) } }
     tongues(mut h, p, 9, 0.75, 0.62 * power, 1.9, mut d)
     // a wall that rolls outward, a slower one behind it, and torn plumes over both
-    skirt(mut h, p, s, 21, 0.9, 9.0 * power, 0.42, 0.90 + 0.25 * power, 2.0, 0.88, vec3(0.0, 1.1, 0.0), mut d)
-    skirt(mut h, p, s, 11, 0.5, 4.6 * power, 0.48, 1.00 + 0.30 * power, 2.7, 0.66, vec3(0.0, 1.5, 0.0), mut d)
+    skirt(mut h, p, s, 21, 0.9, 9.0 * power, 0.42, 0.95 + 0.25 * power, 2.2, 0.90, vec3(0.0, 1.6, 0.0), mut d)
+    skirt(mut h, p, s, 12, 0.5, 4.6 * power, 0.48, 1.10 + 0.30 * power, 2.9, 0.72, vec3(0.0, 2.2, 0.0), mut d)
     for i in 0..9 { let o = round_(mut d)
         let ink = toned(s.dust, d.span(0.95, 1.2))
         let mut c = puff(p + o * 0.9 + vec3(0.0, 0.4, 0.0), o * (d.span(2.5, 6.5) * power) + vec3(0.0, d.span(2.4, 4.6) * power, 0.0), 0.30, 1.05, d.span(1.4, 2.5), 0.50, ink, mut d)
@@ -166,7 +166,7 @@ fn back_up(ahead: vec3, speed: f32, up: f32) -> vec3 { ahead * (speed * 0.12) + 
 pub fn step(mut g: Bits, mut h: Soft, p: vec3, power: f32, ahead: vec3, speed: f32, mut d: Dice) {
     let s = soil_at(p)
     let k = sat(power) * (0.55 + 0.45 * sat(speed / 6.0))
-    skirt(mut h, p, s, 2, 0.14, 1.6 * k, 0.09, 0.28, 0.75, (0.30 * k + 0.04) * s.dry, ahead * (speed * 0.08), mut d)
+    skirt(mut h, p, s, 3, 0.14, 1.9 * k, 0.12, 0.44, 0.95, (0.46 * k + 0.06) * s.dry, ahead * (speed * 0.08) + vec3(0.0, 0.25, 0.0), mut d)
     // where a puddle lies it splashes instead
     if s.bare > 0.3 { for n in 0..2 { let o = d.unit()
             h.add_spray(4, p, back_up(ahead, speed, 1.6 + 2.6 * k + n.to_f32()), 0.55, 0.16, 0.0075, 0.9, 16777215.0, 0.9, o) } }

@@ -183,7 +183,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     // ---- its own colour
     let fine = ramp(0.5, 1.6, pixel)
     // on old scars hair grows back white, if at all
-    let share = max(0.70 * ramp(0.30, 1.0, scar), sat(v.how.w * 1.15 - 0.08 + ((k.own - 0.5) * 0.50 + (g.own - 0.5) * 0.45) * sat(v.how.w * 3.0)) * 0.78)
+    let share = max(0.55 * ramp(0.30, 1.0, scar), sat(v.how.w * 1.15 - 0.08 + ((k.own - 0.5) * 0.50 + (g.own - 0.5) * 0.45) * sat(v.how.w * 3.0)) * 0.78)
     let gray = if fract(r.x * 13.7 + r.y * 5.1) < share { 1.0 } else { 0.0 }
     let white = mix(gray, share, fine * 0.8)
     let mut ink = v.ink.xyz * (0.40 + 0.72 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)

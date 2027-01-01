@@ -266,14 +266,14 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
     // pores, and drops of sweat
     let mut slick = s.n
     let near = seen(0.0011, foot)
-    if near > 0.0 { let a = bumps(grit, soft, v.rest * 850.0)
-        let b = bumps(grit, soft, v.rest * 390.0)
-        slick = turned(v.turn, bent(side, a.yzw * 0.6 + b.yzw, near * 0.16))
+    if near > 0.0 { let a = bumps(grit, soft, v.rest * 1050.0)
+        let b = bumps(grit, soft, v.rest * 480.0)
+        slick = turned(v.turn, bent(side, a.yzw + b.yzw * 0.45, near * 0.085))
         ink = ink * (1.0 - near * 0.10 * ramp(0.55, 0.30, a.x)) }
     let mut drops = 0.0
     if wet > 0.02 { let d = bumps(grit, soft, v.rest * 260.0 + vec3(0.0, f.eye.w * 0.25, 0.0))
-        drops = ramp(0.72, 0.80, d.x) * wet * seen(0.004, foot)
-        slick = unit(slick + turned(v.turn, d.yzw) * (drops * -0.35)) }
+        drops = ramp(0.76, 0.84, d.x) * wet * seen(0.0025, foot)
+        slick = unit(slick + turned(v.turn, d.yzw) * (drops * -0.25)) }
     // brows and beards lie in the skin: strands near, a shade from afar
     let hair = v.mat.y
     let brow = v.rest.y > EYE.y + 0.006
@@ -282,9 +282,9 @@ fn skin_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
         let strands = mix(hair, ramp(1.02 - hair, 1.32 - hair, n + 0.15), seen(if brow { 0.0016 } else { 0.0009 }, foot))
         ink = mix3(ink, v.hair.xyz * 0.9 + ink * vec3(0.10, 0.09, 0.09), sat(strands * (if brow { 0.94 } else { 0.50 }))) }
     let mud = soiled(v, side, soft, grit)
-    ink = mix3(ink, vec3(0.072, 0.047, 0.027), mud * 0.80)
+    ink = dirty(ink, mud)
     s.n = unit(mix3(s.n, slick, 0.06))
-    skin_light(f, s, slick, ink, v.mat.w, sat(wet * 0.8 + drops), v.mat.z * 0.6, sky, soft)
+    skin_light(f, s, slick, ink, v.mat.w, sat(wet * 0.55 + drops * 0.3) * (1.0 - mud.y), v.mat.z * 0.6 * (1.0 - mud.x), sky, soft)
 }
 /// Is there a hair here? At its roots and ends the mass thins out into strands, from afar into grain.
 fn hair_here(v: Folk, foot: f32, spin: f32, soft: sampler, grit: texture2d<f32>) -> bool {
@@ -311,7 +311,7 @@ fn hair_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: s
     let mud = soiled(v, unit(v.side), soft, grit)
     // every curl runs its own way
     let way = if curly { unit(cross(unit(v.side), lock.yzw * n3 + a.yzw * n1 + vec3(0.02, 0.01, 0.0))) } else { t }
-    hair_light(f, s, turned(v.turn, way), mix3(v.ink.xyz * tone, vec3(0.072, 0.047, 0.027), mud * 0.7), (lock.x - 0.5) * 0.20 + (a.x - 0.5) * 0.34 * n1, sky, soft)
+    hair_light(f, s, turned(v.turn, way), dirty(v.ink.xyz * tone, mud * 0.8), (lock.x - 0.5) * 0.20 + (a.x - 0.5) * 0.34 * n1, sky, soft)
 }
 fn eye_of(f: Frame, v: Folk, s0: Scene, sky: texture2d<f32>, soft: sampler) -> Lit {
     let mut s = s0
@@ -462,14 +462,21 @@ fn seams(v: Folk, side: vec3, sewn: f32, top: bool, foot: f32) -> vec2 {
             deep = max(deep, line_at(p.x, 0.0015, foot) * ramp(1.0, 0.99, p.y)) }
         deep = max(deep, line_at(p.y - 0.992, 0.0016, foot)) }
     vec2(deep, thread) }
-/// Mud: from the ground up, and on the side he fell on. x how much is here, y how wet.
-fn soiled(v: Folk, side: vec3, soft: sampler, grit: texture2d<f32>) -> f32 { let d = v.own.w
-    if d < 0.01 { return 0.0 }
+/// How much dust (x) and wet earth (y) lies on him: from the ground up, and on the side he fell on. Earth comes in splashes with crumbs round them.
+fn soiled(v: Folk, side: vec3, soft: sampler, grit: texture2d<f32>) -> vec2 { let d = v.own.w
+    if d < 0.01 { return vec2(0.0) }
     let a = luck(v.own.x, 11.0) * 6.2831853
     let fell = ramp(-0.2, 0.8, dot(side, vec3(sin(a), 0.15, cos(a))))
-    let n = cloud(grit, soft, v.rest * 17.0 + vec3(v.own.x * 90.0)).x * 0.6 + cloud(grit, soft, v.rest * 61.0).y * 0.28 + cloud(grit, soft, v.rest * 230.0).x * 0.12
     let low = ramp(0.75, 0.0, v.rest.y)
-    ramp(0.50, 0.62, n + d * (0.20 + 0.30 * low + 0.28 * fell) - 0.16) }
+    let much = d * (0.25 + 0.35 * low + 0.40 * fell)
+    let big = cloud(grit, soft, v.rest * 15.0 + vec3(v.own.x * 90.0)).x
+    let mid = cloud(grit, soft, v.rest * 58.0 + vec3(v.own.x * 30.0)).y
+    let small = cloud(grit, soft, v.rest * 260.0).x
+    let dust = ramp(0.30, 0.95, much * 1.3 + (big - 0.5) * 0.7 + (small - 0.5) * 0.4)
+    let n = big * 0.50 + mid * 0.30 + small * 0.20
+    vec2(dust * 0.55, ramp(0.60, 0.70, n + much * 0.34) * ramp(0.0, 0.25, much)) }
+/// Laid over a colour.
+fn dirty(ink: vec3, mud: vec2) -> vec3 { mix3(mix3(ink, vec3(0.215, 0.155, 0.098), mud.x), vec3(0.062, 0.042, 0.026), mud.y * 0.88) }
 /// Cloth, denim, leather, rubber, metal.
 /// How cloth lies at a place: its direction at rest with all folds, and how high it stands there, 0 in a valley .. 1.
 @copy
@@ -500,7 +507,7 @@ fn folded(v: Folk, side: vec3, top: bool, sewn: f32, foot: f32, soft: sampler, c
         hang = 0.0 }
     let about = unit(cross(way, side) + vec3(0.00001))
     // each man and each piece has his own part of the picture
-    let move = vec2(luck(v.own.x, if top { 21.0 } else { 22.0 }), luck(v.own.x, 23.0) + out * 0.13)
+    let move = vec2(luck(v.own.x, if top { 21.0 } else { 22.0 }), luck(v.own.x, 23.0) + (if top && way.y > 0.9 { 0.0 } else { out * 0.13 }))
     let fine = log2(max(foot * 1400.0, 1.0))
     let a = creases.sample_level(soft, u + move, fine)
     let b = creases.sample_level(soft, vec2(u.y * 0.8, u.x * 1.0) + vec2(move.y, move.x), fine)
@@ -568,10 +575,10 @@ fn cloth_of(f: Frame, v: Folk, s0: Scene, foot: f32, sky: texture2d<f32>, soft: 
         fuzz = 0.0
         ink = vec3(0.56, 0.50, 0.42) }
     let mud = soiled(v, side, soft, grit)
-    ink = mix3(ink, vec3(0.072, 0.047, 0.027) * (0.6 + 0.8 * blot), mud * 0.92)
-    rough = mix(rough, 0.55, mud * v.own.w)
-    metal = metal * (1.0 - mud)
-    fuzz = fuzz * (1.0 - mud * 0.7)
+    ink = dirty(ink, mud)
+    rough = mix(rough, 0.55, mud.y)
+    metal = metal * (1.0 - max(mud.x, mud.y))
+    fuzz = fuzz * (1.0 - mud.y * 0.8)
     cloth_light(f, s, ink, rough, shine, fuzz, metal, sky, soft)
 }
 fn mouth_of(f: Frame, v: Folk, s: Scene, sky: texture2d<f32>, soft: sampler) -> Lit {

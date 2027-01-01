@@ -267,7 +267,7 @@ fn stand(w: ApeWalk, a: ApeWant, mut p: Pose) { let still = 1.0 - w.moving
     p.v[C_LIP] = 0.45 * ramp(0.35, 1.0, a.rage)
     p.v[C_JAW] = 0.22 * ramp(0.2, 0.9, a.breath)
     // on the go the limbs swing about the middle of their reach
-    for k in 0usize..4usize { p.v[C_LIMBS + k * LIMB + L_HOME + 1usize] -= w.moving * (if k < 2usize { 0.24 } else { 0.15 + 0.05 * w.bound }) }
+    for k in 0usize..4usize { p.v[C_LIMBS + k * LIMB + L_HOME + 1usize] -= w.moving * (if k < 2usize { 0.15 } else { 0.07 + 0.05 * w.bound }) }
     if a.doing == G_CHARGE { p.v[C_LIP] = 0.9
         p.v[C_JAW] = 0.40
         p.v[C_BROW] = 1.0
@@ -327,7 +327,7 @@ fn treads(mut w: ApeWalk, a: ApeWant, p: Pose, front: vec3, left: vec3, rate: f3
                     r.long = if w.going { clamp((1.0 - share) / max(rate, 0.05), 0.14, 0.5) } else { 0.27 } } }
             if r.air > 0.5 { let by_stride = w.going && r.start >= 0.0
                 r.t = if !by_stride { r.t + dt / r.long } else if here < share { 1.0 } else { max(r.t, (here - r.start) / max(1.0 - r.start, 0.01)) }
-                let rest = if by_stride { (1.0 - here) / max(rate, 0.05) } else { (1.0 - sat(r.t)) * r.long }
+                let rest = if r.t >= 1.0 { 0.0 } else if by_stride { (1.0 - here) / max(rate, 0.05) } else { (1.0 - r.t) * r.long }
                 let soon = if w.going { rest + stands * 0.5 } else { rest }
                 let spin = clamp(w.spin * soon, -0.7, 0.7)
                 let to = from_heading(a.yaw + spin)

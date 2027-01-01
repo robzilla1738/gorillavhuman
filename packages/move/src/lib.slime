@@ -8,5 +8,6 @@ mod limb
 mod ape
 mod ape_keys
 mod man
+mod man_keys
 pub use ape.*
 pub use man.*

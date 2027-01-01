@@ -10,10 +10,7 @@ fn low(x: f32) -> f32 { 3.62 + 1.20 * (1.0 - x * x / 8.4) }
 fn high(x: f32) -> f32 { low(x) + 1.02 + 0.30 * (1.0 - x * x / 8.4) }
 
 pub fn make_gate(mut s: Shape) {
-    for k in 0..2 { let mut c = clay(0.021, -1)
-        c.hush = 0.30
-        lay_pillar(mut c, k)
-        c.fire(mut s, 9000) }
+    for k in 0..2 { pillar(mut s, k) }
     let m = s.mark()
     arch(mut s)
     // the arch leans outward and has come down a little in the west

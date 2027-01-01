@@ -75,6 +75,9 @@ pub fn rule_king(mut g: Sim, mut s: Stage, w: Wish, dt: f32) {
     let wide = if g.king.act == G_SWIPE && g.king.chain == 2 { 0.24 } else { 0.05 }
     let free = easy || (g.king.act != G_LEAP && g.king.act != G_FALL && g.king.since >= (act.free + wide) * quick)
     if g.rule.over == 0 && free && g.king.want_t > 0.0 && g.king.want != 0 { answer(mut g, mut s, w) }
+    // the last of them lies, and it lets the whole valley know
+    if g.rule.over == 1 && easy && !g.rule.cheered && g.rule.over_t > 1.1 { g.rule.cheered = true
+        roar_out(mut g, mut s, true) }
     // whom it has held for too long wriggles out of its fist
     g.king.hold_t = if g.king.hold >= 0 { g.king.hold_t + dt } else { 0.0 }
     if g.king.hold >= 0 && g.king.hold < FOLK && g.king.hold_t > 9.0 && easy { drop_held(mut g, mut s) }
@@ -101,15 +104,17 @@ fn answer(mut g: Sim, mut s: Stage, w: Wish) {
         G_SLAM => { begin(mut g, G_SLAM, 0) },
         G_LEAP => { leap(mut g, mut s, way) },
         G_ROAR => { let wild = g.king.rage >= 1.0 && g.king.rampage <= 0.0
-            begin(mut g, G_ROAR, if wild { 1 } else { 0 })
-            let at = floor_of(g) + vec3(0.0, 1.9, 0.0) + ahead(g) * 0.7
-            s.tell(E_ROAR, at, ahead(g), if wild { 1.0 } else { 0.7 }, 0) },
+            roar_out(mut g, mut s, wild) },
         G_SHAKE => { begin(mut g, G_SHAKE, 0) },
         _ => { if g.king.hold >= 0 { begin(mut g, G_THROW, 0)
                 g.king.throw_yaw = w.yaw
                 g.king.throw_pitch = w.pitch } else { begin(mut g, G_GRAB, 0)
                 g.king.target = whom(g, s, if push_ > 0.3 { way } else { g.king.yaw }, 3.6, 1.7) } },
     } }
+
+fn roar_out(mut g: Sim, mut s: Stage, wild: bool) { begin(mut g, G_ROAR, if wild { 1 } else { 0 })
+    let at = floor_of(g) + vec3(0.0, 1.9, 0.0) + ahead(g) * 0.7
+    s.tell(E_ROAR, at, ahead(g), if wild { 1.0 } else { 0.7 }, 0) }
 
 /// Where the leap goes: to the thickest of them in that direction, four to ten metres off.
 fn leap(mut g: Sim, mut s: Stage, way: f32) {

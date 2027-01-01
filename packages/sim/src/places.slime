@@ -64,6 +64,13 @@ pub fn nearest_to(g: Sim, s: Stage, p: vec2, far_: f32) -> i32 { let mut best = 
             best = k.to_i32() } }
     best }
 
+/// Only so many are left, for a look at what comes late in a fight: the others walk off to the trees.
+pub fn leave_only(mut g: Sim, mut s: Stage, n: i32) { for k in 0usize..MEN { if g.rule.standing <= n { return }
+        if g.man[k].gone || g.man[k].lift > 0.0 { continue }
+        g.man[k].gone = true
+        g.rule.standing -= 1
+        s.standing -= 1 } }
+
 /// Each beat.
 pub fn places(mut g: Sim, mut s: Stage, dt: f32) {
     for i in 0usize..SITES.to_usize() { g.place[i].since += dt }

@@ -165,10 +165,11 @@ try {
     catch (e) { if (e instanceof WebAssembly.RuntimeError) console.log(e.stack); fail(e instanceof WebAssembly.RuntimeError ? Error('Slime stopped: ' + e.message + ', code ' + new Int32Array(x.memory.buffer)[x.__slime_trap_code?.value >> 2]) : e) }
   }
   // Nothing is drawn for a page nobody sees, but what is still loading goes on.
+  let asked
   const turn = now => { step(now ?? performance.now()); if (!dead) next() }
-  const next = () => document.hidden && $('veil').style.opacity !== '0' ? setTimeout(turn, 50) : requestAnimationFrame(turn)
+  const next = () => { if (document.hidden && $('veil').style.opacity !== '0') setTimeout(turn, 50); else asked = requestAnimationFrame(turn) }
   // A page that goes into the background gets one more step, to fall silent and to pause; then none until it is back.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) setTimeout(() => step(performance.now())) })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(asked); setTimeout(turn) } })
   // The card can be taken away (the machine slept, its driver began anew). All that lay on it is then forgotten, and Slime, which finds that room empty, fills it again.
   stage.addEventListener('webglcontextlost', async e => {
     e.preventDefault(); gone = true; things[40]?.suspend?.()

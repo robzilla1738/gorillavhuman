@@ -190,7 +190,7 @@ fn blob(p: vec2, at: vec2, r: vec2) -> f32 { let d = (p - at) / r
 @gpu(fragment)
 pub fn mark(v: Print) -> @location(0) vec4 {
     let r = sqrt(dot(v.at, v.at))
-    if r >= 1.0 && v.b.x != 1.0 && v.b.x != 2.0 { discard() }
+    if r >= 1.0 && v.b.x != 1.0 && v.b.x != 2.0 && v.b.x != 4.0 { discard() }
     let fine = layers2(v.at * 7.0 + vec2(v.b.z * 91.0, v.b.z * 53.0), 4)
     let power = v.b.y
     if v.b.x > 9.5 { return v.c * ramp(1.0, 0.35, r + (fine - 0.5) * 0.35) }
@@ -210,6 +210,11 @@ pub fn mark(v: Print) -> @location(0) vec4 {
         for i in 0..4 { d = d + blob(p, vec2(-0.56 + i.to_f32() * 0.37, 0.30 - abs(i.to_f32() - 1.5) * 0.09), vec2(0.21, 0.34)) }
         let m = sat(d * 1.9)
         return vec4(max(m, power * 0.5 * ramp(1.0, 0.4, r)), m * 0.034 * power, m * 0.45, 0.0) }
+    if v.b.x > 3.5 {
+        // a shoe: the sole with its ribs, and the heel
+        let p = v.at
+        let m = sat(max(blob(p, vec2(0.04, 0.34), vec2(0.92, 0.66)), blob(p, vec2(-0.05, -0.68), vec2(0.66, 0.34))) * 4.0)
+        return vec4(m * 0.5, m * (0.016 - 0.006 * ramp(-0.2, 0.2, sin(p.y * 42.0))) * power, m * 0.16, 0.0) }
     // a crater: a bowl, a torn rim, cracks that run out of it, earth flung in rays
     let a = atan2(v.at.x, v.at.y)
     let t = r * 2.3

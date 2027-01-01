@@ -99,7 +99,7 @@ fn happened(mut w: World, kind: i32, at: vec3, way: vec3, power: f32, who: i32, 
         E_ROAR => { w.mind.hoots = 0
             if power > 0.95 { w.mind.wild = true }
             cry(mut w, if power > 0.95 { C_RAMPAGE } else { C_ROAR }, power) },
-        E_BEAT => { w.mind.thump = max(w.mind.thump, 0.6)
+        E_BEAT => { w.mind.thump = max(w.mind.thump, 0.8)
             beat(mut w.bank, at, power, who) },
         E_GRAB => { clutch(mut w.bank, at, power)
             cry(mut w, C_GRUNT, 0.5) },

@@ -219,9 +219,11 @@ fn hair_light(f: Frame, s: Scene, t: vec3, ink: vec3, shift: f32, sky: texture2d
     let s2 = pow(sqrt(max(1.0 - d2 * d2, 0.0)), 22.0)
     let tl = dot(t, s.l)
     let round = sat(mix(sqrt(max(1.0 - tl * tl, 0.0)), 1.0, 0.2)) * sat(dot(s.n, s.l) * 0.75 + 0.25)
-    let back = pow(sat(dot(s.v, vec3(0.0) - s.l)), 4.0) * sat(1.0 - abs(dot(s.n, s.v))) * 1.4
+    let back = pow(sat(dot(s.v, vec3(0.0) - s.l)), 4.0) * sat(1.0 - abs(dot(s.n, s.v)))
     let face = sat(dot(s.n, s.l) * 2.0 + 0.3)
-    let direct = (ink * (round * 0.30 + back * 0.6) + vec3(0.018) * (s1 * face) + sqrt(max(ink, vec3(0.0))) * (0.055 * s2 * face)) * s.sun_ink * s.sun
+    // light that comes through single hairs has lost most of its colour
+    let through = mix3(ink, vec3(luma(ink) * 1.1), 0.45)
+    let direct = (ink * (round * 0.30) + through * (back * 0.55) + vec3(0.018) * (s1 * face) + sqrt(max(ink, vec3(0.0))) * (0.055 * s2 * face)) * s.sun_ink * s.sun
     let nv = max(dot(s.n, s.v), 0.03)
     let up = unit(s.n + t * 0.3)
     let r = s.v * -1.0 + up * (2.0 * dot(up, s.v))
@@ -318,16 +320,16 @@ fn eye_of(f: Frame, v: Folk, s0: Scene, sky: texture2d<f32>, soft: sampler) -> L
     let m = vec3(if v.rest.x >= 0.0 { EYE.x } else { 0.0 - EYE.x }, EYE.y, EYE.z)
     let d = unit(v.rest - m)
     let r = sqrt(d.x * d.x + d.y * d.y)
-    let k = luck(v.own.x, 1.0)
-    let light = ramp(0.25, 0.5, luma(v.hair.xyz) * 2.0 + k * 0.5)
-    // brown most often; grey, green and blue are rarer
-    let iris = if k < 0.52 { vec3(0.085, 0.036, 0.014) } else if k < 0.70 { vec3(0.030, 0.014, 0.008) } else if k < 0.80 { vec3(0.13, 0.085, 0.030) } else if k < 0.90 { vec3(0.10, 0.17, 0.21) } else { vec3(0.10, 0.15, 0.085) }
+    // brown most often; hazel, grey and green are rarer, and only fair people have them
+    let fair = ramp(0.26, 0.42, luma(v.ink.xyz)) * ramp(0.010, 0.030, luma(v.hair.xyz))
+    let k = luck(v.own.x, 1.0) * (0.70 + 0.30 * fair)
+    let iris = if k < 0.45 { vec3(0.085, 0.036, 0.014) } else if k < 0.70 { vec3(0.036, 0.017, 0.009) } else if k < 0.80 { vec3(0.11, 0.070, 0.027) } else if k < 0.91 { vec3(0.075, 0.115, 0.135) } else { vec3(0.075, 0.105, 0.060) }
     let a = atan2(d.y, d.x)
     let rays = value2(vec2(a * 9.0 + 20.0, r * 9.0)) * 0.6 + value2(vec2(a * 23.0 + 50.0, r * 5.0)) * 0.4
     let in_iris = ramp(0.495, 0.462, r)
     let pupil = ramp(0.150, 0.172, r)
     let ring = ramp(0.36, 0.48, r)
-    let mut ink = iris * (0.55 + 1.1 * rays) * (1.0 - 0.75 * ring) * (1.0 + 0.9 * sat(0.0 - d.y * 2.0 + 0.2))
+    let mut ink = iris * (0.55 + 1.1 * rays) * (1.0 - 0.75 * ring) * (1.0 + 0.6 * sat(0.0 - d.y * 2.0 + 0.2))
     ink = ink * pupil + vec3(0.004)
     let white = vec3(0.50, 0.455, 0.42) * mix3(vec3(1.0), vec3(0.95, 0.72, 0.66), ramp(0.5, 0.95, r) * 0.8)
     ink = mix3(white, ink, in_iris)
@@ -607,7 +609,7 @@ fn person_at(v: Corner, f: Frame, bones: texture2d<f32>, shell: f32) -> Folk {
     let s = posed(bones, (v.a.x + 0.5).trunc_i32(), v.j, v.w, p, if head { p } else { pivot_of(v.p, v.comb) }, abs(v.a.z))
     let mut ink = lin(v.ink.xyz)
     let hair = unpack(v.d.y)
-    if class == 1.0 || class == 10.0 { ink = ink * unpack(v.d.x) }
+    if class == 1.0 || class == 7.0 || class == 10.0 { ink = ink * unpack(v.d.x) }
     else if hairy { ink = ink * hair }
     else if class >= 3.0 && class <= 6.0 {
         if slot == 2.0 { ink = ink * unpack(v.d.z) } else if slot == 3.0 { ink = ink * unpack(v.d.w) } else if slot == 4.0 { ink = ink * unpack(v.c.x) } else if slot == 5.0 { ink = ink * unpack(v.c.y) } }

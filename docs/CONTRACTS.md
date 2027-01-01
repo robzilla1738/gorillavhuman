@@ -56,6 +56,7 @@ others: the first `ABOUT` of `PROPS` stand about from the start, each of the res
 
 - The gorilla goes up the tower if it leaps at it or keeps walking against it (`G_CLIMB`, `E_CLIMB`, 1.5 s, `E_TOP`), stands `DECK` high, and leaps down with a leap (`E_DIVE`, then `E_BOMB` in place of `E_LAND`).
 - The tower falls after that leap, after a charge or a slam at its legs, or the third swipe: `E_CREAK`, `E_TOPPLE`, two seconds later `E_CRUSH`. Who sees it coming runs out of its shadow.
+- The cage: `at` is where its bars have been bent last, `turn` which way, `speed` 0..1 how far; the vertex shader of the zoo bends them.
 - `E_BURST` tells of the booth and the arch, `E_SPIN` and `E_FLUNG` of the merry-go-round, `E_TEAR` of iron. The truck comes when 52 are left: `E_HORN`, `E_SKID`, `E_RUNDOWN` if it hits, `E_ROLL` each time it comes down on its side or roof.
 
 ## Corners and instances

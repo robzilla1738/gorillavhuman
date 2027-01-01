@@ -69,6 +69,7 @@ pub fn places(mut g: Sim, mut s: Stage, dt: f32) {
     for i in 0usize..SITES.to_usize() { g.place[i].since += dt }
     tower(mut g, mut s, dt)
     wheel(mut g, mut s, dt)
+    g.place[5].speed = near(g.place[5].speed, g.place[5].hurt, dt * 8.0)
     let hit = truck(mut g, mut s, dt)
     if hit >= 0 { // it has run into the booth or the tower itself
         let way = from_heading(g.place[3].angle)
@@ -143,8 +144,16 @@ pub fn jar(mut g: Sim, mut s: Stage, at: vec2, r: f32, by: f32, way: vec2) {
             SITE_GATE => { if g.place[k].step == 0 { g.place[k].hurt += by * 1.2
                     if g.place[k].hurt >= 0.7 { drop_arch(mut g, mut s, way) } else { let c = vec3(at.x, ground(at.x, at.y) + 3.0, at.y)
                         s.tell(E_CREAK, c, vec3(way.x, 0.0, way.y), 0.6, SITE_GATE) } } },
-            _ => { g.place[k].hurt = min(g.place[k].hurt + by * 0.6, 1.0)
-                let c = vec3(at.x, ground(at.x, at.y) + 1.4, at.y)
+            _ => { // the bars give where it has struck last
+                let mut c = on_wall(g.wall[17], at)
+                for w in 18usize..21usize { let o = on_wall(g.wall[w], at)
+                    if dist(o, at) < dist(c, at) { c = o } }
+                if dist(c, g.place[k].at) > 2.0 { g.place[k].at = c
+                    g.place[k].hurt = 0.0
+                    g.place[k].speed = 0.0 }
+                g.place[k].angle = heading(way)
+                g.place[k].hurt = min(g.place[k].hurt + 0.25 + by * 0.6, 1.0)
+                let c = vec3(c.x, ground(c.x, c.y) + 1.4, c.y)
                 s.tell(E_TEAR, c, vec3(way.x, 0.0, way.y), 0.4 + by * 0.5, SITE_CAGE) },
         } } }
 /// How far it is to the nearest part of it that can be struck.
@@ -431,7 +440,6 @@ fn drop_arch(mut g: Sim, mut s: Stage, way: vec2) { g.place[4].step = 1
 pub fn tear_door(mut g: Sim, mut s: Stage, hand: vec3) -> i32 {
     if g.place[5].step != 0 || edge(g, 20, vec2(hand.x, hand.z)) > 2.6 && edge(g, 17, vec2(hand.x, hand.z)) > 1.6 { return -1 }
     g.place[5].step = 1
-    g.place[5].hurt = max(g.place[5].hurt, 0.5)
     spawn(mut g, mut s, DOOR, P_DOOR, hand, turn(vec3(0.0, 1.0, 0.0), PI * 0.5), vec3(0.0), vec3(0.0))
     s.tell(E_TEAR, hand, vec3(0.0, 1.0, 0.0), 1.0, SITE_CAGE)
     DOOR.to_i32() }

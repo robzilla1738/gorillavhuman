@@ -4,6 +4,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0a0d0a">
 <title>Gorilla v 100 Humans</title>
+<meta name="description" content="You’re the gorilla. Can you knock out all 100 humans before they bring you down? Play in your browser on phone or desktop.">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="canonical" href="https://gorilla.slimelang.org/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gorilla.slimelang.org/">
+<meta property="og:title" content="Gorilla v 100 Humans">
+<meta property="og:description" content="You’re the gorilla. Can you knock out all 100 humans before they bring you down? Play in your browser on phone or desktop.">
+<meta property="og:image" content="https://gorilla.slimelang.org/gorilla.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A silverback beats his chest in front of a hundred humans in a forest clearing.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Gorilla v 100 Humans">
+<meta name="twitter:description" content="You’re the gorilla. Can you knock out all 100 humans before they bring you down? Play in your browser on phone or desktop.">
+<meta name="twitter:image" content="https://gorilla.slimelang.org/gorilla.jpg">
+<meta name="twitter:image:alt" content="A silverback beats his chest in front of a hundred humans in a forest clearing.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0a0d0a;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
@@ -28,8 +46,22 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
 #again{margin-top:16px;padding:10px 22px;border:0;background:#f6b03c;color:#12140f;font:inherit;text-shadow:none;cursor:pointer;pointer-events:auto}
 @media(max-aspect-ratio:19/20){#word{height:auto;width:91vw;top:max(calc(18.5vh - 11.5vw),60px)}}
 @media(prefers-reduced-motion:reduce){#veil>*{animation:none!important}}
+#notice,#copy{background:#101510;color:#f6eedf;font:600 15px/1.35 system-ui,sans-serif;border:1px solid #f6eedf40;border-radius:6px}
+#notice{position:fixed;top:max(24px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:12px 20px;pointer-events:none;white-space:nowrap}
+#notice:empty{display:none}
+#copy{box-sizing:border-box;width:min(440px,94vw);padding:18px;touch-action:auto}
+#copy::backdrop{background:#050705cc}
+#copy form{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#copy button{background:#f6b03c;color:#101510;min-height:44px;padding:0 18px;font:inherit;border:0;border-radius:3px;cursor:pointer}
+#result{color:inherit;background:#080b08;box-sizing:border-box;border:1px solid #f6eedf40;border-radius:3px;font:400 16px/1.4 system-ui,sans-serif;width:100%;padding:10px;max-height:calc(100dvh - 132px);resize:none;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#result::selection{background:#ffce79;color:#0a0d0a}
 </style>
 <canvas id="stage" tabindex="0" aria-label="Gorilla v 100 Humans, a game"></canvas>
+<div id="notice" role="status"></div>
+<dialog id="copy" closedby="any" aria-labelledby="copyTitle">
+  <form method="dialog"><label id="copyTitle" for="result">Copy your result and link</label><button>Done</button></form>
+  <textarea id="result" readonly rows="9"></textarea>
+</dialog>
 <div id="veil"><!--WOOD--><!--WORD-->
 <div id="foot" role="status"><svg id="row" viewBox="0 0 2300 190"><defs><pattern id="two" width="46" height="190" patternUnits="userSpaceOnUse"><!--MEN--></pattern></defs><rect width="2300" height="190" fill="url(#two)" opacity=".16"/><rect id="bar" width="0" height="190" fill="url(#two)"/></svg><span id="say">Letting the mist in</span><span id="more"></span><button id="again" hidden onclick="location.reload()">Begin again</button></div></div>
 <noscript><style>#foot{display:none}</style><p style="position:fixed;inset:auto 0 20vh;text-align:center;color:#d8d0bd">This game needs JavaScript.</p></noscript>
@@ -67,7 +99,7 @@ registerProcessor('desk', class extends AudioWorkletProcessor {
 })
 </script>
 <script type="module">
-// The one part of this game that is not Slime: a browser can only start WebAssembly from JavaScript. It knows nothing about the game.
+// The browser starts WebAssembly, carries its calls and shares the final score on request.
 // Slime writes calls into its memory ("on object 8 call bindBuffer with 34962 and object 401") and this carries them out in order.
 const $ = id => document.getElementById(id), stage = $('stage'), rest = ms => new Promise(r => setTimeout(r, ms))
 let dead = false, gone = false, x, link, pack, mem, u32, f32
@@ -157,6 +189,7 @@ function carry() {
           return {path: path.split('.'), word: type === 'u32'}
         })
         o?.addEventListener?.(name, e => {
+          if ($('copy').open) return
           if (stop && e.cancelable && !own(e)) e.preventDefault()
           tell(kind, fields.map(f => f.path.reduce((v, k) => v?.[k], e)), fields)
         }, {passive: !stop})
@@ -168,9 +201,60 @@ function carry() {
     }
   }
 }
+// A tap selects the menu item on touchstart. Safari grants permission to share on touchend.
+let touching = false, pendingShare, sharing = false, noticeTimer
+addEventListener('touchstart', () => { touching = true }, true)
+addEventListener('touchcancel', () => { touching = false; pendingShare = null }, true)
+addEventListener('touchend', e => {
+  touching = e.touches.length > 0
+  if (!touching && pendingShare) {
+    const data = pendingShare
+    pendingShare = null
+    share(data)
+  }
+}, true)
+window.shareResult = (grade, out, seconds, combo, hit, tenths) => {
+  const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+  const data = {
+    title: 'Gorilla v 100 Humans',
+    text: `I knocked out ${out}/100 humans in ${time} · Grade ${grade}\nBest combo ${combo} · Biggest hit ${hit} · Longest throw ${(tenths / 10).toFixed(1)} m\nCan you beat my run?`,
+    url: 'https://gorilla.slimelang.org/r/' + [grade, out, seconds, combo, hit, tenths].join('-')
+  }
+  if (touching) pendingShare = data
+  else share(data)
+}
+async function share(data) {
+  if (sharing) return
+  sharing = true
+  try {
+    if (navigator.share) {
+      try {
+        await navigator.share(data)
+        return
+      } catch (e) {
+        if (e.name === 'AbortError') return
+      }
+    }
+    const text = data.title + '\n' + data.text + '\n' + data.url
+    try {
+      await navigator.clipboard.writeText(text)
+      $('notice').textContent = 'Result and link copied'
+      clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => { $('notice').textContent = '' }, 2400)
+    } catch {
+      $('result').value = text
+      $('copy').showModal()
+      $('result').focus()
+      $('result').select()
+      $('result').scrollTop = 0
+    }
+  } finally {
+    sharing = false
+  }
+}
 // Some things a browser allows only right while something is being pressed: to begin to sound, to catch the mouse, to fill the screen.
 for (const kind of ['keydown', 'pointerdown', 'pointerup', 'touchend']) addEventListener(kind, e => {
-  if (e.key === 'Escape' || e.repeat || e.type === 'pointerdown' && e.pointerType !== 'mouse' || e.type === 'pointerup' && e.pointerType === 'mouse') return
+  if ($('copy').open || e.key === 'Escape' || e.repeat || e.type === 'pointerdown' && e.pointerType !== 'mouse' || e.type === 'pointerup' && e.pointerType === 'mouse') return
   for (const p of presses) if (p && p.o && (!p.firm || !e.key || e.key === 'Enter' || e.key === ' ')) dare(() => things[p.o]?.[p.f]?.(), p.f)
 }, true)
 try {

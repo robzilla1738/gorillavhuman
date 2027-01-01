@@ -1,5 +1,8 @@
 {
   "name": "gorillavhuman",
+  "main": "cloud/worker.mjs",
+  "compatibility_flags": ["nodejs_compat"],
+  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": true }],
   "compatibility_date": "2026-12-17",
   "workers_dev": false,
   "preview_urls": false,

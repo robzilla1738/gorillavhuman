@@ -1,5 +1,6 @@
 //! What can be chosen on a screen, and where it lies.
 use kit.*
+use crate.face.*
 use crate.board.*
 use crate.ink.*
 use crate.signs.*
@@ -9,7 +10,7 @@ pub struct Menu { spots: [Spot; 40], count: i32, glow: [f32; 32] }
 pub fn menu_line(screen: i32, i: i32, full: i32) -> i32 { match screen {
     0 => match i { 0 => C_BEGIN, 1 => C_TUNING, _ => C_NONE },
     2 => match i { 0 => C_RESUME, 1 => C_AGAIN, 2 => C_TUNING, 3 => C_LEAVE, _ => C_NONE },
-    3 => match i { 0 => C_AGAIN, 1 => C_LEAVE, _ => C_NONE },
+    3 => match i { 0 => C_AGAIN, 1 => C_SHARE, 2 => C_LEAVE, _ => C_NONE },
     4 => match i { 0 => C_LOOK, 1 => C_INVERT, 2 => C_SHAKE, 3 => C_PICTURE, 4 => C_LOUD, 5 => C_MUSIC, 6 => C_WORDS, 7 => if full >= 0 { C_FULL } else { C_BACK }, 8 => if full >= 0 { C_BACK } else { C_NONE }, _ => C_NONE },
     _ => C_NONE } }
 impl Menu {
@@ -41,25 +42,55 @@ impl Menu {
         k.slab_at(x + 2.5 * u, y, 5.0 * u, 22.0 * u * warm, 0.0, 0.0, 0.25, amber(), alpha * warm)
         let _ = k.text(s, x + 16.0 * u * warm, y, t)
         self.place(what, x - 16.0 * u, y - high * 0.5, x + wide, y + high * 0.5) }
-    /// The one thing a screen wants: a bright plate with dark letters, and behind it the key that does it. Held at its left end; returns how wide all of it is.
-    pub fn plate(mut self, mut k: Ink, b: Board, p: Plan, what: i32, s: str, x: f32, y: f32, high: f32, alpha: f32) -> f32 { let u = p.u
-        let warm = self.warm(what, b.chosen == what, b.dt)
-        let beat = 0.5 + 0.5 * sine(b.time * 3.2)
-        let mut t = loud(high * 0.46, night(), 0.5)
-        t.air = 5.0
-        t.fat = -1.0
-        t.rim = 0.0
-        t.shine = 0.0
-        t.alpha = alpha
-        k.begin()
-        k.add(s)
-        let wide = k.width(t) + high * 1.1
-        let grow = 1.0 + 0.018 * beat * warm
-        k.glow(x + wide * 0.5, y, wide * 1.5, high * 2.6, amber(), 0.16 * alpha * warm * (0.5 + 0.5 * beat))
-        k.slab_at(x + wide * 0.5, y, wide * grow, high * grow, 3.0 * u, 0.0, 0.14, blend3(ash(), amber(), warm), alpha * (0.80 + 0.20 * warm))
-        let _ = k.text(s, x + wide * 0.5, y, t)
-        self.place(what, x - 8.0 * u, y - high * 0.5, x + wide + 8.0 * u, y + high * 0.5)
-        if b.hand == HAND_TOUCH || warm < 0.05 { return wide }
-        let key = x + wide + 16.0 * u
-        wide + 16.0 * u + (if b.hand == HAND_PAD { press_sign(mut k, b, B_LEAP, key, y, high * 0.62, alpha * warm) } else { key_sign(mut k, "ENTER", key, y, high * 0.62, alpha * warm) }) }
+    /// A fixed row keeps the next button under the pointer when the choice changes.
+    pub fn end_actions(mut self, mut k: Ink, b: Board, p: Plan, x: f32, y: f32, wide: f32, high: f32, alpha: f32) {
+        if alpha <= 0.0 { return }
+        let u = p.u
+        for i in 0..3 {
+            let what = menu_line(SCREEN_END, i, b.full)
+            let bounds = end_button(what, x, wide)
+            let mid = (bounds.x + bounds.y) * 0.5
+            let w = bounds.y - bounds.x
+            let warm = self.warm(what, b.chosen == what, b.dt)
+            let color = blend3(bone(), amber(), warm)
+            let mut t = loud(min(22.0 * u, wide * 0.052), color, 0.5)
+            t.air = 5.0
+            t.fat = -1.0
+            t.shine = 0.0
+            t.alpha = alpha
+            k.begin()
+            if what == C_AGAIN {
+                let beat = 0.5 + 0.5 * sine(b.time * 3.2)
+                k.glow(mid, y, w * 1.5, high * 2.6, amber(), 0.16 * alpha * warm * (0.5 + 0.5 * beat))
+                k.slab_at(mid, y, w, high, 3.0 * u, 0.0, 0.12, blend3(ash(), amber(), warm), alpha)
+                t.color = night()
+                t.rim = 0.0
+                k.add("FIGHT AGAIN")
+            } else if what == C_SHARE {
+                k.slab_at(mid, y, w, high, 3.0 * u, 0.0, 0.12, night(), 0.64 * alpha)
+                k.slab_at(mid, y, w, high, 3.0 * u, 2.0 * u, 0.12, color, alpha)
+                k.letter(SG_SHARE)
+                k.add(" SHARE")
+            } else { k.add("QUIT") }
+            let _ = k.say(mid, y, t)
+            let edge = high * 0.06
+            self.place(what, bounds.x - edge, y - high * 0.5, bounds.y + edge, y + high * 0.5)
+            if b.chosen != what || b.hand == HAND_TOUCH || y + high * 1.5 > p.h { continue }
+            let size = high * 0.62
+            let _ = if b.hand == HAND_PAD { press_sign(mut k, b, B_LEAP, mid - size * 0.55, y + high, size, alpha) } else { key_sign(mut k, "ENTER", mid - size * 0.94, y + high, size, alpha) } } }
+}
+
+fn end_button(what: i32, x: f32, wide: f32) -> vec2 {
+    let ends = match what { C_AGAIN => vec2(0.0, 0.45), C_SHARE => vec2(0.48, 0.80), _ => vec2(0.83, 1.0) }
+    vec2(x) + ends * wide }
+
+test "the end row gives each action its own target even at 320 pixels" {
+    let mut last = 0.0
+    for i in 0..3 {
+        let what = menu_line(SCREEN_END, i, -1)
+        let ends = end_button(what, 24.0, 272.0)
+        assert ends.x > last && ends.y <= 296.0 && ends.y - ends.x >= 44.0
+        last = ends.y }
+    assert menu_line(SCREEN_END, 1, -1) == C_SHARE
+    assert menu_line(SCREEN_END, 3, -1) == C_NONE
 }

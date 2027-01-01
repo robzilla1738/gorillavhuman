@@ -23,6 +23,7 @@ pub const C_RESUME: i32 = 3
 pub const C_AGAIN: i32 = 4
 pub const C_LEAVE: i32 = 5       // to the title
 pub const C_BACK: i32 = 6
+pub const C_SHARE: i32 = 7
 pub const C_LOOK: i32 = 10       // the settings, one line each
 pub const C_INVERT: i32 = 11
 pub const C_SHAKE: i32 = 12
@@ -44,6 +45,7 @@ pub fn grade(t: Tally) -> i32 { if !t.won { return if t.out >= 80 { 1 } else { 0
     let quick = ramp(300.0, 140.0, t.time)
     let p = quick * 0.45 + sat(t.health) * 0.25 + sat(t.combo.to_f32() / 90.0) * 0.20 + sat(t.hit.to_f32() / 9.0) * 0.10
     if p > 0.72 { 4 } else if p > 0.48 { 3 } else { 2 } }
+pub fn grade_letter(t: Tally) -> str { match grade(t) { 4 => "S", 3 => "A", 2 => "B", 1 => "C", _ => "D" } }
 
 /// A place that can be pressed.
 @copy pub struct Spot { pub what: i32, pub x0: f32, pub y0: f32, pub x1: f32, pub y1: f32 }

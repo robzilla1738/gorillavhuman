@@ -278,6 +278,15 @@ fn choose(mut g: Game, mut l: Link, what: i32) {
                 turn_to_them(mut g.sim)
                 go_to(mut g, SCREEN_FIGHT) } else { g.pending = what } },
         C_AGAIN => { g.pending = what },
+        C_SHARE => {
+            let result = g.board.tally
+            l.call(WINDOW, N_SHARE_RESULT, 6)
+            l.text(grade_letter(result))
+            l.i(result.out)
+            l.i(result.time.trunc_i32())
+            l.i(result.combo)
+            l.i(result.hit)
+            l.i((result.throw_ * 10.0 + 0.5).trunc_i32()) },
         C_LEAVE => { g.pending = what },
         C_LOOK => { t.look = adjusted(what, t.look, 1) },
         C_INVERT => { t.invert = !t.invert },
@@ -310,7 +319,8 @@ fn menus(mut g: Game, mut l: Link) {
     let full = g.board.full
     while menu_line(screen, n, full) != C_NONE { if menu_line(screen, n, full) == g.board.chosen { here = n }
         n += 1 }
-    if g.hands.step_y != 0 && n > 0 { g.board.chosen = menu_line(screen, wrap_i(here + g.hands.step_y, n), full) }
+    let step = if screen == SCREEN_END && g.hands.step_y == 0 { g.hands.step_x } else { g.hands.step_y }
+    if step != 0 && n > 0 { g.board.chosen = menu_line(screen, wrap_i(here + step, n), full) }
     if g.hands.step_x != 0 && screen == SCREEN_TUNING && g.board.chosen >= C_LOOK { let what = g.board.chosen + (if g.hands.step_x > 0 { C_MORE } else { C_LESS })
         choose(mut g, mut l, what)
         return }

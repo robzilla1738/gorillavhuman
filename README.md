@@ -25,6 +25,12 @@ Keys count by where they are, not by what is printed on them. The settings hold 
 
 On a phone, drag anywhere on the lower left to move. Push until the stick turns amber to charge. Keep it there to run while swiping, grabbing, throwing, slamming, roaring or shaking people off. The stick follows long drags, so lift or pull back a thumb’s width to stop or a little farther to reverse. Drag on the right to look around. You can also hold **Swipe** and drag to turn while attacking. **Shake** appears when someone hangs on.
 
+## Share a fight
+
+After a win or loss, choose **Share** next to **Fight Again**. The link shows that fight’s grade, knockouts, time, best combo, biggest hit and longest throw. Friends can open it to play their own round. Browsers without a share sheet copy the result and link, or show selectable text if the clipboard is unavailable.
+
+The numbers are in the URL. Anyone with the link can see or change them. Shared results are for friendly challenges and never update anyone’s saved bests.
+
 ## How to play
 
 You are the gorilla. Put all hundred out before they wear you down. What you have not tried yet is told over the bar of your strength, when it is just the right thing.
@@ -43,8 +49,9 @@ All of it is written in Slime, a young systems language that compiles to WebAsse
 fonts and no libraries. The gorilla and the people are sculpted in code and baked into meshes by the build; bark, earth and leaves are painted by the graphics card when the game begins; voices, blows and
 music are made as they are heard.
 
-The one exception is the small script in [`web/page.html`](web/page.html). A browser can start WebAssembly only from JavaScript, so it unpacks the game, carries out the calls that Slime writes into its
-memory (on this object, call that, with these numbers), and hands back what happened. It knows nothing about the game.
+The browser script in [`web/page.html`](web/page.html) starts WebAssembly, carries out the calls Slime writes into memory, hands back events and opens the share sheet when asked.
+
+The game still works as a single file. The online version also serves result pages at `/r/grade-out-seconds-combo-hit-throwTenths`. [The Worker](cloud/worker.mjs) returns HTML and a matching PNG for link previews. The cover and header come from the title sequence at `#screen=0&since=1.9&t=8&hold=2&q=3` at 1200×630 and 1200×478. The score sheet and web font use outlines from `hud.traced`. To check the previews locally, run `wrangler dev --port 8792` and `node --test cloud/worker.test.mjs`.
 
 ## How the parts fit
 

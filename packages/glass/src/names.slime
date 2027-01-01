@@ -149,7 +149,8 @@ pub const N_BEGIN_QUERY: i32 = 144
 pub const N_END_QUERY: i32 = 145
 pub const N_GET_QUERY_PARAMETER: i32 = 146
 pub const N_FOCUS: i32 = 147
-pub const NAMES: i32 = 148
+pub const N_SHARE_RESULT: i32 = 148
+pub const NAMES: i32 = 149
 pub fn name_of(i: i32) -> str { match i {
     0 => "activeTexture",
     1 => "attachShader",
@@ -299,5 +300,6 @@ pub fn name_of(i: i32) -> str { match i {
     145 => "endQuery",
     146 => "getQueryParameter",
     147 => "focus",
+    148 => "shareResult",
     _ => "",
 } }

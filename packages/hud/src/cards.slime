@@ -91,28 +91,39 @@ pub fn draw_end(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     let q = b.since
     k.fade = fade
     backdrop(mut k, p, ramp(0.2, 1.4, q), 0.9)
-    let x = margin(p)
-    let far = if p.narrow { p.w - 2.0 * x } else { 430.0 * u }
+    // Keep all three actions across, even on a short phone in a square window.
+    let x = min(margin(p), max(0.0, (p.w - 340.0 * u) * 0.5))
+    let room = p.w - 2.0 * x
+    let beside = !p.narrow && room >= 478.0 * u
+    let above = !beside && p.h >= 575.0 * u
+    let far = if beside { min(430.0 * u, room - 138.0 * u) } else { room }
+    let short = p.low && p.h < 350.0 * u
+    let compact = p.narrow || p.low || room < 710.0 * u
     let n = (if p.low { 25.0 } else { 36.0 }) * u
-    let mut y = p.h * 0.5 - (if p.low { 158.0 } else { 238.0 }) * u
-    if p.narrow { y = p.h - 440.0 * u - p.edge }
-    let top = y
+    let high = 56.0 * u
+    let headline = (if short { 16.0 } else { 22.0 }) * u
+    let gap = (if p.low { 22.0 } else { 38.0 }) * u
+    let hint = (if p.low { 1.0 } else { 6.0 }) * u
+    let before = (if p.low { 16.0 } else { 24.0 }) * u
+    let mut w = loud((if short { 44.0 } else if p.low { 58.0 } else { 92.0 }) * u, if t.won { amber() } else { bone() }, 0.0)
+    let title = if t.won { "GORILLA WINS" } else { "HUMANS WIN" }
+    k.begin()
+    k.add(title)
+    let fit = (if beside || above { room } else { room - 84.0 * u }) / k.width(w)
+    w.size *= if above { fit } else { min(fit, 1.0) }
+    let height = headline + w.size + gap + n * 5.0 + hint + before + high
+    let top = if above { max(124.0 * u, p.h - p.edge - 36.0 * u - height) } else { (p.h - height) * 0.5 }
     // ---- who won
     let mut c = calm(12.0 * u, ash(), 0.0)
     c.air = 20.0
     c.alpha = ramp(0.3, 0.8, q)
-    let _ = k.text(if t.won { "ALL HUNDRED ARE DOWN" } else if t.out >= 80 { "SO CLOSE" } else { "THERE WERE TOO MANY" }, x, y, c)
-    let mut w = loud((if p.low { 58.0 } else { 92.0 }) * u, if t.won { amber() } else { bone() }, 0.0)
-    k.begin()
-    k.add(if t.won { "GORILLA WINS" } else { "HUMANS WIN" })
-    let wide = k.width(w)
-    if p.narrow { w.size *= far / wide }
+    let _ = k.text(if t.won { "ALL HUNDRED ARE DOWN" } else if t.out >= 80 { "SO CLOSE" } else { "THERE WERE TOO MANY" }, x, top, c)
     let come = ramp(0.5, 0.0, q)
-    y += 22.0 * u + w.size * 0.5
+    let mut y = top + headline + w.size * 0.5
     w.alpha = ramp(0.35, 0.6, q)
     w.air = 30.0 * come * come
-    let _ = k.say(x, y, w)
-    y += w.size * 0.5 + (if p.low { 22.0 } else { 38.0 }) * u
+    let _ = k.text(title, x, y, w)
+    y += w.size * 0.5 + gap
     // ---- the figures, one after the other
     let foot = y + n * 5.0
     for i in 0..5 { let on = ramp(0.0, 0.25, q - 0.8 - i.to_f32() * 0.14)
@@ -132,24 +143,24 @@ pub fn draw_end(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
         match i { 0 => { k.add_time(t.time * run) }, 1 => { k.add_number((t.out.to_f32() * run + 0.5).trunc_i32()) }, 2 => { k.add_tenths(t.throw_ * run)
                 k.add(" M") }, 3 => { k.add_number((t.combo.to_f32() * run + 0.5).trunc_i32()) }, _ => { k.add_number((t.hit.to_f32() * run + 0.5).trunc_i32()) } }
         let _ = k.say(x + far, y, v)
-        if fresh { let mut f = calm(8.5 * u, amber(), if p.narrow { 1.0 } else { 0.0 })
+        if fresh { let mut f = calm(8.5 * u, amber(), if compact { 1.0 } else { 0.0 })
             f.alpha = ramp(0.6, 1.0, q - 1.2)
             f.air = 14.0
-            if p.narrow { let _ = k.text("NEW BEST", x + far - 92.0 * u, y, f) } else { let _ = k.text("NEW BEST", x + far + 14.0 * u, y, f) } }
+            if compact { let _ = k.text("NEW BEST", x + far - 92.0 * u, y, f) } else { let _ = k.text("NEW BEST", x + far + 14.0 * u, y, f) } }
         k.slab_at(x + far * 0.5, y + n * 0.5, far, max(1.0 * u, 1.0), 0.0, 0.0, 0.0, bone(), 0.14 * on)
         y += n }
     y = foot
     // ---- the grade comes down like a stamp
     let s = q - 2.0
-    // on a phone it hangs over the right end of the card
-    let gx = if p.narrow { p.w - x - 58.0 * u } else { x + far + 178.0 * u }
-    let gy = if p.narrow { top - 52.0 * u } else { y - n * 2.9 }
+    // When neither side nor top is free, stamp it beside the headline.
+    let gx = if beside { min(p.w - x - 62.0 * u, x + far + 178.0 * u) } else { p.w - x - (if above { 62.0 } else { 36.0 }) * u }
+    let gy = if beside { y - n * 2.9 } else if above { top - 52.0 * u } else { top + headline + w.size * 0.5 }
     if s > 0.0 { let down = sat(s / 0.13)
-        let big = (if p.low { 62.0 } else if p.narrow { 66.0 } else { 104.0 }) * u
+        let big = (if above { 66.0 } else if !beside { 36.0 } else if compact { 62.0 } else { 104.0 }) * u
         let mut g = loud(big * (1.0 + 1.4 * (1.0 - down * down) + 0.05 * ring(sat((s - 0.13) / 0.35), 1.5)), if grade(t) >= 3 { amber() } else { bone() }, 0.5)
         g.turn = -0.07
         g.alpha = ramp(0.0, 0.08, s)
-        let _ = k.text(match grade(t) { 4 => "S", 3 => "A", 2 => "B", 1 => "C", _ => "D" }, gx, gy, g)
+        let _ = k.text(grade_letter(t), gx, gy, g)
         let r = big * 0.92
         k.ring_at(gx, gy, r, 3.0 * u, -2.2, 6.2831855 * 0.86 * ease_out((s - 0.1) / 0.6), if grade(t) >= 3 { amber() } else { bone() }, 0.8 * ramp(0.1, 0.3, s)) }
     // ---- what would be better next time, and now once more
@@ -157,16 +168,14 @@ pub fn draw_end(mut m: Menu, mut k: Ink, b: Board, p: Plan, fade: f32) {
     let mut next = calm((if p.low { 11.5 } else { 13.0 }) * u, bone(), 0.0)
     next.air = 9.0
     next.alpha = on
-    y += (if p.low { 1.0 } else { 6.0 }) * u
+    y += hint
     k.begin()
     say_next(mut k, t, b.best, b.hand == HAND_TOUCH)
     let long = k.width(next)
-    if p.narrow && long > far { next.size *= far / long }
+    if long > far { next.size *= far / long }
     let _ = k.say(x, y, next)
-    let high = (if p.low { 40.0 } else { 52.0 }) * u
-    y += (if p.low { 14.0 } else { 24.0 }) * u + high * 0.5
-    let wide = m.plate(mut k, b, p, C_AGAIN, "FIGHT AGAIN", x, y, high, on)
-    if p.narrow || p.low { m.line(mut k, b, p, C_LEAVE, "QUIT", x + wide + 34.0 * u, y, 110.0 * u, high, on) } else { m.line(mut k, b, p, C_LEAVE, "QUIT", x, y + high * 0.5 + 26.0 * u, 260.0 * u, row(p), on) }
+    y += before + high * 0.5
+    m.end_actions(mut k, b, p, x, y, far, high, on)
     k.fade = 1.0
 }
 

@@ -37,6 +37,11 @@ const NEWS_HASH: i32 = 5
 const SCRATCH: i32 = 20
 const SAY: i32 = 21
 const BAR: i32 = 22
+/// Behind the title: only the fight there begins anew.
+const C_DREAM: i32 = 50
+/// So long people only gather round him behind the title, in seconds of the fight; then it breaks out.
+const GATHERING: f32 = 16.0
+const DREAM: f32 = 95.0
 /// The fight goes on in pieces no longer than this.
 const PIECE: f32 = 0.0166668
 
@@ -146,7 +151,7 @@ fn lift(mut g: Game, mut l: Link) { let q = g.asked
     if q.hold > 0 { l.set(SCRATCH, N_DISPLAY)
         l.text("none") } else { l.set(SCRATCH, N_OPACITY)
         l.text("0") }
-    for _ in 0..(q.time * 60.0).trunc_i32() { let w = if q.go { self_play(g.stage) } else { no_wish() }
+    for _ in 0..(q.time * 60.0).trunc_i32() { let w = if q.screen == SCREEN_TITLE { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else { no_wish() }
         fight(mut g.sim, mut g.stage, w, 0.0166667)
         watch(mut g.board.count, g.stage, 0.0166667) }
     if q.screen >= 0 { set_trial(q, mut g.stage, mut g.board)
@@ -165,7 +170,7 @@ fn go_to(mut g: Game, screen: i32) { g.board.screen = screen
 
 // ---------------------------------------------------------------- what was chosen
 fn choose(mut g: Game, mut l: Link, what: i32) {
-    if what == C_NONE || g.pending != C_NONE { return }
+    if what == C_NONE || g.pending != C_NONE && g.pending != C_DREAM { return }
     let mut t = g.board.tuning
     let line = what % 100
     let more = if what >= C_MORE { 1 } else if what >= C_LESS { -1 } else { 0 }
@@ -223,6 +228,10 @@ fn menus(mut g: Game, mut l: Link) {
     if g.hands.no || g.hands.pause && screen != SCREEN_END { match screen { 2 => choose(mut g, mut l, C_RESUME), 4 => choose(mut g, mut l, C_BACK), 3 => choose(mut g, mut l, C_LEAVE), _ => {} } } }
 /// What has to happen behind the curtain.
 fn change(mut g: Game) { let what = g.pending
+    if what == C_DREAM { g.pending = C_NONE
+        g.seed = g.seed.wrapping_add(1u32)
+        fresh(mut g)
+        return }
     g.pending = C_NONE
     g.seed = g.seed.wrapping_add(1u32)
     fresh(mut g)
@@ -246,7 +255,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
         if g.curtain >= 1.0 { g.curtain = 1.0
             change(mut g) } } else { g.curtain = max(g.curtain - dt * 1.7, 0.0) }
     let p = plan(g.board)
-    let w = if q.go || g.board.screen == SCREEN_TITLE && !q.still { self_play(g.stage) } else if g.board.screen == SCREEN_FIGHT && g.stage.over == 0 { wish(g.hands, p, g.camera.yaw, g.camera.pitch) } else { no_wish() }
+    let w = if g.board.screen == SCREEN_TITLE && !q.go { dream(mut g) } else if q.go { play_itself(g.sim, g.stage) } else if g.board.screen == SCREEN_FIGHT && g.stage.over == 0 { wish(g.hands, p, g.camera.yaw, g.camera.pitch) } else { no_wish() }
     play_on(mut g, w, dt)
     pose(q, mut g.stage, mut g.poses, mut g.men)
     // the end comes a little after the last blow
@@ -266,6 +275,15 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
     if !q.bare { draw_hud(mut g.hud, mut l, mut g.device, g.stage, g.board, TEX_DEPTH) }
     hands_done(mut g.hands)
 }
+/// What goes on behind the title: he stands in the mist while a hundred people come nearer, beats his chest, and then all of it breaks loose.
+fn dream(mut g: Game) -> Wish { let t = g.stage.time
+    if (g.stage.over != 0 || t > DREAM) && g.pending == C_NONE && g.board.screen == SCREEN_TITLE { g.pending = C_DREAM }
+    if t > GATHERING { return play_itself(g.sim, g.stage) }
+    // nobody is sent in yet
+    g.sim.rule.wave_t = 1.0
+    let mut w = no_wish()
+    w.roar = t > GATHERING - 6.0 && t - g.stage.dt <= GATHERING - 6.0
+    w }
 /// Lets the fight go on by `dt` seconds, in even pieces. Whatever happened in any of them is told to picture, sound and board together.
 fn play_on(mut g: Game, w: Wish, dt: f32) {
     let stands = g.asked.still || g.board.screen == SCREEN_PAUSE || g.board.screen == SCREEN_TUNING && g.back == SCREEN_PAUSE

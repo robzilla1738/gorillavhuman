@@ -86,7 +86,7 @@ pub fn set_trial(q: Asked, mut s: Stage, mut b: Board) {
     if q.life.x >= 0.0 { s.ape.health = q.life.x
         s.ape.rage = max(q.life.y, 0.0) }
     s.combo = q.row
-    s.combo_left = 2.0
+    s.combo_left = 0.7
     s.ape.clinging = q.cling
     set_count(mut b.count, s)
     b.count.feat = q.feat.x.trunc_i32()
@@ -126,27 +126,4 @@ pub fn pose(q: Asked, mut s: Stage, mut ape: ApeWalk, mut men: [ManWalk; 100]) {
                 look: vec3(0.0, 1.3, 0.0), at: vec3(at.x, ground(at.x, at.z), at.z), size: m.size, seed: m.seed, fear: m.fear, tired: 0.0 }
             s.man[i].doing = want.doing
             stand_man(mut s, mut men[i], k, want, 0.0166667) } }
-}
-/// A simple player, for the title and for tests: runs at the nearest man and uses everything it has.
-pub fn self_play(s: Stage) -> Wish {
-    let mut best = 999.0
-    let mut to = vec3(0.0, 0.0, 1.0)
-    for k in 0..FOLK { let m = s.man[k.to_usize()]
-        if m.doing == S_OUT || m.doing == S_CLING || m.doing == S_DOWN { continue }
-        let d = s.man_at[(k * H_BONES).to_usize()] - s.ape.at
-        let l = sqrt(d.x * d.x + d.z * d.z)
-        if l < best { best = l
-            to = d } }
-    let mut w = no_wish()
-    w.yaw = atan2(to.x, to.z)
-    w.go = vec2(0.0, if best > 1.6 { 1.0 } else { 0.2 })
-    w.run = best > 6.0
-    let beat = (s.time * 60.0 + 0.5).trunc_i32()
-    w.swipe = best < 3.0 && beat % 24 == 0
-    w.slam = best < 4.0 && beat % 400 == 180
-    w.leap = best > 7.0 && beat % 300 == 90
-    w.grab = best < 2.6 && beat % 250 == 20
-    w.roar = beat % 900 == 600
-    w.shake = s.ape.clinging > 2 && beat % 60 == 30
-    w
 }

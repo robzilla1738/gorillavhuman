@@ -177,7 +177,7 @@ fn combo(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let size = (if p.narrow || p.low { 40.0 } else { 54.0 }) * u * (1.0 + 0.28 * hit)
     let x = p.w - p.edge - 14.0 * u
     let y = p.h * (if p.narrow { 0.435 } else { 0.40 })
-    let gone = ramp(0.0, 0.5, s.combo_left)
+    let gone = ramp(0.0, 0.15, s.combo_left)
     let mut t = loud(size, blend3(bone(), amber(), sat(s.combo.to_f32() / 30.0) + hit * 0.5), 1.0)
     t.slant = 0.14
     t.alpha = gone
@@ -189,7 +189,7 @@ fn combo(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     c.alpha = gone
     let _ = k.text("COMBO", x, y + 42.0 * u, c)
     // how long until the row ends
-    let left = sat(s.combo_left / 3.0)
+    let left = sat(s.combo_left)
     k.slab_at(x - 42.0 * u * left, y + 55.0 * u, 84.0 * u * left, 2.5 * u, 0.0, 0.0, 0.3, amber(), gone) }
 
 /// A great moment: the word comes down hard, trembles, stands, and slides off.

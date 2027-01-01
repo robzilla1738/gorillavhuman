@@ -7,7 +7,7 @@ use stage.*
 @copy pub struct Tally { pub time: f32, pub out: i32, pub throw_: f32, pub combo: i32, pub hit: i32, pub won: bool, pub health: f32 }
 pub fn no_tally() -> Tally { Tally { time: 0.0, out: 0, throw_: 0.0, combo: 0, hit: 0, won: false, health: 0.0 } }
 
-// feats, in order of rank
+// feats, in order of rank: the greater one takes the place of the lesser
 pub const F_NONE: i32 = 0
 pub const F_SWATTED: i32 = 1
 pub const F_SMASH: i32 = 2
@@ -16,22 +16,27 @@ pub const F_SHAKEN: i32 = 4
 pub const F_CRATER: i32 = 5
 pub const F_STRIKE: i32 = 6      // somebody thrown takes others along
 pub const F_MAIL: i32 = 7        // thrown far
-pub const F_ROW: i32 = 8         // ten in a row, twenty ...
+pub const F_ROW: i32 = 8         // twenty-five blows in a row, fifty ...
 pub const F_STAMPEDE: i32 = 9
 pub const F_QUAKE: i32 = 10
-pub const F_TEN: i32 = 11        // ten at once
-pub const F_HALF: i32 = 12
-pub const F_LAST_TEN: i32 = 13
-pub const F_LAST: i32 = 14
-pub fn feat_name(f: i32) -> str { match f { 1 => "SWATTED", 2 => "SMASH", 3 => "BOWLED OVER", 4 => "GET OFF", 5 => "CRATER", 6 => "STRIKE", 7 => "AIR MAIL", 8 => "RAMPAGE", 9 => "STAMPEDE",
-    10 => "EARTHQUAKE", 11 => "TEN AT ONCE", 12 => "HALF OF THEM", 13 => "TEN LEFT", 14 => "ONE LEFT", _ => "" } }
+pub const F_MANY: i32 = 11       // ten or more at once, and more than ever in this fight
+pub const F_RAGE: i32 = 12
+pub const F_HALF: i32 = 13
+pub const F_LAST_TEN: i32 = 14
+pub const F_LAST: i32 = 15
+const FEATS: usize = 16
+pub fn feat_name(f: i32, many: i32) -> str { match f { 1 => "SWATTED", 2 => "SMASH", 3 => "BOWLED OVER", 4 => "GET OFF", 5 => "CRATER", 6 => "STRIKE", 7 => "AIR MAIL", 8 => if many < 50 { "RELENTLESS" } else if many < 100 { "UNSTOPPABLE" } else if many < 200 { "FORCE OF NATURE" } else { "KING OF THE JUNGLE" }, 9 => "STAMPEDE",
+    10 => "EARTHQUAKE", 11 => "WIPEOUT", 12 => "RAMPAGE", 13 => "HALFWAY", 14 => "TEN LEFT", 15 => "ONE LEFT", _ => "" } }
+/// The row that deserves the next word after `n` blows.
+fn next_row(n: i32) -> i32 { if n < 25 { 25 } else if n < 50 { 50 } else { (n / 100 + 1) * 100 } }
 
 /// Fill with zeros, then call `new_count` for each fight.
 pub struct Count {
     pub tally: Tally,
     pub feat: i32, pub since: f32, pub many: i32, pub far: f32,      // the word of the moment, how long it has been up, the number that goes with it
-    act: i32, act_since: f32, struck: i32, told: i32,                // what the gorilla is at and how many it cost so far
-    thrown: i32, from: vec3, quiet: f32, crashes: i32, row: i32, standing: i32,
+    act: i32, act_since: f32, struck: i32, told: i32, hit: [bool; 100],      // what the gorilla is at, how many it cost so far, and whom
+    ago: [f32; 16],                                                  // since each feat had its word
+    thrown: i32, from: vec3, quiet: f32, crashes: i32, row: i32, standing: i32,          // `row`: the next one that deserves a word
 }
 pub fn new_count(mut c: Count) { c.tally = no_tally()
     c.feat = F_NONE
@@ -41,14 +46,18 @@ pub fn new_count(mut c: Count) { c.tally = no_tally()
     c.told = 0
     c.thrown = -1
     c.crashes = 0
-    c.row = 0
+    c.row = next_row(0)
+    for i in 0usize..100usize { c.hit[i] = false }
+    for i in 0usize..FEATS { c.ago[i] = 99.0 }
     c.standing = FOLK }
 /// As if the fight had already come as far as the stage says.
 pub fn set_count(mut c: Count, s: Stage) { c.standing = s.standing
-    c.row = s.combo / 10
+    c.row = next_row(s.combo)
     c.act = s.ape.doing
     c.act_since = 0.0 }
-fn cheer(mut c: Count, feat: i32, many: i32, far: f32) { if c.since < 0.55 && feat < c.feat { return }
+/// A word comes up, if the last one has had its time or is the lesser one, and if the same has not been said within `rare` seconds.
+fn cheer(mut c: Count, feat: i32, many: i32, far: f32, rare: f32) { if (c.since < 2.2 && feat < c.feat) || c.ago[feat.to_usize()] < rare { return }
+    c.ago[feat.to_usize()] = 0.0
     c.feat = feat
     c.since = 0.0
     c.many = many
@@ -56,6 +65,7 @@ fn cheer(mut c: Count, feat: i32, many: i32, far: f32) { if c.since < 0.55 && fe
 /// After every step of the fight.
 pub fn watch(mut c: Count, s: Stage, dt: f32) {
     c.since += dt
+    for i in 0usize..FEATS { c.ago[i] += dt }
     if s.over == 0 { c.tally.time += dt }
     c.tally.out = FOLK - s.standing
     c.tally.combo = max(c.tally.combo, s.combo)
@@ -63,44 +73,52 @@ pub fn watch(mut c: Count, s: Stage, dt: f32) {
     c.tally.won = s.over == 1
     if s.ape.doing != c.act || s.ape.since < c.act_since { c.act = s.ape.doing
         c.struck = 0
-        c.told = 0 }
+        c.told = 0
+        for i in 0usize..100usize { c.hit[i] = false } }
     c.act_since = s.ape.since
     for i in 0..s.event_count { let e = s.events[i.to_usize()]
         match e.kind {
-            3 => { c.struck += 1 },
-            10 => { c.thrown = e.who
+            E_HIT => { one_more(mut c, e.who) },
+            E_THROW => { c.thrown = e.who
                 c.from = e.at
                 c.quiet = 0.0
                 c.crashes = 0 },
-            12 => { c.crashes += 1 },
-            15 => { c.struck += 1 },
+            E_CRASH => { c.crashes += 1 },
+            E_SHAKE => { one_more(mut c, e.who) },
+            E_ROAR => { if e.power > 0.95 { cheer(mut c, F_RAGE, 0, 0.0, 1.0) } },
             _ => {},
         } }
+    if c.struck > c.told { feat(mut c) }
     c.tally.hit = max(c.tally.hit, c.struck)
-    if c.struck > c.told { feat(mut c, s) }
     follow_thrown(mut c, s, dt)
-    if s.combo >= 10 && s.combo / 10 > c.row { cheer(mut c, F_ROW, s.combo / 10 * 10, 0.0) }
-    c.row = s.combo / 10
-    if s.standing < c.standing { if c.standing > 50 && s.standing <= 50 { cheer(mut c, F_HALF, s.standing, 0.0) }
-        if c.standing > 10 && s.standing <= 10 { cheer(mut c, F_LAST_TEN, s.standing, 0.0) }
-        if c.standing > 1 && s.standing == 1 { cheer(mut c, F_LAST, 1, 0.0) } }
+    let row = c.row
+    if s.combo >= row { cheer(mut c, F_ROW, row, 0.0, if row == 25 { 20.0 } else { 0.0 }) }
+    c.row = next_row(s.combo)
+    if s.standing < c.standing { if c.standing > 50 && s.standing <= 50 { cheer(mut c, F_HALF, s.standing, 0.0, 0.0) }
+        if c.standing > 10 && s.standing <= 10 { cheer(mut c, F_LAST_TEN, s.standing, 0.0, 0.0) }
+        if c.standing > 1 && s.standing == 1 { cheer(mut c, F_LAST, 1, 0.0, 0.0) } }
     c.standing = s.standing
 }
-fn feat(mut c: Count, s: Stage) { let n = c.struck
-    let (f, least) = match c.act { 1 => (F_SWATTED, 3), 2 => (if n >= 7 { F_QUAKE } else { F_SMASH }, 3), 3 => (if n >= 8 { F_STAMPEDE } else { F_BOWLED }, 4), 4 => (F_CRATER, 3), 9 => (F_SHAKEN, 3), _ => (F_SMASH, 4) }
-    if n >= 10 { if c.told < 10 { cheer(mut c, F_TEN, n, 0.0) } } else if n >= least { cheer(mut c, f, n, 0.0) }
+fn one_more(mut c: Count, k: i32) { if k < 0 || k >= FOLK || c.hit[k.to_usize()] { return }
+    c.hit[k.to_usize()] = true
+    c.struck += 1 }
+fn feat(mut c: Count) { let n = c.struck
+    let (f, least) = match c.act { G_SWIPE => (F_SWATTED, 4), G_SLAM => (if n >= 7 { F_QUAKE } else { F_SMASH }, 4), G_CHARGE => (if n >= 8 { F_STAMPEDE } else { F_BOWLED }, 5), G_LEAP => (F_CRATER, 4), G_SHAKE => (F_SHAKEN, 4), _ => (F_SMASH, 5) }
+    if n >= 10 && n > c.tally.hit { cheer(mut c, F_MANY, n, 0.0, 4.0) } else if n >= least { cheer(mut c, f, n, 0.0, 14.0) }
     c.told = n
-    if c.since < 0.4 { c.many = n } }
+    // some more fall while the word comes down
+    if c.since < 0.4 && (c.feat == f || c.feat == F_MANY) { c.many = n } }
 /// Whoever was thrown: how far until he comes down, and whom he meets on the way.
 fn follow_thrown(mut c: Count, s: Stage, dt: f32) { if c.thrown < 0 || c.thrown >= FOLK { return }
     c.quiet += dt
     let k = c.thrown.to_usize()
-    let at = s.man_at[k * 24usize]
+    let at = s.man_at[k * H_BONES.to_usize()]
     let d = len2(vec2(at.x - c.from.x, at.z - c.from.z))
     let up = at.y - ground(at.x, at.z)
     if c.quiet > 6.0 || c.quiet > 0.25 && (s.man[k].doing != S_FLY || up < 0.35) { c.tally.throw_ = max(c.tally.throw_, d)
-        if c.crashes >= 3 { cheer(mut c, F_STRIKE, c.crashes, d) } else if d > 13.0 { cheer(mut c, F_MAIL, 0, d) }
+        if c.crashes >= 3 { cheer(mut c, F_STRIKE, c.crashes, d, 10.0) } else if d > 13.0 { cheer(mut c, F_MAIL, 0, d, 10.0) }
         c.thrown = -1 } }
-test "three at one blow" {
-    assert feat_name(F_TEN) == "TEN AT ONCE"
+test "longer rows deserve greater words" {
+    assert next_row(0) == 25 && next_row(25) == 50 && next_row(99) == 100 && next_row(100) == 200
+    assert feat_name(F_ROW, 50) == "UNSTOPPABLE"
 }

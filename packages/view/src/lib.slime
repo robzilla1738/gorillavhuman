@@ -35,7 +35,7 @@ pub struct View { pub frame: Frame, pub lights: Lights, figures: Figures, ape: A
 
 /// Asks for all pipelines and meshes. Nothing can be drawn until `device.ready + device.broken == device.asked`.
 pub fn open_view(mut v: View, mut l: Link, mut d: Device, pack: [u32]) {
-    light_up(mut v.lights, 0.50, 2.46, 0.27)
+    light_up(mut v.lights, 0.42, 2.46, 0.25)
     open_figures(mut v.figures, mut l, mut d, pack)
     open_ape(mut v.ape, mut l, mut d, pack)
     open_land(mut v.land, mut l, mut d, pack)
@@ -70,7 +70,7 @@ pub fn show(mut v: View, mut l: Link, mut d: Device, s: Stage, e: Eye, m: Mood, 
     size_post(mut v.post, mut l, mut d, v.frame)
     send(v.frame, v.lights, mut l, mut d, e, m, vec4(hero, 1.6), v.quality)
     gather_sky(mut v.sky, mut l, mut d, v.frame, v.lights)
-    gather(mut v.figures, mut l, mut d, s, v.frame, v.lights)
+    gather(mut v.figures, mut l, mut d, s, v.frame, v.lights, v.quality)
     gather_ape(mut v.ape, mut l, mut d, s, v.frame, v.lights, v.quality)
     d.tap(mut l, SLOT_BONES, TEX_BONES)
     gather_land(mut v.land, mut l, mut d, s, v.frame, v.lights, v.quality)

@@ -32,6 +32,8 @@ pub fn play_itself(g: Sim, s: Stage) -> Wish {
         if v < worth { worth = v
             best = k.to_i32() } }
     if best < 0 { w.yaw = g.king.yaw + 1.2
+        // the last one is in its own fist
+        w.grab = g.king.hold >= 0 && g.king.since > 1.0
         w.go = vec2(0.0, 1.0)
         return w }
     let m = middle(g, best.to_usize())
@@ -44,5 +46,5 @@ pub fn play_itself(g: Sim, s: Stage) -> Wish {
     // a person presses about six times a second and not at everything
     let press = floor(s.time * 6.0) != floor((s.time - s.dt) * 6.0)
     if !press { return w }
-    if g.king.rage >= 1.0 && near_ >= 3 { w.roar = true } else if g.king.clinging >= 3 { w.shake = true } else if g.king.hold >= 0 { if mood < 0.5 && near_ > 1 { w.swipe = true } else { w.grab = true } } else if close >= 4 && mood < 0.6 && easy { w.slam = true } else if (near_ >= 7 && mood > 0.7) || (l > 5.5 && l < 9.5 && mood > 0.55) { w.leap = easy } else if l < 3.4 && mood > 0.35 && mood < 0.5 { w.grab = true } else if l < 3.6 { w.swipe = true } else if near_ > 6 && g.king.hoarse <= 0.0 && mood < 0.2 { w.roar = true }
+    if g.king.rage >= 1.0 && near_ >= 3 { w.roar = true } else if g.king.clinging >= 3 && hash2(beat / 4, 7, g.seed) < 0.55 { w.shake = true } else if g.king.hold >= 0 { if mood < 0.5 && near_ > 1 { w.swipe = true } else { w.grab = true } } else if close >= 4 && mood < 0.5 { w.slam = true } else if (near_ >= 7 && mood > 0.7) || (l > 5.5 && l < 9.5 && mood > 0.55) { w.leap = easy } else if l < 3.4 && mood > 0.35 && mood < 0.5 { w.grab = true } else if l < 3.6 { w.swipe = true } else if near_ > 6 && g.king.hoarse <= 0.0 && mood < 0.2 { w.roar = true }
     w }

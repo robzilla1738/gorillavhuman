@@ -34,7 +34,7 @@ pub fn ape_act(doing: i32, variant: i32) -> Act { match doing {
 /// One hand or foot on the ground, or on its way through the air to where it comes down next.
 @copy struct Tread {
     spot: vec3, face: vec3, yaw: f32,     // where it is now, how the ground lies there, which way it points
-    from: vec3, from_yaw: f32,            // where it was lifted
+    gone: f32,                            // how much of its way through the air it has gone, 0..1
     air: f32,                             // 0 on the ground, else 1
     t: f32, long: f32, start: f32,        // how far through the air 0..1, how long that takes, at which point of the stride it was lifted (-1: not for the stride)
     free: f32, load: f32, heel: f32,      // how free it was; how much it carries and how far its heel is up, smoothed
@@ -45,7 +45,7 @@ pub struct ApeWalk {
     begun: bool, going: bool,
     doing: i32, variant: i32, since: f32, beat: i32, club: bool, drop: f32,       // ..., a man in its right hand to hit with, how fast it came down
     time: f32, phase: f32, breath: f32, pace: f32, moving: f32, bound: f32, spin: f32, up: f32, settle: f32,
-    at: vec3, yaw: f32, vel: vec3,
+    at: vec3, yaw: f32, vel: vec3, wanted: f32, turning: f32, behind: vec2, mark: vec3, side: f32,     // ..., the heading it was asked for and how fast that turns, by how much it is behind, where it strikes, from which side it was struck
     now: [f32; 82], way: [f32; 82], off: [f32; 82], off_way: [f32; 82],     // the last pose and how fast it changed; what is left of the one before the act changed
     sink: vec2, pitch: vec2, roll: vec2, twist: vec2, short: f32, over: f32,  // springs: the body drops, leans, twists; how much too short its limbs were
     gaze_yaw: vec2, gaze_pitch: vec2, eyes: vec2, eyes_to: vec2, eyes_left: f32,
@@ -64,9 +64,9 @@ impl ApeNews { fn tell(mut self, kind: i32, who: i32, at: vec3, power: f32) { if
         self.count += 1 } }
 /// A walk that has not begun, for tests and benches.
 pub fn no_ape_walk() -> ApeWalk {
-    let t = Tread { spot: vec3(0.0), face: vec3(0.0), yaw: 0.0, from: vec3(0.0), from_yaw: 0.0, air: 0.0, t: 0.0, long: 0.0, start: 0.0, free: 0.0, load: 0.0, heel: 0.0, over: 0.0 }
+    let t = Tread { spot: vec3(0.0), face: vec3(0.0), yaw: 0.0, gone: 0.0, air: 0.0, t: 0.0, long: 0.0, start: 0.0, free: 0.0, load: 0.0, heel: 0.0, over: 0.0 }
     ApeWalk { begun: false, going: false, doing: 0, variant: 0, since: 0.0, beat: 0, club: false, drop: 0.0, time: 0.0, phase: 0.0, breath: 0.0, pace: 0.0, moving: 0.0, bound: 0.0, spin: 0.0, up: 0.0, settle: 0.0,
-        at: vec3(0.0), yaw: 0.0, vel: vec3(0.0), now: [0.0; 82], way: [0.0; 82], off: [0.0; 82], off_way: [0.0; 82], sink: vec2(0.0), pitch: vec2(0.0), roll: vec2(0.0), twist: vec2(0.0), short: 0.0, over: 0.0,
+        at: vec3(0.0), yaw: 0.0, vel: vec3(0.0), wanted: 0.0, turning: 0.0, behind: vec2(0.0), mark: vec3(0.0), side: 1.0, now: [0.0; 82], way: [0.0; 82], off: [0.0; 82], off_way: [0.0; 82], sink: vec2(0.0), pitch: vec2(0.0), roll: vec2(0.0), twist: vec2(0.0), short: 0.0, over: 0.0,
         gaze_yaw: vec2(0.0), gaze_pitch: vec2(0.0), eyes: vec2(0.0), eyes_to: vec2(0.0), eyes_left: 0.0, jolt: [vec2(0.0); 2], tread: [t; 4] } }
 
 // ---------------------------------------------------------------- the stride
@@ -92,7 +92,6 @@ fn face_bone(b: i32, turned: vec4, mut t: [vec4], mut at: [vec3]) { let i = b.to
     let k = a_parent(b).to_usize()
     at[i] = at[k] + qrot(t[k], a_rest(b) - a_rest(k.to_i32()))
     t[i] = turned }
-fn pitch_yaw_roll(a: vec3) -> vec4 { euler(a.x, a.y, a.z) }
 
 /// The pose of an act at a moment: the smooth curve through its key poses. The hips lead and the head follows a little late, as they do in anything alive.
 fn sample(a: ApeWant, aim: Aim, since: f32, mut out: Pose) {
@@ -123,8 +122,16 @@ pub fn ape_move(mut w: ApeWalk, a: ApeWant, dt: f32, mut s: Stage) {
         s.tell(news.kind[k], news.at[k], vec3(0.0, -1.0, 0.0), news.power[k], news.who[k]) }
 }
 /// The same without a stage.
-pub fn ape_hold(mut w: ApeWalk, a: ApeWant, real_dt: f32, mut t: [vec4; 32], mut at: [vec3; 32], mut news: ApeNews) {
+pub fn ape_hold(mut w: ApeWalk, wanted: ApeWant, real_dt: f32, mut t: [vec4; 32], mut at: [vec3; 32], mut news: ApeNews) {
     let dt = clamp(real_dt, 0.0, 0.1)
+    let mut a = wanted
+    // half a ton does not start or stop turning all at once: it goes on as it turned, and makes up for that within a tenth of a second
+    let turning = if w.begun && dt > 0.0 { wrap_angle(wanted.yaw - w.wanted) / dt } else { w.turning }
+    w.behind = spring(vec2(w.behind.x, w.behind.y + w.turning - turning), 0.0, 24.0, dt)
+    w.behind.x = clamp(w.behind.x, -2.4, 2.4)
+    w.turning = turning
+    w.wanted = wanted.yaw
+    a.yaw = wrap_angle(wanted.yaw + w.behind.x)
     let ahead = from_heading(a.yaw)
     let front = vec3(ahead.x, 0.0, ahead.y)
     let left = vec3(ahead.y, 0.0, 0.0 - ahead.x)
@@ -137,13 +144,18 @@ pub fn ape_hold(mut w: ApeWalk, a: ApeWant, real_dt: f32, mut t: [vec4; 32], mut
 
     // ---- the act, and what is left of the one before
     w.club = a.doing == G_SWIPE && (w.club || w.doing == G_HOLD || w.doing == G_GRAB)
-    let aim = Aim { at: reachable(qrot(qinv(facing), a.aim - a.at)), rage: a.rage, side: side_of(a, left), club: w.club }
+    // it picks its mark when it begins, and after that an arm under way can only bend toward another
+    let mark = reachable(qrot(qinv(facing), a.aim - a.at))
+    let anew = fresh || a.doing != w.doing || a.variant != w.variant || a.since < w.since - 0.001
+    w.mark = if anew { mark } else { w.mark + (mark - w.mark) * chase(9.0, dt) }
+    if anew { w.side = side_of(a, left) }
+    let aim = Aim { at: w.mark, rage: a.rage, side: w.side, club: w.club }
     let mut p = rest_pose()
     stand(w, a, mut p)
     if a.doing == G_LEAP || flying { if flying { flight(a.up_vel, mut p) } else { crouch(ramp(0.0, 0.10, a.since), mut p) } } else if a.doing != G_MOVE && a.doing != G_CHARGE { let mut act = rest_pose()
         sample(a, aim, a.since, mut act)
         for c in 0usize..CHANNELS { p.v[c] = if c == C_JAW || c == C_LIP || c == C_BROW { max(p.v[c], act.v[c]) } else if c < C_GAZE { p.v[c] * 0.3 + act.v[c] } else { act.v[c] } } }
-    let changed = a.doing != w.doing || a.variant != w.variant || a.since < w.since - 0.001 || flying != (w.up > 0.02)
+    let changed = anew || flying != (w.up > 0.02)
     if fresh { w.now = p.v
         w.way = [0.0; 82]
         w.off = [0.0; 82]
@@ -179,7 +191,8 @@ pub fn ape_hold(mut w: ApeWalk, a: ApeWant, real_dt: f32, mut t: [vec4; 32], mut
     let share = standing_share(w.pace, long)
     let rate = w.pace / long
     // from standing it begins with the right hand
-    if w.going { w.phase = if stood && !fresh { share + 0.06 } else { part(w.phase + rate * dt) } }
+    let aloft = w.tread[0].air + w.tread[1].air + w.tread[2].air + w.tread[3].air > 0.5
+    if w.going { w.phase = if stood && !fresh && !aloft { share + 0.06 } else { part(w.phase + rate * dt) } }
     treads(mut w, a, p, front, left, rate, share, flying, fresh, dt, mut news)
 
     // ---- springs: what the body does because it is heavy
@@ -217,7 +230,7 @@ pub fn ape_hold(mut w: ApeWalk, a: ApeWant, real_dt: f32, mut t: [vec4; 32], mut
     let bend = run * 0.26 * wave(f, 0.52)
     let pelvis = vec3(run * (0.16 * wave(f, 0.24)) - bend * 0.6, walk * size * -0.11 * wave(f, 0.0) + run * 0.05 * wave(f, 0.5), walk * size * 0.075 * wave(f, half) + run * 0.05 * wave(f, 0.3))
     let waist = vec3(bend * 0.7, walk * size * 0.10 * wave(f, 0.08), walk * size * -0.05 * wave(f, 0.08 + half))
-    let chest = vec3(bend * 0.6 - dip * 0.55, walk * size * 0.14 * wave(f, 0.08) - run * 0.06 * wave(f, 0.1), walk * size * -0.11 * wave(f, 0.08 + half) - run * 0.05 * wave(f, 0.1))
+    let chest = vec3(bend * 0.6 - dip * 0.55, walk * size * 0.14 * wave(f, 0.08) - run * 0.06 * wave(f, 0.1), walk * size * -0.15 * wave(f, 0.08 + half) - run * 0.05 * wave(f, 0.1))
 
     // ---- the trunk
     let slope = ground_face(a.at.x, a.at.z)
@@ -229,11 +242,11 @@ pub fn ape_hold(mut w: ApeWalk, a: ApeWant, real_dt: f32, mut t: [vec4; 32], mut
     let root = a.at + vec3(0.0, a.up, 0.0) + qrot(facing, a_rest(0) + hips)
     // a shake begins in the chest and runs through to the hips
     let wake = thrash(a, 0.05)
-    t[0] = qmul(lie, qmul(facing, pitch_yaw_roll(p.get3(C_PELVIS) + pelvis + wake * 0.5 + vec3(w.pitch.x * 0.6 + jolt.y * 0.3, w.twist.x * 0.3, w.roll.x * 0.7 - jolt.x * 0.4))))
+    t[0] = qmul(lie, qmul(facing, joint(p.get3(C_PELVIS) + pelvis + wake * 0.5 + vec3(w.pitch.x * 0.6 + jolt.y * 0.3, w.twist.x * 0.3, w.roll.x * 0.7 - jolt.x * 0.4))))
     at[0] = root
     let quake = drumming(a)
-    join(A_WAIST, pitch_yaw_roll(p.get3(C_WAIST) + waist + vec3(jolt.y * 0.4, w.twist.x * 0.35 + jolt.x * 0.3, w.roll.x * 0.15) + shaking * 0.35), mut t, mut at)
-    join(A_CHEST, pitch_yaw_roll(p.get3(C_CHEST) + chest + vec3(w.pitch.x * 0.3 - w.sink.x * 0.35 + jolt.y * 0.5 - breath * (if a.doing == G_FALL { 0.07 } else { 0.03 }) + heavy * 0.5 + w.short * 0.5, w.twist.x * 0.35 + jolt.x * 0.4 + (quake.x - quake.y) * 0.05, w.roll.x * 0.15) + shaking), mut t, mut at)
+    join(A_WAIST, joint(p.get3(C_WAIST) + waist + vec3(jolt.y * 0.4, w.twist.x * 0.35 + jolt.x * 0.3, w.roll.x * 0.15) + shaking * 0.35), mut t, mut at)
+    join(A_CHEST, joint(p.get3(C_CHEST) + chest + vec3(w.pitch.x * 0.3 - w.sink.x * 0.35 + jolt.y * 0.5 - breath * (0.03 + 0.04 * flag(a.doing == G_FALL) + 0.03 * a.breath) + heavy * 0.5 + w.short * 0.5, w.twist.x * 0.35 + jolt.x * 0.4 + (quake.x - quake.y) * 0.05, w.roll.x * 0.15) + shaking), mut t, mut at)
     watch(mut w, a, p, shaking, dt, mut t, mut at)
 
     // ---- the limbs
@@ -269,6 +282,12 @@ fn stand(w: ApeWalk, a: ApeWant, mut p: Pose) { let still = 1.0 - w.moving
     p.v[C_HEAD + 1usize] += lazy * (1.0 - a.rage) * 0.28 * sine(t * 0.43 + sine(t * 0.21) * 2.0)
     p.v[C_HEAD + 2usize] += lazy * 0.06 * sine(t * 0.27)
     for k in 0usize..2usize { p.v[C_SHRUG + k] += 0.22 * a.rage + 0.10 * a.breath }
+    // angry, it rocks on its fists and cannot keep still
+    let rock = still * a.rage
+    p.v[C_HIPS] += rock * 0.05 * sine(t * 2.7)
+    p.v[C_CHEST + 1usize] += rock * 0.07 * sine(t * 2.7 + 0.6)
+    p.v[C_CHEST + 2usize] += rock * 0.05 * sine(t * 2.7 + 0.3)
+    p.v[C_CHEST] += rock * 0.05 * sine(t * 5.4)
     p.v[C_BROW] = 0.25 + 0.75 * a.rage
     p.v[C_LIP] = 0.45 * ramp(0.35, 1.0, a.rage)
     p.v[C_JAW] = 0.22 * ramp(0.2, 0.9, a.breath)
@@ -309,7 +328,7 @@ fn treads(mut w: ApeWalk, a: ApeWant, p: Pose, front: vec3, left: vec3, rate: f3
     let mut most = 0.13
     for k in 0..4 { let r = w.tread[k.to_usize()]
         if r.air > 0.5 { aloft += 1 } else if r.free < 0.12 { let d = home_of(a, p, k, front, left) - r.spot
-            let e = sqrt(d.x * d.x + d.z * d.z) + abs(wrap_angle(a.yaw - r.yaw)) * 0.25
+            let e = sqrt(d.x * d.x + d.z * d.z) + abs(wrap_angle(a.yaw - r.yaw)) * 0.30
             if e > most { most = e
                 worst = k } } }
     for k in 0..4 { let i = k.to_usize()
@@ -317,21 +336,25 @@ fn treads(mut w: ApeWalk, a: ApeWant, p: Pose, front: vec3, left: vec3, rate: f3
         let mut r = w.tread[i]
         let here = part(w.phase - beat_of(k, w.bound))
         let up = fresh || flying || free > 0.12
-        if up { r.spot = home_of(a, p, k, front, left) + a.vel * 0.06
-            r.yaw = a.yaw
+        if up { let goal = home_of(a, p, k, front, left) + a.vel * 0.06
+            if fresh { r.spot = goal
+                r.yaw = a.yaw } else { let more = max(sq(free), chase(18.0, dt))
+                r.spot = r.spot + (goal - r.spot) * more
+                r.yaw += wrap_angle(a.yaw - r.yaw) * more }
             r.air = 0.0
             on_ground(mut r)
             r.load -= r.load * chase(18.0, dt) }
         else { if r.free > 0.12 { news.tell(E_STEP, k, r.spot, if w.up > 0.02 { 0.6 } else { 0.25 }) }
             if r.air < 0.5 { let far = home_of(a, p, k, front, left) - r.spot
                 let lost = far.x * far.x + far.z * far.z > 1.0
-                let spent = here >= share || (here > share * 0.45 && r.over > 0.03)
-                if (w.going && (spent || lost)) || (!w.going && k == worst && (aloft == 0 || (aloft == 1 && most > 0.3))) { r.air = 1.0
+                // down ahead of it with the next step due already, it stays there, or it would have to rush
+                let late = here >= share && 1.0 - here < 0.15 * rate && far.x * a.vel.x + far.z * a.vel.z < 0.0
+                let spent = (here >= share && !late) || (here > share * 0.45 && r.over > 0.03)
+                if (w.going && (spent || lost)) || (!w.going && k == worst && (aloft == 0 || (aloft == 1 && most > 0.24))) { r.air = 1.0
                     r.t = 0.0
-                    r.from = r.spot
-                    r.from_yaw = r.yaw
+                    r.gone = 0.0
                     r.start = if w.going && spent { here } else { -1.0 }
-                    r.long = if w.going { clamp((1.0 - share) / max(rate, 0.05), 0.14, 0.5) } else { 0.27 } } }
+                    r.long = if w.going { clamp((1.0 - share) / max(rate, 0.05), 0.14, 0.5) } else { 0.27 / (1.0 + 0.16 * abs(w.spin)) } } }
             if r.air > 0.5 { let by_stride = w.going && r.start >= 0.0
                 r.t = swing(r.t, by_stride, here, r.start, r.long, dt)
                 let rest = if r.t >= 1.0 { 0.0 } else if !by_stride { (1.0 - r.t) * r.long } else if here < r.start { (1.0 - r.t) * QUICKEST } else { (1.0 - here) / max(rate, 0.05) }
@@ -343,8 +366,9 @@ fn treads(mut w: ApeWalk, a: ApeWant, p: Pose, front: vec3, left: vec3, rate: f3
                 // it leaves and meets the ground gently, but is never thrown farther ahead than a limb goes
                 let gentle = min(1.0, 1.0 / max(w.pace * r.long * flag(by_stride), 0.1))
                 let way = x + (x * x * (3.0 - 2.0 * x) - x) * gentle
-                r.spot = r.from + (goal - r.from) * way
-                r.yaw = r.from_yaw + wrap_angle(a.yaw + spin - r.from_yaw) * way
+                let more = further(mut r.gone, way, dt)
+                r.spot = r.spot + no_farther(goal - r.spot, more, (3.0 * w.pace + 3.5) * dt)
+                r.yaw += wrap_angle(a.yaw + spin - r.yaw) * more
                 on_ground(mut r)
                 let high = (if k < 2 { 0.13 } else { 0.11 }) + 0.10 * ramp(1.5, 7.0, w.pace)
                 r.spot.y += high * 4.0 * x * (1.0 - x) * (1.25 - 0.5 * x) * (1.0 - 0.4 * a.weight)
@@ -359,6 +383,14 @@ pub fn swing(t: f32, by_stride: bool, here: f32, start: f32, long: f32, dt: f32)
     let goal = if here < start { 1.0 } else { (here - start) / max(1.0 - start, 0.01) }
     clamp(goal, t, t + dt / QUICKEST) }
 pub const QUICKEST: f32 = 0.12       // seconds
+/// The share of what is left of a way that brings one from `gone` to `way` of the whole. Where a limb shall come down may change while it is
+/// in the air: it bends toward that, the more the nearer it is, and does not jump.
+pub fn further(mut gone: f32, way: f32, dt: f32) -> f32 { let x = if gone > 0.999 { 1.0 } else { clamp((way - gone) / (1.0 - gone), 0.0, 1.0) }
+    gone = max(gone, way)
+    max(x, gone * chase(14.0, dt)) }
+/// `part` of the way `d` along the ground, but not more than `most` metres.
+pub fn no_farther(d: vec3, part: f32, most: f32) -> vec3 { let l = sqrt(d.x * d.x + d.z * d.z) * part
+    vec3(d.x, 0.0, d.z) * (if l > most { part * most / l } else { part }) }
 fn on_ground(mut r: Tread) { r.spot.y = ground(r.spot.x, r.spot.z)
     r.face = ground_face(r.spot.x, r.spot.z) }
 fn home_of(a: ApeWant, p: Pose, k: i32, front: vec3, left: vec3) -> vec3 { a.at + left * p.limb(k, L_HOME) + front * p.limb(k, L_HOME + 1usize) }
@@ -370,20 +402,22 @@ fn watch(mut w: ApeWalk, a: ApeWant, p: Pose, shaking: vec3, dt: f32, mut t: [ve
     join(A_HEAD, no_turn(), mut t, mut at)
     let to = a.look - at[A_HEAD.to_usize()] - vec3(0.0, 0.05, 0.0)
     let flat = sqrt(to.x * to.x + to.z * to.z)
-    let yaw = if flat < 0.05 { 0.0 } else { clamp(wrap_angle(atan2(sane(to.x), sane(to.z)) - a.yaw), -1.25, 1.25) }
+    let aside = if flat < 0.05 { 0.0 } else { wrap_angle(atan2(sane(to.x), sane(to.z)) - a.yaw) }
+    // what is right behind it, it looks at over the shoulder it already looks over
+    let yaw = if abs(aside) > 2.3 && w.gaze_yaw.x * aside < 0.0 { clamp(0.0 - aside, -1.25, 1.25) } else { clamp(aside, -1.25, 1.25) }
     let pitch = clamp(atan2(0.0 - sane(to.y), max(flat, 0.6)), -0.75, 0.85)
     w.gaze_yaw = spring(w.gaze_yaw, yaw, 13.0, dt)
     w.gaze_pitch = spring(w.gaze_pitch, pitch, 13.0, dt)
     let add = p.get3(C_HEAD)
     let goal = euler(w.gaze_pitch.x + add.x, a.yaw + w.gaze_yaw.x + add.y, add.z)
-    let loose = qmul(t[c], pitch_yaw_roll(p.get3(C_NECK) * 0.5 + add))
+    let loose = qmul(t[c], joint(p.get3(C_NECK) * 0.5 + add))
     let head = qmix(loose, goal, sat(p.v[C_GAZE]))
     let over = qmul(head, qinv(t[c]))
     // the neck does a part of it, and never more than a neck can
     let whole = 2.0 * atan2(sqrt(over.x * over.x + over.y * over.y + over.z * over.z), abs(over.w))
     let can = if whole > 1.45 { 1.45 / whole } else { 1.0 }
-    face_bone(A_NECK, qmul(qmul(qmix(no_turn(), over, 0.42 * can), t[c]), pitch_yaw_roll(p.get3(C_NECK) * 0.6 - shaking * 0.3)), mut t, mut at)
-    face_bone(A_HEAD, qmul(qmul(qmix(no_turn(), over, can), t[c]), pitch_yaw_roll(shaking * -0.5)), mut t, mut at)
+    face_bone(A_NECK, qmul(qmul(qmix(no_turn(), over, 0.42 * can), t[c]), joint(p.get3(C_NECK) * 0.6 - shaking * 0.3)), mut t, mut at)
+    face_bone(A_HEAD, qmul(qmul(qmix(no_turn(), over, can), t[c]), joint(shaking * -0.5)), mut t, mut at)
 }
 
 fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, quake: vec3, mut t: [vec4; 32], mut at: [vec3; 32], mut news: ApeNews) {
@@ -398,15 +432,15 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     // the shoulder blade: up under load, forward with the arm
     let hang = carried(A_CHEST, a_rest(shoulder), t, at)
     let ahead = dot3(r.spot - hang, qrot(facing, vec3(0.0, 0.0, 1.0))) - 0.14
-    let up = p.v[C_SHRUG + k.to_usize()] + (1.0 - free) * (r.load * 0.16 - 0.06) + breath * 0.02
+    let up = p.v[C_SHRUG + k.to_usize()] + (1.0 - free) * (r.load * 0.24 - 0.10) + breath * (0.02 + 0.04 * a.breath)
     let fore = p.v[C_REACH + k.to_usize()] + (1.0 - free) * clamp(ahead * 0.9, -0.45, 0.55)
-    join(A_CLAV + k, pitch_yaw_roll(vec3(0.0, 0.0 - side * fore, side * up)), mut t, mut at)
+    join(A_CLAV + k, joint(vec3(0.0, 0.0 - side * fore, side * up)), mut t, mut at)
     let top = carried(A_CLAV + k, a_rest(shoulder), t, at)
     // standing: the hand stands on its knuckles and the whole arm turns over them
     let turned = qmul(arc(vec3(0.0, 1.0, 0.0), dir3(r.face)), turn(vec3(0.0, 1.0, 0.0), r.yaw))
     let lean = qmix(no_turn(), arc(dir3(qrot(turned, a_rest(shoulder) - foot)), dir3(top - r.spot)), 0.75)
     let trail = if r.air > 0.5 { 0.85 * sine(sat(r.t * 1.15) * PI) } else { 0.0 }
-    let stood = qmul(qmul(lean, turned), turn(vec3(1.0, 0.0, 0.0), trail))
+    let stood = qmul(qmul(lean, turned), hinge(trail))
     let planted = r.spot + qrot(stood, a_rest(wrist) - foot)
     // free: where the act has it, over the ground or on the chest
     let mut spot = p.limb3(k, L_AT)
@@ -415,27 +449,31 @@ fn arm(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, breath: f32, q
     let on_chest = sat(p.limb(k, L_CHEST))
     let over = a.at + vec3(0.0, a.up, 0.0) + qrot(facing, spot)
     let away = blend3(over, carried(A_CHEST, spot, t, at), on_chest)
-    let goal = blend3(planted, away, free)
+    // a hand that passes its shoulder goes round it in front, else the elbow would snap from one side to the other
+    let straight = blend3(planted, away, free)
+    let off = straight - top
+    let near = (0.50 - sqrt(dot3(off, off))) * (1.0 - on_chest)
+    let goal = if near > 0.0 { straight + qrot(facing, vec3(side * 0.35, -0.25, 1.0)) * near } else { straight }
     let axes = qmix(facing, t[A_CHEST.to_usize()], 0.5 * free)
     let b = a_rest(wrist) - a_rest(elbow)
     let u = a_rest(elbow) - a_rest(shoulder)
     let bent = bend_limb(top, goal, qrot(axes, p.limb3(k, L_OUT)), u, b, cross3(u, b))
     let line = dir3(b) * -1.0
     let twist = p.limb3(k, L_TURN)
-    let wrung = qmul(bent.lower, qmul(turn(line, twist.y), euler(twist.x, 0.0, twist.z)))
+    let wrung = qmul(bent.lower, qmul(round(line, twist.y), joint(vec3(twist.x, 0.0, twist.z))))
     // drumming, the cupped palms meet the chest, fingers inward and a little up
-    let loose = if on_chest > 0.0 { qmix(wrung, qmul(t[A_CHEST.to_usize()], qmul(turn(vec3(1.0, 0.0, 0.0), 0.95), qmul(turn(vec3(0.0, 0.0, 1.0), side * -1.85), turn(vec3(1.0, 0.0, 0.0), -0.15 - 0.45 * beat * quake.z)))), on_chest) } else { wrung }
+    let loose = if on_chest > 0.0 { qmix(wrung, qmul(t[A_CHEST.to_usize()], qmul(hinge(0.95), qmul(turn(vec3(0.0, 0.0, 1.0), side * -1.85), hinge(-0.15 - 0.45 * beat * quake.z)))), on_chest) } else { wrung }
     let hand = qmix(stood, loose, free)
     // half of the hand's turning is done by the forearm
-    let round = clamp(twist_of(qmul(qinv(bent.lower), hand), line), -2.4, 2.4)
+    let wring = clamp(twist_of(qmul(qinv(bent.lower), hand), line), -2.4, 2.4)
     face_bone(shoulder, bent.upper, mut t, mut at)
-    face_bone(elbow, qmul(bent.lower, turn(line, round * 0.5)), mut t, mut at)
+    face_bone(elbow, qmul(bent.lower, round(line, wring * 0.5)), mut t, mut at)
     face_bone(wrist, hand, mut t, mut at)
     let fist = sat(p.limb(k, L_FIST))
     let slack = if r.air > 0.5 { 0.3 * sine(sat(r.t) * PI) } else { 0.0 }
-    join(A_KNUCKLES + k, turn(vec3(1.0, 0.0, 0.0), blend(slack, blend(0.95, 1.9, fist), free)), mut t, mut at)
-    join(A_TIPS + k, turn(vec3(1.0, 0.0, 0.0), blend(0.0, blend(-1.75, 0.1, fist), free)), mut t, mut at)
-    join(A_THUMB + k, pitch_yaw_roll(vec3(0.0, side * 0.3 * fist, side * -0.4 * (1.0 - fist)) * free), mut t, mut at)
+    join(A_KNUCKLES + k, hinge(blend(slack, blend(0.95, 1.9, fist), free)), mut t, mut at)
+    join(A_TIPS + k, hinge(blend(0.0, blend(-1.75, 0.1, fist), free)), mut t, mut at)
+    join(A_THUMB + k, joint(vec3(0.0, side * 0.3 * fist, side * -0.4 * (1.0 - fist)) * free), mut t, mut at)
     strain(mut w, k, free, goal - top, sqrt(dot3(u, u)) + sqrt(dot3(b, b)))
     if k == 1 { // both hands beat the chest in turn
         let n = if a.doing == G_ROAR && a.since >= DRUM_FROM && a.since <= DRUM_TO { ((a.since - DRUM_FROM) * DRUM_RATE * 2.0).trunc_i32() + 1 } else { 0 }
@@ -462,7 +500,7 @@ fn leg(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, dt: f32, mut t
     let push = clamp(ramp(0.10, 0.60, gone) * 0.9 + max(need, 0.0) * 3.0, 0.0, 1.1)
     let hang = r.heel + ((if r.air > 0.5 { blend(push, -0.22, ease(r.t)) + 0.55 * sine(sat(r.t * 1.3) * PI) } else { push }) - r.heel) * (if dt > 0.0 { chase(38.0, dt) } else { 1.0 })
     w.tread[k.to_usize()].heel = hang
-    let stood = qmul(turned, turn(vec3(1.0, 0.0, 0.0), hang))
+    let stood = qmul(turned, hinge(hang))
     let planted = r.spot + qrot(stood, a_rest(ankle) - foot)
     let away = a.at + vec3(0.0, a.up, 0.0) + qrot(facing, p.limb3(k, L_AT))
     let goal = blend3(planted, away, free)
@@ -471,8 +509,8 @@ fn leg(mut w: ApeWalk, k: i32, a: ApeWant, p: Pose, facing: vec4, dt: f32, mut t
     let twist = p.limb3(k, L_TURN)
     face_bone(hip, bent.upper, mut t, mut at)
     face_bone(knee, bent.lower, mut t, mut at)
-    face_bone(ankle, qmix(stood, qmul(bent.lower, pitch_yaw_roll(twist)), free), mut t, mut at)
-    join(A_TOES + k - 2, turn(vec3(1.0, 0.0, 0.0), blend(0.0 - clamp(hang, 0.0, 1.0) * (if r.air > 0.5 { blend(1.0, 0.25, ease(r.t * 2.0)) } else { 1.0 }), 0.25, free)), mut t, mut at)
+    face_bone(ankle, qmix(stood, qmul(bent.lower, joint(twist)), free), mut t, mut at)
+    join(A_TOES + k - 2, hinge(blend(0.0 - clamp(hang, 0.0, 1.0) * (if r.air > 0.5 { blend(1.0, 0.25, ease(r.t * 2.0)) } else { 1.0 }), 0.25, free)), mut t, mut at)
     strain(mut w, k, free, goal - top, long) }
 /// By how much a limb that stands is too short for where it stands: the body sinks toward it.
 fn strain(mut w: ApeWalk, k: i32, free: f32, d: vec3, long: f32) { let i = k.to_usize()
@@ -481,10 +519,9 @@ fn strain(mut w: ApeWalk, k: i32, free: f32, d: vec3, long: f32) { let i = k.to_
 
 /// Jaw, lip, brow and eyes.
 fn faces(mut w: ApeWalk, a: ApeWant, p: Pose, dt: f32, mut t: [vec4; 32], mut at: [vec3; 32]) {
-    let x = vec3(1.0, 0.0, 0.0)
-    join(A_JAW, turn(x, 0.62 * sat(p.v[C_JAW])), mut t, mut at)
-    join(A_LIP, turn(x, -0.30 * sat(p.v[C_LIP])), mut t, mut at)
-    join(A_BROW, turn(x, 0.16 * sat(p.v[C_BROW])), mut t, mut at)
+    join(A_JAW, hinge(0.62 * sat(p.v[C_JAW])), mut t, mut at)
+    join(A_LIP, hinge(-0.30 * sat(p.v[C_LIP])), mut t, mut at)
+    join(A_BROW, hinge(0.16 * sat(p.v[C_BROW])), mut t, mut at)
     // eyes get there before the head, and dart about a little when there is nothing to do
     w.eyes_left -= dt
     if w.eyes_left <= 0.0 { let n = (w.time * 60.0).trunc_i32()
@@ -495,7 +532,7 @@ fn faces(mut w: ApeWalk, a: ApeWant, p: Pose, dt: f32, mut t: [vec4; 32], mut at
     let to = qrot(qinv(t[h]), a.look - at[h] - qrot(t[h], vec3(0.0, 0.08, 0.235)))
     let yaw = clamp(atan2(sane(to.x), max(sane(to.z), 0.3)), -0.5, 0.5)
     let pitch = clamp(atan2(0.0 - sane(to.y), max(sane(to.z), 0.5)), -0.3, 0.3)
-    for k in 0..2 { join(A_EYE + k, euler(pitch + w.eyes.y * 0.4, yaw + w.eyes.x, 0.0), mut t, mut at) }
+    for k in 0..2 { join(A_EYE + k, joint(vec3(pitch + w.eyes.y * 0.4, yaw + w.eyes.x, 0.0)), mut t, mut at) }
 }
 /// Does this limb (0 left hand, 1 right hand, 2 left foot, 3 right foot) stand on the ground now?
 pub fn ape_stands(w: ApeWalk, k: i32) -> bool { let r = w.tread[k.to_usize()]

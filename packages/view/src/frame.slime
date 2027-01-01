@@ -27,7 +27,7 @@ pub struct Frame {
     pub still: [f32; 16], pub before: [f32; 16], pub view: [f32; 16], pub jitter: vec2, pub old_jitter: vec2,
     pub shade: [[f32; 16]; 4], pub ball: [vec4; 4], pub deep: vec4, pub sheet: i32,
     pub full_wide: i32, pub full_tall: i32,           // of the canvas
-    pub wind: f32, pub time: f32,
+    pub wind: f32, pub blew: f32, pub time: f32,
 }
 
 fn halton(i: i32, base: i32) -> f32 { let mut f = 1.0
@@ -67,15 +67,16 @@ pub fn light_up(mut w: Lights, height: f32, around: f32, low: f32) {
     for k in 0usize..9usize { w.sh[k] = vec4(c[k], 0.0) }
     w.haze = 0.0024
     w.thin = 0.060
-    w.air = c[0] * vec3(0.52, 0.72, 0.84)
+    w.air = c[0] * vec3(0.30, 0.44, 0.52)
     w.mist = vec3(3.2, 0.55, 1.0)
-    w.exposure = 0.85
+    w.exposure = 1.00
 }
 
 pub fn aim(mut f: Frame, w: Lights, e: Eye, wide: i32, tall: i32, hero: vec3, dt: f32, shake: vec2) {
     f.count += 1
     f.time += dt
-    f.wind += dt * 1.4
+    f.blew = dt * 1.4
+    f.wind += f.blew
     let cp = cosine(e.pitch)
     f.front = vec3(sine(e.yaw) * cp, sine(e.pitch), cosine(e.yaw) * cp)
     let side = vec3(0.0 - cosine(e.yaw), 0.0, sine(e.yaw))
@@ -173,10 +174,10 @@ pub fn send(f: Frame, w: Lights, mut l: Link, mut d: Device, e: Eye, m: Mood, he
     four(mut l, w.ink, w.haze)
     four(mut l, w.air, w.thin)
     four(mut l, vec3(0.8, 0.6, 1.0), f.wind)
-    four(mut l, vec3(128.0, 40.0, 1.0), quality.to_f32())
+    four(mut l, vec3(128.0, 40.0, f.blew), quality.to_f32())
     four(mut l, hero.xyz, hero.w)
     four(mut l, vec3(m.rage, m.slow, m.hurt), m.flash)
-    four(mut l, vec3(e.focus, e.blur, 0.5), NEAR)
+    four(mut l, vec3(e.focus, e.blur, 0.4), NEAR)
     four(mut l, f.deep.xyz, f.deep.w)
     four(mut l, vec3(f.full_wide.to_f32(), f.full_tall.to_f32(), 1.0 / f.full_wide.to_f32()), 1.0 / f.full_tall.to_f32())
     four(mut l, w.mist, f.time)

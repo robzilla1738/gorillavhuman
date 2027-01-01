@@ -30,10 +30,29 @@ pub fn zoo_name(k: i32) -> str { match k { 0 => "zoo_gate", 1 => "zoo_north", 2 
     12 => "zoo_bench", 13 => "zoo_sign", 14 => "zoo_lamp", 15 => "zoo_barrel", 16 => "zoo_crate", 17 => "zoo_boulder", 18 => "zoo_bin",
     19 => "bit_plank", 20 => "bit_splinter", 21 => "bit_stone", _ => "bit_rod" } }
 /// How far, in metres, a coarser level may be off.
-pub fn zoo_levels(k: i32) -> [f32; 3] { match k { 0 => [0.022, 0.0, 0.0], 1 | 2 | 5 | 6 => [0.030, 0.0, 0.0], 3 | 4 => [0.014, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
-pub fn zoo_make(k: i32, mut s: Shape) { match k {
+pub fn zoo_levels(k: i32) -> [f32; 3] { match k { 0 => [0.030, 0.0, 0.0], 1 | 2 | 5 => [0.045, 0.0, 0.0], 3 | 4 => [0.016, 0.0, 0.0], 6 => [0.050, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
+pub fn zoo_make(k: i32, mut s: Shape) {
+    make(k, mut s)
+    if k >= 8 && k < 12 { shuffle(mut s) }
+    // no finer than the eye can tell: half a millimetre and a tenth of a degree, for leaves four times that. It packs much better
+    let leafs = k >= 8 && k < 12
+    let size = if leafs { 512.0 } else { 2048.0 }
+    for i in 0..s.count() { let a = s.at(i)
+        let w = (i * 9).to_usize()
+        s.corners[w] = (floor(a.x * size + 0.5) / size).to_bits()
+        s.corners[w + 1usize] = (floor(a.y * size + 0.5) / size).to_bits()
+        s.corners[w + 2usize] = (floor(a.z * size + 0.5) / size).to_bits()
+        let n = s.corners[w + 3usize]
+        let step = if leafs { 512 } else { 64 }
+        s.corners[w + 3usize] = rounded(n & 65535u32, step) | (rounded(n >> 16u32, step) << 16u32) } }
+/// A number of 16 bits with its sign, to the nearest `step`.
+fn rounded(b: u32, step: i32) -> u32 { let v = if b > 32767u32 { b.to_i32() - 65536 } else { b.to_i32() }
+    let r = (if v < 0 { v - step / 2 } else { v + step / 2 }) / step * step
+    clamp(r, -32767, 32767).wrapping_to_u32() & 65535u32 }
+fn make(k: i32, mut s: Shape) { match k {
     0 => make_gate(mut s),
-    1 => { for i in 10..14 { wall(mut s, i) } },
+    1 => { for i in 10..14 { wall(mut s, i) }
+        map_board(mut s) },
     2 => { for i in 14..17 { wall(mut s, i) } },
     3 => make_cage(mut s),
     4 => make_booth(mut s),
@@ -56,3 +75,12 @@ pub fn zoo_make(k: i32, mut s: Shape) { match k {
     21 => bit_stone(mut s),
     _ => bit_rod(mut s),
 } }
+
+test "what can be thrown fills its box" { for kind in 1..8 { let mut s = shape()
+        zoo_make(11 + kind, mut s)
+        let h = prop_half(kind)
+        let mut most = vec3(0.0)
+        for i in 0..s.count() { let p = s.at(i)
+            most = vec3(max(most.x, abs(p.x)), max(most.y, abs(p.y)), max(most.z, abs(p.z))) }
+        assert most.x < h.x + 0.04 && most.y < h.y + 0.04 && most.z < h.z + 0.04, "{kind} sticks out: {most.x} {most.y} {most.z}"
+        assert most.x > h.x - 0.05 && most.y > h.y - 0.05 && most.z > h.z - 0.05, "{kind} is too small: {most.x} {most.y} {most.z}" } }

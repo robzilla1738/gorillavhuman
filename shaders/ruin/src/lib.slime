@@ -43,8 +43,8 @@ fn finish(kind: i32, uv: vec2, t: texture2d<f32>, s: sampler, texel: f32) -> Pai
         ink = ink * (1.0 - 0.55 * a.w)
         let pale = if a.y < 0.5 { a.y * 2.0 } else { 0.0 }
         let ochre = if a.y >= 0.5 { a.y * 2.0 - 1.0 } else { 0.0 }
-        ink = mix3(ink, vec3(0.420, 0.450, 0.370) * (1.0 + fine * 2.0), pale * 0.82)
-        ink = mix3(ink, vec3(0.430, 0.300, 0.085) * (1.0 + fine * 2.0), ochre * 0.80)
+        ink = mix3(ink, vec3(0.420, 0.450, 0.370) * (1.0 + fine * 2.0), pale * 0.66)
+        ink = mix3(ink, vec3(0.400, 0.245, 0.060) * (1.0 + fine * 2.0), ochre * 0.72)
         return Pair { ink: vec4(max(ink, vec3(0.004)), sat(a.x)), form: vec4(mark(slope_of(t, s, uv, texel, vec2(1.6), 0.035)), max(pale, ochre), sat(0.72 + wide * 1.6 + fine * 2.0 - a.w * 0.4)) } }
     // moss has one picture only, and it stands in the first place
     if kind == MOSS { return Pair { ink: vec4(mark(slope_of(t, s, uv, texel, vec2(0.9), 0.030)), sat(a.x), a.y), form: vec4(0.0) } }
@@ -52,8 +52,8 @@ fn finish(kind: i32, uv: vec2, t: texture2d<f32>, s: sampler, texel: f32) -> Pai
         // rain and sun turn it grey; brown stays in the grooves
         let grey = mix3(vec3(0.155, 0.140, 0.118), vec3(0.330, 0.310, 0.275), a.z)
         let brown = vec3(0.110, 0.066, 0.036)
-        let mut ink = mix3(grey, brown, sat(0.30 - fine * 3.5 - wide * 1.5))
-        ink = ink * (1.0 + fine * 2.6) * (1.0 - 0.80 * a.w)
+        let mut ink = mix3(grey, brown, sat(0.30 - fine * 2.6 - wide * 1.3))
+        ink = ink * (1.0 + fine * 2.0) * (1.0 - 0.72 * a.w)
         return Pair { ink: vec4(max(ink, vec3(0.003)), sat(a.y)), form: vec4(mark(slope_of(t, s, uv, texel, vec2(2.4, 0.6), 0.012)), sat(a.x), sat(0.80 + wide * 1.2 + fine * 2.0 - a.w * 0.6)) } }
     // iron: dark brown scale, orange dust where it is fresh
     let mut ink = mix3(vec3(0.046, 0.019, 0.011), vec3(0.165, 0.058, 0.020), ramp(0.2, 0.75, a.z))
@@ -289,7 +289,7 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
         r.open = 1.0
         if on { let s = f.eye.w * 7.0 + v.kind.y * 90.0
             let flick = 0.82 + 0.18 * sin(s) * sin(s * 2.7) - (if fract(s * 0.021) < 0.03 { 0.7 } else { 0.0 })
-            r.glow = vec3(9.0, 4.6, 1.5) * (flick * (0.35 + 0.65 * sq(abs(dot(n, unit(f.eye.xyz - v.at)))))) }
+            r.glow = vec3(17.0, 8.6, 2.9) * (flick * (0.35 + 0.65 * sq(abs(dot(n, unit(f.eye.xyz - v.at)))))) }
         high = 1.0 }
     else if class == WATER { return pool(v, f, n) }
     else { r.ink = vec3(0.004, 0.0035, 0.003)
@@ -302,14 +302,14 @@ fn surface(v: Worn, f: Frame, soft: sampler, stone_ink: texture2d<f32>, stone_fo
     if v.wear.x > 0.01 && high < 0.99 {
         let c = wrapped_once(moss, soft, t, 1.1111)
         let bed = ramp(-0.30, 0.80, up)
-        let want = v.wear.x * (0.34 + 1.05 * bed) + (1.0 - v.ink.w) * 0.55 * v.wear.x + (m1 - 0.5) * 0.75 + (m2 - 0.5) * 0.38 + low * 0.22 - 0.52
+        let want = v.wear.x * (0.26 + 1.20 * bed) + (1.0 - v.ink.w) * 0.60 * v.wear.x + (m1 - 0.5) * 0.80 + (m2 - 0.5) * 0.45 + low * 0.24 - 0.66
         let k = want + (c.z - high) * 0.30
         // first a green film, then cushions
         r.ink = mix3(r.ink, r.ink * vec3(0.50, 0.66, 0.26) + vec3(0.004, 0.009, 0.001), ramp(-0.30, 0.0, k) * 0.75)
         let on = ramp(0.0, 0.10, k)
         if on > 0.0 {
             let tone = sat(c.w * 0.7 + (m1 - 0.3) * 0.5)
-            let mut green = mix3(vec3(0.020, 0.036, 0.006), vec3(0.105, 0.150, 0.018), sat(c.z * 1.25 - 0.12))
+            let mut green = mix3(vec3(0.011, 0.017, 0.005), vec3(0.060, 0.078, 0.016), sat(c.z * 1.25 - 0.12))
             green = mix3(green, green * vec3(1.75, 1.28, 0.75), ramp(0.55, 0.95, tone))
             green = green * (0.72 + 0.6 * sat(k * 1.6))
             r.ink = mix3(r.ink, green, on)
@@ -386,13 +386,13 @@ pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let eye = unit(f.eye.xyz - v.at)
     let raw = unit(v.n)
     let n = if dot(raw, eye) < 0.0 { raw * -1.0 } else { raw }
-    let mut m = matter(v.ink.xyz * c.y, n, 0.42 + 0.3 * c.z)
+    let mut m = matter(v.ink.xyz * c.y, n, 0.66 - 0.30 * v.kind.y + 0.2 * c.z)
     m.open = v.ink.w
     m.thin = 0.75
     if v.kind.x == 7.0 {
         // water on its way down: mostly what it mirrors, white where it breaks
-        m = matter(vec3(0.20, 0.23, 0.23) * c.y, n, 0.18)
-        m.thin = 1.4 }
+        m = matter(vec3(0.44, 0.47, 0.46) * min(c.y, 1.6), n, 0.35)
+        m.thin = 1.2 }
     let sun = sunlit(f, v.at, n, grain(v.clip.xy, f.jitter.z), shade, tap)
     let l = lit(f, m, v.at, eye, sun, sky, soft)
     paint(l.direct, l.soft, n, v.now, v.was)

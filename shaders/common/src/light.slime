@@ -70,7 +70,7 @@ pub fn around(f: Frame, n: vec3) -> vec3 {
         + f.sh[6].xyz * (3.0 * n.z * n.z - 1.0) + f.sh[7].xyz * (n.x * n.z) + f.sh[8].xyz * (n.x * n.x - n.y * n.y), vec3(0.0)) }
 /// How much of that is left at `p`: under the trees around the clearing little sky is to be seen. Part of `lit`.
 pub fn shelter(p: vec3) -> f32 { let r = sqrt(p.x * p.x + p.z * p.z)
-    1.0 - 0.72 * ramp(34.0, 66.0, r) * ramp(27.0, 5.0, p.y - max(r - 44.0, 0.0) * 0.15) }
+    1.0 - 0.72 * (1.0 - valley(p.xz, r)) * ramp(34.0, 66.0, r) * ramp(27.0, 5.0, p.y - max(r - 44.0, 0.0) * 0.15) }
 /// What a mirror of this roughness sees along `r`. The panorama's smaller pictures are what rougher mirrors see; it holds the trees and the ground too.
 pub fn mirrored(f: Frame, r: vec3, rough: f32, sky: texture2d<f32>, soft: sampler) -> vec3 { sky.sample_level(soft, sky_uv(r), rough * 5.0).xyz }
 
@@ -164,10 +164,12 @@ pub fn lit_hair(f: Frame, ink: vec3, t: vec3, n: vec3, rough: f32, open: f32, p:
     Lit { direct: direct, soft: soft_ink * shelter(p) } }
 
 // ---------------------------------------------------------------- the air
-/// How thick the haze is at `p`, as the share of light a metre of it takes: it lies near the ground and thickens under the trees.
+/// How thick the haze is at `p`, as the share of light a metre of it takes: it lies near the ground and thickens under the trees. Over the valley
+/// it sinks with the land, so that the mountains behind it can be seen.
 pub fn haze_at(f: Frame, p: vec3) -> f32 { let r = sqrt(p.x * p.x + p.z * p.z)
-    let rise = max(r - 44.0, 0.0) * 0.15
-    f.sun_ink.w * exp(0.0 - max(p.y - rise, 0.0) * f.air.w) * (1.0 + f.mist.x * ramp(28.0, 74.0, r)) }
+    let open = valley(p.xz, r)
+    let rise = max(r - 44.0, 0.0) * (0.15 - 0.45 * open)
+    f.sun_ink.w * exp(0.0 - max(p.y - rise, 0.0) * f.air.w) * (1.0 + f.mist.x * (1.0 - open) * ramp(28.0, 74.0, r)) }
 /// How much haze lies between the eye and `p`, 0..1.
 pub fn haze_to(f: Frame, p: vec3) -> f32 {
     let d = p - f.eye.xyz
@@ -178,6 +180,6 @@ pub fn haze_to(f: Frame, p: vec3) -> f32 {
 /// How much of the sun's light the haze sends toward the eye from along `d`: a strong glow toward the sun, little to all sides.
 pub fn haze_glow(f: Frame, d: vec3) -> f32 { let c = dot(d, f.sun.xyz)
     let g = 0.74
-    ((1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5) * 0.0620 + 0.0250) * f.mist.z }
+    ((1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5) * 0.0500 + 0.0060) * f.mist.z }
 /// The colour of the haze looking along `d`: bright toward the sun.
 pub fn haze_ink(f: Frame, d: vec3) -> vec3 { f.air.xyz + f.sun_ink.xyz * (haze_glow(f, d) * 0.6) }

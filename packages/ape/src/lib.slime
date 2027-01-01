@@ -38,7 +38,7 @@ fn all_of_it(cell: f32) -> Clay {
     let nail = glaze(0x2b2624u32, M_NAIL, A_TIPS).glossy(0.7)
     let mut c = clay(cell, A_PAIRS)
     body(mut c, fur, skin)
-    head(mut c, fur, skin, glaze(0x2c1a1au32, M_MOUTH, A_HEAD).glossy(0.6))
+    head(mut c, fur, skin, glaze(0x1c1110u32, M_MOUTH, A_HEAD).glossy(0.0))
     hands(mut c, fur, skin.inked(0x2a2526u32), nail)
     feet(mut c, fur, skin.inked(0x2a2526u32), nail)
     c }

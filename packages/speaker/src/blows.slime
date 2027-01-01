@@ -86,13 +86,13 @@ pub fn leap(mut b: Bank, at: vec3, power: f32) {
     b.brush(at, 8.0, 0.3, 0.6 * power)
     b.air(0.0, 0.16, 0.05, 0.40, 130.0, 620.0, 1.1, MID, 0.7)
     b.spray(0.0, 0.35, 500.0, 900.0, 6000.0, 0.005, 0.25) }
-/// A cupped palm on a chest full of air.
+/// A cupped palm on a chest full of air: the hollow hand gives the pok, the chest the weight under it.
 @no_alloc
 pub fn beat(mut b: Bank, at: vec3, power: f32, hand: i32) {
     b.brush(at, 26.0, 0.8, 1.0 + 0.9 * power)
     b.pitch = (if hand == 0 { 1.0 } else { 1.09 }) * b.d.span(0.97, 1.03)
-    b.strike(0.0, CHEST, 440.0, 1.0, 0.45, 1.0)
-    b.boom(0.0, 165.0, 94.0, 0.014, 0.13, 0.3, 0.62)
+    b.strike(0.0, CHEST, 530.0, 1.0, 0.5, 1.15)
+    b.boom(0.0, 165.0, 94.0, 0.014, 0.13, 0.3, 0.55)
     b.air(0.0, 0.0007, 0.002, 0.030, 1300.0, 800.0, 0.8, MID, 0.34)
     b.air(0.0, 0.001, 0.004, 0.06, 420.0, 300.0, 1.2, MID, 0.35) }
 /// Cloth and arms: somebody is caught, or catches hold.

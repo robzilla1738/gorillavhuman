@@ -4,7 +4,6 @@ use sculpt.*
 use bones.*
 use stage.*
 mod mend
-mod fold
 mod fall
 mod ends
 mod body

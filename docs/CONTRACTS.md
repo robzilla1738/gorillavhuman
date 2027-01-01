@@ -187,8 +187,8 @@ to help the weakest cards must look there first, or make the canvas smaller (`Pa
 | all | 12346 / 187 / 36.9 | 14285 / 227 / 49.8 | 19187 / 304 / 87.3 |
 
 210, 240 and 290 draws; 0.7, 1.0 and 1.8 million triangles; 330 to 380 KB go to the card in each frame.
-In the fifth round, everything of a whole frame, the mean and the dearest of twelve: quality 0 to 3 in the opening 197 to 218, 196 to 214, 172 to 175 and 153 to 159 draws, 0.81, 0.92, 0.92 and 1.01 million triangles at most; in the
-thick of a fight 249 to 271, 283 to 302, 299 to 320 and 390 to 393 draws, 0.96, 1.13, 1.31 and 2.03 million at most.
+In the fifth round, everything of a whole frame, the mean and the dearest of twelve: quality 0 to 3 in the opening 195 to 213, 194 to 210, 170 to 175 and 153 to 159 draws, 0.79, 0.92, 0.92 and 1.01 million triangles at most; in the
+thick of a fight 247 to 266, 268 to 284, 283 to 299 and 389 to 392 draws, 0.95, 1.10, 1.28 and 2.04 million at most. So quality 3 is forty draws over what is allowed, most of them people and their shadows (one draw for each mesh and level).
 
 Memory for each pixel of the scene: light 8 bytes, way 8, depth 4, the picture after `post_light` 8, and 5 more in pictures of half and quarter size. For each pixel of the canvas: 32 in the two pairs that are
 carried from frame to frame, 5 for glow and smear. The sheet of shadows: 2 bytes a place, 8 MB, and 32 MB from quality 2 on.

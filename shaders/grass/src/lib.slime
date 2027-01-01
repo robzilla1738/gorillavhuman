@@ -104,4 +104,4 @@ pub fn green(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: d
     let low = v.light.x
     let direct = (body + vec3(gloss * low)) * f.sun_ink.xyz * (sun * (0.35 + 0.65 * low))
     let soft = (around(f, n) * v.ink + around(f, vec3(0.0, 1.0, 0.0)) * through * 0.18) * low
-    paint(direct, soft, n, v.now, v.was) }
+    paint(direct, soft * shelter(v.at), n, v.now, v.was) }

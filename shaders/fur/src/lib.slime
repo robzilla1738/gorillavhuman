@@ -29,7 +29,7 @@ pub struct Hair {
 /// How far a hair's point `s` metres along it is from its root, for one `long` metres in all.
 fn bend(n: vec3, comb: vec3, s: f32, long: f32, sag: f32, drift: vec3, rage: f32) -> vec3 {
     let part = s / max(long, 0.002)
-    let flat = (0.45 + 0.50 * sat(part)) * (1.0 - 0.28 * rage)
+    let flat = (0.45 + (0.50 - 1.6 * clamp(long - 0.05, 0.0, 0.10)) * sat(part)) * (1.0 - 0.28 * rage)
     // what pulls it down or aside never pulls it into the body
     let pull = vec3(0.0, 0.0 - sag * part, 0.0) + drift * part
     let inward = min(dot(pull, n), 0.0)
@@ -41,7 +41,9 @@ pub fn grow(v: Corner, @binding(0, 0) @uniform f: Frame, @binding(0, 2) bones: t
     let rest = unfold(v.n)
     let s = stand(v.p, rest, v.comb.xyz, v.j, v.w, v.a, v.b, v.c, bones)
     let n = unit(s.n)
-    let comb = unit(s.comb)
+    // long hair is never combed quite straight
+    let stray = vec3(value3(v.p * 17.0), value3(v.p * 17.0 + vec3(9.0)), value3(v.p * 17.0 + vec3(18.0))) - vec3(0.5)
+    let comb = unit(s.comb + stray * (1.3 * sat(v.mat.y * 2.0 - 0.45)))
     let long = v.mat.y * LONG * (0.78 + 0.44 * value3(v.p * 11.0) + 0.26 * sat(v.mat.y * 2.0 - 0.5) * (value3(v.p * 27.0) - 0.4))
     let along = min(v.b.x, long * 1.05)
     // behind its own movement: one offset for each bone, in the last line of the gorilla's own texture
@@ -121,7 +123,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let piece = floor(k.along * 19.0 + hash21(vec2(own, k.own * 57.0)) * 9.0)
     let r = hash22(vec2(own + piece * 17.0, k.own * 311.0 + piece))
     let inner = sat(k.inner + (r.y - 0.45) * 0.8)
-    let top = (0.80 + 0.20 * k.own) * (1.0 - (0.18 + 0.42 * clump) * (1.0 - inner)) * (0.50 + 0.50 * sqrt(r.x)) * tuft
+    let top = (0.90 + 0.10 * k.own) * (1.0 - (0.12 + 0.44 * clump) * (1.0 - inner)) * (0.50 + 0.50 * sqrt(r.x)) * tuft
     if part > top || r.y > v.how.z + 0.02 { discard() }
     // ---- a strand is thick at the root and runs to a point; seen from afar it is a share of the pixel
     let z = part / top
@@ -135,8 +137,8 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let share = sat(v.how.w * 1.25 - 0.18 + (k.own - 0.5) * 0.35 * sat(v.how.w * 4.0)) * 0.90
     let gray = if fract(r.x * 13.7 + r.y * 5.1) < share { 1.0 } else { 0.0 }
     let white = mix(gray, share, fine * 0.8)
-    let mut ink = v.ink.xyz * (0.55 + 0.9 * mix(r.y, 0.5, fine * 0.6)) * (0.80 + 0.40 * k.own)
-    ink = mix3(ink, vec3(0.190, 0.188, 0.186) * (0.55 + 0.75 * mix(r.x, 0.5, fine * 0.5)), white)
+    let mut ink = v.ink.xyz * (0.55 + 0.9 * mix(r.y, 0.5, fine * 0.6)) * (0.88 + 0.24 * k.own)
+    ink = mix3(ink, vec3(0.138, 0.143, 0.152) * (0.35 + 1.25 * mix(r.x, 0.5, fine * 0.4)) * (0.80 + 0.40 * k.own), white)
     let soil = v.state.x * ramp(0.35, 0.75, value3(v.root * 9.0) + 0.25 * k.own)
     ink = mix3(ink, vec3(0.085, 0.055, 0.032) * (0.6 + 0.8 * r.x), soil * 0.8)
     // ---- light
@@ -144,7 +146,7 @@ pub fn hair(v: Hair, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     let eye = unit(f.eye.xyz - v.at)
     let l = f.sun.xyz
     let side = cross(n, unit(v.way))
-    let t = unit(v.way + side * ((k.own - 0.5) * 0.45 + (r.x - 0.5) * 0.40 - k.across * 16.0 * part) + n * ((r.y - 0.5) * 0.25))
+    let t = unit(v.way + side * ((k.own - 0.5) * 0.28 + (r.x - 0.5) * 0.45 - k.across * 16.0 * part) + n * ((r.y - 0.5) * 0.25))
     let h = unit(l + eye)
     let tl = dot(t, l)
     let th = dot(t, h)
@@ -181,14 +183,15 @@ fn crease(p: vec3, narrow: f32) -> vec4 { let h = hills3(p)
     let d = (h.x - 0.5) * narrow
     let g = exp(0.0 - d * d)
     vec4(h.yzw * (2.0 * d * narrow * g), g) }
-fn creased(p: vec3, far_: f32) -> vec4 {
-    let bow = (hills3(p * 23.0).yzw) * 0.35
-    let a = crease(p * vec3(58.0, 74.0, 58.0) + bow, 9.0)
-    let b = crease(p * 131.0 + bow * 2.0, 7.0)
-    let c = hills3(p * 410.0)
-    let fa = 1.0 - ramp(4.0, 11.0, far_)
-    let fb = 1.0 - ramp(1.6, 5.0, far_)
-    vec4(a.xyz * (0.055 * fa) + b.xyz * (0.040 * fb) + c.yzw * (0.10 * (1.0 - ramp(0.8, 2.4, far_))), 1.0 - 0.55 * a.w * fa - 0.35 * b.w * fb)
+fn creased(p: vec3, upright: f32, far_: f32) -> vec4 {
+    let q = p + hills3(p * 24.0).yzw * 0.0055
+    let wide = 1.0 - ramp(5.0, 13.0, far_)
+    let fine = 1.0 - ramp(1.8, 5.5, far_)
+    let a = crease(q * vec3(26.0, 112.0, 40.0), 6.0) * (wide * (1.0 - upright))
+    let b = crease(q * vec3(118.0, 24.0, 48.0), 6.0) * (wide * upright)
+    let c = crease(q * 215.0, 4.5) * fine
+    let pore = hills3(p * 560.0) * (1.0 - ramp(0.9, 2.6, far_))
+    vec4(a.xyz * vec3(0.23, 1.0, 0.36) * 0.13 + b.xyz * vec3(1.0, 0.20, 0.41) * 0.13 + c.xyz * 0.050 + pore.yzw * 0.10, 1.0 - 0.60 * (a.w + b.w) - 0.35 * c.w)
 }
 @gpu(fragment)
 pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler,
@@ -202,17 +205,18 @@ pub fn hide(v: Skin, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: dep
     m.open = v.ink.w
     let mut coat = 0.0
     if class > 19.5 { // the more hair stands over it, the darker
-        let under = sat(v.mat.y * LONG * 90.0) * v.mat.z
-        let b = creased(v.rest, far_)
+        let under = sat(v.mat.y * LONG * 150.0) * v.mat.z
+        let b = creased(v.rest, v.mat.w, far_)
         n = unit(n - (b.xyz - n * dot(b.xyz, n)) * 0.55)
         m.n = n
         m.ink = v.ink.xyz * (mix(0.70, 1.10, b.w) * mix(1.0, 0.40, under))
         m.rough = mix(0.64, 0.50, b.w) + 0.3 * under
-        m.shine = 0.045
+        m.shine = 0.040
         m.open = v.ink.w * mix(0.50, 1.0, b.w) * mix(1.0, 0.25, under)
         m.wrap = vec3(0.16, 0.12, 0.10)
         coat = 0.35 * (1.0 - under) } else if class > 9.5 { m.rough = 0.30
-        m.shine = 0.05 } else if class > 8.5 { m.rough = 0.22
+        m.shine = 0.05 } else if class > 8.5 { m.rough = mix(0.80, 0.22, v.mat.z)
+        m.open = v.ink.w * mix(0.35, 1.0, v.mat.z)
         m.shine = 0.045
         m.wrap = vec3(0.35, 0.15, 0.12) } else if class > 7.5 { m.rough = 0.20
         m.shine = 0.05

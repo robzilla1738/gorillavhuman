@@ -39,8 +39,6 @@ fn pad_sign(mut k: Ink, which: i32, x: f32, y: f32, high: f32, alpha: f32) -> f3
         let d = if on { high * 0.34 } else { high * 0.20 }
         k.slab_at(x + w * 0.5 + sine(a) * r, y - cosine(a) * r, d, d, d, 0.0, 0.0, if on { amber() } else { bone() }, alpha * (if on { 1.0 } else { 0.55 })) }
     w }
-/// A thin line that fades toward its right end is made of three that get fainter.
-pub fn thread(mut k: Ink, x: f32, y: f32, w: f32, thick: f32, alpha: f32) { k.slab_at(x + w * 0.5, y, w, thick, 0.0, 0.0, 0.0, bone(), alpha) }
 /// Everything he can do, in one quiet row.
 pub fn controls(mut k: Ink, b: Board, p: Plan, y: f32, alpha: f32) {
     let u = p.u

@@ -49,7 +49,7 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     c.add(egg(hung(vec3(0.0, 1.400, 0.640), 0.8), vec3(0.090, 0.055, 0.115)).turned(AJAR, 0.0, 0.0).melt(0.06), fur.on(A_JAW))
     // ---- the mask of the face, broad and flat, then the muzzle that grows out of it
     c.add(egg(vec3(0.0, 1.560, 0.655), vec3(0.140, 0.130, 0.120)).melt(0.05), bare)
-    c.add(egg(vec3(0.0, 1.700, 0.705), vec3(0.100, 0.060, 0.082)).melt(0.06), bare)
+    c.add(egg(vec3(0.0, 1.712, 0.705), vec3(0.104, 0.062, 0.080)).melt(0.06), hair)
     c.twin = true
     c.add(egg(vec3(0.066, 1.510, 0.725), vec3(0.058, 0.060, 0.078)).melt(0.04), bare)
     c.add(egg(vec3(0.100, 1.558, 0.702), vec3(0.046, 0.032, 0.056)).turned(0.0, 0.5, -0.25).melt(0.035), bare)
@@ -59,7 +59,7 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     c.carve(egg(hung(vec3(0.0, 1.428, 0.742), 0.5), vec3(0.082, 0.036, 0.094)).turned(AJAR * 0.5, 0.0, 0.0).melt(0.012), inside.on(A_HEAD))
     // ---- the bar over the eyes
     c.twin = true
-    c.add(tube([vec4(0.000, 1.646, 0.800, 0.026), vec4(0.050, 1.659, 0.803, 0.0300), vec4(0.098, 1.648, 0.780, 0.0290), vec4(0.132, 1.612, 0.732, 0.0230), vec4(0.136, 1.570, 0.700, 0.0150)]).melt(0.030), bare.on(A_BROW))
+    c.add(tube([vec4(0.000, 1.639, 0.804, 0.0250), vec4(0.050, 1.650, 0.810, 0.0275), vec4(0.096, 1.643, 0.787, 0.0265), vec4(0.129, 1.612, 0.738, 0.0215), vec4(0.133, 1.572, 0.700, 0.0140)]).melt(0.036), bare.on(A_BROW))
     // ---- sockets, then lids over the ball of the eye with a slit between them
     c.cut(egg(vec3(0.060, 1.602, 0.790), vec3(0.033, 0.021, 0.040)).turned(0.0, 0.2, -0.08).melt(0.014))
     c.twin = false
@@ -97,7 +97,7 @@ pub fn head(mut c: Clay, fur: Glaze, skin: Glaze, inside: Glaze) {
     fold(mut c, [vec2(-0.050, 1.394), vec2(0.0, 1.389), vec2(0.050, 1.394)], 0.0070, 0.0045, true)
     // ---- the slit of the eye
     c.twin = true
-    c.cut(egg(EYE + vec3(0.002, -0.0005, 0.020), vec3(0.0205, 0.0092, 0.024)).turned(0.0, 0.10, -0.10).melt(0.002).fine(2.5))
+    c.cut(egg(EYE + vec3(0.002, -0.0005, 0.020), vec3(0.0205, 0.0082, 0.024)).turned(0.0, 0.10, -0.16).melt(0.002).fine(2.5))
     // ---- small ears, close to the head
     let ear = bare.sheer(0.5)
     c.add(egg(vec3(0.179, 1.600, 0.535), vec3(0.013, 0.037, 0.025)).turned(0.0, -0.45, 0.05).melt(0.012), ear)

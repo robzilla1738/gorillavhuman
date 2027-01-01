@@ -96,17 +96,17 @@ pub fn stand_pose(w: Who, mut p: Hold) {
     let way = if w.a * 0.55 + mood * 0.45 < 0.62 - 0.35 * sat(w.fear) { 0 } else { 1 }
     let kind = (w.b * 3.99).trunc_i32()
     // on his toes, one foot before the other
-    p.home(0, 0.15 + 0.03 * w.b, 0.15 + 0.08 * w.a)
-    p.home(1, -0.16 - 0.03 * w.c, -0.20 - 0.06 * w.b)
-    p.hips(0.025 * shift, -0.075 - 0.05 * w.a + 0.012 * bob, 0.02 * bob - 0.07 * sat(w.fear))
+    p.home(0, 0.13 + 0.04 * w.b, 0.10 + 0.12 * w.a)
+    p.home(1, -0.14 - 0.04 * w.c, -0.12 - 0.12 * w.b)
+    p.hips(0.030 * shift, -0.045 - 0.05 * w.a + 0.010 * bob, 0.02 * bob - 0.07 * sat(w.fear))
     p.trunk(vec3(0.10 + 0.05 * w.c - 0.10 * sat(w.fear), -0.30 - 0.15 * w.a, 0.03 * shift), vec3(0.12 * w.b + 0.02 * bob, 0.14 + 0.05 * shift, -0.04 * shift))
     p.head(vec3(0.05, 0.0, 0.04 * shift), 1.0, 0.08 + 0.10 * sat(w.fear))
     let j = vec3(0.010 * sine(w.t * 5.1 + w.a * 9.0), 0.018 * bob, 0.014 * sine(w.t * 4.3 + w.b * 9.0))
     if way == 0 { match kind {
             0 | 1 => { // a boxer's guard, or what he takes for one
-                let drop = 0.10 * w.c
-                p.hand(0, vec3(0.13, 1.43 - drop, 0.35) + j, vec3(0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
-                p.hand(1, vec3(-0.11, 1.40 - drop, 0.23) - j, vec3(-0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
+                let drop = 0.14 * w.c
+                p.hand(0, vec3(0.14, 1.56 - drop, 0.32) + j, vec3(0.50, -0.85, -0.1), 1.3, 0.0, 1.0)
+                p.hand(1, vec3(-0.11, 1.52 - drop, 0.22) - j, vec3(-0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
                 p.shrug(0.16, 0.16) },
             2 => { // a wrestler, arms open and low
                 p.hips(0.03 * shift, -0.16 + 0.015 * bob, -0.05)
@@ -224,8 +224,8 @@ fn guard(w: Who, mut p: Hold) { p.home(0, 0.15, 0.20)
     p.home(1, -0.16, -0.22)
     p.hips(0.0, -0.10, 0.0)
     p.trunk(vec3(0.12, -0.32, 0.0), vec3(0.10, 0.14, 0.0))
-    p.hand(0, vec3(0.13, 1.42, 0.34), vec3(0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
-    p.hand(1, vec3(-0.11, 1.40, 0.23), vec3(-0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
+    p.hand(0, vec3(0.14, 1.52, 0.32), vec3(0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
+    p.hand(1, vec3(-0.11, 1.50, 0.21), vec3(-0.55, -0.85, -0.1), 1.3, 0.0, 1.0)
     p.shrug(0.16, 0.16)
     p.head(vec3(0.06, 0.0, 0.0), 1.0, 0.15) }
 pub fn blow_pose(w: Who, i: i32, mut p: Hold) { guard(w, mut p)
@@ -285,7 +285,7 @@ pub fn blow_pose(w: Who, i: i32, mut p: Hold) { guard(w, mut p)
                 p.head(vec3(-0.1, 0.0, 0.0), 1.0, 0.8) },
             2 => { p.hips(0.0, -0.17, 0.12)
                 p.trunk(vec3(0.34, -0.04, 0.0), vec3(0.42, 0.02, 0.0))
-                p.hands(vec3(0.05, 1.36, 0.50), vec3(0.9, -0.4, 0.0), 1.5, 0.3, 1.0)
+                p.hands(vec3(0.05, 1.60, 0.52), vec3(0.9, -0.4, 0.0), 1.5, 0.3, 1.0)
                 p.head(vec3(-0.1, 0.0, 0.0), 1.0, 0.8) },
             _ => { p.hips(0.0, -0.24, 0.10)
                 p.trunk(vec3(0.46, -0.04, 0.0), vec3(0.52, 0.02, 0.0))
@@ -425,9 +425,9 @@ pub fn rise_pose(w: Who, belly: bool, i: i32, mut p: Hold) { match i {
                 p.kick(0, 1.0, vec3(0.15, 0.20, 0.12), 0.3, 0.3)
                 p.kick(1, 1.0, vec3(-0.15, 0.12, 0.04), 0.3, 0.3)
                 p.head(vec3(0.3, 0.0, 0.0), 0.2, 0.2) } },
-        1 => { if belly { p.hips(0.0, -0.74, 0.0)
-                p.trunk(vec3(1.24, 0.0, 0.0), vec3(-0.22, 0.0, 0.0))
-                p.hands(vec3(0.25, 1.50, 0.48), vec3(0.8, -0.2, -0.5), 0.0, -1.3, 0.0)
+        1 => { if belly { p.hips(0.0, -0.79, 0.0)
+                p.trunk(vec3(1.36, 0.0, 0.0), vec3(-0.24, 0.0, 0.0))
+                p.hands(vec3(0.25, 1.46, 0.50), vec3(0.8, -0.2, -0.5), 0.0, -1.3, 0.0)
                 p.kick(0, 1.0, vec3(0.14, 0.14, -0.10), 0.2, 0.9)
                 p.kick(1, 1.0, vec3(-0.18, 0.42, -0.10), 0.8, 0.8)
                 p.head(vec3(-0.3, 0.0, 0.0), 0.3, 0.2) }
@@ -438,9 +438,9 @@ pub fn rise_pose(w: Who, belly: bool, i: i32, mut p: Hold) { match i {
                 p.kick(0, 1.0, vec3(0.14, 0.46, 0.42), 0.3, -0.1)
                 p.kick(1, 1.0, vec3(-0.14, 0.22, 0.26), 0.5, 0.2)
                 p.head(vec3(0.35, 0.0, 0.0), 0.4, 0.3) } },
-        2 => { if belly { p.hips(0.0, -0.52, -0.04)
-                p.trunk(vec3(1.02, 0.0, 0.0), vec3(0.16, 0.0, 0.0))
-                p.hands(vec3(0.23, 1.42, 0.52), vec3(0.8, -0.2, -0.4), 0.0, -1.3, 0.0)
+        2 => { if belly { p.hips(0.0, -0.53, -0.04)
+                p.trunk(vec3(1.20, 0.0, 0.0), vec3(0.20, 0.0, 0.0))
+                p.hands(vec3(0.23, 1.42, 0.53), vec3(0.8, -0.2, -0.4), 0.0, -1.3, 0.0)
                 p.kick(0, 1.0, vec3(0.13, 0.46, -0.36), 0.2, 0.9)
                 p.kick(1, 1.0, vec3(-0.14, 0.60, 0.16), 0.3, 0.1)
                 p.head(vec3(-0.2, 0.0, 0.0), 0.5, 0.2) }

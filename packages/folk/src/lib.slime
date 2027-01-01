@@ -13,10 +13,10 @@ mod cast
 use body.*
 use cast.*
 
-pub const BODIES: i32 = 1
+pub const BODIES: i32 = 11
 pub const HEADS: i32 = 12
 pub fn folk_many() -> i32 { BODIES + HEADS }
 /// "body0", "body1", ... then "head0", ...
 pub fn folk_name(k: i32) -> String { if k < BODIES { "body{k}" } else { "head{k - BODIES}" } }
-pub fn folk_levels(k: i32) -> [f32; 3] { [0.004, 0.015, 0.0] }
+pub fn folk_levels(k: i32) -> [f32; 3] { if k < BODIES { [0.0075, 0.021, 0.0] } else { [0.0034, 0.011, 0.0] } }
 pub fn folk_make(k: i32, mut s: Shape) { if k < BODIES { make_body(k, mut s) } else { make_head(k - BODIES, mut s) } }

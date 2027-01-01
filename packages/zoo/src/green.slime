@@ -117,7 +117,8 @@ fn roots(mut s: Shape, p: vec3, long: f32, wide: f32, seed: u32) {
 fn overgrow_wall(mut s: Shape, i: i32) {
     let o = obstacle(i)
     let mut c = clay(0.03, -1)
-    lay_wall(mut c, i)
+    let all = wall_blocks(i)
+    for k in 0usize..all.len() { in_clay(mut c, all[k]) }
     let d = o.b - o.a
     let long = len2(d)
     let u = d * (1.0 / long)
@@ -151,7 +152,8 @@ pub fn green_north(mut s: Shape) {
     // the pillars
     for k in 0..2 { let o = obstacle(8 + k)
         let mut c = clay(0.03, -1)
-        lay_pillar(mut c, k)
+        let all = pillar_blocks(k)
+        for i in 0usize..all.len() { in_clay(mut c, all[i]) }
         let base = ground(o.a.x, o.a.y)
         for i in 0..(if k == 0 { 15 } else { 8 }) { let r = |m: i32| hash2(i, m, 2000u32 + k.to_u32())
             let a = (i % 4).to_f32() * PI * 0.5

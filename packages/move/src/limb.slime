@@ -1,13 +1,41 @@
 //! Limbs of two bones, and curves through key poses.
 use kit.*
 
+/// Sine and cosine of half an angle that is within half a turn either way, as the angles of joints are.
+fn half(a: f32) -> vec2 { let x = clamp(a, -3.14, 3.14) * 0.5
+    let y = x * x
+    let s = x * (1.0 + y * (-0.16666667 + y * (0.008333331 + y * (-0.00019840874 + y * 0.0000027525562))))
+    vec2(s, sqrt(max(1.0 - s * s, 0.0))) }
+/// A joint turned by pitch, yaw and roll, yaw outermost: `euler` for angles within half a turn, at a third of its cost.
+pub fn joint(a: vec3) -> vec4 { let p = half(a.x)
+    let y = half(a.y)
+    let r = half(a.z)
+    let x = y.y * p.x
+    let u = y.x * p.y
+    let z = 0.0 - y.x * p.x
+    let w = y.y * p.y
+    vec4(x * r.y + u * r.x, u * r.y - x * r.x, w * r.x + z * r.y, w * r.y - z * r.x) }
+/// A joint turned about the unit vector `axis`.
+pub fn round(axis: vec3, a: f32) -> vec4 { let h = half(a)
+    vec4(axis.x * h.x, axis.y * h.x, axis.z * h.x, h.y) }
+/// A joint turned about x.
+pub fn hinge(a: f32) -> vec4 { let h = half(a)
+    vec4(h.x, 0.0, 0.0, h.y) }
+
 /// How the two bones of a limb are turned in the world.
 @copy pub struct Bent { pub upper: vec4, pub lower: vec4 }
-/// The turn that takes the unit vector `a` to `b` and, as near as can be, `side` to `goal`.
-fn carry_frame(a: vec3, side: vec3, b: vec3, goal: vec3) -> vec4 {
-    let s = dir3(side - a * dot3(a, side))
-    let g = dir3(goal - b * dot3(b, goal))
-    qmul(basis_turn(cross3(b, g), b, g), qinv(basis_turn(cross3(a, s), a, s)))
+/// The turn that takes the unit vector `a` to `b` and, as near as can be, `side` to `goal`, which is square to `b`.
+fn carry(a: vec3, side: vec3, b: vec3, goal: vec3) -> vec4 {
+    let q = arc(a, b)
+    let s = qrot(q, side - a * dot3(a, side))
+    // what is left is a turn about `b`
+    let x = dot3(s, goal)
+    let y = dot3(cross3(s, goal), b)
+    let w = x + sqrt(x * x + y * y)
+    let l = sqrt(w * w + y * y)
+    if l < 0.00001 { return qmul(vec4(b.x, b.y, b.z, 0.0), q) }
+    let h = 1.0 / l
+    qmul(vec4(b.x * y * h, b.y * y * h, b.z * y * h, w * h), q)
 }
 /// Bends a limb that hangs at `top` so that its end meets `goal`, the middle joint pointing toward `out`. `a` and `b` are its bones at rest,
 /// `axis` the hinge between them at rest: turning by a positive angle about it bends the limb. A goal out of reach is met as far as the limb
@@ -27,7 +55,7 @@ pub fn bend_limb(top: vec3, goal: vec3, out: vec3, a: vec3, b: vec3, axis: vec3)
     let side = dir3(out - t * dot3(out, t))
     let middle = t * along + side * high
     let hinge = cross3(side, t)
-    Bent { upper: carry_frame(a * (1.0 / la), axis, middle * (1.0 / la), hinge), lower: carry_frame(b * (1.0 / lb), axis, (t * far - middle) * (1.0 / lb), hinge) }
+    Bent { upper: carry(a * (1.0 / la), axis, middle * (1.0 / la), hinge), lower: carry(b * (1.0 / lb), axis, (t * far - middle) * (1.0 / lb), hinge) }
 }
 /// The part of a turn that goes round `axis` (unit), as an angle.
 pub fn twist_of(q: vec4, axis: vec3) -> f32 { let s = q.x * axis.x + q.y * axis.y + q.z * axis.z
@@ -47,6 +75,12 @@ pub fn through(y: vec4, t: vec4, now: f32) -> f32 {
     let x = sat((now - t.y) / h)
     let r = 1.0 - x
     y.y * (1.0 + 2.0 * x) * r * r + m * h * x * r * r + y.z * x * x * (3.0 - 2.0 * x) - n * h * x * x * r
+}
+test "joints turn as euler does" {
+    for i in 0..100 { let a = vec3(hash1(i, 1u32) - 0.5, hash1(i, 2u32) - 0.5, hash1(i, 3u32) - 0.5) * 6.0
+        let p = joint(a)
+        let q = euler(a.x, a.y, a.z)
+        assert abs(p.x - q.x) + abs(p.y - q.y) + abs(p.z - q.z) + abs(p.w - q.w) < 0.001 }
 }
 test "a limb meets its goal" {
     let a = vec3(0.1, -0.5, -0.1)

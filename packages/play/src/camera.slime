@@ -14,14 +14,14 @@ const V_PLAY: i32 = 2
 const V_HERO: i32 = 3      // from below into his face while he roars in full rage
 const V_END: i32 = 4
 
-const REST: f32 = -0.145   // how steeply it looks down when nobody asks for anything else
+const REST: f32 = -0.115   // how steeply it looks down when nobody asks for anything else
 pub struct Camera {
     view: i32, view_t: f32, from: Orbit, shown: Orbit, mix_t: f32, mix_long: f32,
     pub yaw: f32, pub pitch: f32, still: f32,                  // where the player looks; how long he has not moved the mouse
     x: vec2, y: vec2, z: vec2, dist: vec2, fov: vec2, roll: vec2, aside: vec2, dip: vec2, lift: vec2,     // springs: where, how fast
     clear: f32, swing: f32, last_yaw: f32,
     shock: f32, tremor: f32, hurt: f32, flash: f32,
-    shot: i32, shot_t: f32, hero: f32, hero_side: f32, round: f32,
+    shot: i32, shot_t: f32, hero: f32, hero_side: f32, round: f32, facing: f32,
     pub stands: f32,
 }
 /// Before a new fight: behind him, looking where he looks.
@@ -82,7 +82,7 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
     if abs(a.at.x - c.x.x) + abs(a.at.z - c.z.x) > 12.0 || c.dist.x < 0.1 { c.x = vec2(a.at.x, 0.0)
         c.y = vec2(a.at.y, 0.0)
         c.z = vec2(a.at.z, 0.0)
-        c.dist = vec2(6.8, 0.0)
+        c.dist = vec2(5.9, 0.0)
         c.fov = vec2(0.82, 0.0)
         c.clear = 30.0 }
     let fast = a.doing == G_CHARGE
@@ -91,7 +91,7 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
     c.x = spring(c.x, a.at.x + lead.x, 13.0, dt)
     c.z = spring(c.z, a.at.z + lead.z, 13.0, dt)
     c.y = spring(c.y, a.at.y + clamp(high - a.at.y, -0.4, 6.0) * 0.55, 8.0, dt)
-    let far = 6.5 + min(a.clinging.to_f32() * 0.16, 1.7) + (if fast { 1.5 } else if a.doing == G_LEAP { 1.6 } else if a.doing == G_ROAR { -1.9 } else { 0.0 }) - s.slow * 1.0
+    let far = 5.9 + min(a.clinging.to_f32() * 0.16, 1.9) + (if fast { 1.5 } else if a.doing == G_LEAP { 1.6 } else if a.doing == G_ROAR { -1.9 } else { 0.0 }) - s.slow * 1.0
     c.dist = spring(c.dist, far * (if aspect < 0.9 { 1.12 } else { 1.0 }), if fast { 3.0 } else { 4.5 }, dt)
     c.fov = spring(c.fov, 0.80 + ramp(4.0, 11.0, a.speed) * 0.17 - s.slow * 0.10, 5.0, dt)
     let rate = wrap_angle(c.yaw - c.last_yaw) / max(dt, 0.001)
@@ -105,7 +105,7 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
 /// The ordinary way: over and behind him, low enough that he is large.
 fn play_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let up = if s.ape.doing == G_ROAR { 0.16 } else { 0.0 }
-    Orbit { mid: vec3(c.x.x, c.y.x + 1.86, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: 0.0 } }
+    Orbit { mid: vec3(c.x.x, c.y.x + 1.72, c.z.x), yaw: c.yaw + c.swing, pitch: c.pitch + up, dist: c.dist.x, fov: fit(c.fov.x, 0.66, aspect), aside: if aspect < 0.95 { 0.0 } else { 0.42 } } }
 fn hero_shot(c: Camera, s: Stage, aspect: f32) -> Orbit {
     let t = c.view_t
     Orbit { mid: s.ape_at[A_CHEST.to_usize()] + vec3(0.0, 0.30, 0.0), yaw: s.ape.yaw + PI + c.hero_side * (0.50 - t * 0.10), pitch: 0.30, dist: 3.9 - min(t * 0.35, 0.8), fov: fit(0.84, 0.66, aspect), aside: 0.0 } }
@@ -120,15 +120,17 @@ fn title_flight(mut c: Camera, s: Stage, aspect: f32, dt: f32) -> Orbit {
     c.shot_t += dt
     if c.shot < 0 || c.shot_t > 11.0 { c.shot = (c.shot + 1) % 4
         c.shot_t = 0.0 }
+    // he may turn about as he likes, the flight does not follow him round
+    if c.shot_t <= dt { c.facing = s.ape.yaw }
     let t = c.shot_t / 11.0
     // from where: angle off his face, distance, height of the eye; then the height of the view
     let (a, b2, d0, d1, h0, h1, fov) = match c.shot { 0 => (-0.62, -0.28, 6.9, 5.6, 0.75, 0.95, 0.60), 1 => (1.25, 1.55, 12.5, 11.4, 1.5, 1.7, 0.32), 2 => (-2.45, -2.75, 7.6, 6.6, 1.25, 1.6, 0.58), _ => (0.95, 0.45, 15.0, 10.5, 4.6, 2.6, 0.46) }
     let dist = blend(d0, d1, t)
-    let f = fit(fov, fov * 1.02, aspect)
+    let f = fit(fov, fov * 0.66, aspect)
     let half_ = dist * sine(f * 0.5) / cosine(f * 0.5)
-    let share = if aspect < 0.95 { 0.02 } else { 0.34 }
+    let share = if aspect < 0.95 { 0.54 } else { 0.34 }
     let look = 1.72 - half_ * share
-    Orbit { mid: s.ape.at + vec3(0.0, look, 0.0), yaw: s.ape.yaw + PI + blend(a, b2, t), pitch: atan2(look - blend(h0, h1, t), dist), dist: dist, fov: f, aside: 0.0 } }
+    Orbit { mid: vec3(c.x.x, c.y.x + look, c.z.x), yaw: c.facing + PI + blend(a, b2, t), pitch: atan2(look - blend(h0, h1, t), dist), dist: dist, fov: f, aside: 0.0 } }
 
 // ---------------------------------------------------------------- what shakes it
 fn feel(mut c: Camera, s: Stage, b: Board, dt: f32) {

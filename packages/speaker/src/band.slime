@@ -83,7 +83,7 @@ const MEN: i32 = 7
 @copy struct Tone { kind: i32, wait: f32, f: f32, age: f32, long: f32, loud: f32, now: f32, left: f32, right: f32, out: f32, p: [f32; 3], s: [Sieve; 4], sway: [Sway; 2], beat: f32 }
 const TONES: usize = 28usize
 pub struct Band {
-    tone: [Tone; 28], drums: Bank, hall: Grove, pub bus: Bus, d: Dice, z: u32, x: [f32; 64],
+    tone: [Tone; 28], drums: Bank, hall: Grove, pub bus: Bus, pub d: Dice, z: u32, x: [f32; 64],
     /// What is to be played, and what the fight is like: 0..1, how the last ten feel, whether he rages.
     pub piece: i32, pub heat: f32, pub last: f32, pub wild: f32,
     /// How hard they come running just now, and how still it is.

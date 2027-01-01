@@ -65,6 +65,9 @@ fn silver_at(p: vec3, arm: f32) -> f32 {
 /// On bare skin `thin` says how much of its creases run up and down instead of across: on the lips and the chin.
 fn upright(p: vec3) -> f32 { ramp(0.745, 0.785, p.z) * ramp(1.505, 1.475, p.y) * ramp(1.395, 1.415, p.y) }
 
+/// Behind the lips, with the mouth shut: here is wet flesh, whatever the clay made of it, or hair would hide the tongue.
+fn in_mouth(p: vec3) -> bool { sq(p.x / 0.092) + sq((p.z - 0.735) / 0.086) < 1.0 && abs(p.y - 1.432) < 0.034 }
+
 /// Paints all corners. What the clay made bare stays bare; all round it hair gets shorter and sparser.
 /// The skin and the pelt take the same paint: the skin is darker where hair covers it.
 pub fn coat(mut s: Shape, n: Net, pelt: bool) {
@@ -113,11 +116,17 @@ pub fn coat(mut s: Shape, n: Net, pelt: bool) {
         let k = i * 9usize
         let c = split4(s.corners[k + 4usize])
         let mat = (s.corners[k + 5usize] & 255u32).to_i32()
+        let wet = in_mouth(p)
+        if wet { v[at] = 0.0
+            v[at + 1usize] = 0.0 }
         let way = vec3(lie[at], lie[at + 1usize], lie[at + 2usize])
         let flat = dir3(way - w * dot3(way, w))
         let along = flat * 0.82
         let blot = noise3(p * 9.0, 41u32) * 0.6 + noise3(p * 31.0, 42u32) * 0.4
-        if mat == M_PELT || mat == M_HIDE { let crown = ramp(1.70, 1.80, p.y + blot * 0.06 - 0.03) * ramp(0.30, 0.44, p.z)
+        if wet && !pelt && mat != M_MOUTH { let ink = ink3(0x5e2b2cu32) * (0.84 + 0.32 * blot)
+            s.corners[k + 4usize] = pack4(ink.x, ink.y, ink.z, c.w)
+            s.corners[k + 5usize] = M_MOUTH.to_u32() | (153u32 << 16u32) }
+        else if mat == M_PELT || mat == M_HIDE { let crown = ramp(1.70, 1.80, p.y + blot * 0.06 - 0.03) * ramp(0.30, 0.44, p.z)
             let nape = ramp(1.36, 1.56, p.y) * (1.0 - crown)
             let fur = blend3(blend3(ink3(0x1a191au32), ink3(0x221c1cu32), nape * 0.7), ink3(0x281e19u32), crown) * (0.80 + 0.40 * blot)
             let ink = if pelt { fur } else { c.xyz * (0.84 + 0.32 * blot) }
@@ -129,10 +138,13 @@ pub fn shear(mut s: Shape, from: f32, to: f32) {
     let mut keep: Vec<u32> = Vec.new()
     for f in 0usize..s.indices.len() / 3usize { let mut most = 0.0
         let mut dense = 0.0
-        for k in 0usize..3usize { let m = split4(s.corners[s.indices[f * 3usize + k].to_usize() * 9usize + 5usize])
+        let mut flesh = false
+        for k in 0usize..3usize { let word = s.corners[s.indices[f * 3usize + k].to_usize() * 9usize + 5usize]
+            let m = split4(word)
+            if (word & 255u32).to_i32() == M_MOUTH { flesh = true }
             most = max(most, m.y * HAIR_LONG)
             dense = max(dense, m.z) }
-        if most >= from && most < to && dense > 0.04 { for k in 0usize..3usize { keep.push(s.indices[f * 3usize + k]) } } }
+        if most >= from && most < to && dense > 0.04 && !flesh { for k in 0usize..3usize { keep.push(s.indices[f * 3usize + k]) } } }
     // corners nobody needs any more go too
     let mut seat: Vec<i32> = Vec.with_capacity(s.count().to_usize())
     for _ in 0..s.count() { seat.push(-1) }

@@ -21,7 +21,7 @@ pub const BODIES: i32 = 16
 pub fn folk_many() -> i32 { BODIES + HEADS + HAIRS }
 /// "body0", "body1", ... then "head0", ..., then "hair0", ...
 pub fn folk_name(k: i32) -> String { if k < BODIES { "body{k}" } else if k < BODIES + HEADS { "head{k - BODIES}" } else { "hair{k - BODIES - HEADS}" } }
-pub fn folk_levels(k: i32) -> [f32; 3] { if k < BODIES { [0.0080, 0.022, 0.0] } else if k < BODIES + HEADS { [0.0016, 0.0070, 0.0] } else { [0.0045, 0.018, 0.0] } }
+pub fn folk_levels(k: i32) -> [f32; 3] { if k < BODIES { [0.0080, 0.022, 0.0] } else if k < BODIES + HEADS { [0.0016, 0.0070, 0.0] } else { hair_levels(k - BODIES - HEADS) } }
 /// Whether corners say which bones carry them. Those of heads and hair carry other things, see head.slime and hair.slime.
 pub fn folk_boned(k: i32) -> bool { k < BODIES }
 pub fn folk_make(k: i32, mut s: Shape) { if k < BODIES { make_body(k, mut s) } else if k < BODIES + HEADS { make_head(k - BODIES, mut s) } else { make_hair(k - BODIES - HEADS, mut s) } }

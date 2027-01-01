@@ -84,7 +84,7 @@ pub fn gather_ape(mut g: ApeLook, mut l: Link, mut d: Device, s: Stage, f: Frame
     g.first_coat = g.shells
     for i in 0..g.shells { // closer together near the skin
         let u = (g.shells - i).to_f32() / g.shells.to_f32()
-        let along = HAIR_LONG * 0.80 * pow(u, 1.7)
+        let along = HAIR_LONG * 0.80 * pow(u, 1.4)
         if along <= COAT_LONG && g.first_coat == g.shells { g.first_coat = i }
         for v in [0.0, -1.0, 0.0, u, along, 0.10, s.ape.rage, 0.0, s.ape.dirt, s.ape.flash, s.ape.rage, s.ape.health, 0.0, 0.0, 0.0, 0.0] { l.put(v.to_bits()) } }
     d.streamed(mut l)

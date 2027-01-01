@@ -9,7 +9,7 @@ use crate.fx.soft.*
 // colours as painted
 const EARTH: f32 = 4008989.0            // 0x3d2c1d
 const EARTH2: f32 = 5914151.0           // 0x5a3e27
-const CLOTH: f32 = 12104093.0           // 0xb8b19d
+const CLOTH: f32 = 11903113.0           // 0xb5a089
 const STEAM: f32 = 14540253.0           // 0xdddddd
 const STONE: f32 = 9209464.0            // 0x8c8678
 const WOODY: f32 = 11044953.0           // 0xa88859
@@ -69,12 +69,12 @@ fn sod(mut g: Bits, at: vec3, v: vec3, size: f32, s: Soil, mut d: Dice) {
     let life = b.life
     let i = g.add_clod(b)
     if !green { return }
-    for k in 0..6 { let mut c = blade_of(at, v, mut d)
+    for k in 0..8 { let mut c = blade_of(at, v, mut d)
         let o = round_(mut d)
         c.on = i + 1
         c.life = life
-        c.size = d.span(0.09, 0.20)
-        c.wide = d.span(0.003, 0.006)
+        c.size = d.span(0.10, 0.25)
+        c.wide = d.span(0.0025, 0.0055)
         c.seat = vec3(o.x * 0.26, 0.26, o.z * 0.26) + vec3(o.x, 0.9, o.z) * (c.size * 0.42 / size)
         c.turn = arc(vec3(0.0, 0.0, 1.0), dir3(vec3(o.x * 0.5, 1.0, o.z * 0.5)))
         g.add_green(c) } }
@@ -123,8 +123,15 @@ pub fn slam(mut g: Bits, mut h: Soft, p: vec3, power: f32, mut d: Dice) {
         if r < 3.2 { g.clod[i].calm = 0.0
             g.clod[i].v = o * (0.9 / max(r, 0.3)) + vec3(0.0, d.span(0.8, 2.6) * (3.6 - r) * 0.5, 0.0) } }
     tongues(mut h, p, 9, 0.75, 0.62 * power, 1.9, mut d)
-    skirt(mut h, p, s, 26, 0.8, 10.5 * power, 0.42, 0.95, 2.1, 0.62, vec3(0.0), mut d)
-    skirt(mut h, p, s, 12, 0.5, 5.0 * power, 0.50, 1.15, 2.9, 0.50, vec3(0.0, 0.6, 0.0), mut d)
+    skirt(mut h, p, s, 20, 0.8, 10.5 * power, 0.34, 0.82, 1.9, 0.80, vec3(0.0), mut d)
+    skirt(mut h, p, s, 8, 0.4, 4.6 * power, 0.42, 0.95, 2.5, 0.62, vec3(0.0, 0.8, 0.0), mut d)
+    // earth hangs over the spot for a moment
+    for i in 0..5 { let o = round_(mut d)
+        let mut c = puff(p + o * 0.35 + vec3(0.0, 0.3, 0.0), o * 1.1 + vec3(0.0, d.span(2.2, 5.0) * power, 0.0), 0.28, 0.62, d.span(0.9, 1.6), 0.62, shade3(vec3(0.43, 0.335, 0.235)), mut d)
+        c.grain = 0.9
+        c.rise = -0.25
+        c.pass = 0.6
+        h.add_puff(c) }
     for i in 0..3 { let o = d.unit()
         h.add_spray(0, p, vec3(0.0, d.span(5.5, 7.5) * power, 0.0), 0.62, 0.8, 0.011, 1.7, EARTH2, 0.95, o) }
     let o = d.unit()

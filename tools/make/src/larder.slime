@@ -6,9 +6,10 @@ pub struct Goods { pub head: Vec<u32>, pub body: Vec<u8> }
 pub fn goods() -> Goods { Goods { head: Vec.new(), body: Vec.new() } }
 impl Goods {
     pub fn add(mut self, name: u32, kind: u32, data: [u8], a: u32, b: u32, c: u32, d: u32) {
-        while (self.body.len() & 3usize) != 0usize { self.body.push(0u8) }
         for w in [name, kind, self.body.len().to_u32(), data.len().to_u32(), a, b, c, d] { self.head.push(w) }
         for i in 0usize..data.len() { self.body.push(data[i]) }
+        // the game reads whole words, also of what comes last
+        while (self.body.len() & 3usize) != 0usize { self.body.push(0u8) }
     }
     pub fn packed(self) -> Vec<u8> {
         let mut out: Vec<u8> = Vec.with_capacity(self.head.len() * 4usize + self.body.len() + 8usize)
@@ -18,6 +19,8 @@ impl Goods {
         push_word(mut out, count.to_u32())
         for i in 0usize..self.head.len() { push_word(mut out, if i % 8usize == 2usize { self.head[i] + start } else { self.head[i] }) }
         for i in 0usize..self.body.len() { out.push(self.body[i]) }
+        // the game reads whole words, the last one too
+        while out.len() % 4usize != 0usize { out.push(0u8) }
         out
     }
 }

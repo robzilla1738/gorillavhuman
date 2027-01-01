@@ -307,9 +307,9 @@ pub fn lay_mote(@builtin(vertex_index) i: u32, @binding(0, 0) @uniform f: Frame)
     let edge = ramp(room.x * 0.62, room.x * 0.42, sqrt(sq(p.x - mid.x) + sq(p.z - mid.z))) * ramp(0.35, 0.9, away)
     if edge <= 0.0 { return speck_gone() }
     let c = sat(0.0 - dot(to * (1.0 / away), f.sun.xyz))
-    let sun = f.sun_ink.xyz * (0.10 + 0.55 * c * c + 2.2 * sq(sq(c)) * c)
+    let sun = f.sun_ink.xyz * (0.12 + 0.75 * c * c + 3.2 * sq(sq(c)) * c)
     // close to the eye it is out of focus: wide and faint
-    let half = (if big { 0.0050 } else { 0.0022 }) + 0.0065 * ramp(2.2, 0.5, away)
+    let half = (if big { 0.0085 } else { 0.0044 }) + 0.0065 * ramp(2.2, 0.5, away)
     let blink = 0.55 + 0.45 * sin(time * (1.3 + 3.0 * e.z) + id)
     speck(f, i % 6u32, p, vec3(0.0), half, sun, f.air.xyz * 0.6, edge * blink * (if away < 2.2 { 0.20 } else { 0.75 })) }
 /// A swarm of gnats is one instance, `a`: its middle, how wide it is, `b.x` a chance, `b.y` how many of them there are, 0..1.

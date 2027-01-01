@@ -292,6 +292,7 @@ fn frame(mut g: Game, mut l: Link, dt: f32) {
         g.camera.stands = q.dist + 1.9 } else { g.camera.turn(turned_, g.board)
         look(mut g, w, dt) }
     shake_pad(mut g, mut l, dt)
+    ear_level(mut g.ear, if g.board.mute { 0.0 } else { g.board.tuning.loud.to_f32() * 0.1 })
     hear_stage(mut g.ear, mut l, g.stage, g.eye, g.board.screen, dt)
     let m = mood(g.camera, g.stage)
     g.view.pace = if q.hold > 0 { 0.0 } else { dt }

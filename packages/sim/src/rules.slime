@@ -7,8 +7,8 @@ use crate.touch.*
 use crate.doll.*
 
 pub const RAMPAGE: f32 = 10.0
-pub const HARM_PUNCH: f32 = 0.0120
-pub const HARM_CLING: f32 = 0.0080 // a second, the first of them
+pub const HARM_PUNCH: f32 = 0.0085
+pub const HARM_CLING: f32 = 0.0058 // a second, the first of them
 
 // what hurt somebody
 pub const C_FIST: i32 = 0
@@ -39,16 +39,14 @@ pub fn set_doing(mut g: Sim, mut s: Stage, k: usize, doing: i32) { if s.man[k].d
 /// Man `k` is hurt by `harm` (1: all he has). Everything that counts is counted here.
 pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, power: f32, cause: i32) {
     s.tell(E_HIT, at, way, sat(power), k.to_i32())
-    s.man[k].flash = 1.0
+    s.man[k].flash = 0.12 + 0.28 * sat(power)
     s.man[k].dirt = min(s.man[k].dirt + 0.05 + harm * 0.12, 1.0)
     g.log.blows += 1
-    g.log.by[cause.to_usize()] += 1
     if s.man[k].doing != S_HELD { set_doing(mut g, mut s, k, S_FLY) }
-    g.man[k].stun = max(g.man[k].stun, 1.6 + harm * 7.0 + g.dice.span(0.0, 2.2))
+    g.man[k].stun = max(g.man[k].stun, 2.0 + harm * 7.0 + g.dice.span(0.0, 2.4))
     g.man[k].last_hit = cause.to_f32()
     if g.man[k].gone { return }
-    let cost = min(harm * g.dice.span(0.85, 1.15) / (0.72 + 0.28 * g.man[k].bulk * g.man[k].force), s.man[k].health)
-    g.log.cost[cause.to_usize()] += cost
+    let cost = min(harm * g.dice.span(0.85, 1.15) / g.man[k].tough, s.man[k].health)
     s.man[k].health -= cost
     g.man[k].fear = min(g.man[k].fear + 0.18 + harm * 0.3, 1.4)
     if cause != C_BARGE && cause != C_FALL {
@@ -62,7 +60,7 @@ pub fn hurt(mut g: Sim, mut s: Stage, k: usize, harm: f32, at: vec3, way: vec3, 
         g.rule.score += base * min(1 + g.rule.combo / 5, 8) + kinds * 10
         if g.king.rampage <= 0.0 { g.king.rage = min(g.king.rage + 0.0055 + 0.0015 * kinds.to_f32(), 1.0) } }
     if s.man[k].health <= 0.0 { put_out(mut g, mut s, k, at) } }
-pub fn combo_time(combo: i32) -> f32 { 2.6 - 1.6 * sat(combo.to_f32() / 60.0) }
+pub fn combo_time(combo: i32) -> f32 { 2.1 - 1.4 * sat(combo.to_f32() / 50.0) }
 fn many(bits: u32) -> i32 { let mut n = 0
     for i in 0..12 { if (bits & (1u32 << i.to_u32())) != 0u32 { n += 1 } }
     n }
@@ -75,7 +73,6 @@ fn put_out(mut g: Sim, mut s: Stage, k: usize, at: vec3) {
     g.rule.score += 100 * min(1 + g.rule.combo / 5, 8)
     // whoever takes it to them gets his breath back
     let back = 0.0005 + 0.00006 * min(g.rule.combo, 20).to_f32()
-    g.log.healed += min(back, 1.0 - g.king.health)
     g.king.health = min(g.king.health + back, 1.0)
     s.tell(E_OUT, at, vec3(0.0, 1.0, 0.0), 0.7, k.to_i32())
     // those who see it lose heart
@@ -123,5 +120,4 @@ pub fn reckon(mut g: Sim, mut s: Stage, dt: f32) {
         if s.man[k].health < 0.9 { s.man[k].health += dt * 0.006 }
         if g.man[k].away < 7.5 { near_ += 1 } }
     g.king.alone = if near_ <= 2 && g.king.clinging == 0 { g.king.alone + dt } else { 0.0 }
-    if g.king.alone > 2.5 && g.king.health < 1.0 { g.king.health = min(g.king.health + dt * 0.003, 1.0)
-        g.log.healed += dt * 0.003 } }
+    if g.king.alone > 2.5 && g.king.health < 1.0 { g.king.health = min(g.king.health + dt * 0.003, 1.0) } }

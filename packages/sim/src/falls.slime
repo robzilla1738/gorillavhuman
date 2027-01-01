@@ -98,7 +98,6 @@ fn strike_ground(mut g: Sim, mut s: Stage, k: usize, p: usize, t: Touch, speed: 
         hurt(mut g, mut s, k, 0.05 + over * 0.018, at, t.n, speed / 12.0, cause) } else if !g.man[k].gone && g.man[k].walls < 2 { g.man[k].walls += 2
         let harm = over * 0.016
         s.man[k].health -= harm
-        g.log.cost[11] += harm
         if s.man[k].health <= 0.0 { hurt(mut g, mut s, k, 0.05, at, t.n, speed / 14.0, C_FALL) } } }
 
 /// Each beat for everybody who is not on his feet.

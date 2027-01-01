@@ -21,12 +21,14 @@ pub fn give_birth(mut g: Sim, mut s: Stage) { let mut d = dice(g.seed.wrapping_m
     for k in 0usize..MEN { let r = d.unit()
         let role = if k % 12usize == 3usize { R_LEADER } else if r < 0.24 { R_BRAWLER } else if r < 0.44 { R_TACKLER } else if r < 0.68 { R_JUMPER } else if r < 0.92 { R_MOB } else { R_COWARD }
         let bulk = d.span(0.86, 1.18)
+        // some go down at the first good blow, some get up again and again
+        let hard = 0.52 + 1.5 * d.unit() + (match role { R_LEADER => 0.35, R_BRAWLER => 0.15, R_COWARD => -0.1, _ => 0.0 })
         s.man[k] = Man { doing: S_STAND, since: d.span(0.0, 9.0), size: d.span(0.93, 1.06), seed: d.unit(), build: 0, health: 1.0, fear: 0.0, flash: 0.0, dirt: 0.0, grit: 0.0 }
         // they begin as a loose ring that closes from all sides
         let a = k.to_f32() * 2.399963 + d.span(-0.15, 0.15)
         let far_ = 9.0 + sqrt(k.to_f32()) * 1.35 + d.span(-0.7, 0.7)
         let spot = from_heading(a) * far_
-        g.man[k] = Soul { form: F_LED, pos: spot, vel: vec2(0.0), shove: vec2(0.0), yaw: a + PI, role: role, nerve: (match role { R_LEADER => 1.15, R_BRAWLER => 0.95, R_COWARD => 0.45, _ => 0.75 }) + d.span(-0.15, 0.15), force: bulk * d.span(0.85, 1.15), pace: d.span(5.2, 6.7), bulk: bulk, size: s.man[k].size,
+        g.man[k] = Soul { form: F_LED, pos: spot, vel: vec2(0.0), shove: vec2(0.0), yaw: a + PI, role: role, nerve: (match role { R_LEADER => 1.15, R_BRAWLER => 0.95, R_COWARD => 0.45, _ => 0.75 }) + d.span(-0.15, 0.15), force: bulk * d.span(0.85, 1.15), tough: hard, pace: d.span(5.2, 6.7), bulk: bulk, size: s.man[k].size,
             plan: A_WATCH, plan_t: 0.0, wait: d.span(0.0, 3.0), ring: far_, goal: spot, variant: d.below(4), done: false, shout_t: d.span(2.0, 9.0), wave: 0, seat: -1, grip: 0.0,
             tone: 0.3, quiet: 0.0, air: 0.0, stun: 0.0, belly: 0, rise: 0.0, thud_t: 0.0, struck: 0, flung: 0, walls: 0, way: if d.luck(0.5) { 1.0 } else { -1.0 }, lo: vec3(0.0), hi: vec3(0.0), away: far_, fear: 0.0, gone: false, last_hit: 0.0, state_t: 0.0, side: 0.0, push: vec2(0.0) }
         g.walk[k] = no_man_walk()
@@ -52,11 +54,8 @@ pub fn direct(mut g: Sim, mut s: Stage, dt: f32) {
         if g.man[k].plan == A_RUSH || g.man[k].plan == A_STRIKE || g.man[k].plan == A_SPRING || s.man[k].doing == S_CLING { busy += 1 }
         if g.man[k].form == F_LED && g.man[k].away < 7.5 { near_ += 1 } }
     g.log.near_sum += near_.to_f32()
-    g.log.rushing_sum += busy.to_f32()
     g.log.clung_sum += g.king.clinging.to_f32()
     g.log.beats += 1
-    if near_ + g.king.clinging < 3 { g.log.quiet += dt
-        g.log.longest_quiet = max(g.log.longest_quiet, g.log.quiet) } else { g.log.quiet = 0.0 }
     // how many may be at it at once
     let room = match g.rule.phase { P_BUILD => 9.0 + gone * 7.0, P_STORM => 22.0 + gone * 10.0, _ => 5.0 + gone * 3.0 }
     g.rule.heat = g.rule.heat + (room / 22.0 - g.rule.heat) * chase(0.8, dt)
@@ -234,11 +233,10 @@ fn hit_it(mut g: Sim, mut s: Stage, k: usize, to: vec2, l: f32, n: vec2) -> vec2
     if !me.done && now >= t.hit { g.man[k].done = true
         if l < 2.3 && g.king.up < 0.8 { let at = g.body[k * PARTS + Q_FORE].x
             let harm = HARM_PUNCH * me.force * (if g.king.rampage > 0.0 { 0.35 } else { 1.0 }) * (if g.king.act == G_ROAR { 1.3 } else { 1.0 })
-            g.log.harm_blows += harm
             g.log.punches += 1
             s.tell(E_PUNCH, at, vec3(n.x, 0.1, n.y), 0.35 + 0.3 * me.force, k.to_i32())
             g.king.jolt = g.king.jolt + vec3(n.x, 0.0, n.y) * (0.35 * me.force)
-            g.king.flash = 1.0
+            g.king.flash = 0.35
             wound(mut g, mut s, harm)
             flinch(mut g) } }
     if now >= t.long { g.man[k].wait -= 1.0

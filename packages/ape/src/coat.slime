@@ -56,6 +56,9 @@ fn silver_at(p: vec3, arm: f32) -> f32 {
     let s = ramp(0.20, -0.16, p.z + rough) * ramp(low - 0.14, low + 0.26, p.y + rough * 1.5)
     s * (1.0 - arm) * (1.0 - 0.30 * ramp(-0.50, -0.66, p.z)) }
 
+/// On bare skin `thin` says how much of its creases run up and down instead of across: on the lips and the chin.
+fn upright(p: vec3) -> f32 { ramp(0.745, 0.785, p.z) * ramp(1.505, 1.475, p.y) * ramp(1.34, 1.37, p.y) }
+
 /// Paints all corners. What the clay made bare stays bare, but for thin hair on the breast; all round it hair gets shorter and sparser.
 /// The skin and the pelt take the same paint: the skin is darker where hair covers it.
 pub fn coat(mut s: Shape, n: Net, pelt: bool) {
@@ -84,9 +87,11 @@ pub fn coat(mut s: Shape, n: Net, pelt: bool) {
             if is_of(b, A_ARM) || is_of(b, A_FOREARM) { arm += u }
             if is_of(b, A_CLAV) { arm += u * 0.5 } }
         let bare = (s.corners[k + 5usize] & 255u32).to_i32() != M_PELT
+        // short hair creeps in over the edges of the face
+        let brim = bare && q.y > 1.40 && q.x < 0.16 && (q.y > 1.672 || sq(q.x / 0.126) + sq((q.y - 1.575) / 0.125) > 1.0 && q.z < 0.80)
         let breast = bare && q.y > 0.5 && q.y < 1.42 && q.z > 0.1
-        v[at] = if breast { 0.022 / HAIR_LONG } else if bare { 0.0 } else { long / HAIR_LONG }
-        v[at + 1usize] = if breast { 0.10 } else if bare { 0.0 } else { blend(0.72, 1.0, ramp(-0.5, 0.0, m.y - m.z * 0.4 + 0.25 * m.x)) }
+        v[at] = if brim { 0.022 / HAIR_LONG } else if breast { 0.022 / HAIR_LONG } else if bare { 0.0 } else { long / HAIR_LONG }
+        v[at + 1usize] = if brim { 0.75 } else if breast { 0.10 } else if bare { 0.0 } else { blend(0.72, 1.0, ramp(-0.5, 0.0, m.y - m.z * 0.4 + 0.25 * m.x)) }
         v[at + 2usize] = silver_at(q, sat(arm * 1.4))
         lie[at] = way.x * flip
         lie[at + 1usize] = way.y
@@ -105,17 +110,20 @@ pub fn coat(mut s: Shape, n: Net, pelt: bool) {
         let blot = noise3(p * 9.0, 41u32) * 0.6 + noise3(p * 31.0, 42u32) * 0.4
         if mat == M_PELT || mat == M_HIDE { let crown = ramp(1.70, 1.80, p.y + blot * 0.06 - 0.03) * ramp(0.30, 0.44, p.z)
             let nape = ramp(1.36, 1.56, p.y) * (1.0 - crown)
-            let fur = blend3(blend3(ink3(0x1e1d1eu32), ink3(0x2a221eu32), nape * 0.7), ink3(0x553423u32), crown) * (0.80 + 0.40 * blot)
+            let fur = blend3(blend3(ink3(0x1e1d1eu32), ink3(0x2a221eu32), nape * 0.7), ink3(0x412b20u32), crown) * (0.80 + 0.40 * blot)
             let ink = if pelt { fur } else { ink3(HIDE) * (0.84 + 0.32 * blot) }
             s.corners[k + 4usize] = pack4(ink.x, ink.y, ink.z, c.w)
-            s.corners[k + 5usize] = (if pelt { M_PELT } else { M_HIDE }).to_u32() | (byte(v[at]) << 8u32) | (byte(v[at + 1usize]) << 16u32) | (byte(v[at + 2usize]) << 24u32) }
+            s.corners[k + 5usize] = (if pelt { M_PELT } else { M_HIDE }).to_u32() | (byte(v[at]) << 8u32) | (byte(v[at + 1usize]) << 16u32) | (byte(if pelt { v[at + 2usize] } else { upright(p) }) << 24u32) }
         s.corners[k + 8usize] = pack_comb(along, 0.0) } }
 /// Leaves only the faces that carry hair, and of those only the ones whose longest lies between `from` and `to` metres.
 pub fn shear(mut s: Shape, from: f32, to: f32) {
     let mut keep: Vec<u32> = Vec.new()
     for f in 0usize..s.indices.len() / 3usize { let mut most = 0.0
-        for k in 0usize..3usize { most = max(most, split4(s.corners[s.indices[f * 3usize + k].to_usize() * 9usize + 5usize]).y * HAIR_LONG) }
-        if most >= from && most < to { for k in 0usize..3usize { keep.push(s.indices[f * 3usize + k]) } } }
+        let mut dense = 0.0
+        for k in 0usize..3usize { let m = split4(s.corners[s.indices[f * 3usize + k].to_usize() * 9usize + 5usize])
+            most = max(most, m.y * HAIR_LONG)
+            dense = max(dense, m.z) }
+        if most >= from && most < to && dense > 0.04 { for k in 0usize..3usize { keep.push(s.indices[f * 3usize + k]) } } }
     // corners nobody needs any more go too
     let mut seat: Vec<i32> = Vec.with_capacity(s.count().to_usize())
     for _ in 0..s.count() { seat.push(-1) }

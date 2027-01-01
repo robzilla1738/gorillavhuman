@@ -2,6 +2,7 @@
 //!   export SLIME=path/to/slime
 //!   $SLIME build tools/make --offline --release --opt speed --out build && SLIME_GRANT_FS_ROOT=. ./build/make
 //! ONLY=word makes just the pieces whose names hold that word (play, speaker, shade_sky, model_body0, ...) and no page.
+//! KEEP=folder puts every finished piece there under the stamp of its sources, and takes it from there next time: several working copies share the work.
 //! It compiles every package and shader that changed, makes the models, puts all of it in one larder and writes the page.
 use std.compress.{gzip_compress}
 use kit.*
@@ -80,24 +81,24 @@ pub fn main() uses { Fs, Process, Console, Clock } {
     let guard = "ulimit -v 6000000"
     let mut jobs: Vec<Job> = Vec.new()
     for name in ["play", "speaker"] { let dir = "packages/{name}"
-        jobs.push(Job { name: String.from(name), stamp: package(dir, 1u32), command: "{guard}; {slime} build {dir} --offline --lib --target web --release --opt speed --simd128 --host-allocator --out build/wasm" }) }
-    jobs.push(Job { name: String.from("room_game"), stamp: package("packages/play", 2u32), command: "{slime} inspect layout packages/play --type Game --target web --json > build/game.json" })
-    jobs.push(Job { name: String.from("room_link"), stamp: package("packages/play", 3u32), command: "{slime} inspect layout packages/play --type LinkRoom --target web --json > build/link.json" })
-    jobs.push(Job { name: String.from("room_voice"), stamp: package("packages/speaker", 4u32), command: "{slime} inspect layout packages/speaker --type Voice --target web --json > build/voice.json" })
+        jobs.push(Job { name: String.from(name), stamp: package(dir, 1u32), makes: String.from("wasm/{name}.*"), command: "{guard}; {slime} build {dir} --offline --lib --target web --release --opt speed --simd128 --host-allocator --out build/wasm" }) }
+    jobs.push(Job { name: String.from("room_game"), stamp: package("packages/play", 2u32), makes: String.from("game.json"), command: "{slime} inspect layout packages/play --type Game --target web --json > build/game.json" })
+    jobs.push(Job { name: String.from("room_link"), stamp: package("packages/play", 3u32), makes: String.from("link.json"), command: "{slime} inspect layout packages/play --type LinkRoom --target web --json > build/link.json" })
+    jobs.push(Job { name: String.from("room_voice"), stamp: package("packages/speaker", 4u32), makes: String.from("voice.json"), command: "{slime} inspect layout packages/speaker --type Voice --target web --json > build/voice.json" })
     let shades = names("shaders")
     let asked = said()
     for i in 0usize..shades.len() { let n = shades[i].clone()
-        if n == "common" || n.contains(".") { continue }
-        jobs.push(Job { stamp: package("shaders/{n}", 5u32), command: "mkdir -p build/shade/{n} && {slime} build shaders/{n} --offline --lib --target web --release --emit-shaders --emit-glsl-es --out build/shade/{n}", name: "shade_{n}" }) }
+        if n == "common" || n == "place" || n.contains(".") { continue }
+        jobs.push(Job { stamp: package("shaders/{n}", 5u32), makes: String.from("shade/{n}"), command: "mkdir -p build/shade/{n} && {slime} build shaders/{n} --offline --lib --target web --release --emit-shaders --emit-glsl-es --out build/shade/{n}", name: "shade_{n}" }) }
     // the models: a program of its own, then one run of it for each model
-    jobs.push(Job { name: String.from("forge"), stamp: package("packages/forge", 6u32), command: "{guard}; {slime} build packages/forge --offline --release --opt speed --out build && ./build/forge list > build/models.txt" })
+    jobs.push(Job { name: String.from("forge"), stamp: package("packages/forge", 6u32), makes: String.from("forge models.txt"), command: "{guard}; {slime} build packages/forge --offline --release --opt speed --out build && ./build/forge list > build/models.txt" })
     let mut bad = run_all(jobs, 4usize, only)
     let mut models: Vec<Job> = Vec.new()
     if bad == 0 { let list = read_text("build/models.txt")
         let lines = list.lines()
         for i in 0usize..lines.len() { let w = lines[i].split(" ")
             if w.len() < 3usize { continue }
-            models.push(Job { name: "model_{w[2]}", stamp: package("packages/{w[0]}", 7u32), command: "{guard}; rm -f build/mesh/{w[2]}.bin build/mesh/{w[2]}_*.bin; cd build && SLIME_GRANT_FS_ROOT=. ./forge {w[0]} {w[1]}" }) }
+            models.push(Job { name: "model_{w[2]}", stamp: package("packages/{w[0]}", 7u32), makes: String.from("mesh/{w[2]}.bin mesh/{w[2]}_[0-9].bin"), command: "{guard}; rm -f build/mesh/{w[2]}.bin build/mesh/{w[2]}_[0-9].bin; cd build && SLIME_GRANT_FS_ROOT=. ./forge {w[0]} {w[1]}" }) }
         bad = run_all(models, 4usize, only) }
     if bad > 0 { println("{bad} failed. The whole story is in build/logs.")
         Process.exit(1)
@@ -106,7 +107,7 @@ pub fn main() uses { Fs, Process, Console, Clock } {
 
     let mut g = goods()
     let mut count = 0
-    for i in 0usize..shades.len() { if shades[i] != "common" && !shades[i].contains(".") { count += shaders(shades[i], asked, mut g) } }
+    for i in 0usize..shades.len() { if shades[i] != "common" && shades[i] != "place" && !shades[i].contains(".") { count += shaders(shades[i], asked, mut g) } }
     let mut meshes: Vec<String> = Vec.new()
     for i in 0usize..models.len() { let name = models[i].name.replace("model_", "")
         meshes.push(name.clone())

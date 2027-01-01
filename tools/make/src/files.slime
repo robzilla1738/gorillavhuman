@@ -48,13 +48,20 @@ pub fn package(dir: str, seed: u32) -> u32 uses { Fs } {
     h
 }
 /// One thing to run, unless what it makes is already made from the same sources.
-pub struct Job { pub name: String, pub command: String, pub stamp: u32 }
+pub struct Job { pub name: String, pub command: String, pub stamp: u32, pub makes: String }
+/// The command, or if `keep` names a folder: first look there for what it makes, and leave it there afterwards.
+fn kept(j: Job, keep: str) -> String {
+    if keep.len() == 0usize { return j.command.clone() }
+    let to = "{keep}/{j.name}-{hex_of(j.stamp)}"
+    "shopt -s nullglob; if [ -d {to} ]; then (cd build && rm -rf {j.makes}); cp -a {to}/. build/; else ( {j.command} ) && mkdir -p {to}.$$ && (cd build && cp -a --parents {j.makes} {to}.$$/) && mv -T {to}.$$ {to} || [ -d {to} ]; fi"
+}
 fn hex_of(n: u32) -> String { "{n:x}" }
 fn stamped(j: Job) -> bool uses { Fs } { read_text("build/stamps/{j.name}") == hex_of(j.stamp) }
 /// Runs those with `only` in their names that are not made yet, `at_once` side by side, each with its own log. Returns the names of those that failed.
 pub fn run_all(jobs: Vec<Job>, at_once: usize, only: str) -> i32 uses { Fs, Process, Console, Clock } {
     let scope = match Process.child_scope_open() { Ok(h) => h, Err(_) => { println("Cannot start programs here.")
             return 1 } }
+    let keep = match Process.env("KEEP") { Some(s) => String.from(s), None => String.new() }
     let mut bad = 0
     let mut next = 0usize
     let mut busy: Vec<u64> = Vec.new()
@@ -64,7 +71,7 @@ pub fn run_all(jobs: Vec<Job>, at_once: usize, only: str) -> i32 uses { Fs, Proc
             if stamped(jobs[next]) || !jobs[next].name.contains(only) { next += 1usize
                 continue }
             let _ = Fs.remove("build/stamps/{jobs[next].name}")
-            let args = "-c\0({jobs[next].command}) > build/logs/{jobs[next].name}.txt 2>&1"
+            let args = "-c\0({kept(jobs[next], keep)}) > build/logs/{jobs[next].name}.txt 2>&1"
             match Process.child_spawn(scope, "/bin/bash", args.as_bytes()) { Ok(c) => { busy.push(c)
                     who.push(next) }, Err(_) => { println("Could not start {jobs[next].name}")
                     bad += 1 } }

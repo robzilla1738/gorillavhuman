@@ -1,7 +1,7 @@
 //! The sky: sunlight scattered by air and haze, worked out by walking along a line of sight. It is painted once into a panorama (shaders/sky),
 //! and packages/view works out the light from all around with the very same functions, on the processor.
 use crate.frame.{sat, sq, unit, mix3, ramp}
-use crate.ground.{valley}
+use place.{valley}
 
 const GROUND: f32 = 6360000.0
 const TOP: f32 = 6420000.0

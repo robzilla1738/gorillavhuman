@@ -2,7 +2,7 @@
 //! corner), the animation (how bones turn), the physics (what falls) and the picture (what the graphics card gets).
 //! A creature at rest faces +z, stands on y = 0 and has its LEFT side at +x. Paired bones come left then right, from `*_PAIRS` on.
 use kit.*
-pub use common.{A_SIZE}
+pub use place.{A_SIZE}
 
 // ---------------------------------------------------------------- people: 1.80 m, standing with the arms 40 degrees out
 pub const H_BONES: i32 = 24

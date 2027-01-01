@@ -13,10 +13,7 @@ pub use corner.*
 pub use light.*
 pub use sky.*
 pub use ground.*
-
-/// How big the gorilla is. Model, hair, bones, movement, camera and the fight all count with this one number: he was drawn and his movement is thought
-/// out at 1, half as tall again as a silverback; every length of his is then taken this many times.
-pub const A_SIZE: f32 = 1.22
+pub use place.{A_SIZE, valley, ground_height, ground_normal}
 
 /// Never drawn. The compiler wants every function that takes a texture to be used by some shader; here they all are, so packages may use a few.
 /// The build leaves out entry points whose names begin with "keep".

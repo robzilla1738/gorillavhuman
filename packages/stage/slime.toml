@@ -9,4 +9,4 @@ path = "src/lib.slime"
 [dependencies]
 kit = { path = "../kit" }
 bones = { path = "../bones" }
-common = { path = "../../shaders/common" }
+place = { path = "../../shaders/place" }

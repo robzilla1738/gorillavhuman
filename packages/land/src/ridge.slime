@@ -2,7 +2,7 @@
 use kit.*
 use sculpt.*
 use stage.*
-use common.{ground_height, valley}
+use place.{ground_height, valley}
 
 const AROUND: i32 = 240
 const OUT: i32 = 46

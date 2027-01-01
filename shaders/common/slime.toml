@@ -5,3 +5,6 @@ edition = "0.5"
 
 [lib]
 path = "src/lib.slime"
+
+[dependencies]
+place = { path = "../place" }

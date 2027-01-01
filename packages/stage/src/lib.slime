@@ -2,7 +2,7 @@
 //! and know nothing else of the game. Also the numbers that models, build and picture agree on.
 use kit.*
 use bones.*
-use common.{ground_height, ground_normal}
+use place.{ground_height, ground_normal}
 mod scene
 pub use scene.*
 

@@ -2,7 +2,7 @@
 use crate.frame.*
 use crate.noise.*
 use crate.sky.*
-use crate.ground.{valley}
+use place.{valley}
 
 // ---------------------------------------------------------------- shadow
 /// Which shadow map to read for `p`: the gorilla's own close to it, else the finest that holds the point, -1 for none. Near the edge of a map the

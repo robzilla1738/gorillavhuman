@@ -108,3 +108,15 @@ pub struct Sim {
     pub beats: i32, pub near_sum: f32, pub rushing_sum: f32, pub clung_sum: f32, pub most_clung: i32, pub blows: i32, pub throws: i32, pub punches: i32, pub rushes: i32, pub slams: i32, pub bowled: i32, pub walls: i32, pub broken: i32,
     pub worst_speed: f32, pub worst_sink: f32, pub mended: i32, pub most_touches: i32, pub most_loose: i32, pub best_combo: i32, pub harm_blows: f32, pub harm_cling: f32, pub healed: f32, pub longest_quiet: f32, pub quiet: f32, pub springs: i32, pub holds: i32, pub acts: [i32; 12], pub by: [i32; 12], pub cost: [f32; 12], pub ends: [i32; 4],
 }
+
+// ---------------------------------------------------------------- how they are when a fight begins
+pub fn new_king() -> King { let z = vec2(0.0)
+    let o = vec3(0.0)
+    King { act: G_MOVE, since: 0.0, variant: 0, serial: 1, struck: 0, told: false, done: false, pos: z, vel: z, yaw: 0.0, up: 0.0, up_vel: 0.0, steady: 0.0, leap_to: z, jolt: o,
+        aim: vec3(0.0, 1.0, 2.0), look: vec3(0.0, 1.5, 8.0), target: -1, chain: 0, chain_t: 0.0, want: 0, want_t: 0.0, swept: 0.0, hold: -1, hold_t: 0.0, throw_yaw: 0.0, throw_pitch: 0.0, winded: 0.0, rampage: 0.0, hoarse: 0.0, health: 1.0, rage: 0.0, weight: 0.0, clinging: 0,
+        freeze: 0.0, slow: 0.0, slow_t: 0.0, sore: 0.0, flash: 0.0, dirt: 0.0, mouth: 0.0, alone: 0.0 } }
+pub fn new_rule() -> Rule {
+    Rule { phase: 2, phase_t: 3.0, wave: 1, wave_t: 1.5, heat: 0.0, last_rush: false, shouted: 0.0, combo: 0, combo_t: 0.0, score: 0, kinds: 0u32, over: 0, over_t: 0.0, standing: FOLK } }
+pub fn new_log() -> Log {
+    Log { beats: 0, near_sum: 0.0, rushing_sum: 0.0, clung_sum: 0.0, most_clung: 0, blows: 0, throws: 0, punches: 0, rushes: 0, slams: 0, bowled: 0, walls: 0, broken: 0, worst_speed: 0.0, worst_sink: 0.0, mended: 0, most_touches: 0, most_loose: 0, best_combo: 0,
+        harm_blows: 0.0, harm_cling: 0.0, healed: 0.0, longest_quiet: 0.0, quiet: 0.0, springs: 0, holds: 0, acts: [0; 12], by: [0; 12], cost: [0.0; 12], ends: [0; 4] } }

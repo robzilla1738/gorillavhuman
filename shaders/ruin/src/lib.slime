@@ -43,8 +43,8 @@ fn finish(kind: i32, uv: vec2, t: texture2d<f32>, s: sampler, texel: f32) -> Pai
         ink = ink * (1.0 - 0.55 * a.w)
         let pale = if a.y < 0.5 { a.y * 2.0 } else { 0.0 }
         let ochre = if a.y >= 0.5 { a.y * 2.0 - 1.0 } else { 0.0 }
-        ink = mix3(ink, vec3(0.420, 0.450, 0.370) * (1.0 + fine * 2.0), pale * 0.82)
-        ink = mix3(ink, vec3(0.430, 0.300, 0.085) * (1.0 + fine * 2.0), ochre * 0.80)
+        ink = mix3(ink, vec3(0.420, 0.450, 0.370) * (1.0 + fine * 2.0), pale * 0.66)
+        ink = mix3(ink, vec3(0.400, 0.245, 0.060) * (1.0 + fine * 2.0), ochre * 0.72)
         return Pair { ink: vec4(max(ink, vec3(0.004)), sat(a.x)), form: vec4(mark(slope_of(t, s, uv, texel, vec2(1.6), 0.035)), max(pale, ochre), sat(0.72 + wide * 1.6 + fine * 2.0 - a.w * 0.4)) } }
     // moss has one picture only, and it stands in the first place
     if kind == MOSS { return Pair { ink: vec4(mark(slope_of(t, s, uv, texel, vec2(0.9), 0.030)), sat(a.x), a.y), form: vec4(0.0) } }
@@ -391,8 +391,8 @@ pub fn leaf(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     m.thin = 0.75
     if v.kind.x == 7.0 {
         // water on its way down: mostly what it mirrors, white where it breaks
-        m = matter(vec3(0.20, 0.23, 0.23) * c.y, n, 0.18)
-        m.thin = 1.4 }
+        m = matter(vec3(0.44, 0.47, 0.46) * min(c.y, 1.6), n, 0.35)
+        m.thin = 1.2 }
     let sun = sunlit(f, v.at, n, grain(v.clip.xy, f.jitter.z), shade, tap)
     let l = lit(f, m, v.at, eye, sun, sky, soft)
     paint(l.direct, l.soft, n, v.now, v.was)

@@ -32,7 +32,7 @@ pub fn sign(mut s: Shape) {
 /// An arrow of wood with letters on both sides; `k` 1 points to +x.
 fn arrow(mut s: Shape, y: f32, k: f32, part: vec4, tilt: f32) {
     let m = s.mark()
-    let g = glaze(0x54371fu32, Z_SIGN, 0).furred(0.25).glossy(0.58).sheer(0.3 + y * 0.5)
+    let g = glaze(0x4a3320u32, Z_SIGN, 0).furred(0.25).glossy(0.78).sheer(0.3 + y * 0.5)
     let long = 1.02
     let h = 0.122
     // the board without its point carries the words; u runs from left to right for whoever reads it

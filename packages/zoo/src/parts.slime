@@ -137,7 +137,7 @@ pub fn tin(mut s: Shape, a: vec3, b: vec3, side: vec3, wide: f32, sag: f32, g: G
     let form = |u: f32, v: f32| { let k = v * (1.0 - v) * 4.0
         let rag = (noise2(u * 9.0, v * 2.0, seed) - 0.5) * 0.05 * (1.0 - k)
         a + (b - a) * v + x * (wide * u) + up * (0.016 * sine(u * waves.to_f32() * TAU) - sag * k * (0.7 + 0.6 * noise2(u * 2.0 + 3.0, v * 2.0, seed + 1u32)) + curl * 0.12 * u * v * v + (noise2(u * 4.0, v * 5.0, seed + 2u32) - 0.5) * 0.03) + t * rag }
-    s.sheet(waves * 4, 7, form, 0.004, g, g, 1)
+    s.sheet(waves * 6, 6, form, 0.004, g, g, 1)
     grain_along(mut s, m, b - a) }
 /// A bulb in its socket, at `at`, facing `n`.
 pub fn bulb(mut s: Shape, at: vec3, n: vec3, r: f32, own: f32, alive: f32) {

@@ -76,7 +76,7 @@ pub fn gather_ape(mut g: ApeLook, mut l: Link, mut d: Device, s: Stage, f: Frame
     // fewer shells from farther away and on weaker cards
     let off = hero - f.eye
     let far_ = sqrt(dot3(off, off)) * f.tan_y * 2.6
-    let most = match quality { 0 => 16, 1 => 24, 2 => 34, _ => SHELLS }
+    let most = match quality { 0 => 16, 1 => 24, 2 => 30, _ => SHELLS }
     g.shells = clamp((most.to_f32() * min(1.0, 7.0 / max(far_, 0.1))).trunc_i32(), 8, most)
     g.lod = if far_ > 22.0 { 2 } else if far_ > (if quality > 2 { 14.0 } else { 4.5 }) || quality == 0 { 1 } else { 0 }
     d.stream(mut l, STREAM_APE, (1 + g.shells) * 16)

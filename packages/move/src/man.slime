@@ -208,10 +208,12 @@ fn steps(mut w: ManWalk, a: ManWant, p: Hold, front: vec3, left: vec3, rate: f32
                 let off = dot2(far, far)
                 let twisted = abs(wrap_angle(a.yaw - r.yaw))
                 let other = w.foot[1usize - i].air > 0.5
-                if (w.going && (here >= share || off > 0.9)) || (!w.going && !other && (off > 0.020 || twisted > 0.55)) { r.air = 1.0
+                // down ahead of him with the next step due already, it stays there, or it would have to rush
+                let late = here >= share && 1.0 - here < 0.15 * rate && far.x * w.vel.x + far.y * w.vel.z < 0.0
+                if (w.going && ((here >= share && !late) || off > 0.9)) || (!w.going && !other && (off > 0.020 || twisted > 0.55)) { r.air = 1.0
                     r.t = 0.0
                     r.gone = 0.0
-                    r.start = if w.going && here >= share { here } else { -1.0 }
+                    r.start = if w.going && !late { here } else { -1.0 }
                     r.long = if w.going { clamp((1.0 - share) / max(rate, 0.05), 0.12, 0.5) } else { 0.24 } } }
             if r.air > 0.5 { let by_stride = w.going && r.start >= 0.0
                 r.t = swing(r.t, by_stride, here, r.start, r.long, dt)

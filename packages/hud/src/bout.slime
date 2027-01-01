@@ -102,13 +102,13 @@ fn standing(mut o: Bout, mut k: Ink, s: Stage, b: Board, p: Plan) {
     let mut c = calm(9.5 * u, ash(), 0.5)
     c.air = 26.0
     let _ = k.text(if o.shown == 1 { "LAST ONE" } else { "STANDING" }, p.w * 0.5, y + size * 0.5 + 15.0 * u, c)
-    if o.fallen > 1 && o.fallen_t < 0.9 && !p.narrow { let mut t = loud((20.0 + 2.0 * min(o.fallen, 9).to_f32()) * u * (1.0 + 0.5 * ramp(0.12, 0.0, o.fallen_t)), amber(), 0.5)
+    if o.fallen > 1 && o.fallen_t < 0.9 && !p.narrow { let mut t = loud((17.0 + 1.6 * min(o.fallen, 9).to_f32()) * u * (1.0 + 0.5 * ramp(0.12, 0.0, o.fallen_t)), amber(), 0.5)
         t.slant = 0.14
         t.alpha = ramp(0.9, 0.6, o.fallen_t)
         k.begin()
         k.add("-")
         k.add_number(o.fallen)
-        let _ = k.say(p.w * 0.5 + size * 1.02, y + size * 0.5 + 15.0 * u, t) }
+        let _ = k.say(p.w * 0.5 + size * 0.98, y + size * 0.5 + 11.0 * u, t) }
     // fifty to each side of the number; where there is no room, two rows below it
     let gap = size * 1.02
     let wing = (p.w * 0.5 - gap - p.edge) / 50.0

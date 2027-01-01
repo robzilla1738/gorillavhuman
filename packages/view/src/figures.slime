@@ -32,9 +32,19 @@ pub struct Figures {
     rows: [f32; 77568],                // LINES * ROW
     pub things: [f32; 48000], pub count: i32,   // instances, sixteen numbers each
     pub batches: [Batch; 512], pub batch_count: i32,
-    who: [Dress; 100], show: [[f32; 11]; 100],
+    who: [Dress; 100], show: [[f32; 11]; 100], swing: [Swing; 100],
     bodies: i32, heads: i32, hairs: i32, warm: i32, turn: i32, last: f32,
 }
+/// Loose cloth, as one weight that hangs on a man's hips: how far it is off its place, how fast it goes, and where the hips were.
+@copy struct Swing { off: vec3, go: vec3, at: vec3, way: vec3 }
+fn swing_on(s: Swing, at: vec3, dt: f32) -> Swing { if dt > 0.5 || dt <= 0.0 { return Swing { off: if dt <= 0.0 { s.off } else { vec3(0.0) }, go: vec3(0.0), at: at, way: vec3(0.0) } }
+    let way = (at - s.at) * (1.0 / dt)
+    // it stays behind when he starts or stops, air holds it back, and it swings about one and a half times a second
+    let push = (way - s.way) * (-0.35 / dt) - way * 1.1 - s.off * 95.0 - s.go * 7.0
+    let go = s.go + push * dt
+    let off = s.off + go * dt
+    let l = sqrt(dot3(off, off))
+    Swing { off: off * (if l > 0.12 { 0.12 / l } else { 1.0 }), go: go * (if l > 0.12 { 0.5 } else { 1.0 }), at: at, way: way } }
 /// What one man looks like: found from his number alone.
 @copy pub struct Dress { pub body: i32, pub head: i32, pub cut: i32, pub line: f32, pub beard: f32, pub skin: u32, pub hair: u32, pub top: u32, pub bottom: u32, pub shoes: u32, pub extra: u32, pub hat: u32, pub pattern: f32, pub kin: Kin }
 
@@ -255,7 +265,9 @@ pub fn gather(mut g: Figures, mut l: Link, mut d: Device, s: Stage, f: Frame, w:
         // most watch the gorilla's face; some glance aside
         let look = look_at(s, k, if hash1((s.time * 0.7).trunc_i32() + k * 31, 5u32) < 0.12 { s.man_at[(wrap_i(k * 7 + 3, FOLK) * H_BONES + H_HEAD).to_usize()] } else { ape })
         mood_of(s.man[k.to_usize()], k, look, s.over == 2, mut want)
-        glide(mut g.show[k.to_usize()], want, dt) }
+        glide(mut g.show[k.to_usize()], want, dt)
+        let hung = swing_on(g.swing[k.to_usize()], s.man_at[(k * H_BONES).to_usize()], dt)
+        g.swing[k.to_usize()] = hung }
     // ---- who is drawn where
     g.count = 0
     g.batch_count = 0
@@ -336,7 +348,8 @@ fn person(mut g: Figures, at: i32, m: Man, k: i32, line: i32, part: i32, share: 
     if part == 1 { thing(mut g, at, a, vec4(o.line, m.grit, f[F_OPEN], max(f[F_SHUT], blink(m, k, time))), vec4(pack3(f[F_INNER], f[F_OUTER], f[F_FROWN]), o.beard, m.dirt, m.flash),
             vec4(o.skin.to_f32(), o.hair.to_f32(), pack3(f[F_SNARL], f[F_SMILE], f[F_WIDE]), pack3(f[F_LOOK_X] * 0.5 + 0.5, f[F_LOOK_Y] * 0.5 + 0.5, f[F_SQUINT])))
         return }
-    thing(mut g, at, a, vec4(if part == 2 { hair } else { o.pattern }, m.grit, if part == 0 { o.kin.heavy } else { 0.0 }, if part == 0 { o.kin.strong } else { 0.0 }), vec4(o.shoes.to_f32(), (if part == 2 { o.hat } else { o.extra }).to_f32(), m.dirt, m.flash),
+    let hung = g.swing[k.to_usize()].off * (1.0 / 0.30) + vec3(0.50196)
+    thing(mut g, at, a, vec4(if part == 2 { hair } else { o.pattern }, m.grit, if part == 0 { pack3((o.kin.heavy + 1.0) / 2.55, (o.kin.strong + 1.0) / 2.55, 0.0) } else { 0.0 }, if part == 0 { pack3(hung.x, hung.y, hung.z) } else { 0.0 }), vec4(o.shoes.to_f32(), (if part == 2 { o.hat } else { o.extra }).to_f32(), m.dirt, m.flash),
         vec4(o.skin.to_f32(), o.hair.to_f32(), o.top.to_f32(), o.bottom.to_f32())) }
 fn put_rows(mut g: Figures, line: i32, b: i32, r: [vec4; 3]) { let at = (line * ROW + b * 12).to_usize()
     for k in 0usize..3usize { g.rows[at + k * 4usize] = r[k].x

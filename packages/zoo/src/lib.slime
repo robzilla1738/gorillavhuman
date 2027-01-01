@@ -42,7 +42,7 @@ pub fn zoo_of(kind: i32) -> i32 { if kind < P_LOG { 11 + kind } else if kind == 
 pub fn zoo_levels(k: i32) -> [f32; 3] { match k { 0 => [0.030, 0.0, 0.0], 1 | 2 | 5 => [0.045, 0.0, 0.0], 3 | 4 => [0.016, 0.0, 0.0], 6 => [0.050, 0.0, 0.0], 24 | 35 => [0.030, 0.0, 0.0], 25 | 26 | 31 | 33 => [0.020, 0.0, 0.0], _ => [0.0, 0.0, 0.0] } }
 pub fn zoo_make(k: i32, mut s: Shape) {
     make(k, mut s)
-    if k >= 8 && k < 12 { shuffle(mut s) }
+    if k >= 8 && k < 12 { shuffle(mut s, if k == 11 { VEILS } else { 0 }) }
     // no finer than the eye can tell: half a millimetre and a tenth of a degree, for leaves four times that. It packs much better
     let leafs = k >= 8 && k < 12
     let size = if leafs { 512.0 } else { 2048.0 }

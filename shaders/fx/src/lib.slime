@@ -189,7 +189,7 @@ pub fn lay_puff(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8
     let dry = 1.0 - 0.85 * pool_at(grit, soft, a.xz) * ramp(1.2, 0.4, a.y)
     // between the eye and him it is thinner, or nobody would see what he does
     let o2 = a.xyz - f.hero.xyz
-    let lets = 1.0 - 0.55 * ramp(-0.3, -1.2, dot(o2, f.front.xyz)) * ramp(2.2, 0.7, abs(dot(o2, f.right.xyz)))
+    let lets = 1.0 - 0.72 * ramp(0.2, -0.9, dot(o2, f.front.xyz)) * ramp(2.6, 0.9, abs(dot(o2, f.right.xyz)))
     // dust throws light on, far more of it ahead than back
     let ahead = sq(sq(sat(0.0 - l.z)))
     let glow = haze_to(f, at)

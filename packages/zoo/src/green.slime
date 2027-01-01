@@ -35,8 +35,9 @@ fn card(mut s: Shape, at: vec3, way: vec3, face: vec3, long: f32, wide: f32, dro
     for j in 0..rows { let a = first + j * 3
         for i in 0..2 { s.quad(a + i, a + i + 1, a + i + 4, a + i + 3) } } }
 
-/// Puts the leaves of a mesh in no order, each with all its triangles together.
-pub fn shuffle(mut s: Shape) {
+/// Puts the leaves of a mesh in no order, each with all its triangles together. The first `kept` of its pieces stay where they are: those one
+/// sees from afar as well.
+pub fn shuffle(mut s: Shape, kept: i32) {
     // where each begins: with a triangle whose corners are all new
     let mut from: Vec<i32> = Vec.new()
     let mut last = -1
@@ -51,7 +52,7 @@ pub fn shuffle(mut s: Shape) {
     from.push(n)
     let mut order: Vec<i32> = Vec.new()
     for i in 0..many { order.push(i) }
-    for i in 0..many { let j = i + (hash1(i, 77u32) * (many - i).to_f32()).trunc_i32()
+    for i in kept..many { let j = i + (hash1(i, 77u32) * (many - i).to_f32()).trunc_i32()
         let keep = order[i.to_usize()]
         order[i.to_usize()] = order[j.to_usize()]
         order[j.to_usize()] = keep }
@@ -289,10 +290,26 @@ pub fn green_cage(mut s: Shape) {
         let g = vec3(q.x, ground(q.x, q.z), q.z)
         if r(3) > 0.45 { fern(mut s, g, vec3(0.0, 1.0, 0.0), 0.34 + 0.34 * r(4), 4900u32 + i.to_u32()) } else { tuft(mut s, g, vec3(0.0, 1.0, 0.0), 0.30 + 0.15 * r(4), 5000u32 + i.to_u32()) } }
 }
+/// So many pieces of the gorilla house's green are its water.
+pub const VEILS: i32 = 7
 pub fn green_grotto(mut s: Shape) {
     let mut c = clay(0.05, -1)
     lay_grotto(mut c)
     let front = vec3(0.6, 0.0, 0.8)
+    // the water: veils that widen as they fall, and low ones of spray where they land
+    for k in 0..VEILS { let t = k.to_f32()
+        let spray = k > 4
+        let w = if spray { 1.05 - 0.18 * (t - 5.0) } else { 0.60 - 0.075 * t }
+        let first = s.count()
+        for j in 0..9 { let v = j.to_f32() / 8.0
+            let p = if spray { before(FALL.x + 0.1 * (t - 5.5), 0.0, FALL.z + 0.98 + 0.16 * (t - 5.0) + 0.10 * v) } else { before(FALL.x + 0.07 * sine(t * 2.1) * (0.3 + v), 0.0, FALL.z + 0.20 + t * 0.045 + 0.70 * sqrt(v)) }
+            let foot = before(FALL.x, 0.0, FALL.z).y
+            let y = if spray { foot + 0.08 + 0.62 * (1.0 - v) } else { foot + FALL.y - 0.06 - (FALL.y - 0.14) * v * (0.40 + 0.60 * v) }
+            for e in 0..2 { let x = if e == 0 { -1.0 } else { 1.0 }
+                let wide = w * (if spray { 0.55 + 0.45 * v } else { 0.62 + 0.70 * v })
+                s.leaf(vec3(p.x + 0.8 * x * wide, y, p.z - 0.6 * x * wide), dir3(front + vec3(0.0, 0.35, 0.0)), growing(WATERFALL, 0xffffffu32, if spray { 0.1 } else { 0.9 }, 0.11 * t), 1.0, 0.0, vec2(0.5 + 0.5 * x, v)) } }
+        for j in 0..8 { let a = first + j * 2
+            s.quad(a, a + 2, a + 3, a + 1) } }
     for i in 0..60 { let r = |m: i32| hash2(i, m, 6000u32)
         let a = -3.9 + 12.6 * r(1)
         let t = c.touch(before(a, 4.6, -1.8 + 3.6 * r(2)), vec3(0.0, -1.0, 0.0))
@@ -313,18 +330,4 @@ pub fn green_grotto(mut s: Shape) {
         if !t.hit { continue }
         let p = t.at + t.n * 0.05
         if r(3) > 0.45 { strand(mut s, p, 0.3 + 0.9 * r(4) * r(4), HEART, 0.12, 6700u32 + i.to_u32()) } else { roots(mut s, p, 0.3 + 0.7 * r(4), 0.20, 6800u32 + i.to_u32()) } }
-    // the water: veils that widen as they fall, and low ones of spray where they land
-    for k in 0..7 { let t = k.to_f32()
-        let spray = k > 4
-        let w = if spray { 1.05 - 0.18 * (t - 5.0) } else { 0.60 - 0.075 * t }
-        let first = s.count()
-        for j in 0..9 { let v = j.to_f32() / 8.0
-            let p = if spray { before(FALL.x + 0.1 * (t - 5.5), 0.0, FALL.z + 0.98 + 0.16 * (t - 5.0) + 0.10 * v) } else { before(FALL.x + 0.07 * sine(t * 2.1) * (0.3 + v), 0.0, FALL.z + 0.20 + t * 0.045 + 0.70 * sqrt(v)) }
-            let foot = before(FALL.x, 0.0, FALL.z).y
-            let y = if spray { foot + 0.08 + 0.62 * (1.0 - v) } else { foot + FALL.y - 0.06 - (FALL.y - 0.14) * v * (0.40 + 0.60 * v) }
-            for e in 0..2 { let x = if e == 0 { -1.0 } else { 1.0 }
-                let wide = w * (if spray { 0.55 + 0.45 * v } else { 0.62 + 0.70 * v })
-                s.leaf(vec3(p.x + 0.8 * x * wide, y, p.z - 0.6 * x * wide), dir3(front + vec3(0.0, 0.35, 0.0)), growing(WATERFALL, 0xffffffu32, if spray { 0.1 } else { 0.9 }, 0.11 * t), 1.0, 0.0, vec2(0.5 + 0.5 * x, v)) } }
-        for j in 0..8 { let a = first + j * 2
-            s.quad(a, a + 2, a + 3, a + 1) } }
 }

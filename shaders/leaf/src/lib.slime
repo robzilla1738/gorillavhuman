@@ -166,12 +166,12 @@ fn grazed(f: Frame, n: vec3) -> f32 { ramp(-0.04, 0.30, dot(unit(n), f.sun.xyz))
 
 // ---------------------------------------------------------------- light on leaves
 fn sun_on(f: Frame, p: vec3, shade: depth_texture2d, tap: comparison_sampler) -> f32 { sunlit_twice(f, p + f.sun.xyz * 0.16, vec3(0.021, 0.034, 0.017), shade, tap) }
+/// The colour of light that came through a leaf of this colour.
+fn passed(ink: vec3) -> vec3 { mix3(ink * 1.2, ink * vec3(1.70, 1.52, 0.42) + vec3(0.005, 0.008, 0.0), ramp(0.0, 0.25, 1.0 - max(ink.x, ink.z) / max(ink.y, 0.001))) }
 /// Light on one leaf: `thin` lets it through, yellower and greener than what a green leaf throws back, while a petal keeps its colour; `gloss` is its
 /// wax. Without any it is a mass of leaves that point every way, which does not glare against the sun.
 fn on_leaf(f: Frame, ink: vec3, n: vec3, p: vec3, v: vec3, thin: f32, gloss: f32, open: f32, sun: f32, sky: texture2d<f32>, soft: sampler) -> Lit {
-    let green = ramp(0.0, 0.25, 1.0 - max(ink.x, ink.z) / max(ink.y, 0.001))
-    let through = mix3(ink * 1.2, ink * vec3(1.70, 1.52, 0.42) + vec3(0.005, 0.008, 0.0), green)
-    lit_leaf(f, ink, through * thin, n, 0.66 - 0.30 * gloss + 0.33 * ramp(0.35, 0.05, gloss), 0.012 + 0.030 * gloss, open, p, v, sun, sky, soft) }
+    lit_leaf(f, ink, passed(ink) * thin, n, 0.66 - 0.30 * gloss + 0.33 * ramp(0.35, 0.05, gloss), 0.012 + 0.030 * gloss, open, p, v, sun, sky, soft) }
 /// What the sheet of leaves shows at `uv`. Its alpha is made ready to be held against a half: near by the edge of a leaf is sharp; where leaves are
 /// smaller than a pixel chance decides, so that a crown keeps its gaps and its soft rim.
 fn cut(t: texture2d<f32>, soft: sampler, uv: vec2, dx: vec2, dy: vec2, chance: f32) -> vec4 {
@@ -229,7 +229,7 @@ pub fn leaf(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: de
     let gone2 = veils(f, v.at) > fract(noise * 3.7 + 0.11)
     if gone2 { discard() }
     if gone2 { return no_paint() }
-    let b = lb.sample_level(soft, v.uv, fine * 0.8)
+    let b = lb.sample_level(soft, v.uv, fine * 0.8 - f.mist.w)
     let g0 = unit(cross(px, py))
     let g = g0 * (if dot(g0, eye) >= 0.0 { 1.0 } else { -1.0 })
     let own = card_way(v.at, v.uv, (b.xy - vec2(0.5)) * 1.9, g, px, py, ux, uy)
@@ -354,7 +354,7 @@ pub fn sitting(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: 
     let n = unit(v.n + vec3(b.x - 0.5, 0.2, b.y - 0.5) * 0.9)
     Two { a: vec4(c.xyz * v.ink.xyz, 1.0), b: vec4(n * 0.5 + vec3(0.5), v.ink.w * b.w) } }
 @copy
-pub struct Away { @builtin(position) pub clip: vec4, @location(0) pub at: vec3, @location(1) pub uv: vec2, @location(2) @interpolate(flat) pub view: vec4, @location(3) @interpolate(flat) pub own: vec4, @location(4) pub now: vec3, @location(5) pub was: vec3 }
+pub struct Away { @builtin(position) pub clip: vec4, @location(0) pub at: vec3, @location(1) pub uv: vec3, @location(2) @interpolate(flat) pub view: vec4, @location(3) @interpolate(flat) pub own: vec4, @location(4) pub now: vec3, @location(5) pub was: vec3 }
 /// The picture of a far tree, turned to the eye. `a`: which tree, its heading, a chance, how much of it shows. `b`: place and size. `c`: half its width, its height. `d`: tint.
 @gpu(vertex)
 pub fn stand_far(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(8) b: vec4, @location(9) c: vec4, @location(10) d: vec4, @binding(0, 0) @uniform f: Frame) -> Away {
@@ -366,36 +366,37 @@ pub fn stand_far(@builtin(vertex_index) i: u32, @location(7) a: vec4, @location(
     let at = b.xyz + vec3(u.y, 0.0, 0.0 - u.x) * (x * c.x * b.w * 1.0167) + vec3(0.0, (y * 1.0062 + 0.002) * c.y * b.w, 0.0)
     let side = fract((atan2(u.x, u.y) - a.y) * 0.15915494 + 1.0) * 4.0
     let k = floor(side)
-    Away { clip: f.view * vec4(at, 1.0), at: at, uv: vec2(x * 0.5 + 0.5, y), view: vec4(k, side - k, a.x, a.y), own: vec4(d.xyz, a.w), now: screen_of(f.still, at), was: screen_of(f.before, at) } }
+    Away { clip: f.view * vec4(at, 1.0), at: at, uv: vec3(x * 0.5 + 0.5, y, shelter(at)), view: vec4(k, side - k, a.x, a.y), own: vec4(d.xyz, a.w), now: screen_of(f.still, at), was: screen_of(f.before, at) } }
 @gpu(fragment)
-pub fn distant(v: Away, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler, @binding(0, 6) sky: texture2d<f32>,
+pub fn distant(v: Away, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler, @binding(0, 5) soft: sampler,
     @binding(0, 20) fa: texture2d<f32>, @binding(0, 21) fb: texture2d<f32>) -> Paint {
     let rush = rushes(v.now, v.was, f.size.xy)
     let noise = if rush { speckle(v.clip.xy, f.jitter.z) } else { grain(v.clip.xy, f.jitter.z) }
-    let ex = dpdx(v.uv) * 500.0
-    let ey = dpdy(v.uv) * 500.0
+    let ex = dpdx(v.uv.xy) * 500.0
+    let ey = dpdy(v.uv.xy) * 500.0
     let gone4 = hides(v.own.w, noise)
     if gone4 { discard() }
     if gone4 { return no_paint() }
     let turn = v.view.x + (if ramp(0.3, 0.7, v.view.y) > noise { 1.0 } else { 0.0 })
     let k = turn - floor(turn / 4.0) * 4.0
-    let uv = (vec2(k, v.view.z) + vec2(0.012) + v.uv * 0.976) * 0.25
+    let uv = (vec2(k, v.view.z) + vec2(0.012) + v.uv.xy * 0.976) * 0.25
     let fine = 0.5 * log2(max(max(dot(ex, ex), dot(ey, ey)), 1.0))
-    let c = fa.sample_level(soft, uv, fine)
+    let c = fa.sample_level(soft, uv, fine - min(f.mist.w, 1.0))
     let mut spin = fract(noise * 7.13 + 0.37)
     if rush { spin = stuck(uv * 2048.0, fine, fract(v.view.w)) }
     let gone5 = loose(c.w, fine + 0.5, spin) < 0.5
     if gone5 { discard() }
     if gone5 { return no_paint() }
-    let b = fb.sample_level(soft, uv, fine)
+    let b = fb.sample_level(soft, uv, fine - f.mist.w)
     let m = b.xyz * 2.0 - vec3(1.0)
     let s = sin(v.view.w)
     let q = cos(v.view.w)
     let n = unit(vec3(m.x * q + m.z * s, m.y, m.z * q - m.x * s))
     let eye = unit(f.eye.xyz - v.at)
     let sun = sunlit_once(f, v.at + f.sun.xyz * 1.5, shade, tap) * sat(0.35 + b.w)
-    let l = on_leaf(f, c.xyz * v.own.xyz, n, v.at, eye, 0.38, 0.1, b.w, sun, sky, soft)
-    paint(l.direct, l.soft, n, v.now, v.was) }
+    let ink = c.xyz * v.own.xyz
+    let l = lit_mass(f, ink, passed(ink) * 0.38, n, b.w, eye, sun)
+    paint(l.direct, l.soft * v.uv.z, n, v.now, v.was) }
 
 // ---------------------------------------------------------------- mountains
 @copy

@@ -35,15 +35,17 @@ fn cell_uv(cell: vec2, uv: vec2) -> vec2 { (cell + vec2(MARGIN) + fract(uv) * (1
 /// One material at `p`, `size` metres wide. It is laid twice, the second time turned and a little larger, and `turn` says which of both shows:
 /// so nobody sees it repeat. `lean` is how far the eye's ray runs sideways for each metre of height; `deep` its relief in metres.
 /// `fine` is how many times halved the pictures are when a metre of them is a metre wide: how they slope and how high they stand needs no slanted looks.
-fn stuff(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, p: vec2, cell: vec2, size: f32, turn: f32, dx: vec2, dy: vec2, lean: vec2, deep: f32, fine: f32) -> Stuff {
+/// `half_`: how often they lie halved on the card already (`mist` in `Frame`).
+fn stuff(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, p: vec2, cell: vec2, size: f32, turn: f32, dx: vec2, dy: vec2, lean: vec2, deep: f32, fine: f32, half_: f32) -> Stuff {
     let k = (1.0 - 2.0 * MARGIN) / size
     let g = vec2(0.5, 0.333333333) * k
     let mut one = Stuff { a: vec4(0.0), b: vec4(0.5, 0.5, 1.0, 1.0) }
     let mut two = one
-    let lod = fine - log2(size)
+    let lod = fine - log2(size) - half_
+    let high = lod + max(half_ - 1.0, 0.0)
     // outside of this the other one shows alone, however high it stands
     if turn < 0.78 { let mut q = p
-        if deep > 0.0 { let h = ta.sample_level(soft, cell_uv(cell, q / size), lod).w
+        if deep > 0.0 { let h = ta.sample_level(soft, cell_uv(cell, q / size), high).w
             q = q + lean * ((h - 0.7) * deep) }
         let uv = cell_uv(cell, q / size)
         one = Stuff { a: ta.sample_grad(soft, uv, dx * g, dy * g), b: tb.sample_level(soft, uv, lod) } }
@@ -52,7 +54,7 @@ fn stuff(ta: texture2d<f32>, tb: texture2d<f32>, soft: sampler, p: vec2, cell: v
         let mut q = vec2(p.x * c + p.y * s, p.y * c - p.x * s) * 0.83 + vec2(0.37, 0.71)
         let e = vec2(dx.x * c + dx.y * s, dx.y * c - dx.x * s) * 0.83 * g
         let o = vec2(dy.x * c + dy.y * s, dy.y * c - dy.x * s) * 0.83 * g
-        if deep > 0.0 { let h = ta.sample_level(soft, cell_uv(cell, q / size), lod).w
+        if deep > 0.0 { let h = ta.sample_level(soft, cell_uv(cell, q / size), high).w
             q = q + vec2(lean.x * c + lean.y * s, lean.y * c - lean.x * s) * ((h - 0.7) * deep) }
         let uv = cell_uv(cell, q / size)
         let b = tb.sample_level(soft, uv, lod)
@@ -105,10 +107,10 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     // none that could not reach the highest is looked up at all
     let most = max(max(w0 * 0.75, w1 * 0.9), max(w2 * 0.75, w3 * 0.9)) - 0.28
     let fine = 0.5 * log2(max(dot(dx, dx), dot(dy, dy)) * 921600.0) - 0.7
-    if w0 * 0.75 + 0.55 * min(w0 * 5.0, 1.0) > most && w0 > 0.02 { s0 = stuff(ta, tb, soft, p, vec2(0.0, 0.0), 1.9, turn, dx, dy, lean, deep, fine) }
-    if w1 * 0.9 + 0.7 * min(w1 * 6.0, 1.0) > most && w1 > 0.02 { s1 = stuff(ta, tb, soft, p, vec2(1.0, 0.0), 1.7, turn, dx, dy, lean, deep, fine) }
-    if w2 * 0.75 + 0.75 * min(w2 * 5.0, 1.0) > most && w2 > 0.02 { s2 = stuff(ta, tb, soft, p, vec2(0.0, 1.0), 1.6, turn, dx, dy, lean, deep * 0.8, fine) }
-    if w3 * 0.9 + 0.6 * min(w3 * 6.0, 1.0) > most && w3 > 0.02 { s3 = stuff(ta, tb, soft, p, vec2(1.0, 1.0), 1.1, turn, dx, dy, lean, deep * 0.8, fine) }
+    if w0 * 0.75 + 0.55 * min(w0 * 5.0, 1.0) > most && w0 > 0.02 { s0 = stuff(ta, tb, soft, p, vec2(0.0, 0.0), 1.9, turn, dx, dy, lean, deep, fine, f.mist.w) }
+    if w1 * 0.9 + 0.7 * min(w1 * 6.0, 1.0) > most && w1 > 0.02 { s1 = stuff(ta, tb, soft, p, vec2(1.0, 0.0), 1.7, turn, dx, dy, lean, deep, fine, f.mist.w) }
+    if w2 * 0.75 + 0.75 * min(w2 * 5.0, 1.0) > most && w2 > 0.02 { s2 = stuff(ta, tb, soft, p, vec2(0.0, 1.0), 1.6, turn, dx, dy, lean, deep * 0.8, fine, f.mist.w) }
+    if w3 * 0.9 + 0.6 * min(w3 * 6.0, 1.0) > most && w3 > 0.02 { s3 = stuff(ta, tb, soft, p, vec2(1.0, 1.0), 1.1, turn, dx, dy, lean, deep * 0.8, fine, f.mist.w) }
     // what stands higher covers what lies deeper
     let h = vec4(w0 * 0.75 + s0.a.w * 0.55 * min(w0 * 5.0, 1.0), w1 * 0.9 + s1.a.w * 0.7 * min(w1 * 6.0, 1.0), w2 * 0.75 + s2.a.w * 0.75 * min(w2 * 5.0, 1.0), w3 * 0.9 + s3.a.w * 0.6 * min(w3 * 6.0, 1.0))
     let top = max(max(h.x, h.y), max(h.z, h.w)) - 0.28
@@ -134,7 +136,7 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
     let lap = stone.x + (crumb.x - 0.5) * 0.050 + (tuft.x - 0.5) * 0.13 - 0.01
     let paved = ramp(0.0, 0.020, lap) * (1.0 - sat(t.z * 1.4)) * (1.0 - 0.75 * leaves)
     let mut set = vec2(0.0)
-    if paved > 0.01 { let s5 = stuff(ta, tb, soft, p + vec2(stone.y * 7.0, stone.y * 3.0), vec2(1.0, 2.0), 1.5, 0.0, dx, dy, lean, 0.0, fine)
+    if paved > 0.01 { let s5 = stuff(ta, tb, soft, p + vec2(stone.y * 7.0, stone.y * 3.0), vec2(1.0, 2.0), 1.5, 0.0, dx, dy, lean, 0.0, fine, f.mist.w)
         let film = ramp(0.42, 0.66, close_.y * 0.5 + crumb.w * 0.3 + stone.y * 0.25) * 0.85
         let slab = s5.a.xyz * (0.72 + 0.62 * stone.y)
         let mud = ramp(0.075, 0.0, lap) * 0.65
@@ -216,7 +218,8 @@ pub fn meadow(v: Plain, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: 
             let high = ray.y * far_
             let crag = grit.sample_level(soft, vec2(right * 0.16, high * 0.22), 0.0)
             let rock = ramp(0.15, -0.10, high - 2.7 - 0.8 * sin(right * 0.9 + 1.0) + (crag.x - 0.5) * 1.6) * ramp(9.5, 8.6, right) * ramp(-5.6, -4.8, right)
-            let fall = ramp(0.75, 0.35, abs(right - 3.45) + (crag.w - 0.5) * 0.4) * ramp(2.7, 2.4, high)
+            let veil = grit.sample_level(soft, vec2(right * 0.9 + 0.3, high * 0.07 - time * 0.05), 0.0)
+            let fall = ramp(0.95, 0.20, abs(right - 3.45) + (veil.w - 0.5) * 0.9) * ramp(2.8, 2.2, high) * (0.35 + 0.65 * ramp(0.35, 0.65, veil.x))
             back = mix3(back, around(f, vec3(0.4, 0.5, 0.6)) * mix3(vec3(0.050, 0.062, 0.026) * (0.3 + 1.6 * crag.y), vec3(0.75), fall) + f.sun_ink.xyz * (0.018 * sq(crag.x)), max(rock, fall)) }
         let fresnel = 0.02 + 0.98 * pow(1.0 - sat(dot(eye, up)), 5.0)
         let half = unit(eye + f.sun.xyz)

@@ -15,15 +15,18 @@ pub const L_FAINTS: i32 = 3
 
 /// Man `k` is all that is left of them. False as long as he is still about something else.
 pub fn last_man(mut g: Sim, mut s: Stage, k: usize, dt: f32) -> bool {
+    g.rule.last_t += dt
+    // whoever he was, he does not lie about now, and the next good blow is his last
+    g.man[k].stun = min(g.man[k].stun, 0.5)
+    g.man[k].tough = 0.3
+    s.man[k].health = 1.0
     if g.man[k].form != F_LED || s.man[k].doing == S_RISE || g.man[k].seat >= 0 { return false }
     let to = g.king.pos - g.man[k].pos
     let l = len2(to)
     let was = g.rule.last
-    g.rule.last_t += dt
     match was {
         L_NOBODY => { g.rule.last = L_LOOKS
             g.man[k].fear = 0.3
-            g.man[k].tough = 0.3
             if s.man[k].doing == S_ATTACK { set_doing(mut g, mut s, k, S_STAND) } },
         L_LOOKS => { if g.rule.last_t > 2.4 || l < 3.5 { g.rule.last = L_HANDS
                 cry(mut g, mut s, k, 1.0, 1.0) } },

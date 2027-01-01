@@ -661,13 +661,14 @@ impl Device {
         self.stream(mut l, stream, 16)
         for _ in 0..16 { l.put(0u32) }
         self.streamed(mut l)
-        let mut any = -1
-        for i in 0usize..self.meshes.len() { if self.meshes[i].made { any = i.to_i32()
-                break } }
-        if any < 0 { return }
         for i in 0usize..self.pipes.len() { let p = self.pipes[i]
-            if p.state == 3 && !p.used && (p.how & these) != 0 && (p.how & those) == 0 { self.nothing(mut l, i.to_i32(), any, stream) } }
-        if pipe >= 0 { for i in 0usize..self.meshes.len() { if self.meshes[i].made && !self.meshes[i].used { self.nothing(mut l, pipe, i.to_i32(), stream) } } } }
+            if (p.how & these) != 0 && (p.how & those) == 0 { self.rehearse_one(mut l, i.to_i32(), stream) } }
+        if pipe >= 0 { for i in 0usize..self.meshes.len() { let m = self.meshes[i]
+                if m.made && !m.used && m.indices > 2 { self.nothing(mut l, pipe, i.to_i32(), stream) } } } }
+    /// The same for one pipe, if it has drawn nothing so far. `stream` is the one that `rehearse` has filled.
+    pub fn rehearse_one(mut self, mut l: Link, pipe: i32, stream: i32) { if self.pipes[pipe.to_usize()].used { return }
+        for i in 0usize..self.meshes.len() { if self.meshes[i].made && self.meshes[i].indices > 2 { self.nothing(mut l, pipe, i.to_i32(), stream)
+                return } } }
     fn nothing(mut self, mut l: Link, pipe: i32, mesh: i32, stream: i32) { if !self.put_on(mut l, pipe) { return }
         self.meshes[mesh.to_usize()].used = true
         self.arrays(mut l, ARRAYS + mesh)

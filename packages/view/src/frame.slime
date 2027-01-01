@@ -186,7 +186,7 @@ pub fn send(f: Frame, w: Lights, mut l: Link, mut d: Device, e: Eye, m: Mood, he
     four(mut l, vec3(128.0, 40.0, f.blew), quality.to_f32())
     four(mut l, hero.xyz, hero.w)
     four(mut l, vec3(m.rage, m.slow, m.hurt), m.flash)
-    four(mut l, vec3(e.focus, e.blur, 0.4), NEAR)
+    four(mut l, vec3(e.focus, e.blur, 0.3), NEAR)
     four(mut l, f.deep.xyz, f.deep.w)
     four(mut l, vec3(f.full_wide.to_f32(), f.full_tall.to_f32(), 1.0 / f.full_wide.to_f32()), 1.0 / f.full_tall.to_f32())
     four(mut l, w.mist, f.time)

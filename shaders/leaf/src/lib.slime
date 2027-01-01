@@ -277,7 +277,7 @@ pub fn sit(v: Corner) -> Grown {
     let class = floor(v.mat.x * 255.0 + 0.5)
     let none = vec3(0.0, 0.0, 1.0)
     Grown { clip: vec4((v.a.y + 0.5 + x * 0.48) * 0.25 - 1.0, (v.a.z + 0.01 + y * 0.97) * 0.5 - 1.0, 0.0 - z * 0.45, 1.0), at: v.p, n: side, ink: vec4(lin(v.ink.xyz), v.ink.w), mat: vec4(class, v.mat.y, v.mat.z, v.mat.w),
-        uv: v.w.xy * SPOT, rest: v.p, side: side, now: none, was: none, own: vec4(-1.0, 0.4, 0.5, 1.0), turn: vec4(0.0, 0.0, 0.0, 1.0) } }
+        uv: v.w.xy * SPOT, rest: v.p, side: side, now: vec3(x, y, 0.0), was: none, own: vec4(-1.0, 0.4, 0.5, 1.0), turn: vec4(0.0, 0.0, 0.0, 1.0) } }
 @gpu(fragment)
 pub fn sitting(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sampler, @binding(0, 16) ga: texture2d<f32>, @binding(0, 17) gb: texture2d<f32>,
     @binding(0, 18) la: texture2d<f32>, @binding(0, 19) lb: texture2d<f32>, @binding(0, 22) grit: texture2d<f32>) -> Two {
@@ -285,6 +285,8 @@ pub fn sitting(v: Grown, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: 
     let uy = dpdy(v.uv)
     let rx = dpdx(v.rest)
     let ry = dpdy(v.rest)
+    // roots and the widest twigs would reach into the next cell
+    if abs(v.now.x) > 1.02 || v.now.y < 0.0 { discard() }
     if v.mat.x != LEAFY { let m = woody(f, v.rest, v.side, v.n, v.at, v.ink, v.mat, v.own.y, v.turn, rx, ry, 60.0, ga, gb, grit, soft)
         return Two { a: vec4(m.ink, 1.0), b: vec4(m.n * 0.5 + vec3(0.5), m.open) } }
     let c = cut(la, soft, v.uv, ux, uy, 0.5)

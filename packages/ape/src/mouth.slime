@@ -82,7 +82,7 @@ pub fn mouth(mut s: Shape) {
         glaze(0x5f403eu32, M_MOUTH, A_JAW).glossy(0.95).sheer(1.0), 16)
     s.brush(t, |d| Dab { shade: 1.0 - 0.5 * ramp(0.007, 0.0, abs(d.at.x)) * ramp(0.805, 0.77, d.at.z), ..d })
     // ---- a thread of spit that is drawn out from above to below when the mouth opens
-    s.rod([vec4(0.0500, 1.436, 0.784, 0.0011), vec4(0.0420, 1.432, 0.781, 0.0007), vec4(0.0320, 1.427, 0.778, 0.0007), vec4(0.0240, 1.417, 0.774, 0.0012)], glaze(0x4c403cu32, M_MOUTH, A_HEAD).glossy(0.95).sheer(1.0).chained(2, 1), 5, 20)
+    s.rod([vec4(0.0500, 1.436, 0.784, 0.0011), vec4(0.0420, 1.432, 0.781, 0.0010), vec4(0.0320, 1.427, 0.778, 0.0010), vec4(0.0240, 1.417, 0.774, 0.0012)], glaze(0x4c403cu32, M_MOUTH, A_HEAD).glossy(0.95).sheer(1.0).chained(2, 1), 5, 20)
 }
 /// Two eyes. The shader finds the iris by where a place on the ball faces at rest: straight ahead is its middle.
 pub fn eyes(mut s: Shape) {

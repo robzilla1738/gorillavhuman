@@ -116,7 +116,7 @@ fn sweep(mut g: Sim, mut s: Stage, from: f32, to: f32) {
         // the first in its way takes the most; what it swings round and round mows them all down alike
         let mows = round_ && club >= 0
         let share = max(1.0 - 0.07 * g.king.struck.to_f32(), if mows { 0.90 } else { 0.65 })
-        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if round_ { 1.00 } else if third { 0.50 } else { 0.18 }) + flag(club >= 0) * 0.35 + flag(mows) * 0.85 + flag(wild) * 0.15) * share, if club >= 0 { C_CLUB } else { C_FIST })
+        blow(mut g, mut s, k, at, vec3(way.x * power, up, way.y * power), ((if round_ { 1.00 } else if third { 0.80 } else { 0.22 }) + flag(club >= 0) * 0.35 + flag(mows) * 0.85 + flag(wild) * 0.15) * share, if club >= 0 { C_CLUB } else { C_FIST })
         if club >= 0 { wear_club(mut g, mut s, club, 0.10) } }
     for t in 0usize..THINGS { if s.prop[t].kind == P_NONE || g.prop[t].flung == g.king.serial || g.king.hold == (MEN + t).to_i32() { continue }
         let p = g.body[PROP0 + t].x

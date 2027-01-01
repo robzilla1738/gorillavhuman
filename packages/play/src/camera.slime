@@ -122,7 +122,7 @@ fn steer(mut c: Camera, s: Stage, go: vec2, dt: f32) {
             let l = sqrt(p.x * p.x + p.z * p.z)
             if l < near_ { near_ = l
                 off = wrap_angle(atan2(p.x, p.z) - c.yaw) } }
-        if abs(off) > 0.40 { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.5, 1.1, c.still) * 1.7 * dt) } }
+        if abs(off) > (if s.standing == 1 { 0.10 } else { 0.40 }) { c.yaw = wrap_angle(c.yaw + clamp(off, -1.0, 1.0) * ramp(0.5, 1.1, c.still) * 1.7 * dt) } }
     // with its back to a wall it goes round to where there is room
     if c.still > 0.4 && c.clear < 4.0 && c.high.x < 0.3 { c.yaw = wrap_angle(c.yaw + freer(s.site, vec3(c.x.x, c.y.x + OVER, c.z.x), c.yaw, c.pitch) * ramp(4.0, 2.0, c.clear) * 1.3 * dt) } }
 /// To which side there is more room behind: 1 where headings grow, -1 the other way, 0 if it makes no difference.
@@ -159,7 +159,8 @@ fn ride(mut c: Camera, s: Stage, b: Board, aspect: f32, dt: f32) {
     c.roll = spring(c.roll, clamp(rate * 0.011, -0.045, 0.045) + (if fast { 0.012 * sine(a.since * 9.0) } else { 0.0 }), 6.0, dt)
     c.dip = spring(c.dip, 0.0, 13.0, dt)
     c.swing += s.slow * dt * 0.30
-    if s.slow < 0.05 { c.swing -= c.swing * chase(1.6, dt) }
+    // the very last one is seen past his shoulder, not behind his back
+    if s.slow < 0.05 { c.swing += ((if s.standing == 1 && s.over == 0 { 0.50 } else { 0.0 }) - c.swing) * chase(1.6, dt) }
     c.hero = max(c.hero - dt, 0.0) }
 
 /// The ordinary way: over and behind him, low enough that he is large.

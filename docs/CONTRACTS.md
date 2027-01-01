@@ -34,7 +34,7 @@ The fight knows nothing of the picture, the picture nothing of the rules.
 
 ## The fight
 
-Blows are counted in shares of a man: each has a `tough` of 1 to 8, nearly half of them below 1.7, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
+Blows are counted in shares of a man: each has a `tough` of 1 to 9, nearly half of them below 1.7, and a blow that costs less than `GLANCE` of one only pushes. So the great blows are what counts: whoever stands in the middle of a
 slam, of a landing or of a full turn with something in its fist is out, while a quick swipe mostly knocks over; what it swings round and round mows down about every second one it meets. The words of praise, and the small number beside the great one, count only who is out (`run` in `packages/hud/src/count.slime`).
 
 `packages/sim/src/minds.slime` sets the rhythm. All of them wait as one horseshoe before the gorilla, up to four deep: everybody has his `slot`, an angle off `rule.front`, and his `ring`, how far off; the front turns slowly to where the

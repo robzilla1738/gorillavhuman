@@ -115,7 +115,7 @@ try {
     requestAnimationFrame(turn)
   }
   // A page may only begin to sound while something is being pressed, so what makes the sound (object 40) is let go right here.
-  for (const press of ['keydown', 'pointerdown', 'pointerup', 'touchend']) addEventListener(press, () => things[40]?.state === 'suspended' && !document.hidden && things[40].resume(), true)
+  for (const press of ['keydown', 'pointerdown', 'pointerup', 'touchend']) addEventListener(press, () => things[40] && things[40].state !== 'running' && !document.hidden && things[40].resume(), true)
   requestAnimationFrame(turn)
 } catch (e) { fail(e) }
 </script>

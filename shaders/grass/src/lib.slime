@@ -12,7 +12,7 @@ pub struct Blade {
     @builtin(position) pub clip: vec4,
     @location(0) pub at: vec3, @location(1) pub n: vec3,
     @location(2) pub ink: vec3,
-    @location(3) pub light: vec2,     // open 0..1, how much light comes through
+    @location(3) pub light: vec3,     // open 0..1, how much light comes through, where across the blade -1..1
     @location(4) pub now: vec3, @location(5) pub was: vec3,
 }
 /// How a blade stands: its root, its height, which way and how far it leans, half its width.
@@ -86,7 +86,7 @@ pub fn blade(v: Root, @binding(0, 0) @uniform f: Frame, @binding(0, 5) soft: sam
     ink = mix3(ink, vec3(0.235, 0.175, 0.072), dead * (if culm { 0.8 } else { 0.7 }))
     ink = mix3(ink * 0.85, ink * vec3(1.22, 1.10, 0.85), t) * (0.72 + 0.56 * broad.x)
     let deep = sat(high * 2.4)
-    Blade { clip: f.view * vec4(at, 1.0), at: at, n: n, ink: ink, light: vec2(mix(mix(0.62, 0.26, deep), 1.0, sat(t * 1.25)) * (1.0 - 0.45 * place.w), 0.9 - 0.5 * dead),
+    Blade { clip: f.view * vec4(at, 1.0), at: at, n: n, ink: ink, light: vec3(mix(mix(0.62, 0.26, deep), 1.0, sat(t * 1.25)) * (1.0 - 0.45 * place.w), 0.9 - 0.5 * dead, u),
         now: screen_of(f.still, at), was: screen_of(f.before, was) } }
 @gpu(fragment)
 pub fn green(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: depth_texture2d, @binding(0, 4) tap: comparison_sampler) -> Paint {
@@ -98,13 +98,16 @@ pub fn green(v: Blade, @binding(0, 0) @uniform f: Frame, @binding(0, 3) shade: d
     let l = f.sun.xyz
     let nl = dot(n, l)
     let ahead = pow(sat(0.0 - dot(eye, l)), 4.0)
-    let through = v.ink * vec3(1.7, 1.45, 0.45)
-    let body = v.ink * (sat(nl * 0.8 + 0.2) * 0.3183) + through * ((0.10 + 0.35 * sat(0.3 - nl) + 0.75 * ahead) * v.light.y * 0.3183)
+    // close by a blade shows its rib and its veins
+    let near = ramp(4.0, 1.5, away)
+    let ink = v.ink * (1.0 + near * (0.30 * ramp(0.22, 0.06, abs(v.light.z)) + 0.10 * sin(v.light.z * 24.0) - 0.06))
+    let through = ink * vec3(1.7, 1.45, 0.45)
+    let body = ink * (sat(nl * 0.8 + 0.2) * 0.3183) + through * ((0.10 + 0.35 * sat(0.3 - nl) + 0.75 * ahead) * v.light.y * 0.3183)
     let h = unit(l + eye)
     let nh = sat(dot(n, h))
     // the shine of a single blade is lost among many
     let gloss = pow(nh, 22.0) * (0.09 - 0.07 * ramp(4.0, 20.0, away)) * sat(nl * 2.0 + 0.3)
     let low = v.light.x
     let direct = (body + vec3(gloss * low)) * f.sun_ink.xyz * (sun * (0.35 + 0.65 * low))
-    let soft = (around(f, n) * v.ink + around(f, vec3(0.0, 1.0, 0.0)) * through * 0.18) * low
+    let soft = (around(f, n) * ink + around(f, vec3(0.0, 1.0, 0.0)) * through * 0.18) * low
     paint(direct, soft * shelter(v.at), n, v.now, v.was) }

@@ -13,3 +13,4 @@ sculpt = { path = "../sculpt" }
 ape = { path = "../ape" }
 folk = { path = "../folk" }
 land = { path = "../land" }
+zoo = { path = "../zoo" }

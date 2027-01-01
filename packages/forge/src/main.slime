@@ -5,6 +5,7 @@ use sculpt.*
 use ape.*
 use folk.*
 use land.*
+use zoo.*
 
 fn word(mut b: Vec<u8>, w: u32) { for k in 0u32..4u32 { b.push(((w >> (k * 8u32)) & 255u32).to_u8()) } }
 fn save(name: str, b: [u8]) uses { Fs, Console } { match Fs.write_atomic("mesh/{name}.bin", b) { Ok(_) => {}, Err(_) => println("error: cannot write {name}") } }
@@ -51,6 +52,7 @@ pub fn main() uses { Fs, Process, Console } {
     if what == "list" || what == "" { for i in 0..ape_many() { println("ape {i} {ape_name(i)}") }
         for i in 0..folk_many() { println("folk {i} {folk_name(i)}") }
         for i in 0..land_many() { println("land {i} {land_name(i)}") }
+        for i in 0..zoo_many() { println("zoo {i} {zoo_name(i)}") }
         return }
     let mut s = shape()
     if what == "ape" { ape_make(k, mut s)
@@ -59,4 +61,6 @@ pub fn main() uses { Fs, Process, Console } {
         finish(folk_name(k), s, folk_levels(k), 24) }
     if what == "land" { land_make(k, mut s)
         finish(land_name(k), s, land_levels(k), 255) }
+    if what == "zoo" { zoo_make(k, mut s)
+        finish(zoo_name(k), s, zoo_levels(k), 255) }
 }

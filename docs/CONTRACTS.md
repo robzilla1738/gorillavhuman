@@ -16,7 +16,7 @@ Nobody bleeds; people get knocked out.
 | `packages/kit` | numbers, chance, turns |
 | `packages/bones` | both skeletons and what a pose is |
 | `packages/stage` | all there is to see and hear at a moment (`Stage`), the numbers everybody agrees on, the place (`scene.slime`) |
-| `packages/sculpt`, `ape`, `folk`, `land`, `forge` | models, made when the game is built |
+| `packages/sculpt`, `ape`, `folk`, `land`, `zoo`, `forge` | models, made when the game is built |
 | `packages/move` | how bodies hold themselves |
 | `packages/sim` | the fight: physics, wits, blows, rules. Fills the `Stage` |
 | `packages/view` | the picture of a `Stage`; a file for each part |
@@ -24,7 +24,7 @@ Nobody bleeds; people get knocked out.
 | `packages/play` | the loop: input, camera, screens, sound messages |
 | `packages/speaker` | all sounds, as a program of its own in the audio thread |
 | `shaders/common` | frame block, corners, noise, light, sky, air, ground |
-| `shaders/solid` people and hard things, `fur` gorilla, `ground` `grass` `leaf` land, `sky`, `post`, `fx`, `hud` | |
+| `shaders/solid` people and hard things, `fur` gorilla, `ground` `grass` `leaf` land, `ruin` zoo, `sky`, `post`, `fx`, `hud` | |
 
 **The flow of a frame** (`packages/play/src/lib.slime`): wish → `fight` fills the stage → camera → `show` draws → `draw_hud` → `hear_stage`.
 The fight knows nothing of the picture, the picture nothing of the rules.

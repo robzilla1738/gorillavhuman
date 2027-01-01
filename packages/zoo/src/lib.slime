@@ -1,0 +1,14 @@
+//! What people built here once: walls, gate, cage, ticket booth, grotto, benches, lamps, signs. Made once, when the game is built.
+use kit.*
+use sculpt.*
+use bones.*
+use stage.*
+
+pub fn zoo_many() -> i32 { 1 }
+pub fn zoo_name(k: i32) -> str { "crate0" }
+pub fn zoo_levels(k: i32) -> [f32; 3] { [0.02, 0.0, 0.0] }
+pub fn zoo_make(k: i32, mut s: Shape) {
+    let mut c = clay(0.04, -1)
+    c.add(rock(vec3(0.0), prop_half(P_CRATE), 6, 0.01, 3u32), glaze(0x8a6a44u32, M_WOOD, 0))
+    c.fire(mut s, 1200)
+}

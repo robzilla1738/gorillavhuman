@@ -1,0 +1,15 @@
+//! The ruins of the zoo that stand still (`obstacle(i)` of packages/stage/src/scene.slime) and what can be thrown about (`s.prop`).
+use kit.*
+use glass.*
+use bones.*
+use stage.*
+use crate.ids.*
+use crate.frame.{Frame, Lights, in_sight, in_shade, knobs}
+use crate.figures.{fine, level}
+
+pub struct ZooLook { begun: bool }
+pub fn open_zoo(mut g: ZooLook, mut l: Link, mut d: Device, pack: [u32]) {}
+/// Before the first pass.
+pub fn gather_zoo(mut g: ZooLook, mut l: Link, mut d: Device, s: Stage, f: Frame, w: Lights) { g.begun = true }
+/// In passes 0..3 what throws shadows, in PASS_MAIN all of it.
+pub fn draw_zoo(g: ZooLook, mut l: Link, mut d: Device, f: Frame, pass: i32) {}
